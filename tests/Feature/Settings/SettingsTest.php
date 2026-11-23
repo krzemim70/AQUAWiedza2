@@ -58,6 +58,10 @@ describe('Settings::get', function () {
         'trends' => [SettingKey::MeasurementTrends, ['min_points' => 3, 'windows_days' => [7, 30, 90]]],
         'together' => [SettingKey::TogetherSpeciesLimits, ['min' => 2, 'max' => 8]],
         'catalog_sources' => [SettingKey::CatalogSpecSources, ['catalog_quote', 'manufacturer_label', 'literature']],
+        'shop_order_deadlines' => [SettingKey::ShopOrderDeadlines, ['decision_hours' => 24, 'customer_adjustment_hours' => 12, 'pickup_hours' => 48, 'payment_hours' => 24]],
+        'shop_payment_modes' => [SettingKey::ShopPaymentModes, ['allowed_modes' => ['at_pickup'], 'default_mode' => 'at_pickup', 'online_timing' => 'after_confirm']],
+        'shop_billing' => [SettingKey::ShopBilling, ['pilot_free' => true, 'subscription_enabled' => false, 'subscription_monthly_grosze' => 0, 'subscription_period_days' => 30, 'online_commission_enabled' => false, 'online_commission_bps' => 0]],
+        'shop_terms_notice_days' => [SettingKey::ShopTermsNoticeDays, 15],
     ]);
 });
 
@@ -123,6 +127,18 @@ describe('ChangeSetting', function () {
 
             change(31);
             expect($count)->toBe(1);
+        });
+
+        it('rejects online payment modes in stage I and P2B notice shorter than 15 days', function () {
+            expect(fn () => change(
+                ['allowed_modes' => ['at_pickup', 'online'], 'default_mode' => 'at_pickup', 'online_timing' => 'after_confirm'],
+                SettingKey::ShopPaymentModes,
+            ))->toThrow(ValidationException::class)
+                ->and(fn () => change(
+                    ['allowed_modes' => ['at_pickup'], 'default_mode' => 'online', 'online_timing' => 'after_confirm'],
+                    SettingKey::ShopPaymentModes,
+                ))->toThrow(ValidationException::class)
+                ->and(fn () => change(14, SettingKey::ShopTermsNoticeDays))->toThrow(ValidationException::class);
         });
     });
 });
