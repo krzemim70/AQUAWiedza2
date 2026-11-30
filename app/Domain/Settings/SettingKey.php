@@ -91,6 +91,7 @@ enum SettingKey: string
     case CreatorGuestOffers = 'advisor.creator.guest_offers';
     case CatalogSpecSources = 'knowledge_base.spec.source_kinds';
     case ShowTestPhotos = 'knowledge_base.photos.show_test';
+    case SpeciesPhotoMaxMb = 'knowledge_base.photos.max_mb';
     case SeoSitemapSections = 'seo.sitemap.sections';
     case ShopOrderDeadlines = 'shops.orders.deadlines';
     case ShopPaymentModes = 'shops.payments.modes';
@@ -429,6 +430,12 @@ enum SettingKey: string
                 true,
                 $bool,
                 'Pokazuj zdjęcia testowe na stronach publicznych (przed startem produkcyjnym wyłączyć)',
+                $knowledgeBase,
+            ],
+            self::SpeciesPhotoMaxMb => [
+                12,
+                ['value' => self::int(1, 1024)],
+                'Zdjęcia gatunków: maks. rozmiar (MB)',
                 $knowledgeBase,
             ],
             self::SeoSitemapSections => [
