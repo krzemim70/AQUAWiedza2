@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Route;
 /** Rząd 3 pulpitu `/admin`: 8 najnowszych zamówień bez danych kontaktowych klientów. */
 class LatestOrdersWidget extends TableWidget
 {
+    protected static ?bool $isLazyLoaded = false;
+
     protected static ?int $sort = 4;
 
     protected int|string|array $columnSpan = 'full';

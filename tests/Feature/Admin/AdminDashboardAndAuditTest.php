@@ -243,13 +243,14 @@ it('builds operator summary from module contracts and renders /admin widgets wit
         ->assertDontSee('TajnyNickKlienta')
         ->assertDontSee('609 111 222');
 
-    Livewire::test(FailedJobsWidget::class)
+    $failedJobs = Livewire::test(FailedJobsWidget::class)
         ->assertSee('Błąd przetwarzania importu')
         ->assertDontSee('TajnyPayloadSerializacji')
-        ->callTableAction('details', FailedJob::query()->firstOrFail())
-        ->assertSee($failedUuid)
-        ->assertSee('RuntimeException: Błąd przetwarzania importu')
-        ->assertDontSee('TajnyPayloadSerializacji');
+        ->mountTableAction('details', FailedJob::query()->firstOrFail());
+
+    expect($failedJobs->effects['partials']['action-modals'])
+        ->toContain($failedUuid, 'RuntimeException: Błąd przetwarzania importu')
+        ->not->toContain('TajnyPayloadSerializacji');
 
     $failedModel = FailedJob::query()->firstOrFail();
     expect(fn () => $failedModel->save())->toThrow(LogicException::class)

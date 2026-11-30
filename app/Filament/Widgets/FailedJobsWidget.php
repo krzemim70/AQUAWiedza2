@@ -15,6 +15,8 @@ use Illuminate\Support\Str;
 /** Rząd 4 pulpitu `/admin`: 10 ostatnich błędów kolejki (tylko do odczytu, bez surowego `payload`). */
 class FailedJobsWidget extends TableWidget
 {
+    protected static ?bool $isLazyLoaded = false;
+
     protected static ?int $sort = 5;
 
     protected int|string|array $columnSpan = 'full';

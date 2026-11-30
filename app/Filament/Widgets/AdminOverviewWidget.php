@@ -19,6 +19,8 @@ class AdminOverviewWidget extends StatsOverviewWidget
 {
     use InteractsWithPageFilters;
 
+    protected static ?bool $isLazyLoaded = false;
+
     protected static ?int $sort = 1;
 
     public static function canView(): bool
