@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Auth\AdminLogin;
+use App\Filament\PanelTheme;
 use App\Http\Middleware\AuthenticateAdmin;
 use App\Http\Middleware\RequireAdminTwoFactor;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -12,9 +13,7 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
 use Filament\Widgets\AccountWidget;
-use Filament\Widgets\FilamentInfoWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -28,7 +27,7 @@ class AdminPanelProvider extends PanelProvider
     {
         $requiresTwoFactor = (bool) config('auth.admin_requires_2fa');
 
-        return $panel
+        $panel = $panel
             ->default()
             ->id('admin')
             ->path('admin')
@@ -43,9 +42,6 @@ class AdminPanelProvider extends PanelProvider
             ->multiFactorAuthentication($requiresTwoFactor ? AppAuthentication::make()->recoverable() : [], isRequired: $requiresTwoFactor)
             ->multiFactorAuthenticationRequiredMiddlewareName(RequireAdminTwoFactor::class)
             ->persistentMiddleware([RequireAdminTwoFactor::class])
-            ->colors([
-                'primary' => Color::Amber,
-            ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
@@ -54,7 +50,6 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
                 AccountWidget::class,
-                FilamentInfoWidget::class,
             ])
             ->middleware([
                 EncryptCookies::class,
@@ -70,5 +65,7 @@ class AdminPanelProvider extends PanelProvider
                 AuthenticateAdmin::class,
                 AuthenticateSession::class,
             ], isPersistent: true);
+
+        return PanelTheme::apply($panel);
     }
 }

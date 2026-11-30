@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Domain\Shops\Models\Shop;
+use App\Filament\PanelTheme;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -10,7 +11,6 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
 use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -23,16 +23,17 @@ class ShopPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        return $panel
-
+        $panel = $panel
             ->id('shop')
             ->path('panel-sklepu')
             ->brandName('Aikwarium — panel sklepu')
+            ->navigationGroups([
+                'Sprzedaż',
+                'Analizy i opinie',
+                'Sklep',
+            ])
             ->login()
             ->tenant(Shop::class)
-            ->colors([
-                'primary' => Color::Amber,
-            ])
             ->discoverResources(in: app_path('Filament/Shop/Resources'), for: 'App\Filament\Shop\Resources')
             ->discoverPages(in: app_path('Filament/Shop/Pages'), for: 'App\Filament\Shop\Pages')
             ->pages([
@@ -56,5 +57,7 @@ class ShopPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
             ]);
+
+        return PanelTheme::apply($panel);
     }
 }
