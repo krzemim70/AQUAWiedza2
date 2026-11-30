@@ -18,7 +18,7 @@
 |---|---|---|
 | **Zakupy etap I** | pakiet 2: sprzedawcy z NIP, dane sprzedawcy przy ofercie, oświadczenie o gatunkach zakazanych; pakiet 3: cykl zamówienia z płatnością przy odbiorze, częściowa dostępność, terminy i wygaszanie (równolegle); potem pakiet 4: koszyk i ekrany klienta (zamiast instrukcji przelewu) | po scaleniu ustawień etapu I |
 | **Panel admina w stylu Demo Shop** (`20-panel-admina-styl.md`) | pakiet 1: motyw marki, powłoka, powiadomienia; pakiet 2: pulpit z widżetami i dziennik audytu; pakiet 3: kampanie i `/promocje` (równolegle); potem pakiet 4: zasoby (liczniki, wyszukiwanie globalne, zakładki, układ 2/3+1/3, filtry) i pakiet 5: panel sklepu | pakiety 4–5 po pakiecie 1 |
-| **Przygotowanie startu** (praca ludzi) | serwer/staging (HTTPS, produkcyjne `.env`, `APP_LOCALE=pl`, worker, harmonogram), monitoring i kopie z próbą odtworzenia, SMTP z SPF/DKIM/DMARC, klucze VAPID, limity wgrywania, dane firmy, regulamin i polityka prywatności z prawnikiem (w tym P2B, Omnibus, pouczenie o żywych zwierzętach), zatwierdzenie zdjęć | — |
+| **Przygotowanie startu** (praca ludzi) | serwer/staging (HTTPS, produkcyjne `.env`, `APP_LOCALE=pl`, worker, harmonogram), włączenie wymogu 2FA dla administratorów w `/admin/ustawienia` przed startem produkcyjnym, monitoring i kopie z próbą odtworzenia, SMTP z SPF/DKIM/DMARC, klucze VAPID, limity wgrywania, dane firmy, regulamin i polityka prywatności z prawnikiem (w tym P2B, Omnibus, pouczenie o żywych zwierzętach), zatwierdzenie zdjęć | — |
 
 **Start produkcyjny** po fali 1: pełna bramka na zintegrowanym kodzie, testy E2E na stagingu (gość, akwarysta, sklep, admin; telefon), próba odtworzenia kopii.
 

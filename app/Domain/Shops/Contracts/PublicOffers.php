@@ -113,6 +113,9 @@ class PublicOffers
     {
         // bez wyznaczalnej ceny odniesienia promocji nie oznaczamy: pokazujemy tylko cenę
         $labelled = $ref !== null && EffectivePrice::promoActive($o);
+        $shopAddress = filled($o->shop->address)
+            ? $o->shop->address
+            : trim($o->location->address.($o->location->city !== '' ? ', '.$o->location->city : ''), ', ');
 
         return new PublicOffer(
             $o->id, $o->area, $o->legacy_id, $o->variant, EffectivePrice::of($o), $o->free_qty, $o->valid_from, $o->valid_to,
@@ -125,6 +128,10 @@ class PublicOffers
             lookbackDays: $ref['days'] ?? 30,
             shopRatingAvg: $rating->average,
             shopRatingCount: $rating->count,
+            shopNip: $o->shop->nip,
+            shopAddress: $shopAddress !== '' ? $shopAddress : null,
+            shopContactEmail: $o->shop->contact_email,
+            shopContactPhone: $o->shop->contact_phone,
         );
     }
 }

@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Filament\Shop\Pages;
+
+use App\Domain\Shops\Access;
+use App\Domain\Shops\Actions\SaveShopCompanyProfile;
+use App\Domain\Shops\Data\ShopCompanyProfileData;
+use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\ShopTermsVersion;
+use App\Filament\Shop\Support;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\HtmlString;
+use Illuminate\Validation\ValidationException;
+use UnitEnum;
+
+/**
+ * Dane firmy, kontakt dla kupujących oraz oświadczenia właściciela sklepu.
+ *
+ * @property-read Schema $form
+ */
+class CompanyProfile extends Page
+{
+    protected static ?string $title = 'Dane firmy i oświadczenia';
+
+    protected static ?string $navigationLabel = 'Dane firmy i oświadczenia';
+
+    protected static ?string $slug = 'dane-firmy';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Sklep';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingOffice2;
+
+    protected static ?int $navigationSort = 1;
+
+    protected string $view = 'filament.shop.pages.company-profile';
+
+    /** @var array<string, mixed>|null */
+    public ?array $data = [];
+
+    public static function canAccess(): bool
+    {
+        return app(Access::class)->isOwner(Support::user(), Support::shop()->id);
+    }
+
+    public function mount(): void
+    {
+        $this->fillFromShop(Support::shop());
+    }
+
+    public function defaultForm(Schema $schema): Schema
+    {
+        return $schema->statePath('data');
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            Section::make('Dane podmiotu')
+                ->description('Zmiana nazwy firmy lub numeru NIP wymaga kontaktu z administratorem.')
+                ->columns(2)
+                ->schema([
+                    TextInput::make('name')->label('Nazwa firmy')->disabled()->dehydrated(false),
+                    TextInput::make('nip')->label('NIP')->disabled()->dehydrated(false),
+                ]),
+            Section::make('Siedziba i kontakt dla kupujących')
+                ->description('Dane wyświetlane przy ofertach i w koszyku zgodnie z obowiązkami informacyjnymi sprzedawcy.')
+                ->schema([
+                    TextInput::make('address')->label('Adres siedziby')->required()->maxLength(255),
+                    TextInput::make('contact_email')->label('E-mail kontaktowy')->email()->required()->maxLength(254),
+                    TextInput::make('contact_phone')->label('Telefon kontaktowy')->tel()->required()->maxLength(32)
+                        ->rule('regex:/^[0-9 +()-]{7,32}$/')
+                        ->validationMessages(['regex' => 'Podaj numer telefonu (cyfry, spacje, + i -).']),
+                ]),
+            Section::make('Oświadczenia i regulamin')
+                ->schema([
+                    Checkbox::make('declare_prohibited_species')
+                        ->label('Oświadczam, że prowadzę działalność gospodarczą pod podanym numerem NIP i zobowiązuję się nie wystawiać w serwisie gatunków zakazanych (w tym inwazyjnych gatunków obcych IGO oraz gatunków chronionych bez wymaganych zezwoleń).')
+                        ->accepted()
+                        ->validationMessages(['accepted' => 'Wymagane jest potwierdzenie oświadczenia o gatunkach zakazanych.'])
+                        ->helperText(function (): string {
+                            $declaredAt = Support::shop()->prohibited_species_declared_at;
+                            if ($declaredAt === null) {
+                                return 'Wymagane potwierdzenie.';
+                            }
+
+                            return 'Złożono: '.$declaredAt->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i');
+                        }),
+                    Checkbox::make('accept_shop_terms')
+                        ->label(function (): HtmlString|string {
+                            $current = ShopTermsVersion::currentAt();
+                            if ($current === null) {
+                                return 'Akceptuję Regulamin dla Sklepów';
+                            }
+
+                            return new HtmlString('Akceptuję aktualny <a href="'.e(route('shops.terms.show')).'" target="_blank" rel="noopener" class="underline">Regulamin dla Sklepów</a> (wersja '.e($current->version).')');
+                        })
+                        ->visible(fn (): bool => ShopTermsVersion::currentAt() !== null)
+                        ->helperText(function (): ?string {
+                            $current = ShopTermsVersion::currentAt();
+                            if ($current === null) {
+                                return null;
+                            }
+
+                            $shop = Support::shop();
+                            if ($shop->shop_terms_version === $current->version && $shop->shop_terms_accepted_at !== null) {
+                                return 'Zaakceptowano wersję '.$shop->shop_terms_version.' ('.$shop->shop_terms_accepted_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i').').';
+                            }
+
+                            return 'Wymagana akceptacja obowiązującej wersji '.$current->version.'.';
+                        }),
+                ]),
+        ]);
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            Form::make([EmbeddedSchema::make('form')])
+                ->id('form')
+                ->livewireSubmitHandler('save')
+                ->footer([
+                    Actions::make([
+                        Action::make('save')
+                            ->label('Zapisz dane firmy')
+                            ->submit('save'),
+                    ]),
+                ]),
+        ]);
+    }
+
+    public function save(): void
+    {
+        $data = $this->form->getState();
+
+        try {
+            $shop = app(SaveShopCompanyProfile::class)->handle(
+                Support::user(),
+                Support::shop(),
+                new ShopCompanyProfileData(
+                    address: (string) ($data['address'] ?? ''),
+                    contactEmail: (string) ($data['contact_email'] ?? ''),
+                    contactPhone: (string) ($data['contact_phone'] ?? ''),
+                    declareProhibitedSpecies: (bool) ($data['declare_prohibited_species'] ?? false),
+                    acceptShopTerms: (bool) ($data['accept_shop_terms'] ?? false),
+                ),
+            );
+        } catch (ValidationException $e) {
+            foreach ($e->errors() as $key => $messages) {
+                $this->addError("data.{$key}", implode(' ', $messages));
+            }
+
+            return;
+        } catch (AuthorizationException $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+
+            return;
+        }
+
+        $this->fillFromShop($shop);
+
+        Notification::make()
+            ->title('Zapisano dane firmy i oświadczenia.')
+            ->success()
+            ->send();
+    }
+
+    private function fillFromShop(Shop $shop): void
+    {
+        $currentTerms = ShopTermsVersion::currentAt();
+
+        $this->form->fill([
+            'name' => $shop->name,
+            'nip' => $shop->nip,
+            'address' => $shop->address ?? '',
+            'contact_email' => $shop->contact_email ?? '',
+            'contact_phone' => $shop->contact_phone ?? '',
+            'declare_prohibited_species' => $shop->prohibited_species_declared_at !== null,
+            'accept_shop_terms' => $currentTerms !== null
+                && $shop->shop_terms_version === $currentTerms->version
+                && $shop->shop_terms_accepted_at !== null,
+        ]);
+    }
+}

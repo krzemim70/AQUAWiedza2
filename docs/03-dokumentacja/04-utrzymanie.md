@@ -44,7 +44,7 @@ Godzina codziennych wywołań harmonogramu to północ strefy aplikacji (UTC). D
 | Indeksowanie | `APP_INDEXABLE=true` dla wdrożenia przeznaczonego do indeksowania. Na stagingu ustaw jawnie `false`, zwłaszcza przy `APP_ENV=production`. Przy `false` aplikacja zwraca `X-Robots-Tag: noindex` i `Disallow: /` w robots. Panele dostają `noindex` także na produkcji indeksowanej. |
 | Import CSV | W konfiguracji PHP serwera ustaw `upload_max_filesize = 12M` i `post_max_size = 13M`, a na serwerze WWW odpowiedni limit żądania, np. `client_max_body_size 13m;` dla nginx. Limity aplikacji nadal wynikają z `shops.import.csv`. |
 | CSP | Middleware wysyła `Content-Security-Policy-Report-Only` dla odpowiedzi poza ścieżkami API. To tryb raportowania bez blokowania. Nagłówek nie wskazuje odbiornika raportów. |
-| Administrator | Panel używa osobnego guarda i wymusza dwuskładnikowe logowanie aplikacją uwierzytelniającą z kodami odzyskiwania. `ADMIN_REQUIRE_2FA=false` działa wyłącznie w `APP_ENV=local`. |
+| Administrator | Panel używa osobnego guarda i obsługuje logowanie aplikacją uwierzytelniającą z kodami odzyskiwania. Przed startem produkcyjnym włącz w `/admin/ustawienia` wymóg 2FA dla administratorów. Konta ze skonfigurowanym 2FA podają kod także przy wyłączonym wymogu. |
 
 ## Kopie i monitoring
 

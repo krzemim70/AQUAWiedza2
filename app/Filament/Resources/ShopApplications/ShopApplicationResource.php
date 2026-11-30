@@ -66,6 +66,8 @@ class ShopApplicationResource extends Resource
                 TextColumn::make('user.email')->label('E-mail właściciela'),
                 TextColumn::make('phone')->label('Telefon'),
                 TextColumn::make('address')->label('Adres'),
+                TextColumn::make('prohibited_species_declared_at')->label('Oświadczenie NIP/IGO')->dateTime('d.m.Y H:i')->timezone((string) config('app.display_timezone'))->placeholder('Brak'),
+                TextColumn::make('shop_terms_version')->label('Regulamin')->placeholder('—'),
                 TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (string $state) => self::statuses()[$state] ?? $state),
                 TextColumn::make('decision_reason')->label('Uzasadnienie')->placeholder('—'),
                 TextColumn::make('created_at')->label('Zgłoszono')->dateTime()->timezone((string) config('app.display_timezone')),

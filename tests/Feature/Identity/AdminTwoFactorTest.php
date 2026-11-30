@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Settings\SettingKey;
 use App\Filament\Auth\AdminLogin;
+use App\Filament\Pages\SettingsPage;
 use App\Models\User;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
@@ -8,12 +10,11 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 
 beforeEach(function () {
-    $panel = Filament::getPanel('admin');
-    expect($panel->isMultiFactorAuthenticationRequired())->toBeTrue();
-    Filament::setCurrentPanel($panel);
+    Filament::setCurrentPanel('admin');
 });
 
-it('requires an administrator who signed in with only a password to set up two-factor authentication', function () {
+it('allows optional two-factor setup and enforces the setting immediately after it is enabled in the panel', function () {
+    $this->travelTo(now()->startOfMinute());
     $admin = User::factory()->admin()->create();
 
     Livewire::test(AdminLogin::class)
@@ -21,9 +22,25 @@ it('requires an administrator who signed in with only a password to set up two-f
         ->call('authenticate')
         ->assertRedirect();
 
-    $setupUrl = Filament::getSetUpRequiredMultiFactorAuthenticationUrl();
+    $setupUrl = '/admin/multi-factor-authentication/set-up';
+    $profileUrl = route('filament.admin.auth.profile');
+    $this->get('/admin')->assertOk();
+    $this->get($setupUrl)->assertOk()->assertSee('Skonfiguruj uwierzytelnianie dwuskładnikowe');
+    $this->get($profileUrl)->assertOk()->assertSee('Aplikacja uwierzytelniająca');
+
+    $key = SettingKey::AdminTwoFactorRequired;
+    $this->get('/admin/ustawienia')->assertOk()->assertSee($key->label())->assertSee('Włącz przed uruchomieniem produkcyjnym.');
+    Livewire::test(SettingsPage::class)
+        ->callTableAction('change', $key->value, [
+            'value' => true,
+            'effective_from' => now()->timezone((string) config('app.display_timezone'))->format('Y-m-d H:i'),
+            'reason' => 'Przygotowanie startu',
+        ])
+        ->assertHasNoTableActionErrors();
+
     $this->get('/admin')->assertRedirect($setupUrl);
     $this->get('/admin/uzytkownicy')->assertRedirect($setupUrl);
+    $this->get($profileUrl)->assertRedirect($setupUrl);
     $this->get($setupUrl)->assertOk()->assertSee('Skonfiguruj uwierzytelnianie dwuskładnikowe');
 
     $admin->saveAppAuthenticationSecret(AppAuthentication::make()->generateSecret());

@@ -29,7 +29,7 @@ function shopForm(array $over = []): array
 {
     return regForm([
         'company_name' => 'Akwa Sp. z o.o.', 'nip' => '526-025-02-74', 'address' => 'Długa 1, 00-001 Warszawa',
-        'phone' => '+48 600 100 200', ...$over,
+        'phone' => '+48 600 100 200', 'prohibited_species' => '1', 'shop_terms' => '1', ...$over,
     ]);
 }
 
@@ -101,6 +101,15 @@ it('requires terms, privacy acknowledgement and adult confirmation', function (s
     $this->post('/rejestracja/akwarysta', regForm([$field => '']))->assertSessionHasErrors($field);
     expect(User::count())->toBe(0);
 })->with(['terms', 'privacy', 'adult']);
+
+it('requires prohibited species declaration and shop terms with Polish field names when registering a shop', function (string $field, string $label) {
+    $this->post('/rejestracja/sklep', shopForm([$field => '']))
+        ->assertSessionHasErrors([$field => "Pole {$label} musi zostać zaakceptowane."]);
+    expect(User::count())->toBe(0);
+})->with([
+    'prohibited_species' => ['prohibited_species', 'oświadczenie o gatunkach zakazanych'],
+    'shop_terms' => ['shop_terms', 'regulamin dla sklepów'],
+]);
 
 it('requires terms and respects the minimum password length from settings', function () {
     $this->post('/rejestracja/akwarysta', regForm(['terms' => '']))->assertSessionHasErrors('terms');

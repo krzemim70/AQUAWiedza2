@@ -53,7 +53,8 @@ class SettingsPage extends Page implements HasTable
             ->paginated(false)
             ->columns([
                 TextColumn::make('group')->label('Grupa'),
-                TextColumn::make('label')->label('Ustawienie')->description(fn (array $record) => $record['key']),
+                TextColumn::make('label')->label('Ustawienie')
+                    ->description(fn (array $record) => SettingKey::from($record['key'])->description() ?? $record['key']),
                 TextColumn::make('value')->label('Wartość')->html(),
                 TextColumn::make('next')->label('Zaplanowana zmiana')->html()->placeholder('—'),
             ])

@@ -36,5 +36,9 @@ final readonly class PublicOffer
         public ?int $lowestPriorGrosze = null,
         public bool $lowestPriorSinceStart = false,
         public int $lookbackDays = 30,
+        public string $shopNip = '',
+        public ?string $shopAddress = null,
+        public ?string $shopContactEmail = null,
+        public ?string $shopContactPhone = null,
     ) {}
 }

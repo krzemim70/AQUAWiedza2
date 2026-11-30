@@ -4,7 +4,7 @@
     @forelse ($offers as $offer)
         @if ($loop->first)<ul class="offer-list m-0 list-none divide-y divide-line p-0">@endif
         <li class="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div>
+            <div class="min-w-0 flex-1">
                 <strong>{{ $offer->shopName }}, {{ $offer->locationName }} ({{ $offer->locationCity }})</strong>
                 <x-shop-rating :average="$offer->shopRatingAvg" :count="$offer->shopRatingCount"
                     :shop-id="$offer->shopId" :shop-name="$offer->shopName" />
@@ -20,6 +20,7 @@
                     </span>
                 </div>
                 <small>Oferta ważna do {{ $offer->validTo->timezone(config('app.display_timezone'))->format('d.m.Y') }}</small>
+                <x-seller-omnibus-card :offer="$offer" />
             </div>
             @if ($canCart && $offer->freeQty > 0)
                 <form method="POST" action="{{ route('cart.add') }}" class="flex flex-wrap items-end gap-2">
