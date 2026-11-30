@@ -54,7 +54,7 @@ class ListCampaigns extends ListRecords
             'active' => Tab::make('Trwające')
                 ->badge($active)
                 ->badgeColor('success')
-                ->modifyQueryUsing(fn (Builder $query) => $query->active()),
+                ->modifyQueryUsing(fn (Builder $query) => (new Campaign)->scopeActive($query)),
             'upcoming' => Tab::make('Zaplanowane')
                 ->badge($upcoming)
                 ->badgeColor('info')

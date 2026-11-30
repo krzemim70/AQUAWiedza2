@@ -78,7 +78,7 @@ class PromotionsController
                 $filterCity = $trimmed;
             }
         } else {
-            $userCity = trim((string) ($request->user()?->city ?? ''));
+            $userCity = trim((string) ($request->user()->city ?? ''));
             if ($userCity !== '') {
                 $filterCity = $userCity;
             }
