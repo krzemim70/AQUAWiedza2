@@ -7,6 +7,10 @@ use App\Domain\KnowledgeBase\Data\UploadSpeciesPhotoData;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\Psr7\Exception\MalformedUriException;
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
@@ -14,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Psr\Http\Message\UriInterface;
 use Throwable;
 
 /** Pobiera zdjęcie gatunku z zewnętrznego adresu URL, sprawdza typ i rozmiar oraz zapisuje lokalnie. */
@@ -49,7 +54,7 @@ class ImportSpeciesPhotoFromUrl
             'source_url' => $sourceUrl,
             'is_test' => $data->isTest,
         ], [
-            'image_url' => ['required', 'string', 'max:512', 'url'],
+            'image_url' => ['required', 'string', 'max:512', 'url:http,https'],
             'author' => [$data->isTest ? 'nullable' : 'required', 'string', 'max:255'],
             'licence' => [$data->isTest ? 'nullable' : 'required', 'string', 'max:255'],
             'source_url' => ['nullable', 'string', 'max:512'],
@@ -65,7 +70,13 @@ class ImportSpeciesPhotoFromUrl
         $maxMb = is_numeric($rawMaxMb) ? max(1, (int) $rawMaxMb) : 12;
         $maxBytes = $maxMb * 1024 * 1024;
 
-        $response = $this->download($imageUrl);
+        try {
+            $response = $this->download($imageUrl, $maxBytes);
+        } catch (MalformedUriException) {
+            throw ValidationException::withMessages([
+                'image_url' => ['Podaj poprawny adres URL zdjęcia.'],
+            ]);
+        }
 
         $contentLength = $response->header('Content-Length');
         if ($contentLength !== '' && is_numeric($contentLength) && (int) $contentLength > $maxBytes) {
@@ -134,21 +145,33 @@ class ImportSpeciesPhotoFromUrl
         }
     }
 
-    private function download(string $url): Response
+    private function download(string $url, int $maxBytes): Response
     {
-        $currentUrl = $url;
+        $uri = new Uri($url);
 
         for ($redirects = 0; $redirects <= self::MAX_REDIRECTS; $redirects++) {
-            $this->assertSafeUrl($currentUrl);
+            $ip = $this->publicAddress($uri);
+            $address = str_contains($ip, ':') ? '['.$ip.']' : $ip;
+            $tooLarge = false;
 
             try {
                 $response = Http::timeout(self::TIMEOUT_SECONDS)
                     ->connectTimeout(5)
-                    ->withOptions(['allow_redirects' => false])
-                    ->get($currentUrl);
+                    ->setHandler(new CurlHandler)
+                    ->withOptions([
+                        'allow_redirects' => false,
+                        'proxy' => '',
+                        'decode_content' => false,
+                        // Połączenie używa sprawdzonego IP, a TLS nadal sprawdza nazwę z URL.
+                        'curl' => [CURLOPT_CONNECT_TO => ['::'.$address.':']],
+                        'progress' => static function (int $total, int $received) use ($maxBytes, &$tooLarge): bool {
+                            return $tooLarge = max($total, $received) > $maxBytes;
+                        },
+                    ])
+                    ->get((string) $uri);
             } catch (Throwable) {
                 throw ValidationException::withMessages([
-                    'image_url' => ['Nie udało się pobrać zdjęcia.'],
+                    'image_url' => [$tooLarge ? 'Plik jest za duży.' : 'Nie udało się pobrać zdjęcia.'],
                 ]);
             }
 
@@ -160,7 +183,7 @@ class ImportSpeciesPhotoFromUrl
                     ]);
                 }
 
-                $currentUrl = self::resolveRedirectUrl($currentUrl, $location);
+                $uri = UriResolver::resolve($uri, new Uri($location));
 
                 continue;
             }
@@ -179,60 +202,43 @@ class ImportSpeciesPhotoFromUrl
         ]);
     }
 
-    private function assertSafeUrl(string $url): void
+    private function publicAddress(UriInterface $uri): string
     {
-        $parts = parse_url($url);
-        if (! is_array($parts)) {
+        if ($uri->getUserInfo() !== '') {
             throw ValidationException::withMessages([
                 'image_url' => ['Podaj poprawny adres URL zdjęcia.'],
             ]);
         }
 
-        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-        if (! in_array($scheme, ['http', 'https'], true)) {
+        if (! in_array($uri->getScheme(), ['http', 'https'], true)) {
             throw ValidationException::withMessages([
                 'image_url' => ['Dozwolone są wyłącznie adresy http lub https.'],
             ]);
         }
 
-        $rawHost = (string) ($parts['host'] ?? '');
-        $host = trim($rawHost, '[]');
-        $normalizedHost = rtrim(strtolower($host), '.');
+        $host = rtrim(trim($uri->getHost(), '[]'), '.');
 
-        if ($normalizedHost === '' || $normalizedHost === 'localhost' || str_ends_with($normalizedHost, '.localhost')) {
+        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost')) {
             throw ValidationException::withMessages([
                 'image_url' => ['Adres lokalny lub prywatny jest niedozwolony.'],
             ]);
         }
 
-        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-            if (! self::isPublicIp($host)) {
-                throw ValidationException::withMessages([
-                    'image_url' => ['Adres lokalny lub prywatny jest niedozwolony.'],
-                ]);
-            }
+        $ips = filter_var($host, FILTER_VALIDATE_IP) !== false
+            ? [$host]
+            : $this->resolveHostIps($host);
 
-            return;
-        }
-
-        $long = ip2long($host);
-        if ($long !== false) {
-            if (! self::isPublicIp(long2ip($long))) {
-                throw ValidationException::withMessages([
-                    'image_url' => ['Adres lokalny lub prywatny jest niedozwolony.'],
-                ]);
-            }
-
-            return;
-        }
-
-        foreach ($this->resolveHostIps($normalizedHost) as $ip) {
+        foreach ($ips as $ip) {
             if (! self::isPublicIp($ip)) {
                 throw ValidationException::withMessages([
                     'image_url' => ['Adres lokalny lub prywatny jest niedozwolony.'],
                 ]);
             }
         }
+
+        return $ips[0] ?? throw ValidationException::withMessages([
+            'image_url' => ['Nie udało się pobrać zdjęcia.'],
+        ]);
     }
 
     /** @return list<string> */
@@ -276,51 +282,11 @@ class ImportSpeciesPhotoFromUrl
             return $mappedIpv4 !== false && self::isPublicIp($mappedIpv4);
         }
 
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-            return false;
-        }
+        // Dopuszczamy adresy unicast, z pominięciem m.in. prefiksów translacji IPv6.
+        $firstOctet = ord($packed[0]);
+        $isUnicast = strlen($packed) === 4 ? $firstOctet < 224 : ($firstOctet & 0xE0) === 0x20;
 
-        // Zakres CGNAT 100.64.0.0/10 (RFC 6598)
-        if (strlen($packed) === 4) {
-            $firstOctet = ord($packed[0]);
-            $secondOctet = ord($packed[1]);
-            if ($firstOctet === 100 && $secondOctet >= 64 && $secondOctet <= 127) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static function resolveRedirectUrl(string $baseUrl, string $location): string
-    {
-        if (preg_match('/^https?:\/\//i', $location) === 1) {
-            return $location;
-        }
-
-        $base = parse_url($baseUrl);
-        if (! is_array($base) || ! isset($base['scheme'], $base['host'])) {
-            return $location;
-        }
-
-        $scheme = $base['scheme'];
-        $host = $base['host'];
-        $port = isset($base['port']) ? ':'.$base['port'] : '';
-
-        if (str_starts_with($location, '//')) {
-            return $scheme.':'.$location;
-        }
-
-        $origin = $scheme.'://'.$host.$port;
-        if (str_starts_with($location, '/')) {
-            return $origin.$location;
-        }
-
-        $basePath = $base['path'] ?? '/';
-        $pos = strrpos($basePath, '/');
-        $dir = $pos === false ? '/' : substr($basePath, 0, $pos + 1);
-
-        return $origin.$dir.$location;
+        return $isUnicast && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
     }
 
     private static function normalize(?string $value): ?string
