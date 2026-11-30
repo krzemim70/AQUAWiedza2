@@ -39,7 +39,7 @@ class GrantActivationException
             $exception = $shop->activationExceptions()->create([
                 'effective_from' => $from, 'effective_to' => $to, 'reason' => $reason, 'granted_by' => $admin->id,
             ]);
-            activity()->performedOn($shop)->causedBy($admin)->withProperties(['reason' => $reason])->log('activation exception granted');
+            activity()->performedOn($shop)->causedBy($admin)->withProperties(['reason' => $reason])->log('Przyznano odstępstwo od progu aktywacji sklepu.');
             $this->evaluate->handle($shop);
 
             return $exception;

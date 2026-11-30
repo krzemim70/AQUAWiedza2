@@ -25,7 +25,7 @@ class UpdateDescription
                 ['record_id' => $record->id],
                 ['body' => trim($body), 'source_ref' => $sourceRef, 'edited_by' => $actor->id, 'edited_at' => now()],
             );
-            activity()->performedOn($record)->causedBy($actor)->log('catalog description edited');
+            activity()->performedOn($record)->causedBy($actor)->log('Zaktualizowano opis rekordu katalogu.');
 
             return $description;
         });

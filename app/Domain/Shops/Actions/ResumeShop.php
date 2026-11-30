@@ -33,7 +33,7 @@ class ResumeShop
             }
 
             $shop->forceFill(['state' => $shop->activated_at ? ShopState::Active : ShopState::Preparation])->save();
-            activity()->performedOn($shop)->causedBy($admin)->withProperties(['reason' => $reason])->log('shop resumed');
+            activity()->performedOn($shop)->causedBy($admin)->withProperties(['reason' => $reason])->log('Wznowiono działalność sklepu.');
 
             return $this->evaluate->handle($shop);
         });

@@ -31,7 +31,7 @@ class SavePhoto
             $verified = (bool) ($data['verified'] ?? false);
             $verifiedAt = $verified ? ($photo->verified_at ?? now()) : null;
             $photo->fill($data)->fill(['verified' => $verified, 'verified_at' => $verifiedAt])->save();
-            activity()->performedOn($record)->causedBy($actor)->withProperties(['photo' => $photo->id])->log('catalog photo saved');
+            activity()->performedOn($record)->causedBy($actor)->withProperties(['photo' => $photo->id])->log('Zapisano metadane zdjęcia katalogu.');
 
             return $photo;
         });

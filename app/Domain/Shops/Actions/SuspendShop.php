@@ -27,7 +27,7 @@ class SuspendShop
             }
 
             $shop->forceFill(['state' => ShopState::Suspended])->save();
-            activity()->performedOn($shop)->causedBy($admin)->withProperties(['reason' => $reason])->log('shop suspended');
+            activity()->performedOn($shop)->causedBy($admin)->withProperties(['reason' => $reason])->log('Wstrzymano sklep.');
 
             return $shop;
         });

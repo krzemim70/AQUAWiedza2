@@ -39,7 +39,7 @@ class ChangeSetting
 
             activity()->causedBy($data->actor)->performedOn($version)
                 ->withProperties(['key' => $data->key->value, 'old' => $old, 'new' => $data->value])
-                ->log('setting changed');
+                ->log('Zmieniono ustawienie systemowe.');
 
             SettingChanged::dispatch($version);
 

@@ -52,7 +52,7 @@ class ActivateBatch
             $batch->update(['state' => Batch::ACTIVE, 'active_slot' => 1, 'activated_at' => now()]);
 
             activity()->performedOn($batch)->causedBy($by)
-                ->withProperties(['previous' => $previous?->id])->log('catalog batch activated');
+                ->withProperties(['previous' => $previous?->id])->log('Aktywowano partię katalogu.');
             $this->checkWaterHintEvidence($batch, $by);
             $disabledVerified = $this->checkRecordSpecQuotes($batch, $by);
             DB::afterCommit(function () use ($batch, $disabledVerified): void {
