@@ -249,27 +249,38 @@ class ExportCreatorBundle
      */
     private function exportFauna(FaunaRecord $record, ?array $thumb, array $tankTypeIndex): array
     {
-        return [
+        $payload = [
             'id' => $record->id,
             'name' => $record->name,
-            'latin' => $record->latinName,
-            'search' => Catalog::fold(trim("{$record->name} {$record->latinName} {$record->id}")),
-            'thumb' => $thumb !== null ? $thumb['url'] : null,
-            'thumbIsTest' => $thumb !== null && $thumb['is_test'],
-            'thumbShopName' => $thumb['shop_name'] ?? null,
             'kind' => $record->kind,
             'size' => $record->size?->index(),
             'temp' => $record->temperature?->index(),
             'ph' => array_map(fn (PhBand $b) => $b->index(), $record->ph),
-            'unknownPh' => $record->hasUnknownPhBand,
             'tankSizes' => array_map(fn (TankBand $b) => $b->index(), $record->tankSizes),
-            'anySize' => $record->anyTankSize,
             'tankTypes' => $this->mapTankTypes($record->tankTypes, $tankTypeIndex),
-            'anyType' => in_array('Wszystkie', $record->tankTypes, true),
             'temperament' => $record->temperament?->index(),
             'zone' => $record->zone?->index(),
-            'discrepancies' => $this->faunaDiscrepancies($record),
         ];
+
+        if ($record->latinName !== '') {
+            $payload['latin'] = $record->latinName;
+        }
+        if ($record->hasUnknownPhBand) {
+            $payload['unknownPh'] = true;
+        }
+        if ($record->anyTankSize) {
+            $payload['anySize'] = true;
+        }
+        if (in_array('Wszystkie', $record->tankTypes, true)) {
+            $payload['anyType'] = true;
+        }
+
+        $discrepancies = $this->faunaDiscrepancies($record);
+        if ($discrepancies !== []) {
+            $payload['discrepancies'] = $discrepancies;
+        }
+
+        return $this->withThumb($payload, $thumb);
     }
 
     /**
@@ -317,23 +328,27 @@ class ExportCreatorBundle
      */
     private function exportFlora(CatalogEntry $entry, FloraRecord $record, ?array $thumb, array $tankTypeIndex): array
     {
-        return [
+        $payload = $this->withNonEmptyStrings([
             'id' => $record->id,
             'name' => $record->name,
-            'latin' => $record->latinName,
-            'search' => Catalog::fold(trim("{$record->name} {$record->latinName} {$record->id}")),
-            'thumb' => $thumb !== null ? $thumb['url'] : null,
-            'thumbIsTest' => $thumb !== null && $thumb['is_test'],
-            'thumbShopName' => $thumb['shop_name'] ?? null,
             'co2' => $record->co2?->index(),
+            'tankSizes' => array_map(fn (TankBand $b) => $b->index(), $record->tankSizes),
+            'tankTypes' => $this->mapTankTypes($record->tankTypes, $tankTypeIndex),
+        ], [
+            'latin' => $record->latinName,
             'difficulty' => trim($entry->fields['Trudność'] ?? ''),
             'plantZone' => trim($entry->fields['Strefa'] ?? ''),
             'plantSize' => trim($entry->fields['Wielkość'] ?? ''),
-            'tankSizes' => array_map(fn (TankBand $b) => $b->index(), $record->tankSizes),
-            'anySize' => $record->anyTankSize,
-            'tankTypes' => $this->mapTankTypes($record->tankTypes, $tankTypeIndex),
-            'anyType' => in_array('Wszystkie', $record->tankTypes, true),
-        ];
+        ]);
+
+        if ($record->anyTankSize) {
+            $payload['anySize'] = true;
+        }
+        if (in_array('Wszystkie', $record->tankTypes, true)) {
+            $payload['anyType'] = true;
+        }
+
+        return $this->withThumb($payload, $thumb);
     }
 
     private function floraRecordFromEntry(CatalogEntry $entry): FloraRecord
@@ -356,33 +371,34 @@ class ExportCreatorBundle
      */
     private function exportEquipment(CatalogEntry $entry, ?array $thumb, array $tankTypeIndex): array
     {
-        $producer = trim($entry->fields['producent'] ?? '');
-        $brand = trim($entry->fields['Marka'] ?? '');
-        $kind = trim($entry->fields['rodzaj'] ?? '');
         $sizes = $entry->values['WielkośćAkwarium'] ?? [];
         $types = $entry->values['TypAkwarium'] ?? [];
 
-        return [
+        $payload = $this->withNonEmptyStrings([
             'id' => $entry->id,
             'name' => $entry->name,
-            'brand' => $brand,
-            'producer' => $producer,
             'category' => trim($entry->fields['kategoria_glowna'] ?? ''),
-            'kind' => $kind,
-            'level' => trim($entry->fields['Poziom_doświadczenia'] ?? ''),
-            'shortDesc' => trim($entry->fields['opis_krotki'] ?? ''),
-            'search' => Catalog::fold(trim(implode(' ', array_filter([$entry->name, $producer, $brand, $kind, $entry->id])))),
-            'thumb' => $thumb !== null ? $thumb['url'] : null,
-            'thumbIsTest' => $thumb !== null && $thumb['is_test'],
-            'thumbShopName' => $thumb['shop_name'] ?? null,
             'tankSizes' => array_values(array_map(
                 fn (TankBand $b) => $b->index(),
                 array_filter(array_map(TankBand::fromLabel(...), $sizes)),
             )),
-            'anySize' => in_array('Wszystkie', $sizes, true),
             'tankTypes' => $this->mapTankTypes($types, $tankTypeIndex),
-            'anyType' => in_array('Wszystkie', $types, true),
-        ];
+        ], [
+            'brand' => trim($entry->fields['Marka'] ?? ''),
+            'producer' => trim($entry->fields['producent'] ?? ''),
+            'kind' => trim($entry->fields['rodzaj'] ?? ''),
+            'level' => trim($entry->fields['Poziom_doświadczenia'] ?? ''),
+            'shortDesc' => trim($entry->fields['opis_krotki'] ?? ''),
+        ]);
+
+        if (in_array('Wszystkie', $sizes, true)) {
+            $payload['anySize'] = true;
+        }
+        if (in_array('Wszystkie', $types, true)) {
+            $payload['anyType'] = true;
+        }
+
+        return $this->withThumb($payload, $thumb);
     }
 
     /**
@@ -391,25 +407,52 @@ class ExportCreatorBundle
      */
     private function exportCare(CatalogEntry $entry, ?array $thumb): array
     {
-        $producer = trim($entry->fields['producent'] ?? '');
-        $brand = trim($entry->fields['Marka'] ?? '');
-        $taskKind = trim($entry->fields['rodzaj_zadania'] ?? '');
-        $domain = trim($entry->fields['obszar'] ?? '');
-
-        return [
+        $payload = $this->withNonEmptyStrings([
             'id' => $entry->id,
             'name' => $entry->name,
-            'brand' => $brand,
-            'producer' => $producer,
+        ], [
+            'brand' => trim($entry->fields['Marka'] ?? ''),
+            'producer' => trim($entry->fields['producent'] ?? ''),
             'taskCategory' => trim($entry->fields['kategoria_zadania'] ?? ''),
-            'taskKind' => $taskKind,
-            'domain' => $domain,
+            'taskKind' => trim($entry->fields['rodzaj_zadania'] ?? ''),
+            'domain' => trim($entry->fields['obszar'] ?? ''),
             'desc' => trim($entry->fields['opis'] ?? ''),
-            'search' => Catalog::fold(trim(implode(' ', array_filter([$entry->name, $producer, $brand, $taskKind, $domain, $entry->id])))),
-            'thumb' => $thumb !== null ? $thumb['url'] : null,
-            'thumbIsTest' => $thumb !== null && $thumb['is_test'],
-            'thumbShopName' => $thumb['shop_name'] ?? null,
-        ];
+        ]);
+
+        return $this->withThumb($payload, $thumb);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, string>  $fields
+     * @return array<string, mixed>
+     */
+    private function withNonEmptyStrings(array $payload, array $fields): array
+    {
+        foreach ($fields as $key => $value) {
+            if ($value !== '') {
+                $payload[$key] = $value;
+            }
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array{url: string, is_test: bool, shop_name: string|null}|null  $thumb
+     * @return array<string, mixed>
+     */
+    private function withThumb(array $payload, ?array $thumb): array
+    {
+        $payload['thumb'] = $thumb !== null ? $thumb['url'] : null;
+        $payload['thumbIsTest'] = $thumb !== null && $thumb['is_test'];
+        $shopName = $thumb['shop_name'] ?? null;
+        if ($shopName !== null && $shopName !== '') {
+            $payload['thumbShopName'] = $shopName;
+        }
+
+        return $payload;
     }
 
     /**

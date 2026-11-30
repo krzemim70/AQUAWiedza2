@@ -324,8 +324,18 @@ function aquariumCreator(config = {}) {
                 this.bundle = data;
 
                 const index = {};
+                const searchFields = {
+                    fauna: (rec) => [rec.name, rec.latin, rec.id],
+                    flora: (rec) => [rec.name, rec.latin, rec.id],
+                    equipment: (rec) => [rec.name, rec.producer, rec.brand, rec.kind, rec.id],
+                    care: (rec) => [rec.name, rec.producer, rec.brand, rec.taskKind, rec.domain, rec.id],
+                };
                 for (const area of ['fauna', 'flora', 'equipment', 'care']) {
+                    const fieldsFor = searchFields[area];
                     for (const rec of data[area] ?? []) {
+                        if (!rec.search) {
+                            rec.search = foldText(fieldsFor(rec).filter(Boolean).join(' '));
+                        }
                         index[`${area}:${rec.id}`] = rec;
                     }
                 }

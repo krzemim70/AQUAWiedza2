@@ -53,7 +53,7 @@ function seedShopTerms(User $admin, string $version = '1.0', ?Carbon $effectiveF
         title: 'Regulamin dla Sklepów',
         summary: 'Warunki współpracy i publikacji zdjęć.',
         body: str_repeat('Pełna treść regulaminu dla sklepów. ', 3),
-        effectiveFrom: $effectiveFrom ?? now()->subMinute(),
+        effectiveFrom: $effectiveFrom ?? now(),
     ));
 }
 
@@ -244,7 +244,7 @@ it('holds shop photo for approval when setting is enabled and notifies shop upon
 });
 
 it('forbids inactive shops, shops without current terms acceptance and non-members from submitting photos', function () {
-    $termsV1 = seedShopTerms($this->admin, '1.0', now()->subDays(20));
+    $termsV1 = seedShopTerms($this->admin, '1.0');
     $record = shopPhotoRecord();
     $filePath = UploadedFile::fake()->image('blocked.jpg', 300, 200)->store('photos/species', 'public');
 
@@ -284,8 +284,7 @@ it('forbids inactive shops, shops without current terms acceptance and non-membe
     $staff = staffOf($oldTermsShop, $oldTermsOwner);
     expect(Gate::forUser($staff)->allows('submitByShop', [Photo::class, $oldTermsShop->id]))->toBeTrue();
 
-    Carbon::setTestNow(now()->addDays(16));
-    seedShopTerms($this->admin, '2.0', now()->addDays(15)->subMinute());
+    seedShopTerms($this->admin, '2.0', now()->addDays(15)->addMinute());
     Carbon::setTestNow(now()->addDays(16));
 
     expect(Gate::forUser($oldTermsOwner)->allows('submitByShop', [Photo::class, $oldTermsShop->id]))->toBeFalse();
