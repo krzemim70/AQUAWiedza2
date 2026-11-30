@@ -95,7 +95,7 @@ class ImportSpeciesPhotoFromUrl
         }
 
         $imageInfo = @getimagesizefromstring($body);
-        $detectedMime = is_array($imageInfo) ? ($imageInfo['mime'] ?? null) : null;
+        $detectedMime = is_array($imageInfo) ? $imageInfo['mime'] : null;
         $extension = match ($detectedMime) {
             'image/jpeg' => 'jpg',
             'image/png' => 'png',
