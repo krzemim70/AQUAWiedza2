@@ -64,8 +64,8 @@ class ModerationSummary
         return new ShopOperatorSummary(
             activeShops: Shop::query()->where('state', ShopState::Active->value)->count(),
             newOrdersCount: Order::query()->where('state', OrderState::New->value)->count(),
-            periodOrdersCount: (int) ($periodAgg?->orders_count ?? 0),
-            periodOrdersTotalGrosze: (int) ($periodAgg?->total_grosze ?? 0),
+            periodOrdersCount: (int) ($periodAgg->orders_count ?? 0),
+            periodOrdersTotalGrosze: (int) ($periodAgg->total_grosze ?? 0),
             dailyOrdersCreated: $this->dailySeries(Order::query(), 'created_at', $days),
             dailyOrdersPickedUp: $this->dailySeries(
                 Order::query()->where('state', OrderState::PickedUp->value),

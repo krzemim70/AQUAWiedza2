@@ -71,7 +71,7 @@ class LatestOrdersWidget extends TableWidget
     }
 
     /**
-     * @return array<string, array{id: int, ean13: ?string, shop_name: string, state: OrderState, total_grosze: int, created_at: CarbonInterface}>
+     * @return array<int, array{id: int, ean13: ?string, shop_name: string, state: OrderState, total_grosze: int, created_at: CarbonInterface}>
      */
     private function rows(): array
     {
@@ -80,7 +80,7 @@ class LatestOrdersWidget extends TableWidget
 
         foreach ($orders as $order) {
             /** @var LatestOrderItem $order */
-            $rows[(string) $order->id] = [
+            $rows[$order->id] = [
                 'id' => $order->id,
                 'ean13' => $order->ean13,
                 'shop_name' => $order->shopName,
