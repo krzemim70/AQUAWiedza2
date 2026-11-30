@@ -26,7 +26,7 @@ class EndOfferPromotion
 
             $this->history->close($offer, now(), 'promo');
             $offer->promo_from > now()
-                ? $offer->forceFill(['promo_price_grosze' => null, 'promo_from' => null, 'promo_to' => null])
+                ? $offer->forceFill(['promo_price_grosze' => null, 'promo_from' => null, 'promo_to' => null, 'campaign_id' => null])
                 : $offer->forceFill(['promo_to' => now()]);
             $offer->save();
 

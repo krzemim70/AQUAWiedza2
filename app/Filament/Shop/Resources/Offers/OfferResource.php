@@ -2,6 +2,7 @@
 
 namespace App\Filament\Shop\Resources\Offers;
 
+use App\Domain\Campaigns\Contracts\Campaigns;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
@@ -79,18 +80,31 @@ class OfferResource extends Resource
                     ->successNotificationTitle('Zapisano warunki oferty'),
                 Action::make('promo')->label('Promocja')
                     ->fillForm(fn (Offer $r) => $r->promo_to?->isFuture() ? [
-                        'promo_price' => $r->promo_price_grosze / 100, 'promo_from' => $r->promo_from, 'promo_to' => $r->promo_to,
+                        'campaign_id' => $r->campaign_id,
+                        'promo_price' => $r->promo_price_grosze / 100,
+                        'promo_from' => $r->promo_from,
+                        'promo_to' => $r->promo_to,
                     ] : [])
                     ->schema(fn (Offer $r) => [Section::make('Promocja')
                         ->description('Klient zobaczy cenę promocyjną, datę końca i najniższą cenę z '.app(Settings::class)->get(SettingKey::ShopPromo)['lookback_days'].' dni przed obniżką. Trwającą promocję można tylko zakończyć.')
                         ->schema([
+                            Select::make('campaign_id')
+                                ->label('Kampania promocyjna (opcjonalnie)')
+                                ->placeholder('Bez kampanii — zwykła promocja sklepu')
+                                ->options(fn (): array => self::campaignOptions())
+                                ->helperText('Wybierz aktywną lub zaplanowaną kampanię, aby oferta pojawiła się na stronie kampanii z jej plakietką.'),
                             TextInput::make('promo_price')->label('Cena promocyjna (zł)')->numeric()->minValue(0.01)->step(0.01)->required()
                                 ->helperText('Cena regularna: '.Support::money($r->price_grosze).'. Cena promocyjna musi być niższa.'),
                             DateTimePicker::make('promo_from')->label('Od')->required()->timezone(config('app.display_timezone')),
                             DateTimePicker::make('promo_to')->label('Do (godzina końca, od tej chwili cena regularna)')->required()->after('promo_from')->timezone(config('app.display_timezone')),
                         ])])
                     ->action(fn (Offer $record, array $data, Action $action) => Support::run($action, fn () => app(SetOfferPromotion::class)->handle(
-                        Support::user(), $record, (int) round((float) $data['promo_price'] * 100), Carbon::parse($data['promo_from']), Carbon::parse($data['promo_to']),
+                        Support::user(),
+                        $record,
+                        (int) round((float) $data['promo_price'] * 100),
+                        Carbon::parse($data['promo_from']),
+                        Carbon::parse($data['promo_to']),
+                        filled($data['campaign_id'] ?? null) ? (int) $data['campaign_id'] : null,
                     )))
                     ->successNotificationTitle('Zapisano promocję'),
                 Action::make('endPromo')->label('Zakończ promocję')->color('danger')
@@ -171,6 +185,24 @@ class OfferResource extends Resource
             (int) round((float) $data['price'] * 100), Carbon::parse($data['valid_from']), Carbon::parse($data['valid_to']),
             (int) ($data['free_qty'] ?? 0),
         );
+    }
+
+    /** @return array<int, string> */
+    private static function campaignOptions(): array
+    {
+        $tz = (string) config('app.display_timezone');
+        $options = [];
+        foreach (app(Campaigns::class)->forShopSelection() as $campaign) {
+            $window = Carbon::instance($campaign->startsAt)->timezone($tz)->format('d.m.Y H:i')
+                .'–'
+                .Carbon::instance($campaign->endsAt)->timezone($tz)->format('d.m.Y H:i');
+            $threshold = $campaign->minDiscountPercent !== null
+                ? " · min. obniżka {$campaign->minDiscountPercent}%"
+                : '';
+            $options[$campaign->id] = "{$campaign->name} ({$window}{$threshold})";
+        }
+
+        return $options;
     }
 
     private static function name(Offer $offer): string

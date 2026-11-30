@@ -2,8 +2,11 @@
 
 namespace App\Domain\Shops\Contracts;
 
+use App\Domain\Campaigns\Contracts\Campaigns;
+use App\Domain\Campaigns\Data\CampaignSummary;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Shops\Data\PromotedOfferCard;
 use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\ShopRating;
 use App\Domain\Shops\EffectivePrice;
@@ -13,15 +16,21 @@ use App\Domain\Shops\Models\OfferState;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\OfferAvailability;
 use App\Domain\Shops\PriceHistory;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Odczyt widocznych ofert dla innych modułów (doradca, koszyk). Jedna polityka kwalifikacji: oferta opublikowana,
+ * Odczyt widocznych ofert dla innych modułów (doradca, koszyk, promocje). Jedna polityka kwalifikacji: oferta opublikowana,
  * w oknie ważności `[od, do)`, sklep aktywny, placówka czynna, rekord katalogu aktywny. Ilość 0 jest zwracana (niedostępna).
  */
 class PublicOffers
 {
-    public function __construct(private Catalog $catalog, private ShopRatings $ratings, private PriceHistory $history) {}
+    public function __construct(
+        private Catalog $catalog,
+        private ShopRatings $ratings,
+        private PriceHistory $history,
+        private ?Campaigns $campaigns = null,
+    ) {}
 
     /**
      * @param  list<string>  $legacyIds
@@ -37,10 +46,11 @@ class PublicOffers
         $offers = $this->visible()->where('area', $area->value)->whereIn('legacy_id', array_keys($present))->get();
         $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
         $refs = $this->history->references($offers->filter(fn (Offer $o) => EffectivePrice::promoActive($o)));
+        $activeCampaigns = $this->activeCampaignsFor($offers);
 
         $result = [];
         foreach ($offers as $o) {
-            $result[$o->legacy_id][] = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null);
+            $result[$o->legacy_id][] = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns);
         }
         foreach ($result as &$list) {
             usort($list, fn (PublicOffer $a, PublicOffer $b) => [$a->priceGrosze, $a->id] <=> [$b->priceGrosze, $b->id]);
@@ -65,10 +75,185 @@ class PublicOffers
 
         $offers = $offers->filter(fn (Offer $o) => isset($present[$o->area->value][$o->legacy_id]));
         $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
-
         $refs = $this->history->references($offers->filter(fn (Offer $o) => EffectivePrice::promoActive($o)));
+        $activeCampaigns = $this->activeCampaignsFor($offers);
 
-        return $offers->mapWithKeys(fn (Offer $o) => [$o->id => $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null)])->all();
+        return $offers->mapWithKeys(fn (Offer $o) => [$o->id => $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns)])->all();
+    }
+
+    /**
+     * Widoczne, dostępne oferty z aktywną promocją i wyznaczalną ceną odniesienia (historia cen przed startem promocji).
+     * Sortowanie rosnąco po cenie efektywnej, następnie po id oferty.
+     *
+     * @return list<PromotedOfferCard>
+     */
+    public function promoted(?string $city, ?int $campaignId = null, ?Area $area = null): array
+    {
+        if ($campaignId !== null && $this->campaignsContract()->activeByIds([$campaignId]) === []) {
+            return [];
+        }
+
+        $now = now();
+        $offers = $this->visible()
+            ->where('free_qty', '>', 0)
+            ->whereNotNull('promo_price_grosze')
+            ->whereNotNull('promo_from')
+            ->whereNotNull('promo_to')
+            ->where('promo_from', '<=', $now)
+            ->where('promo_to', '>', $now)
+            ->when($campaignId !== null, fn (Builder $q) => $q->where('campaign_id', $campaignId))
+            ->when($area !== null, fn (Builder $q) => $q->where('area', $area->value))
+            ->get();
+
+        $cityKey = OfferAvailability::cityKey($city);
+        if ($cityKey !== null) {
+            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::cityKey($o->location->city) === $cityKey);
+        }
+
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $present = [];
+        foreach ($offers->groupBy(fn (Offer $o): string => $o->area->value) as $areaValue => $group) {
+            $present[$areaValue] = $this->catalog->labels(Area::from($areaValue), $group->pluck('legacy_id')->unique()->values()->all());
+        }
+
+        $offers = $offers->filter(fn (Offer $o): bool => isset($present[$o->area->value][$o->legacy_id]));
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $refs = $this->history->references($offers);
+        $offers = $offers->filter(fn (Offer $o): bool => isset($refs[$o->id]));
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
+        $activeCampaigns = $this->activeCampaignsFor($offers);
+
+        $cards = [];
+        foreach ($offers as $o) {
+            $cards[] = new PromotedOfferCard(
+                offer: $this->dto($o, $ratings[$o->shop_id], $refs[$o->id], $activeCampaigns),
+                recordName: $present[$o->area->value][$o->legacy_id],
+                area: $o->area,
+            );
+        }
+
+        usort($cards, fn (PromotedOfferCard $a, PromotedOfferCard $b): int => [$a->offer->priceGrosze, $a->offer->id] <=> [$b->offer->priceGrosze, $b->offer->id]);
+
+        return $cards;
+    }
+
+    /**
+     * Liczba ofert podpiętych do wskazanych kampanii (klucz: id kampanii).
+     *
+     * @param  list<int>  $campaignIds
+     * @return array<int, int>
+     */
+    public function countByCampaigns(array $campaignIds): array
+    {
+        if ($campaignIds === []) {
+            return [];
+        }
+
+        $rows = Offer::query()
+            ->whereIn('campaign_id', $campaignIds)
+            ->whereNotNull('promo_price_grosze')
+            ->selectRaw('campaign_id, COUNT(*) as aggregate')
+            ->groupBy('campaign_id')
+            ->pluck('aggregate', 'campaign_id')
+            ->all();
+
+        $counts = [];
+        foreach ($campaignIds as $id) {
+            $counts[$id] = (int) ($rows[$id] ?? 0);
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Podgląd ofert podpiętych do kampanii (dla panelu administratora przez kontrakt, bez zapytań między modułami).
+     *
+     * @return list<array{
+     *     offer_id: int,
+     *     area: Area,
+     *     legacy_id: string,
+     *     record_name: string,
+     *     variant: string,
+     *     shop_name: string,
+     *     location_name: string,
+     *     location_city: string,
+     *     price_grosze: int,
+     *     promo_price_grosze: int,
+     *     promo_from: DateTimeInterface|null,
+     *     promo_to: DateTimeInterface|null,
+     *     state: OfferState,
+     *     free_qty: int,
+     *     has_price_history: bool,
+     *     publicly_visible: bool,
+     * }>
+     */
+    public function forCampaign(int $campaignId): array
+    {
+        $offers = Offer::query()
+            ->with(['shop', 'location'])
+            ->where('campaign_id', $campaignId)
+            ->whereNotNull('promo_price_grosze')
+            ->orderBy('promo_price_grosze')
+            ->orderBy('id')
+            ->get();
+
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $present = [];
+        foreach ($offers->groupBy(fn (Offer $o): string => $o->area->value) as $areaValue => $group) {
+            $present[$areaValue] = $this->catalog->labels(Area::from($areaValue), $group->pluck('legacy_id')->unique()->values()->all());
+        }
+
+        $refs = $this->history->references($offers->filter(fn (Offer $o): bool => $o->promo_from !== null));
+        $now = now();
+
+        $rows = [];
+        foreach ($offers as $o) {
+            $recordName = $present[$o->area->value][$o->legacy_id] ?? $o->legacy_id.' (poza katalogiem)';
+            $hasHistory = isset($refs[$o->id]);
+            $publiclyVisible = $o->state === OfferState::Published
+                && $o->valid_from <= $now
+                && $o->valid_to > $now
+                && $o->shop->state === ShopState::Active
+                && $o->location->active
+                && $o->free_qty > 0
+                && EffectivePrice::promoActive($o, $now)
+                && isset($present[$o->area->value][$o->legacy_id])
+                && $hasHistory;
+
+            $rows[] = [
+                'offer_id' => $o->id,
+                'area' => $o->area,
+                'legacy_id' => $o->legacy_id,
+                'record_name' => $recordName,
+                'variant' => $o->variant,
+                'shop_name' => $o->shop->name,
+                'location_name' => $o->location->name,
+                'location_city' => $o->location->city,
+                'price_grosze' => $o->price_grosze,
+                'promo_price_grosze' => (int) $o->promo_price_grosze,
+                'promo_from' => $o->promo_from,
+                'promo_to' => $o->promo_to,
+                'state' => $o->state,
+                'free_qty' => $o->free_qty,
+                'has_price_history' => $hasHistory,
+                'publicly_visible' => $publiclyVisible,
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -108,11 +293,38 @@ class PublicOffers
             ->orderBy('id');
     }
 
-    /** @param array{price: int, sinceStart: bool, days: int}|null $ref */
-    private function dto(Offer $o, ShopRating $rating, ?array $ref): PublicOffer
+    /**
+     * @param  iterable<Offer>  $offers
+     * @return array<int, CampaignSummary>
+     */
+    private function activeCampaignsFor(iterable $offers): array
+    {
+        $ids = [];
+        foreach ($offers as $offer) {
+            if ($offer->campaign_id !== null && EffectivePrice::promoActive($offer)) {
+                $ids[] = $offer->campaign_id;
+            }
+        }
+
+        $ids = array_values(array_unique($ids));
+
+        return $ids === [] ? [] : $this->campaignsContract()->activeByIds($ids);
+    }
+
+    private function campaignsContract(): Campaigns
+    {
+        return $this->campaigns ?? app(Campaigns::class);
+    }
+
+    /**
+     * @param  array{price: int, sinceStart: bool, days: int}|null  $ref
+     * @param  array<int, CampaignSummary>  $activeCampaigns
+     */
+    private function dto(Offer $o, ShopRating $rating, ?array $ref, array $activeCampaigns = []): PublicOffer
     {
         // bez wyznaczalnej ceny odniesienia promocji nie oznaczamy: pokazujemy tylko cenę
         $labelled = $ref !== null && EffectivePrice::promoActive($o);
+        $campaign = $labelled && $o->campaign_id !== null ? ($activeCampaigns[$o->campaign_id] ?? null) : null;
         $shopAddress = filled($o->shop->address)
             ? $o->shop->address
             : trim($o->location->address.($o->location->city !== '' ? ', '.$o->location->city : ''), ', ');
@@ -132,6 +344,9 @@ class PublicOffers
             shopAddress: $shopAddress !== '' ? $shopAddress : null,
             shopContactEmail: $o->shop->contact_email,
             shopContactPhone: $o->shop->contact_phone,
+            campaignId: $campaign?->id,
+            campaignSlug: $campaign?->slug,
+            campaignBadge: $campaign?->badgeText,
         );
     }
 }
