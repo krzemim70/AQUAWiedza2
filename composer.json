@@ -54,7 +54,7 @@
             "@php artisan dev"
         ],
         "test": [
-            "@php artisan config:clear --ansi",
+            "@php artisan config:clear --ansi @no_additional_args",
             "pest"
         ],
         "post-autoload-dump": [
@@ -81,7 +81,8 @@
         "check": [
             "@lint",
             "@analyse",
-            "@test"
+            "@test --testsuite=Golden",
+            "@test --exclude-testsuite=Golden"
         ]
     },
     "extra": {

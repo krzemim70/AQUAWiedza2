@@ -22,9 +22,7 @@
         </div>
 
         @if ($hasCatalog)
-            <div class="creator-header-actions" x-data>
-                <span class="creator-tag tabular-nums">Wersja pakietu: {{ $bundleVersion }}</span>
-            </div>
+            <div class="creator-header-actions" x-data data-bundle-version="{{ $bundleVersion }}"></div>
         @endif
     </header>
 
