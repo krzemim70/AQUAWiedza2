@@ -3,10 +3,11 @@
 @section('title', 'Moje zamówienia — Aikwarium')
 
 @section('content')
+    @php($tz = config('app.display_timezone'))
     <h1>Moje zamówienia</h1>
 
     @if (session('status'))
-        <x-alert>{{ session('status') }}</x-alert>
+        <x-alert role="status" aria-live="polite">{{ session('status') }}</x-alert>
     @endif
 
     @if ($orders->isEmpty())
@@ -15,17 +16,27 @@
         <div class="table-scroll">
             <table>
                 <thead>
-                    <tr><th>Data</th><th>Sklep</th><th>Status</th><th>Numer</th><th>Suma</th><th></th></tr>
+                    <tr><th>Data</th><th>Sklep</th><th>Status</th><th>Płatność</th><th>Numer</th><th>Suma</th><th></th></tr>
                 </thead>
                 <tbody>
                     @foreach ($orders as $order)
                         <tr>
-                            <td>{{ $order->created_at->timezone(config('app.display_timezone'))->format('d.m.Y H:i') }}</td>
+                            <td>{{ $order->created_at->timezone($tz)->format('d.m.Y H:i') }}</td>
                             <td>{{ $order->shop->name }}</td>
-                            <td>{{ $order->state->label() }}</td>
+                            <td>
+                                {{ $order->state->label() }}
+                                @if ($order->state === \App\Domain\Shops\Models\OrderState::AwaitingCustomer && $order->customer_due_at)
+                                    <br><small>Decyzja do {{ $order->customer_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</small>
+                                @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Ready && $order->pickup_due_at)
+                                    <br><small>Odbiór do {{ $order->pickup_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</small>
+                                @elseif ($order->state === \App\Domain\Shops\Models\OrderState::New && $order->decision_due_at)
+                                    <br><small>Decyzja sklepu do {{ $order->decision_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</small>
+                                @endif
+                            </td>
+                            <td>{{ $order->payment_mode->label() }}</td>
                             <td>{{ $order->ean13 ?? '—' }}</td>
                             <td>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</td>
-                            <td><a href="{{ route('orders.show', $order->id) }}">Szczegóły</a></td>
+                            <td><a href="{{ route('orders.show', $order->id) }}" class="inline-flex min-h-11 items-center">Szczegóły</a></td>
                         </tr>
                     @endforeach
                 </tbody>

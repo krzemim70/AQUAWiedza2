@@ -46,7 +46,7 @@ function privacyOrder(User $customer, Offer $offer, string $phone): Order
 {
     app(ChangeCart::class)->handle($customer, $offer->id, 1);
 
-    return app(SubmitCart::class)->handle($customer, 'zamowienie-01', $phone)[0];
+    return app(SubmitCart::class)->handle($customer, 'zamowienie-01', $phone, livingNoticeAccepted: true)[0];
 }
 
 it('requires authentication for every privacy operation', function () {

@@ -47,7 +47,7 @@ function placeAdjustableOrder(User $customer, Offer $first, Offer $second, strin
     app(ChangeCart::class)->handle($customer, $first->id, 5);
     app(ChangeCart::class)->handle($customer, $second->id, 3);
 
-    return app(SubmitCart::class)->handle($customer, $key, '600 100 200')[0];
+    return app(SubmitCart::class)->handle($customer, $key, '600 100 200', livingNoticeAccepted: true)[0];
 }
 
 it('reserves just the proposed quantities and notifies the customer after commit', function () {
