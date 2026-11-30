@@ -67,7 +67,7 @@ class Order extends Model
             'payment_mode' => PaymentMode::class, 'decision_due_at' => 'datetime', 'customer_due_at' => 'datetime',
             'payment_due_at' => 'datetime', 'pickup_due_at' => 'datetime',
             'commission_bps' => 'integer', 'commission_grosze' => 'integer',
-            'seller_snapshot' => 'array',
+            'seller_snapshot' => SellerSnapshotCast::class,
         ];
     }
 

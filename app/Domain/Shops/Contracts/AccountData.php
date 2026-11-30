@@ -59,6 +59,10 @@ class AccountData
             }
         }
 
+        $orderIds = Order::where('user_id', $userId)->pluck('id');
+        if ($orderIds->isNotEmpty()) {
+            DB::table('shop_order_invoices')->whereIn('order_id', $orderIds)->delete();
+        }
         $this->pseudonymizeOrders->handle($userId);
         Review::where('customer_id', $userId)->update(['customer_id' => null, 'order_id' => null, 'comment' => null]);
     }
