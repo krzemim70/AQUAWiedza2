@@ -3,7 +3,6 @@
 use App\Domain\Advisor\Actions\ExportCreatorBundle;
 use App\Domain\KnowledgeBase\Actions\ApprovePhotos;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
-use App\Domain\KnowledgeBase\Actions\RemoveCatalogPhoto;
 use App\Domain\KnowledgeBase\Actions\SubmitShopPhoto;
 use App\Domain\KnowledgeBase\Actions\UploadSpeciesPhoto;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
