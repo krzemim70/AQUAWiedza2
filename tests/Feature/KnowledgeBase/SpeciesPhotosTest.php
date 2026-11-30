@@ -248,7 +248,7 @@ it('forbids users without admin knowledge permissions from viewing or uploading 
         filePath: 'photos/species/fake.jpg',
     )))->toThrow(AuthorizationException::class);
 
-    $this->actingAs($user)->get('/admin/zdjecia-gatunkow')->assertRedirect('/admin/login');
+    $this->actingAs($user)->get('/admin/zdjecia-gatunkow')->assertForbidden();
 
     Filament::setCurrentPanel('admin');
     $this->actingAs($user, 'admin');
