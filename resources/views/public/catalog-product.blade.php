@@ -55,8 +55,10 @@
             @if ($photo)
                 <img src="{{ $photo['url'] }}" alt="{{ $entry->name }}" decoding="async"
                     class="aspect-[4/3] w-full rounded-panel border border-line bg-tint object-contain">
-                @if ($photo['author'] || $photo['licence'])
+                @if (($photo['is_test'] ?? false) || $photo['author'] || $photo['licence'])
                     <figcaption class="mt-2 text-sm text-muted">
+                        @if ($photo['is_test'] ?? false) Zdjęcie poglądowe @endif
+                        @if (($photo['is_test'] ?? false) && ($photo['author'] || $photo['licence'])) · @endif
                         @if ($photo['author']) Autor zdjęcia: {{ $photo['author'] }} @endif
                         @if ($photo['author'] && $photo['licence']) · @endif
                         @if ($photo['licence']) Licencja: {{ $photo['licence'] }} @endif

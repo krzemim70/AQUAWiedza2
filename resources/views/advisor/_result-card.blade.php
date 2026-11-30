@@ -33,8 +33,12 @@
             src="{{ $photo['url'] ?? asset('images/aikwarium-akwarium-800.jpg') }}"
             alt="{{ $photo ? $card->name : 'Zdjęcie zastępcze akwarium' }}"
             width="800" height="500" loading="lazy" decoding="async">
-        @if ($credit !== '')
-            <figcaption class="mt-2 text-sm text-muted">Zdjęcie: {{ $credit }}</figcaption>
+        @if (($photo['is_test'] ?? false) || $credit !== '')
+            <figcaption class="mt-2 text-sm text-muted">
+                @if ($photo['is_test'] ?? false) Zdjęcie poglądowe @endif
+                @if (($photo['is_test'] ?? false) && $credit !== '') · @endif
+                @if ($credit !== '') Zdjęcie: {{ $credit }} @endif
+            </figcaption>
         @endif
     </figure>
     <div class="flex min-w-0 flex-col items-start">

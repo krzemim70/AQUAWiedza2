@@ -57,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
             SettingKey::CalculatorLimits->value => SettingKey::CalculatorLimits,
             SettingKey::FitThresholds->value => SettingKey::FitThresholds,
             SettingKey::SearchMinChars->value => SettingKey::SearchMinChars,
+            SettingKey::ShowTestPhotos->value => SettingKey::ShowTestPhotos,
         ];
 
         // zmiana progu lub limitu uruchamia ponowną ocenę sklepów w przygotowaniu oraz odświeżenie pakietu kreatora

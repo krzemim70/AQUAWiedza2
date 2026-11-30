@@ -10,7 +10,7 @@ final readonly class CatalogEntry
     /**
      * @param  array<string, string>  $fields  surowe wartości po nagłówku kolumny (jak wiersz starego pliku TSV)
      * @param  array<string, list<string>>  $values  te same kolumny rozbite po `;`
-     * @param  list<array{url: string|null, author: string|null, licence: string|null}>  $photos  tylko zweryfikowane; wypełniane przez `find()`
+     * @param  list<array{url: string|null, author: string|null, licence: string|null, is_test: bool}>  $photos  zweryfikowane (oraz testowe, gdy ustawienie zezwala); wypełniane przez `find()`
      */
     public function __construct(
         public Area $area,
