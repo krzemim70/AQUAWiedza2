@@ -92,6 +92,38 @@ final class FilamentPanelAlerts implements PanelAlerts
         $this->sendAfterCommit(fn (): Collection => $this->shopMembers($shopId), $notification);
     }
 
+    public function shopPhotoApproved(int $shopId, int $photoId, string $recordLabel): void
+    {
+        $notification = Notification::make()
+            ->title('Zdjęcie do katalogu zostało zatwierdzone')
+            ->body("Zdjęcie #{$photoId} dla pozycji „{$recordLabel}” zostało zatwierdzone przez redakcję.")
+            ->icon(Heroicon::OutlinedCheckCircle)
+            ->iconColor('success')
+            ->actions([
+                Action::make('open')
+                    ->label('Zobacz zdjęcia')
+                    ->url(route('filament.shop.pages.zdjecia-katalogu', ['tenant' => $shopId])),
+            ]);
+
+        $this->sendAfterCommit(fn (): Collection => $this->shopMembers($shopId), $notification);
+    }
+
+    public function shopPhotoRejected(int $shopId, int $photoId, string $recordLabel, string $reason): void
+    {
+        $notification = Notification::make()
+            ->title('Zdjęcie do katalogu zostało usunięte')
+            ->body("Zdjęcie #{$photoId} dla pozycji „{$recordLabel}” zostało usunięte. Powód: {$reason}")
+            ->icon(Heroicon::OutlinedExclamationTriangle)
+            ->iconColor('danger')
+            ->actions([
+                Action::make('open')
+                    ->label('Zobacz zdjęcia')
+                    ->url(route('filament.shop.pages.zdjecia-katalogu', ['tenant' => $shopId])),
+            ]);
+
+        $this->sendAfterCommit(fn (): Collection => $this->shopMembers($shopId), $notification);
+    }
+
     /**
      * @param  Closure(): Collection<int, User>  $resolveRecipients
      */

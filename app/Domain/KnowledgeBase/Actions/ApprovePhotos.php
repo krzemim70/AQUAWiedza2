@@ -3,6 +3,8 @@
 namespace App\Domain\KnowledgeBase\Actions;
 
 use App\Domain\KnowledgeBase\Models\Photo;
+use App\Domain\KnowledgeBase\Models\ShopPhotoStatus;
+use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -10,7 +12,10 @@ use Illuminate\Validation\ValidationException;
 
 class ApprovePhotos
 {
-    public function __construct(private SavePhoto $save) {}
+    public function __construct(
+        private SavePhoto $save,
+        private ?PanelAlerts $alerts = null,
+    ) {}
 
     /**
      * @param  list<int>  $ids
@@ -21,8 +26,14 @@ class ApprovePhotos
         Gate::forUser($actor)->authorize('manage-knowledge');
 
         DB::transaction(function () use ($actor, $ids, $requireAttribution, $attribution): void {
-            $photos = Photo::query()->whereKey($ids)->where('verified', false)
-                ->orderBy('id')->lockForUpdate()->with('record')->get();
+            $photos = Photo::query()
+                ->whereKey($ids)
+                ->where('verified', false)
+                ->where(fn ($q) => $q->whereNull('shop_status')->orWhere('shop_status', '!=', ShopPhotoStatus::Rejected->value))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->with('record.activeEntry')
+                ->get();
 
             foreach ($photos as $photo) {
                 $author = self::clean($attribution['author'] ?? $photo->author);
@@ -47,6 +58,11 @@ class ApprovePhotos
                     'verified' => true,
                     'is_test' => false,
                 ], $photo);
+
+                if ($photo->shop_id !== null) {
+                    $label = $photo->record->activeEntry?->label() ?? $photo->record->legacy_id;
+                    ($this->alerts ?? app(PanelAlerts::class))->shopPhotoApproved($photo->shop_id, $photo->id, $label);
+                }
             }
         });
     }

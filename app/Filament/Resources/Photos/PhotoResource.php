@@ -3,21 +3,27 @@
 namespace App\Filament\Resources\Photos;
 
 use App\Domain\KnowledgeBase\Actions\ApprovePhotos;
+use App\Domain\KnowledgeBase\Actions\RemoveCatalogPhoto;
 use App\Domain\KnowledgeBase\Models\Photo;
+use App\Domain\KnowledgeBase\Models\ShopPhotoStatus;
 use App\Filament\Resources\Photos\Pages\ListPhotos;
 use App\Filament\Support;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
+use Filament\Forms\Components\Textarea;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\HtmlString;
 use UnitEnum;
 
 class PhotoResource extends Resource
@@ -59,7 +65,9 @@ class PhotoResource extends Resource
     /** @return Builder<Photo> */
     public static function getEloquentQuery(): Builder
     {
-        return Photo::query()->with(['record.activeEntry']);
+        return Photo::query()
+            ->with(['record.activeEntry', 'reports.reporter'])
+            ->withCount('reports');
     }
 
     public static function table(Table $table): Table
@@ -69,18 +77,91 @@ class PhotoResource extends Resource
             ->columns([
                 ImageColumn::make('preview')->label('Miniatura')->disk('public')->size(64)
                     ->state(fn (Photo $record): ?string => $record->url ? url($record->url) : $record->file_path)
+                    ->placeholder('brak')
                     ->alt(fn (Photo $record): string => 'Zdjęcie: '.($record->record->activeEntry?->label() ?? $record->record->legacy_id))
                     ->extraImgAttributes(['loading' => 'lazy', 'referrerpolicy' => 'no-referrer']),
                 TextColumn::make('record.legacy_id')->label('ID rekordu')->searchable(),
                 TextColumn::make('name')->label('Nazwa')->state(fn (Photo $record): ?string => $record->record->activeEntry?->label())->placeholder('—'),
+                TextColumn::make('source_label')
+                    ->label('Źródło')
+                    ->state(fn (Photo $record): string => $record->isFromShop()
+                        ? 'Sklep: '.($record->shop_name ?? (string) $record->shop_id)
+                        : ($record->is_test ? 'Testowe' : 'Redakcja'))
+                    ->wrap(),
                 TextColumn::make('author')->label('Autor')->placeholder('—')->wrap(),
                 TextColumn::make('licence')->label('Licencja')->placeholder('—')->wrap(),
-                TextColumn::make('verified')->label('Status')->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'Zatwierdzone' : 'Niezatwierdzone'),
+                TextColumn::make('status_label')->label('Status')->badge()
+                    ->state(fn (Photo $record): string => self::statusLabel($record))
+                    ->color(fn (string $state): string => match ($state) {
+                        'Zatwierdzone' => 'success',
+                        'Od sklepu' => 'info',
+                        'Oczekuje', 'Testowe' => 'warning',
+                        'Odrzucone' => 'danger',
+                        default => 'gray',
+                    }),
+                TextColumn::make('reports_count')
+                    ->label('Zgłoszenia')
+                    ->badge()
+                    ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray')
+                    ->sortable(),
             ])
             ->filters([
                 TernaryFilter::make('verified')->label('Status zdjęcia')->placeholder('Wszystkie')
                     ->trueLabel('Zatwierdzone')->falseLabel('Niezatwierdzone'),
+                Filter::make('from_shops')
+                    ->label('Od sklepów')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereNotNull('shop_id')),
+                Filter::make('shop_pending')
+                    ->label('Oczekuje')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query
+                        ->whereNotNull('shop_id')
+                        ->where('shop_status', ShopPhotoStatus::Pending->value)),
+                Filter::make('has_reports')
+                    ->label('Ze zgłoszeniami')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->has('reports')),
+            ])
+            ->recordActions([
+                Action::make('approve')
+                    ->label('Zatwierdź')
+                    ->color('success')
+                    ->authorize('manage-knowledge')
+                    ->visible(fn (Photo $record): bool => ! $record->verified && $record->shop_status !== ShopPhotoStatus::Rejected)
+                    ->requiresConfirmation()
+                    ->action(fn (Photo $record, Action $action) => Support::run(
+                        $action,
+                        fn () => app(ApprovePhotos::class)->handle(Support::user(), [$record->id]),
+                    ))
+                    ->successNotificationTitle('Zatwierdzono zdjęcie'),
+                Action::make('remove')
+                    ->label('Usuń')
+                    ->color('danger')
+                    ->authorize('manage-knowledge')
+                    ->visible(fn (Photo $record): bool => $record->shop_status !== ShopPhotoStatus::Rejected)
+                    ->requiresConfirmation()
+                    ->schema([
+                        Textarea::make('reason')
+                            ->label('Powód usunięcia')
+                            ->required()
+                            ->minLength(2)
+                            ->maxLength(500),
+                    ])
+                    ->action(fn (Photo $record, array $data, Action $action) => Support::run(
+                        $action,
+                        fn () => app(RemoveCatalogPhoto::class)->handle(Support::user(), $record, (string) ($data['reason'] ?? '')),
+                    ))
+                    ->successNotificationTitle('Usunięto zdjęcie'),
+                Action::make('reports')
+                    ->label('Zgłoszenia')
+                    ->icon(Heroicon::OutlinedFlag)
+                    ->color('warning')
+                    ->visible(fn (Photo $record): bool => ($record->reports_count ?? 0) > 0)
+                    ->modalHeading(fn (Photo $record): string => 'Zgłoszenia zdjęcia #'.$record->id)
+                    ->modalContent(fn (Photo $record): HtmlString => self::reportsModalContent($record))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Zamknij'),
             ])
             ->toolbarActions([
                 BulkAction::make('approve')
@@ -95,6 +176,50 @@ class PhotoResource extends Resource
                     ->successNotificationTitle('Zatwierdzono wybrane zdjęcia')
                     ->deselectRecordsAfterCompletion(),
             ]);
+    }
+
+    public static function statusLabel(Photo $photo): string
+    {
+        if ($photo->shop_status === ShopPhotoStatus::Rejected) {
+            return 'Odrzucone';
+        }
+        if ($photo->verified) {
+            return 'Zatwierdzone';
+        }
+        if ($photo->shop_status === ShopPhotoStatus::Pending) {
+            return 'Oczekuje';
+        }
+        if ($photo->isApprovedShopPhoto()) {
+            return 'Od sklepu';
+        }
+
+        return $photo->is_test ? 'Testowe' : 'Niezatwierdzone';
+    }
+
+    public static function reportsModalContent(Photo $photo): HtmlString
+    {
+        $photo->loadMissing('reports.reporter');
+        $tz = (string) config('app.display_timezone');
+
+        if ($photo->reports->isEmpty()) {
+            return new HtmlString('<p class="text-sm">Brak zgłoszeń dla tego zdjęcia.</p>');
+        }
+
+        $items = $photo->reports->map(function ($report) use ($tz): string {
+            $reason = e($report->reason->label());
+            $when = e($report->created_at->copy()->timezone($tz)->format('d.m.Y H:i'));
+            $who = e($report->reporter?->name ?? 'Gość');
+            $desc = filled($report->description) ? '<p class="mt-1 text-gray-700 dark:text-gray-300">'.e((string) $report->description).'</p>' : '';
+
+            return '<li class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">'
+                .'<div class="flex flex-wrap justify-between gap-2 font-semibold">'
+                ."<span>{$reason}</span><span class=\"text-xs font-normal text-gray-500\">{$who} · {$when}</span>"
+                .'</div>'
+                .$desc
+                .'</li>';
+        })->implode('');
+
+        return new HtmlString('<ul class="space-y-3 text-sm">'.$items.'</ul>');
     }
 
     public static function getPages(): array

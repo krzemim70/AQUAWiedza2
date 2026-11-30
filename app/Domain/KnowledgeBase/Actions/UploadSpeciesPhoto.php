@@ -21,7 +21,11 @@ class UploadSpeciesPhoto
 
     public function handle(UploadSpeciesPhotoData $data): Photo
     {
-        Gate::forUser($data->actor)->authorize('manage-knowledge');
+        if ($data->shopSubmission !== null) {
+            Gate::forUser($data->actor)->authorize('submitByShop', [Photo::class, $data->shopSubmission->shopId]);
+        } else {
+            Gate::forUser($data->actor)->authorize('manage-knowledge');
+        }
 
         $author = self::normalize($data->author);
         $licence = self::normalize($data->licence);
@@ -63,7 +67,7 @@ class UploadSpeciesPhoto
             'licence' => $licence,
             'verified' => ! $data->isTest,
             'is_test' => $data->isTest,
-        ]);
+        ], shopSubmission: $data->shopSubmission);
     }
 
     private static function normalize(?string $value): ?string

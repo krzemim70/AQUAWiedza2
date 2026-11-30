@@ -55,14 +55,52 @@
             @if ($photo)
                 <img src="{{ $photo['url'] }}" alt="{{ $entry->name }}" decoding="async"
                     class="aspect-[4/3] w-full rounded-panel border border-line bg-tint object-contain">
-                @if (($photo['is_test'] ?? false) || $photo['author'] || $photo['licence'])
+                @if (($photo['is_test'] ?? false) || ($photo['shop_name'] ?? null) || $photo['author'] || $photo['licence'])
                     <figcaption class="mt-2 text-sm text-muted">
                         @if ($photo['is_test'] ?? false) Zdjęcie poglądowe @endif
-                        @if (($photo['is_test'] ?? false) && ($photo['author'] || $photo['licence'])) · @endif
-                        @if ($photo['author']) Autor zdjęcia: {{ $photo['author'] }} @endif
-                        @if ($photo['author'] && $photo['licence']) · @endif
-                        @if ($photo['licence']) Licencja: {{ $photo['licence'] }} @endif
+                        @if (($photo['is_test'] ?? false) && (($photo['shop_name'] ?? null) || $photo['author'] || $photo['licence'])) · @endif
+                        @if ($photo['shop_name'] ?? null)
+                            Zdjęcie: {{ $photo['shop_name'] }}
+                            @if ($photo['author'] && $photo['author'] !== $photo['shop_name']) · Autor zdjęcia: {{ $photo['author'] }} @endif
+                            @if ($photo['licence']) · Licencja: {{ $photo['licence'] }} @endif
+                        @else
+                            @if ($photo['author']) Autor zdjęcia: {{ $photo['author'] }} @endif
+                            @if ($photo['author'] && $photo['licence']) · @endif
+                            @if ($photo['licence']) Licencja: {{ $photo['licence'] }} @endif
+                        @endif
                     </figcaption>
+                @endif
+                @if (($photo['is_shop'] ?? false) && isset($photo['id']))
+                    @if (session('photo_report_status'))
+                        <x-alert type="success" role="status" class="mt-3">{{ session('photo_report_status') }}</x-alert>
+                    @endif
+                    <details class="mt-3" @if ($errors->photoReport->any() || old('_photo_report')) open @endif>
+                        <summary class="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-aqua-700 underline underline-offset-4">
+                            Zgłoś błędne zdjęcie
+                        </summary>
+                        <form method="POST" action="{{ route('catalog.photo.report', [$entry->area->value, $entry->id, $photo['id']]) }}" class="mt-3 rounded-card border border-line bg-tint p-4">
+                            @csrf
+                            <input type="hidden" name="_photo_report" value="1">
+                            @if ($errors->photoReport->any())
+                                <x-alert type="error" role="alert">{{ $errors->photoReport->first() }}</x-alert>
+                            @endif
+                            <div class="field">
+                                <label for="photo-report-reason-{{ $photo['id'] }}">Powód zgłoszenia</label>
+                                <select id="photo-report-reason-{{ $photo['id'] }}" name="reason" required
+                                    @if ($errors->photoReport->has('reason')) aria-invalid="true" @endif>
+                                    @foreach (\App\Domain\KnowledgeBase\Models\PhotoReportReason::options() as $reasonKey => $reasonLabel)
+                                        <option value="{{ $reasonKey }}" @selected(old('reason') === $reasonKey)>{{ $reasonLabel }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="photo-report-description-{{ $photo['id'] }}">Opis (opcjonalny)</label>
+                                <textarea id="photo-report-description-{{ $photo['id'] }}" name="description" rows="3" maxlength="1000"
+                                    @if ($errors->photoReport->has('description')) aria-invalid="true" @endif>{{ old('description') }}</textarea>
+                            </div>
+                            <x-button type="submit" variant="secondary">Wyślij zgłoszenie</x-button>
+                        </form>
+                    </details>
                 @endif
             @else
                 <img src="{{ asset('images/aikwarium-akwarium-800.jpg') }}" alt="Zdjęcie poglądowe akwarium z roślinami"

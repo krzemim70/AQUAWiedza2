@@ -243,7 +243,7 @@ class ExportCreatorBundle
     }
 
     /**
-     * @param  array{url: string, is_test: bool}|null  $thumb
+     * @param  array{url: string, is_test: bool, shop_name: string|null}|null  $thumb
      * @param  array<string, int>  $tankTypeIndex
      * @return array<string, mixed>
      */
@@ -256,6 +256,7 @@ class ExportCreatorBundle
             'search' => Catalog::fold(trim("{$record->name} {$record->latinName} {$record->id}")),
             'thumb' => $thumb !== null ? $thumb['url'] : null,
             'thumbIsTest' => $thumb !== null && $thumb['is_test'],
+            'thumbShopName' => $thumb['shop_name'] ?? null,
             'kind' => $record->kind,
             'size' => $record->size?->index(),
             'temp' => $record->temperature?->index(),
@@ -310,7 +311,7 @@ class ExportCreatorBundle
     }
 
     /**
-     * @param  array{url: string, is_test: bool}|null  $thumb
+     * @param  array{url: string, is_test: bool, shop_name: string|null}|null  $thumb
      * @param  array<string, int>  $tankTypeIndex
      * @return array<string, mixed>
      */
@@ -323,6 +324,7 @@ class ExportCreatorBundle
             'search' => Catalog::fold(trim("{$record->name} {$record->latinName} {$record->id}")),
             'thumb' => $thumb !== null ? $thumb['url'] : null,
             'thumbIsTest' => $thumb !== null && $thumb['is_test'],
+            'thumbShopName' => $thumb['shop_name'] ?? null,
             'co2' => $record->co2?->index(),
             'difficulty' => trim($entry->fields['Trudność'] ?? ''),
             'plantZone' => trim($entry->fields['Strefa'] ?? ''),
@@ -348,7 +350,7 @@ class ExportCreatorBundle
     }
 
     /**
-     * @param  array{url: string, is_test: bool}|null  $thumb
+     * @param  array{url: string, is_test: bool, shop_name: string|null}|null  $thumb
      * @param  array<string, int>  $tankTypeIndex
      * @return array<string, mixed>
      */
@@ -372,6 +374,7 @@ class ExportCreatorBundle
             'search' => Catalog::fold(trim(implode(' ', array_filter([$entry->name, $producer, $brand, $kind, $entry->id])))),
             'thumb' => $thumb !== null ? $thumb['url'] : null,
             'thumbIsTest' => $thumb !== null && $thumb['is_test'],
+            'thumbShopName' => $thumb['shop_name'] ?? null,
             'tankSizes' => array_values(array_map(
                 fn (TankBand $b) => $b->index(),
                 array_filter(array_map(TankBand::fromLabel(...), $sizes)),
@@ -383,7 +386,7 @@ class ExportCreatorBundle
     }
 
     /**
-     * @param  array{url: string, is_test: bool}|null  $thumb
+     * @param  array{url: string, is_test: bool, shop_name: string|null}|null  $thumb
      * @return array<string, mixed>
      */
     private function exportCare(CatalogEntry $entry, ?array $thumb): array
@@ -405,6 +408,7 @@ class ExportCreatorBundle
             'search' => Catalog::fold(trim(implode(' ', array_filter([$entry->name, $producer, $brand, $taskKind, $domain, $entry->id])))),
             'thumb' => $thumb !== null ? $thumb['url'] : null,
             'thumbIsTest' => $thumb !== null && $thumb['is_test'],
+            'thumbShopName' => $thumb['shop_name'] ?? null,
         ];
     }
 

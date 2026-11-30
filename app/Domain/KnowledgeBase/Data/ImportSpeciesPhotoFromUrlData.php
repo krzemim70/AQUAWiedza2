@@ -15,5 +15,6 @@ final readonly class ImportSpeciesPhotoFromUrlData
         public ?string $licence = null,
         public ?string $sourceUrl = null,
         public bool $isTest = true,
+        public ?ShopPhotoSubmissionData $shopSubmission = null,
     ) {}
 }

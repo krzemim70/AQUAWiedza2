@@ -40,12 +40,7 @@ class Catalog
         }
 
         $showTest = $this->showTestPhotos();
-        $photos = Photo::query()->where(function ($q) use ($showTest): void {
-            $q->where('verified', true);
-            if ($showTest) {
-                $q->orWhere('is_test', true);
-            }
-        });
+        $photos = Photo::query()->publiclyVisible($showTest);
 
         $photoCount = (clone $photos)->count();
         $maxPhotoUpdatedAt = (clone $photos)->max('updated_at');
@@ -120,7 +115,7 @@ class Catalog
 
     /**
      * @param  list<string>  $ids
-     * @return array<string, array{url: string, is_test: bool}> miniatury bieżących zdjęć z flagą testowego po ID rekordu
+     * @return array<string, array{url: string, is_test: bool, shop_name: string|null}> miniatury bieżących zdjęć z flagą testowego i nazwą sklepu po ID rekordu
      */
     public function thumbnailPhotos(Area $area, array $ids, ?int $batch = null): array
     {
@@ -138,6 +133,7 @@ class Catalog
                 $thumbnails[$entry->record->legacy_id] = [
                     'url' => $url,
                     'is_test' => ! $photo->verified && $photo->is_test,
+                    'shop_name' => $photo->shop_name,
                 ];
             }
         }
@@ -191,18 +187,11 @@ class Catalog
     private function visiblePhotosQuery(bool $showTest): Closure
     {
         return fn ($q) => $q
-            ->where(function ($p) use ($showTest): void {
-                $p->where('verified', true);
-                if ($showTest) {
-                    $p->orWhere('is_test', true);
-                }
-            })
+            ->publiclyVisible($showTest)
             ->where(fn ($p) => $p
                 ->where(fn ($u) => $u->whereNotNull('url')->where('url', '!=', ''))
                 ->orWhere(fn ($f) => $f->whereNotNull('file_path')->where('file_path', '!=', '')))
-            ->orderByDesc('verified')
-            ->orderByDesc('verified_at')
-            ->orderByDesc('id');
+            ->orderedByPriority();
     }
 
     private function dto(Entry $entry, bool $full = false, bool $withDescription = false): CatalogEntry
@@ -212,10 +201,13 @@ class Catalog
             $entry->fields, $entry->tokens,
             $full || $withDescription ? $entry->description?->body : null,
             $full ? $entry->photos->map(fn (Photo $p) => [
+                'id' => $p->id,
                 'url' => $p->publicUrl(),
                 'author' => $p->author,
                 'licence' => $p->licence,
                 'is_test' => ! $p->verified && $p->is_test,
+                'is_shop' => $p->isFromShop(),
+                'shop_name' => $p->shop_name,
             ])->all() : [],
         );
     }
