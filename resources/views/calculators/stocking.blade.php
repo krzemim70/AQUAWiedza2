@@ -1,6 +1,7 @@
 @extends('layouts.public')
 
 @section('title', 'Cm ryby na litr — Aikwarium')
+@section('description', 'Policz orientacyjny wskaźnik centymetrów dorosłej ryby na litr wody na podstawie litrażu netto i wpisanych długości ryb.')
 
 @section('content')
     <div class="page-hero">

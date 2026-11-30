@@ -4,6 +4,7 @@ namespace App\Domain\Shops\Actions;
 
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
@@ -29,6 +30,7 @@ class ApplyOfferImport
         private SaveOffer $save,
         private SetAvailableQuantity $quantity,
         private PublishOffer $publish,
+        private ?PanelAlerts $alerts = null,
     ) {}
 
     /** Zwraca true, gdy pozostały wiersze dla kolejnego zadania. */
@@ -186,6 +188,17 @@ class ApplyOfferImport
             } catch (Throwable $e) {
                 report($e);
             }
+        }
+
+        try {
+            ($this->alerts ?? app(PanelAlerts::class))->offerImportFinished(
+                $batch->shop_id,
+                $batch->id,
+                $batch->state,
+                $batch->counts,
+            );
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 }

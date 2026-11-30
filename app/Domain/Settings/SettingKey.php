@@ -89,6 +89,7 @@ enum SettingKey: string
     case TogetherSpeciesLimits = 'advisor.together.species_limits';
     case CreatorGuestOffers = 'advisor.creator.guest_offers';
     case CatalogSpecSources = 'knowledge_base.spec.source_kinds';
+    case SeoSitemapSections = 'seo.sitemap.sections';
     case ShopOrderDeadlines = 'shops.orders.deadlines';
     case ShopPaymentModes = 'shops.payments.modes';
     case ShopBilling = 'shops.billing';
@@ -126,6 +127,7 @@ enum SettingKey: string
         $tracking = 'Tracking i metryki';
         $notifications = 'Powiadomienia';
         $knowledgeBase = 'Baza wiedzy';
+        $system = 'System';
         $bool = ['value' => ['present', 'boolean']];
         $rate = fn () => self::obj(['max' => self::int(), 'window_seconds' => self::int()]);
         $ranges = ['ph' => [0, 14], 'temp_c' => [10, 40], 'kh' => [0, 50], 'gh' => [0, 50], 'no3' => [0, 500], 'po4' => [0, 10]];
@@ -411,6 +413,14 @@ enum SettingKey: string
                 ['catalog_quote', 'manufacturer_label', 'literature'],
                 ['value' => ['required', 'array', 'min:1'], 'value.*' => ['required', 'string', 'in:catalog_quote,manufacturer_label,literature', 'distinct']],
                 'Redakcja specyfikacji bazy: dozwolone rodzaje źródeł', $knowledgeBase,
+            ],
+            self::SeoSitemapSections => [
+                ['static' => true, 'pages' => true, 'promotions' => true, 'fauna' => true, 'flora' => true, 'equipment' => true, 'care' => true],
+                self::obj(array_fill_keys(
+                    ['static', 'pages', 'promotions', 'fauna', 'flora', 'equipment', 'care'],
+                    ['present', 'boolean'],
+                )),
+                'Mapa strony (sitemap.xml): włączone sekcje', $system,
             ],
             self::ShopOrderDeadlines => [
                 ['decision_hours' => 24, 'customer_adjustment_hours' => 12, 'pickup_hours' => 48, 'payment_hours' => 24],

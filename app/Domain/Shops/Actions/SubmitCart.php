@@ -4,6 +4,7 @@ namespace App\Domain\Shops\Actions;
 
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Data\CartLine;
@@ -25,7 +26,13 @@ use Illuminate\Validation\ValidationException;
  */
 class SubmitCart
 {
-    public function __construct(private ResolveAccess $access, private ListCart $cart, private Orders $orders, private Settings $settings) {}
+    public function __construct(
+        private ResolveAccess $access,
+        private ListCart $cart,
+        private Orders $orders,
+        private Settings $settings,
+        private ?PanelAlerts $alerts = null,
+    ) {}
 
     /** @return list<Order> */
     public function handle(User $user, string $idempotencyKey, string $phone): array
@@ -93,6 +100,7 @@ class SubmitCart
                 $order->contact()->create(['nick' => $user->name, 'email' => $user->email, 'phone' => $phone]);
                 $this->orders->event($order, null, $user);
                 $this->orders->notify($order, 'submitted');
+                ($this->alerts ?? app(PanelAlerts::class))->orderSubmitted($order->shop_id, $order->id);
                 $created[] = $order;
             }
 

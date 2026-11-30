@@ -12,6 +12,7 @@ use App\Domain\KnowledgeBase\Models\RecordSpec;
 use App\Domain\KnowledgeBase\Models\RecordSpecStatus;
 use App\Domain\KnowledgeBase\Models\SpecSourceKind;
 use App\Domain\KnowledgeBase\RecordSpecValidator;
+use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Models\User;
@@ -28,6 +29,7 @@ class ActivateBatch
         private WaterHintProducts $products,
         private RecordSpecValidator $specValidator,
         private ?CreatorBundle $creatorBundle = null,
+        private ?PanelAlerts $alerts = null,
     ) {}
 
     public function handle(Batch $batch, ?User $by = null): void
@@ -52,12 +54,18 @@ class ActivateBatch
             activity()->performedOn($batch)->causedBy($by)
                 ->withProperties(['previous' => $previous?->id])->log('catalog batch activated');
             $this->checkWaterHintEvidence($batch, $by);
-            $this->checkRecordSpecQuotes($batch, $by);
-            DB::afterCommit(fn () => ($this->creatorBundle ?? app(CreatorBundle::class))->rebuild());
+            $disabledVerified = $this->checkRecordSpecQuotes($batch, $by);
+            DB::afterCommit(function () use ($batch, $disabledVerified): void {
+                ($this->creatorBundle ?? app(CreatorBundle::class))->rebuild();
+
+                if ($disabledVerified > 0) {
+                    ($this->alerts ?? app(PanelAlerts::class))->recordSpecsDisabledAfterBatch($batch->id, $disabledVerified);
+                }
+            });
         });
     }
 
-    private function checkRecordSpecQuotes(Batch $batch, ?User $by): void
+    private function checkRecordSpecQuotes(Batch $batch, ?User $by): int
     {
         $specs = RecordSpec::query()
             ->where('source_kind', SpecSourceKind::CatalogQuote->value)
@@ -67,7 +75,7 @@ class ActivateBatch
             ->get();
 
         if ($specs->isEmpty()) {
-            return;
+            return 0;
         }
 
         $entries = Entry::query()
@@ -77,10 +85,16 @@ class ActivateBatch
             ->get()
             ->keyBy('record_id');
 
+        $disabledVerified = 0;
+
         foreach ($specs as $spec) {
             $reason = $this->specValidator->quoteFailureReason($spec, $entries->get($spec->record_id));
             if ($reason === null) {
                 continue;
+            }
+
+            if ($spec->status === RecordSpecStatus::Verified) {
+                $disabledVerified++;
             }
 
             $spec->fill([
@@ -102,6 +116,8 @@ class ActivateBatch
                 ])
                 ->log('Wyłączono specyfikację rekordu po aktywacji partii: '.$reason);
         }
+
+        return $disabledVerified;
     }
 
     private function checkWaterHintEvidence(Batch $batch, ?User $by): void
