@@ -278,7 +278,7 @@ class SubmitCart
         );
 
         $payload = [
-            'items' => array_values($items),
+            'items' => $items,
             'phone' => preg_replace('/\s+/', ' ', trim($phone)) ?? trim($phone),
             'invoice' => $invoice,
         ];
