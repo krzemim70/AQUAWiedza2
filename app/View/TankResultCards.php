@@ -36,6 +36,7 @@ class TankResultCards
             'offersById' => $offersById,
             'thumbnails' => array_map(fn (array $thumb): string => $thumb['url'], $thumbnailPhotos),
             'thumbnailTestFlags' => array_map(fn (array $thumb): bool => $thumb['is_test'], $thumbnailPhotos),
+            'thumbnailShopNames' => array_map(fn (array $thumb): ?string => $thumb['shop_name'], $thumbnailPhotos),
             'catalogBackTo' => $this->request->getRequestUri(),
         ]);
     }

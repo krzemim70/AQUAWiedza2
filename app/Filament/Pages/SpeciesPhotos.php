@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Domain\KnowledgeBase\Actions\ApprovePhotos;
 use App\Domain\KnowledgeBase\Actions\ImportSpeciesPhotoFromUrl;
+use App\Domain\KnowledgeBase\Actions\RemoveCatalogPhoto;
 use App\Domain\KnowledgeBase\Actions\UploadSpeciesPhoto;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Data\ImportSpeciesPhotoFromUrlData;
@@ -11,13 +12,16 @@ use App\Domain\KnowledgeBase\Data\UploadSpeciesPhotoData;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\Photo;
+use App\Domain\KnowledgeBase\Models\ShopPhotoStatus;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Filament\Resources\Photos\PhotoResource;
 use App\Filament\Support;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
@@ -35,6 +39,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Computed;
 use UnitEnum;
 
@@ -68,7 +73,7 @@ class SpeciesPhotos extends Page implements HasTable
         $total = Entry::query()->inActiveBatch()->count();
         $withPhoto = Entry::query()
             ->inActiveBatch()
-            ->whereHas('photos', fn ($q) => $q->where('verified', true)->orWhere('is_test', true))
+            ->whereHas('photos', fn ($q) => $q->publiclyVisible(true))
             ->count();
 
         return ['with_photo' => $withPhoto, 'total' => $total];
@@ -77,7 +82,10 @@ class SpeciesPhotos extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => Entry::query()->inActiveBatch()->with(['record', 'photos']))
+            ->query(fn () => Entry::query()->inActiveBatch()->with([
+                'record',
+                'photos' => fn ($q) => $q->withCount('reports')->with('reports.reporter'),
+            ]))
             ->defaultSort('id')
             ->columns([
                 TextColumn::make('name_pl')
@@ -105,11 +113,22 @@ class SpeciesPhotos extends Page implements HasTable
                     ->label('Status')
                     ->badge()
                     ->state(fn (Entry $record): string => self::photoStatus($record))
+                    ->description(function (Entry $record): ?string {
+                        $photo = self::reviewPhoto($record);
+
+                        return $photo?->isFromShop() ? 'Sklep: '.$photo->shop_name : null;
+                    })
                     ->color(fn (string $state): string => match ($state) {
                         'Zweryfikowane' => 'success',
-                        'Testowe' => 'warning',
+                        'Od sklepu' => 'info',
+                        'Oczekuje (od sklepu)', 'Testowe' => 'warning',
                         default => 'gray',
                     }),
+                TextColumn::make('reports_count')
+                    ->label('Zgłoszenia')
+                    ->badge()
+                    ->state(fn (Entry $record): int => self::reviewPhoto($record)->reports_count ?? 0)
+                    ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray'),
             ])
             ->filters([
                 SelectFilter::make('area')
@@ -122,22 +141,37 @@ class SpeciesPhotos extends Page implements HasTable
                 Filter::make('without_photo')
                     ->label('Bez zdjęcia')
                     ->toggle()
-                    ->query(fn (Builder $query) => $query->whereDoesntHave(
+                    ->query(fn (Builder $query): Builder => self::whereWithoutPublicPhoto($query)),
+                Filter::make('from_shops')
+                    ->label('Od sklepów')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereHas(
                         'photos',
-                        fn ($p) => $p->where('verified', true)->orWhere('is_test', true),
+                        fn ($p) => $p->whereNotNull('shop_id')->where('shop_status', '!=', ShopPhotoStatus::Rejected->value),
+                    )),
+                Filter::make('shop_pending')
+                    ->label('Oczekuje')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereHas(
+                        'photos',
+                        fn ($p) => $p->whereNotNull('shop_id')->where('shop_status', ShopPhotoStatus::Pending->value),
                     )),
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options([
                         'none' => 'Brak',
                         'test' => 'Testowe',
+                        'shop' => 'Od sklepów',
+                        'shop_pending' => 'Oczekuje (od sklepu)',
                         'verified' => 'Zweryfikowane',
                     ])
                     ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
                         'verified' => $query->whereHas('photos', fn ($p) => $p->where('verified', true)),
+                        'shop' => $query->whereHas('photos', fn ($p) => $p->whereNotNull('shop_id')->where('shop_status', ShopPhotoStatus::Approved->value)),
+                        'shop_pending' => $query->whereHas('photos', fn ($p) => $p->whereNotNull('shop_id')->where('shop_status', ShopPhotoStatus::Pending->value)),
                         'test' => $query->whereDoesntHave('photos', fn ($p) => $p->where('verified', true))
                             ->whereHas('photos', fn ($p) => $p->where('is_test', true)),
-                        'none' => $query->whereDoesntHave('photos', fn ($p) => $p->where('verified', true)->orWhere('is_test', true)),
+                        'none' => self::whereWithoutPublicPhoto($query),
                         default => $query,
                     }),
             ])
@@ -189,15 +223,15 @@ class SpeciesPhotos extends Page implements HasTable
                     ->color('success')
                     ->authorize('manage-knowledge')
                     ->visible(function (Entry $record): bool {
-                        $current = Photo::currentFrom($record->photos);
+                        $current = self::reviewPhoto($record);
 
-                        return $current !== null && ! $current->verified;
+                        return $current !== null && ! $current->verified && $current->shop_status !== ShopPhotoStatus::Rejected;
                     })
                     ->requiresConfirmation()
                     ->modalHeading(fn (Entry $record): string => 'Zatwierdź zdjęcie: '.$record->label())
-                    ->modalDescription('Zatwierdzenie wymaga podania autora i licencji. Zdjęcie zastąpi wersję testową na stronach publicznych.')
+                    ->modalDescription('Zatwierdzenie wymaga podania autora i licencji. Zdjęcie zostanie opublikowane jako zweryfikowane.')
                     ->fillForm(function (Entry $record): array {
-                        $current = Photo::currentFrom($record->photos);
+                        $current = self::reviewPhoto($record);
 
                         return [
                             'author' => $current?->author,
@@ -211,7 +245,7 @@ class SpeciesPhotos extends Page implements HasTable
                         TextInput::make('source_url')->label('Adres źródła')->maxLength(512),
                     ])
                     ->action(function (Entry $record, array $data, Action $action): void {
-                        $current = Photo::currentFrom($record->photos);
+                        $current = self::reviewPhoto($record);
                         if ($current === null || $current->verified) {
                             return;
                         }
@@ -231,6 +265,51 @@ class SpeciesPhotos extends Page implements HasTable
                         unset($this->photoStats);
                     })
                     ->successNotificationTitle('Zatwierdzono zdjęcie jako zweryfikowane'),
+                Action::make('removePhoto')
+                    ->label('Usuń')
+                    ->color('danger')
+                    ->authorize('manage-knowledge')
+                    ->visible(fn (Entry $record): bool => self::reviewPhoto($record) !== null)
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (Entry $record): string => 'Usuń zdjęcie: '.$record->label())
+                    ->schema([
+                        Textarea::make('reason')
+                            ->label('Powód usunięcia')
+                            ->required()
+                            ->minLength(2)
+                            ->maxLength(500),
+                    ])
+                    ->action(function (Entry $record, array $data, Action $action): void {
+                        $current = self::reviewPhoto($record);
+                        if ($current === null) {
+                            return;
+                        }
+
+                        Support::run($action, function () use ($current, $data): void {
+                            app(RemoveCatalogPhoto::class)->handle(
+                                Support::user(),
+                                $current,
+                                (string) ($data['reason'] ?? ''),
+                            );
+                        });
+                        unset($this->photoStats);
+                    })
+                    ->successNotificationTitle('Usunięto zdjęcie'),
+                Action::make('viewReports')
+                    ->label('Zgłoszenia')
+                    ->icon(Heroicon::OutlinedFlag)
+                    ->color('warning')
+                    ->visible(fn (Entry $record): bool => (self::reviewPhoto($record)->reports_count ?? 0) > 0)
+                    ->modalHeading(fn (Entry $record): string => 'Zgłoszenia zdjęcia: '.$record->label())
+                    ->modalContent(function (Entry $record): HtmlString {
+                        $photo = self::reviewPhoto($record);
+
+                        return $photo !== null
+                            ? PhotoResource::reportsModalContent($photo)
+                            : new HtmlString('<p class="text-sm">Brak zgłoszeń.</p>');
+                    })
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Zamknij'),
             ]);
     }
 
@@ -250,9 +329,34 @@ class SpeciesPhotos extends Page implements HasTable
             ->orWhereHas('record', fn ($r) => $r->whereRaw('lower(legacy_id) like ?', ['%'.$escaped.'%'])));
     }
 
+    /**
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    private static function whereWithoutPublicPhoto(Builder $query): Builder
+    {
+        return $query->whereNotIn('record_id', Photo::query()->publiclyVisible(true)->select('record_id'));
+    }
+
+    private static function reviewPhoto(Entry $record): ?Photo
+    {
+        $pendingShop = $record->photos
+            ->filter(fn (Photo $photo): bool => $photo->isFromShop() && $photo->shop_status === ShopPhotoStatus::Pending)
+            ->sortByDesc('id')
+            ->first();
+
+        if ($pendingShop !== null) {
+            return $pendingShop;
+        }
+
+        return Photo::currentFrom($record->photos);
+    }
+
     private static function thumbnailState(Entry $record): ?string
     {
-        $photo = Photo::currentFrom($record->photos);
+        $photo = self::reviewPhoto($record);
         if ($photo === null) {
             return null;
         }
@@ -266,12 +370,21 @@ class SpeciesPhotos extends Page implements HasTable
 
     private static function photoStatus(Entry $record): string
     {
-        $photo = Photo::currentFrom($record->photos);
+        $photo = self::reviewPhoto($record);
         if ($photo === null) {
             return 'Brak';
         }
+        if ($photo->shop_status === ShopPhotoStatus::Pending) {
+            return 'Oczekuje (od sklepu)';
+        }
+        if ($photo->verified) {
+            return 'Zweryfikowane';
+        }
+        if ($photo->isApprovedShopPhoto()) {
+            return 'Od sklepu';
+        }
 
-        return $photo->verified ? 'Zweryfikowane' : 'Testowe';
+        return $photo->is_test ? 'Testowe' : 'Brak';
     }
 
     /** @return list<mixed> */

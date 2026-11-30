@@ -164,6 +164,7 @@
                     </template>
                 </div>
                 <p class="m-0 text-xs text-muted" x-show="item.thumb && item.thumbIsTest" x-cloak>Zdjęcie poglądowe</p>
+                <p class="m-0 text-xs text-muted" x-show="item.thumb && item.thumbShopName" x-text="'Zdjęcie: ' + item.thumbShopName" x-cloak></p>
 
                 <div class="creator-card-top">
                     <div class="min-w-0">

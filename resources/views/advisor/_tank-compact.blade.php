@@ -12,7 +12,9 @@
             href="{{ route('catalog.show', ['fauna', $match->record->id, 'wroc' => $catalogBackTo]) }}">
             {{ $match->record->name }} — {{ $match->percent() }}%
         </a>
-        @if ($thumbnailTestFlags[$match->record->id] ?? false)
+        @if ($thumbnailShopNames[$match->record->id] ?? null)
+            <span class="text-xs text-muted">Zdjęcie: {{ $thumbnailShopNames[$match->record->id] }}</span>
+        @elseif ($thumbnailTestFlags[$match->record->id] ?? false)
             <span class="text-xs text-muted">Zdjęcie poglądowe</span>
         @endif
     </div>

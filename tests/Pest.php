@@ -110,7 +110,7 @@ function staffOf(Shop $shop, User $owner): User
 function inShopPanel(Model $shop, User $user): void
 {
     Filament::setCurrentPanel('shop');
-    test()->actingAs($user);
+    test()->actingAs($user, Filament::getCurrentPanel()?->getAuthGuard());
     Filament::setTenant($shop);
     Filament::bootCurrentPanel();
 }

@@ -40,7 +40,11 @@ class ImportSpeciesPhotoFromUrl
 
     public function handle(ImportSpeciesPhotoFromUrlData $data): Photo
     {
-        Gate::forUser($data->actor)->authorize('manage-knowledge');
+        if ($data->shopSubmission !== null) {
+            Gate::forUser($data->actor)->authorize('submitByShop', [Photo::class, $data->shopSubmission->shopId]);
+        } else {
+            Gate::forUser($data->actor)->authorize('manage-knowledge');
+        }
 
         $imageUrl = trim($data->imageUrl);
         $author = self::normalize($data->author);
@@ -137,6 +141,7 @@ class ImportSpeciesPhotoFromUrl
                 licence: $licence,
                 sourceUrl: $sourceUrl,
                 isTest: $data->isTest,
+                shopSubmission: $data->shopSubmission,
             ));
         } catch (Throwable $e) {
             $disk->delete($filePath);

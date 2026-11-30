@@ -8,7 +8,9 @@
     $checked = $card instanceof Verification;
     $entry = $entries[$card->area->value.':'.$card->id] ?? null;
     $photo = array_find($entry?->photos ?? [], fn ($photo) => filled($photo['url']));
-    $credit = implode(' · ', array_filter([$photo['author'] ?? null, $photo['licence'] ?? null]));
+    $credit = ($photo['shop_name'] ?? null)
+        ? $photo['shop_name']
+        : implode(' · ', array_filter([$photo['author'] ?? null, $photo['licence'] ?? null]));
     $role = $checked ? 'Sprawdzony produkt' : $card->role->label();
     $fit = $checked ? $card->verdict : ($card->fit ?? ($card->role === CardRole::Correction ? 'Ocena proponowanej korekty' : 'Zgodność z Twoimi warunkami'));
     $description = '';

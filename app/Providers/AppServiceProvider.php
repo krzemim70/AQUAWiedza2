@@ -8,7 +8,9 @@ use App\Domain\Aquarium\NullLowStockNotifier;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\LegacyAwareHasher;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\RecordSpec;
+use App\Domain\KnowledgeBase\Policies\PhotoPolicy;
 use App\Domain\KnowledgeBase\Policies\RecordSpecPolicy;
 use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Notifications\Contracts\PushTransport;
@@ -50,6 +52,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-settings', $admin);
         Gate::define('manage-users', $admin);
         Gate::define('manage-knowledge', $admin);
+        Gate::policy(Photo::class, PhotoPolicy::class);
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
 
         $bundleKeys = [
