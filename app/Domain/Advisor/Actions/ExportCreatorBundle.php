@@ -57,6 +57,7 @@ class ExportCreatorBundle
             SettingKey::CalculatorLimits->value => $this->settings->get(SettingKey::CalculatorLimits),
             SettingKey::FitThresholds->value => $this->settings->get(SettingKey::FitThresholds),
             SettingKey::SearchMinChars->value => $this->settings->get(SettingKey::SearchMinChars),
+            SettingKey::ShowTestPhotos->value => $this->settings->get(SettingKey::ShowTestPhotos),
         ];
     }
 
@@ -102,10 +103,10 @@ class ExportCreatorBundle
         $tankTypes = $this->collectTankTypes($faunaRecords, $floraEntries, $equipmentEntries);
         $tankTypeIndex = array_flip($tankTypes);
 
-        $faunaThumbs = $this->catalog->thumbnails(Area::Fauna, array_map(fn (FaunaRecord $r) => $r->id, $faunaRecords), $resolvedBatchId);
-        $floraThumbs = $this->catalog->thumbnails(Area::Flora, array_map(fn (CatalogEntry $e) => $e->id, $floraEntries), $resolvedBatchId);
-        $equipmentThumbs = $this->catalog->thumbnails(Area::Equipment, array_map(fn (CatalogEntry $e) => $e->id, $equipmentEntries), $resolvedBatchId);
-        $careThumbs = $this->catalog->thumbnails(Area::Care, array_map(fn (CatalogEntry $e) => $e->id, $careEntries), $resolvedBatchId);
+        $faunaThumbs = $this->catalog->thumbnailPhotos(Area::Fauna, array_map(fn (FaunaRecord $r) => $r->id, $faunaRecords), $resolvedBatchId);
+        $floraThumbs = $this->catalog->thumbnailPhotos(Area::Flora, array_map(fn (CatalogEntry $e) => $e->id, $floraEntries), $resolvedBatchId);
+        $equipmentThumbs = $this->catalog->thumbnailPhotos(Area::Equipment, array_map(fn (CatalogEntry $e) => $e->id, $equipmentEntries), $resolvedBatchId);
+        $careThumbs = $this->catalog->thumbnailPhotos(Area::Care, array_map(fn (CatalogEntry $e) => $e->id, $careEntries), $resolvedBatchId);
 
         return [
             'version' => $version,
@@ -242,17 +243,19 @@ class ExportCreatorBundle
     }
 
     /**
+     * @param  array{url: string, is_test: bool}|null  $thumb
      * @param  array<string, int>  $tankTypeIndex
      * @return array<string, mixed>
      */
-    private function exportFauna(FaunaRecord $record, ?string $thumb, array $tankTypeIndex): array
+    private function exportFauna(FaunaRecord $record, ?array $thumb, array $tankTypeIndex): array
     {
         return [
             'id' => $record->id,
             'name' => $record->name,
             'latin' => $record->latinName,
             'search' => Catalog::fold(trim("{$record->name} {$record->latinName} {$record->id}")),
-            'thumb' => $thumb,
+            'thumb' => $thumb !== null ? $thumb['url'] : null,
+            'thumbIsTest' => $thumb !== null && $thumb['is_test'],
             'kind' => $record->kind,
             'size' => $record->size?->index(),
             'temp' => $record->temperature?->index(),
@@ -307,17 +310,19 @@ class ExportCreatorBundle
     }
 
     /**
+     * @param  array{url: string, is_test: bool}|null  $thumb
      * @param  array<string, int>  $tankTypeIndex
      * @return array<string, mixed>
      */
-    private function exportFlora(CatalogEntry $entry, FloraRecord $record, ?string $thumb, array $tankTypeIndex): array
+    private function exportFlora(CatalogEntry $entry, FloraRecord $record, ?array $thumb, array $tankTypeIndex): array
     {
         return [
             'id' => $record->id,
             'name' => $record->name,
             'latin' => $record->latinName,
             'search' => Catalog::fold(trim("{$record->name} {$record->latinName} {$record->id}")),
-            'thumb' => $thumb,
+            'thumb' => $thumb !== null ? $thumb['url'] : null,
+            'thumbIsTest' => $thumb !== null && $thumb['is_test'],
             'co2' => $record->co2?->index(),
             'difficulty' => trim($entry->fields['Trudność'] ?? ''),
             'plantZone' => trim($entry->fields['Strefa'] ?? ''),
@@ -343,10 +348,11 @@ class ExportCreatorBundle
     }
 
     /**
+     * @param  array{url: string, is_test: bool}|null  $thumb
      * @param  array<string, int>  $tankTypeIndex
      * @return array<string, mixed>
      */
-    private function exportEquipment(CatalogEntry $entry, ?string $thumb, array $tankTypeIndex): array
+    private function exportEquipment(CatalogEntry $entry, ?array $thumb, array $tankTypeIndex): array
     {
         $producer = trim($entry->fields['producent'] ?? '');
         $brand = trim($entry->fields['Marka'] ?? '');
@@ -364,7 +370,8 @@ class ExportCreatorBundle
             'level' => trim($entry->fields['Poziom_doświadczenia'] ?? ''),
             'shortDesc' => trim($entry->fields['opis_krotki'] ?? ''),
             'search' => Catalog::fold(trim(implode(' ', array_filter([$entry->name, $producer, $brand, $kind, $entry->id])))),
-            'thumb' => $thumb,
+            'thumb' => $thumb !== null ? $thumb['url'] : null,
+            'thumbIsTest' => $thumb !== null && $thumb['is_test'],
             'tankSizes' => array_values(array_map(
                 fn (TankBand $b) => $b->index(),
                 array_filter(array_map(TankBand::fromLabel(...), $sizes)),
@@ -375,8 +382,11 @@ class ExportCreatorBundle
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function exportCare(CatalogEntry $entry, ?string $thumb): array
+    /**
+     * @param  array{url: string, is_test: bool}|null  $thumb
+     * @return array<string, mixed>
+     */
+    private function exportCare(CatalogEntry $entry, ?array $thumb): array
     {
         $producer = trim($entry->fields['producent'] ?? '');
         $brand = trim($entry->fields['Marka'] ?? '');
@@ -393,7 +403,8 @@ class ExportCreatorBundle
             'domain' => $domain,
             'desc' => trim($entry->fields['opis'] ?? ''),
             'search' => Catalog::fold(trim(implode(' ', array_filter([$entry->name, $producer, $brand, $taskKind, $domain, $entry->id])))),
-            'thumb' => $thumb,
+            'thumb' => $thumb !== null ? $thumb['url'] : null,
+            'thumbIsTest' => $thumb !== null && $thumb['is_test'],
         ];
     }
 

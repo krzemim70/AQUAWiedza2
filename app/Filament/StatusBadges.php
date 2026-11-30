@@ -17,7 +17,7 @@ final class StatusBadges
     {
         return match (true) {
             $state instanceof OrderState => match ($state) {
-                OrderState::New => 'warning',
+                OrderState::New, OrderState::AwaitingCustomer => 'warning',
                 OrderState::Confirmed => 'info',
                 OrderState::Paid => 'primary',
                 OrderState::Preparing => 'info',
@@ -63,6 +63,7 @@ final class StatusBadges
         return match (true) {
             $state instanceof OrderState => match ($state) {
                 OrderState::New => Heroicon::OutlinedSparkles,
+                OrderState::AwaitingCustomer => Heroicon::OutlinedUserCircle,
                 OrderState::Confirmed => Heroicon::OutlinedClock,
                 OrderState::Paid => Heroicon::OutlinedBanknotes,
                 OrderState::Preparing => Heroicon::OutlinedCube,

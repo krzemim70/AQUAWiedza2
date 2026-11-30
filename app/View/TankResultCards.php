@@ -30,9 +30,12 @@ class TankResultCards
             $offersById[$winner] = $data['offers'];
         }
 
+        $thumbnailPhotos = $this->catalog->thumbnailPhotos(Area::Fauna, $ids);
+
         $view->with([
             'offersById' => $offersById,
-            'thumbnails' => $this->catalog->thumbnails(Area::Fauna, $ids),
+            'thumbnails' => array_map(fn (array $thumb): string => $thumb['url'], $thumbnailPhotos),
+            'thumbnailTestFlags' => array_map(fn (array $thumb): bool => $thumb['is_test'], $thumbnailPhotos),
             'catalogBackTo' => $this->request->getRequestUri(),
         ]);
     }

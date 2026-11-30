@@ -11,6 +11,7 @@ use App\Domain\Shops\Data\CartLine;
 use App\Domain\Shops\Models\Checkout;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
+use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Orders;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -82,10 +83,13 @@ class SubmitCart
 
             ksort($groups);
             $created = [];
+            $paymentMode = PaymentMode::from($this->settings->get(SettingKey::ShopPaymentModes)['default_mode']);
+            $decisionDueAt = now()->addHours((int) $this->settings->get(SettingKey::ShopOrderDeadlines)['decision_hours']);
             foreach ($groups as $shopId => $group) {
                 $order = Order::create([
                     'checkout_id' => $checkout->id, 'shop_id' => $shopId, 'location_id' => $group[0]->locationId, 'user_id' => $user->id,
                     'state' => OrderState::New, 'version' => 1, 'total_grosze' => array_sum(array_map(fn (CartLine $l) => $l->total(), $group)),
+                    'payment_mode' => $paymentMode, 'decision_due_at' => $decisionDueAt,
                 ]);
                 foreach ($group as $l) {
                     $order->items()->create([

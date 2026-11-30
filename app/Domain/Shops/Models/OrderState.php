@@ -5,6 +5,7 @@ namespace App\Domain\Shops\Models;
 enum OrderState: string
 {
     case New = 'new';
+    case AwaitingCustomer = 'awaiting_customer';
     case Confirmed = 'confirmed';
     case Rejected = 'rejected';
     case Paid = 'paid';
@@ -17,7 +18,8 @@ enum OrderState: string
     {
         return match ($this) {
             self::New => 'Czeka na decyzję sklepu',
-            self::Confirmed => 'Potwierdzone, czeka na wpłatę',
+            self::AwaitingCustomer => 'Propozycja zmiany ilości — czeka na decyzję klienta',
+            self::Confirmed => 'Potwierdzone',
             self::Rejected => 'Odrzucone',
             self::Paid => 'Opłacone',
             self::Preparing => 'W przygotowaniu',
@@ -36,6 +38,6 @@ enum OrderState: string
     /** Stany z aktywną rezerwacją ilości. */
     public function holdsReservation(): bool
     {
-        return in_array($this, [self::Confirmed, self::Paid, self::Preparing, self::Ready], true);
+        return in_array($this, [self::AwaitingCustomer, self::Confirmed, self::Paid, self::Preparing, self::Ready], true);
     }
 }

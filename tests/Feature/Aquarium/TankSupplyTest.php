@@ -239,7 +239,7 @@ it('reorders a picked-up order handling price changes and unavailable items', fu
     [$order] = app(SubmitCart::class)->handle($customer, 'klucz-reorder-1', '600 100 200');
 
     app(ApproveOrder::class)->handle($owner, $order);
-    foreach ([OrderState::Paid, OrderState::Preparing, OrderState::Ready, OrderState::PickedUp] as $state) {
+    foreach ([OrderState::Preparing, OrderState::Ready, OrderState::PickedUp] as $state) {
         app(AdvanceOrder::class)->handle($owner, $order, $state);
     }
 

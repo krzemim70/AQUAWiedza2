@@ -2,17 +2,21 @@
 
 namespace App\Domain\KnowledgeBase\Actions;
 
+use App\Domain\Advisor\CreatorBundle;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\Record;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
 /** Dodanie lub zmiana metadanych zdjęcia rekordu (bez plików). Weryfikacja zapisuje datę. */
 class SavePhoto
 {
-    /** @param array{url?: ?string, file_path?: ?string, source_url?: ?string, author?: ?string, licence?: ?string, verified?: bool} $data */
+    public function __construct(private ?CreatorBundle $creatorBundle = null) {}
+
+    /** @param array{url?: ?string, file_path?: ?string, source_url?: ?string, author?: ?string, licence?: ?string, verified?: bool, is_test?: bool} $data */
     public function handle(User $actor, Record $record, array $data, ?Photo $photo = null): Photo
     {
         Gate::forUser($actor)->authorize('manage-knowledge');
@@ -24,14 +28,28 @@ class SavePhoto
             'author' => ['nullable', 'string', 'max:255'],
             'licence' => ['nullable', 'string', 'max:255'],
             'verified' => ['boolean'],
+            'is_test' => ['boolean'],
         ], ['required_without' => 'Podaj adres URL albo ścieżkę pliku.'])->validate();
 
         return DB::transaction(function () use ($actor, $record, $data, $photo) {
             $photo ??= new Photo(['record_id' => $record->id]);
             $verified = (bool) ($data['verified'] ?? false);
             $verifiedAt = $verified ? ($photo->verified_at ?? now()) : null;
-            $photo->fill($data)->fill(['verified' => $verified, 'verified_at' => $verifiedAt])->save();
+            $isTest = $verified ? false : (bool) ($data['is_test'] ?? ($photo->exists ? $photo->is_test : false));
+
+            if (blank($data['url'] ?? null) && filled($data['file_path'] ?? null)) {
+                $data['url'] = Storage::disk('public')->url((string) $data['file_path']);
+            }
+
+            $photo->fill($data)->fill([
+                'verified' => $verified,
+                'verified_at' => $verifiedAt,
+                'is_test' => $isTest,
+            ])->save();
+
             activity()->performedOn($record)->causedBy($actor)->withProperties(['photo' => $photo->id])->log('catalog photo saved');
+
+            DB::afterCommit(fn () => ($this->creatorBundle ?? app(CreatorBundle::class))->rebuild());
 
             return $photo;
         });
