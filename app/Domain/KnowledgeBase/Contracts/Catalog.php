@@ -10,6 +10,7 @@ use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -30,7 +31,7 @@ class Catalog
         return Batch::query()->active()->value('id');
     }
 
-    /** Lekki podpis aktywnej partii i zweryfikowanych zdjęć (null, gdy brak aktywnej partii). */
+    /** Lekki podpis aktywnej partii i widocznych zdjęć (null, gdy brak aktywnej partii). */
     public function contentSignature(): ?string
     {
         $batch = Batch::query()->active()->first(['id', 'activated_at']);
@@ -38,13 +39,22 @@ class Catalog
             return null;
         }
 
-        $photoCount = Photo::query()->where('verified', true)->count();
-        $maxPhotoUpdatedAt = Photo::query()->where('verified', true)->max('updated_at');
+        $showTest = $this->showTestPhotos();
+        $photos = Photo::query()->where(function ($q) use ($showTest): void {
+            $q->where('verified', true);
+            if ($showTest) {
+                $q->orWhere('is_test', true);
+            }
+        });
+
+        $photoCount = (clone $photos)->count();
+        $maxPhotoUpdatedAt = (clone $photos)->max('updated_at');
 
         return sprintf(
-            '%d:%d:%d:%s',
+            '%d:%d:%d:%d:%s',
             $batch->id,
             $batch->activated_at?->getTimestamp() ?? 0,
+            $showTest ? 1 : 0,
             $photoCount,
             is_scalar($maxPhotoUpdatedAt) ? (string) $maxPhotoUpdatedAt : '',
         );
@@ -74,7 +84,7 @@ class Catalog
     public function find(Area $area, string $id, ?int $batch = null): ?CatalogEntry
     {
         $entry = $this->records($area, [$id], $batch)
-            ->with(['record', 'description', 'photos' => fn ($q) => $q->where('verified', true)])
+            ->with(['record', 'description', 'photos' => $this->visiblePhotosQuery($this->showTestPhotos())])
             ->first();
 
         return $entry === null ? null : $this->dto($entry, true);
@@ -98,9 +108,21 @@ class Catalog
 
     /**
      * @param  list<string>  $ids
-     * @return array<string, string> adresy zweryfikowanych zdjęć po ID rekordu
+     * @return array<string, string> adresy bieżących zdjęć po ID rekordu
      */
     public function thumbnails(Area $area, array $ids, ?int $batch = null): array
+    {
+        return array_map(
+            fn (array $thumb): string => $thumb['url'],
+            $this->thumbnailPhotos($area, $ids, $batch),
+        );
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return array<string, array{url: string, is_test: bool}> miniatury bieżących zdjęć z flagą testowego po ID rekordu
+     */
+    public function thumbnailPhotos(Area $area, array $ids, ?int $batch = null): array
     {
         if ($ids === []) {
             return [];
@@ -108,11 +130,15 @@ class Catalog
 
         $thumbnails = [];
         foreach ($this->records($area, $ids, $batch)->select(['id', 'record_id'])
-            ->with(['record', 'photos' => fn ($q) => $q->where('verified', true)->whereNotNull('url')->where('url', '!=', '')])
+            ->with(['record', 'photos' => $this->visiblePhotosQuery($this->showTestPhotos())])
             ->get() as $entry) {
-            $url = $entry->photos->first()?->url;
-            if ($url !== null) {
-                $thumbnails[$entry->record->legacy_id] = $url;
+            $photo = $entry->photos->first();
+            $url = $photo?->publicUrl();
+            if ($photo !== null && $url !== null) {
+                $thumbnails[$entry->record->legacy_id] = [
+                    'url' => $url,
+                    'is_test' => ! $photo->verified && $photo->is_test,
+                ];
             }
         }
 
@@ -157,13 +183,40 @@ class Catalog
         return Str::lower(Str::ascii($text));
     }
 
+    private function showTestPhotos(): bool
+    {
+        return (bool) $this->settings->get(SettingKey::ShowTestPhotos);
+    }
+
+    private function visiblePhotosQuery(bool $showTest): Closure
+    {
+        return fn ($q) => $q
+            ->where(function ($p) use ($showTest): void {
+                $p->where('verified', true);
+                if ($showTest) {
+                    $p->orWhere('is_test', true);
+                }
+            })
+            ->where(fn ($p) => $p
+                ->where(fn ($u) => $u->whereNotNull('url')->where('url', '!=', ''))
+                ->orWhere(fn ($f) => $f->whereNotNull('file_path')->where('file_path', '!=', '')))
+            ->orderByDesc('verified')
+            ->orderByDesc('verified_at')
+            ->orderByDesc('id');
+    }
+
     private function dto(Entry $entry, bool $full = false, bool $withDescription = false): CatalogEntry
     {
         return new CatalogEntry(
             $entry->record->area, $entry->record->legacy_id, $entry->label(), $entry->name_latin ?: null,
             $entry->fields, $entry->tokens,
             $full || $withDescription ? $entry->description?->body : null,
-            $full ? $entry->photos->map(fn ($p) => ['url' => $p->url, 'author' => $p->author, 'licence' => $p->licence])->all() : [],
+            $full ? $entry->photos->map(fn (Photo $p) => [
+                'url' => $p->publicUrl(),
+                'author' => $p->author,
+                'licence' => $p->licence,
+                'is_test' => ! $p->verified && $p->is_test,
+            ])->all() : [],
         );
     }
 }

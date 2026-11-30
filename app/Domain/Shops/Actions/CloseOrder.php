@@ -5,6 +5,7 @@ namespace App\Domain\Shops\Actions;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
+use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Orders;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Zamknięcie bez realizacji: klient (tylko nowe), członek sklepu (każde otwarte) albo administrator (wsparcie).
+ * Zamknięcie bez realizacji: klient (przed potwierdzeniem), członek sklepu (każde otwarte) albo administrator (wsparcie).
  * Powód obowiązkowy; po wpływie także rozliczenie poza platformą. Aktywne rezerwacje wracają do dostępnej ilości
  * w tej samej transakcji, dokładnie raz.
  */
@@ -29,7 +30,7 @@ class CloseOrder
             $order = $this->orders->lock($order);
             $allowed = $actor->is_admin
                 || $this->access->isMember($actor, $order->shop_id)
-                || ($order->user_id === $actor->id && $order->state === OrderState::New);
+                || ($order->user_id === $actor->id && in_array($order->state, [OrderState::New, OrderState::AwaitingCustomer], true));
             $allowed || throw new AuthorizationException('Nie możesz zamknąć tego zamówienia.');
 
             if ($order->state === OrderState::Closed) {
@@ -37,7 +38,7 @@ class CloseOrder
             }
             $order->state->isFinal() && throw ValidationException::withMessages(['order' => 'Zamówienie jest już zakończone.']);
 
-            $paid = in_array($order->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true);
+            $paid = $order->payment_mode === PaymentMode::Online && in_array($order->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true);
             $paid && trim((string) $settlement) === '' && throw ValidationException::withMessages(['settlement' => 'Wpływ został potwierdzony. Opisz rozliczenie poza platformą (np. zwrot przelewu).']);
 
             $order->state->holdsReservation() && $this->orders->resolveReservations($order, 'released');

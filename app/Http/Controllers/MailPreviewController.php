@@ -31,17 +31,25 @@ class MailPreviewController
         $order = new Order([
             'id' => 42, 'shop_id' => $shop->id, 'total_grosze' => 12450,
             'ean13' => '5900000000423', 'rejection_code' => 'brak_aktualnej_oferty',
+            'adjustment_reason' => 'Część zamówionej ilości jest chwilowo niedostępna.',
+            'customer_due_at' => now()->addHours(12), 'pickup_due_at' => now()->addDays(2),
+            'note' => 'Upłynął termin odbioru zamówienia.',
         ]);
         $order->setRelation('shop', $shop);
-        $order->setRelation('location', new Location(['name' => 'Placówka Główna', 'address' => 'Rynek 1', 'city' => 'Poznań']));
+        $order->setRelation('location', new Location([
+            'name' => 'Placówka Główna', 'address' => 'Rynek 1', 'city' => 'Poznań', 'opening_hours' => 'Pon.–pt. 10:00–18:00',
+        ]));
 
         $notice = match ($rodzaj) {
             'weryfikacja' => new VerifyEmailNotice((int) SettingKey::ActivationLifetime->default()),
             'reset-hasla' => new ResetPasswordNotice('przykladowy-token'),
             'nowe-zamowienie' => new OrderNotice($order, 'submitted'),
+            'zamowienie-korekta' => new OrderNotice($order, 'adjusted'),
+            'zamowienie-korekta-zaakceptowana' => new OrderNotice($order, 'adjustment_accepted'),
             'zamowienie-potwierdzone' => new OrderNotice($order, 'confirmed'),
             'zamowienie-odrzucone' => new OrderNotice($order, 'rejected'),
             'zamowienie-gotowe' => new OrderNotice($order, 'ready'),
+            'zamowienie-wygasle' => new OrderNotice($order, 'expired'),
             'raport-dobowy' => new DailyReportNotice($shop, new DailyReport([
                 'business_date' => now(config('app.display_timezone'))->subDay()->toDateString(),
                 'data' => [

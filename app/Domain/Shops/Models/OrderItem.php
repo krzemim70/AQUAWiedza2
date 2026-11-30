@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int|null $regular_price_grosze
  * @property int $terms_version
  * @property int $qty
+ * @property int|null $qty_confirmed
  */
 #[Table('shop_order_items')]
 class OrderItem extends Model
@@ -31,6 +32,6 @@ class OrderItem extends Model
 
     protected function casts(): array
     {
-        return ['area' => Area::class];
+        return ['area' => Area::class, 'qty_confirmed' => 'integer'];
     }
 }
