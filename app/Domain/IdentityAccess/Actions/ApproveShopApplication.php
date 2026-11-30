@@ -25,6 +25,15 @@ class ApproveShopApplication
             }
 
             $application->forceFill(['status' => ShopApplication::APPROVED, 'decided_by' => $actor->id, 'decided_at' => now(), 'decision_reason' => $reason])->save();
+            activity('shop_applications')
+                ->performedOn($application)
+                ->causedBy($actor)
+                ->event('approved')
+                ->withProperties(array_filter([
+                    'nip' => $application->nip,
+                    'reason' => $reason !== null && trim($reason) !== '' ? trim($reason) : null,
+                ], static fn (mixed $value): bool => $value !== null))
+                ->log('Zatwierdzono zgłoszenie sklepu.');
             // firma zweryfikowana: powstaje sklep w przygotowaniu, zgłaszający zostaje jego właścicielem
             $this->openShop->handle(
                 $application->user,

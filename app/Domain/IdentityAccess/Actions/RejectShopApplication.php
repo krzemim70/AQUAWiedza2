@@ -25,6 +25,15 @@ class RejectShopApplication
             }
 
             $application->forceFill(['status' => ShopApplication::REJECTED, 'decided_by' => $actor->id, 'decided_at' => now(), 'decision_reason' => $reason])->save();
+            activity('shop_applications')
+                ->performedOn($application)
+                ->causedBy($actor)
+                ->event('rejected')
+                ->withProperties([
+                    'nip' => $application->nip,
+                    'reason' => trim($reason),
+                ])
+                ->log('Odrzucono zgłoszenie sklepu.');
         });
     }
 }
