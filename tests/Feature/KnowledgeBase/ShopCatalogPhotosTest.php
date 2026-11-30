@@ -298,6 +298,8 @@ it('forbids inactive shops, shops without current terms acceptance and non-membe
 
 it('allows eligible shop members to submit and list photos in shop panel and hides action for ineligible shops', function () {
     [$shop, $owner] = activeShopWithTerms($this->admin, name: 'Sklep Panel');
+    // Sklep tworzony przed wejściem do panelu: zasięg tenanta panelu nie podmienia wtedy shop_id członka.
+    [$prepShop, $prepOwner] = openShop('7740001454', 'Nieaktywny');
 
     inShopPanel($shop, $owner);
 
@@ -320,7 +322,7 @@ it('allows eligible shop members to submit and list photos in shop panel and hid
 
     Livewire::test(CatalogPhotos::class)
         ->assertCanSeeTableRecords([$photo])
-        ->assertSee('Gupik pawie oczko')
+        ->assertSee('Gupik Pawie Oczko')
         ->assertSee('Zatwierdzone');
 
     // Brak zaznaczenia oświadczenia zatrzymuje wysłanie w formularzu panelu
@@ -335,7 +337,6 @@ it('allows eligible shop members to submit and list photos in shop panel and hid
         ->assertHasActionErrors(['declaration_accepted']);
 
     // Sklep nieaktywny widzi komunikat i nie ma przycisku dodawania
-    [$prepShop, $prepOwner] = openShop('7740001454', 'Nieaktywny');
     inShopPanel($prepShop, $prepOwner);
 
     Livewire::test(CatalogPhotos::class)
