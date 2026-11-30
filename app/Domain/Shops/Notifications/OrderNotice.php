@@ -3,6 +3,7 @@
 namespace App\Domain\Shops\Notifications;
 
 use App\Domain\Shops\Models\Order;
+use App\Domain\Shops\Models\PaymentMode;
 use App\Models\User;
 use App\Notifications\QueuedMail;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -10,21 +11,23 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Queue\Attributes\WithoutRelations;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 
-/**
- * Wiadomość o zamówieniu: `submitted` do sklepu (bez danych klienta, tylko link do panelu),
- * `confirmed`, `rejected` i `ready` do klienta.
- */
 class OrderNotice extends Notification implements ShouldQueueAfterCommit
 {
     use QueuedMail, SerializesModels;
 
     public function __construct(#[WithoutRelations] public Order $order, public string $kind) {}
 
+    public function isForShop(): bool
+    {
+        return in_array($this->kind, ['submitted', 'adjustment_accepted'], true);
+    }
+
     public function shouldSend(User $notifiable, string $channel): bool
     {
-        if ($this->kind === 'submitted') {
+        if ($this->isForShop()) {
             return $this->order->shop->members()->where('user_id', $notifiable->id)->exists();
         }
 
@@ -36,15 +39,29 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
         $o = $this->order;
         $mail = new MailMessage;
         $orderUrl = route('orders.show', $o->id);
+        $amount = number_format($o->total_grosze / 100, 2, ',', ' ').' zł';
 
         return match ($this->kind) {
             'submitted' => $mail->subject('Nowe zamówienie do rozpatrzenia')
                 ->line("W sklepie {$o->shop->name} czeka nowe zamówienie nr {$o->id}.")
-                ->action('Rozpatrz zamówienie', route('filament.shop.resources.zamowienia.view', ['tenant' => $o->shop_id, 'record' => $o->id])),
+                ->action('Rozpatrz zamówienie', $this->shopOrderUrl()),
+            'adjustment_accepted' => $mail->subject('Korekta ilości zaakceptowana')
+                ->line("Zaakceptowano zaproponowaną zmianę ilości w zamówieniu {$o->ean13}.")
+                ->action('Zobacz zamówienie w panelu sklepu', $this->shopOrderUrl()),
             'confirmed' => $mail->subject('Zamówienie potwierdzone')
                 ->line("Sklep {$o->shop->name} potwierdził Twoje zamówienie.")
-                ->line('Kwota do zapłaty: '.number_format($o->total_grosze / 100, 2, ',', ' ').' zł.')
-                ->line("Wpisz {$o->ean13} w tytule przelewu. Dane do wpłaty znajdziesz w zamówieniu.")
+                ->lines($o->payment_mode === PaymentMode::AtPickup ? [
+                    "Kwota do zapłaty w sklepie przy odbiorze: {$amount}.",
+                    "Numer zamówienia (EAN-13): {$o->ean13}.",
+                ] : [
+                    "Kwota do zapłaty: {$amount}.",
+                    "Wpisz {$o->ean13} w tytule przelewu. Dane do wpłaty znajdziesz w zamówieniu.",
+                ])
+                ->action('Zobacz zamówienie', $orderUrl),
+            'adjusted' => $mail->subject('Sklep proponuje zmianę ilości')
+                ->line("Sklep {$o->shop->name} proponuje zmianę ilości w Twoim zamówieniu.")
+                ->line("Powód korekty: {$o->adjustment_reason}")
+                ->lines($o->customer_due_at === null ? [] : ['Termin akceptacji korekty: '.$this->formatDeadline($o->customer_due_at).'.'])
                 ->action('Zobacz zamówienie', $orderUrl),
             'rejected' => $mail->subject('Zamówienie odrzucone')
                 ->line("Sklep {$o->shop->name} odrzucił Twoje zamówienie (numer sprawy {$o->ean13}).")
@@ -53,8 +70,24 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
             'ready' => $mail->subject('Zamówienie gotowe do odbioru')
                 ->line("Twoje zamówienie {$o->ean13} jest gotowe do odbioru.")
                 ->line("Miejsce odbioru: {$o->location->name}, {$o->location->address}, {$o->location->city}.")
+                ->line('Godziny otwarcia: '.($o->location->opening_hours ?: 'brak danych'))
+                ->lines($o->pickup_due_at === null ? [] : ['Termin odbioru: '.$this->formatDeadline($o->pickup_due_at).'.'])
+                ->action('Zobacz zamówienie', $orderUrl),
+            'expired' => $mail->subject('Zamówienie wygasło')
+                ->line("Zamówienie nr {$o->id} wygasło i zostało zamknięte.")
+                ->line($o->note ?? 'Upłynął termin realizacji zamówienia.')
                 ->action('Zobacz zamówienie', $orderUrl),
             default => throw new InvalidArgumentException('Nieznany rodzaj powiadomienia o zamówieniu.'),
         };
+    }
+
+    private function shopOrderUrl(): string
+    {
+        return route('filament.shop.resources.zamowienia.view', ['tenant' => $this->order->shop_id, 'record' => $this->order->id]);
+    }
+
+    private function formatDeadline(Carbon $deadline): string
+    {
+        return $deadline->copy()->timezone(config('app.display_timezone'))->format('d.m.Y H:i');
     }
 }

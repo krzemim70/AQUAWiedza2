@@ -34,7 +34,7 @@ class PseudonymizeOrders
                 $order->events()->where('actor_id', $order->user_id)->update(['actor_id' => null]);
                 // Opinia pozostaje przypisana do konta na potrzeby eksportu i usunięcia danych.
                 Review::where('order_id', $id)->update(['order_id' => null]);
-                $order->forceFill(['user_id' => null, 'note' => null, 'pseudonymized_at' => now()]);
+                $order->forceFill(['user_id' => null, 'note' => null, 'adjustment_reason' => null, 'pseudonymized_at' => now()]);
                 $order->version++;
                 $order->save();
                 $this->orders->event($order, $order->state, null, 'Pseudonimizacja danych klienta');
