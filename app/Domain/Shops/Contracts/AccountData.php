@@ -23,7 +23,7 @@ class AccountData
     {
         $cart = DB::table('shop_cart_items')->where('user_id', $userId)->orderBy('offer_id')
             ->get(['shop_id', 'offer_id', 'qty', 'price_seen_grosze', 'created_at', 'updated_at'])->all();
-        $orders = Order::where('user_id', $userId)->orderBy('id')->with([
+        $orders = Order::withoutGlobalScopes()->where('user_id', $userId)->orderBy('id')->with([
             'contact:order_id,nick,email,phone',
             'invoice:order_id,buyer_nip,company_name,address',
             'items:id,order_id,offer_id,area,legacy_id,name,variant,price_grosze,terms_version,qty,qty_confirmed',
@@ -59,7 +59,7 @@ class AccountData
             }
         }
 
-        $orderIds = Order::where('user_id', $userId)->pluck('id');
+        $orderIds = Order::withoutGlobalScopes()->where('user_id', $userId)->pluck('id');
         if ($orderIds->isNotEmpty()) {
             DB::table('shop_order_invoices')->whereIn('order_id', $orderIds)->delete();
         }

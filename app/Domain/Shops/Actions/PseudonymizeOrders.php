@@ -19,13 +19,13 @@ class PseudonymizeOrders
     public function handle(?int $userId = null): int
     {
         $count = 0;
-        $query = Order::whereNull('pseudonymized_at');
+        $query = Order::withoutGlobalScopes()->whereNull('pseudonymized_at');
         $ids = ($userId === null ? $query->where('pseudonymize_at', '<=', now()) : $query->where('user_id', $userId))
             ->orderBy('id')->pluck('id');
 
         foreach ($ids as $id) {
             DB::transaction(function () use ($id, &$count) {
-                $order = Order::lockForUpdate()->find($id);
+                $order = Order::withoutGlobalScopes()->lockForUpdate()->find($id);
                 if ($order === null || $order->pseudonymized_at !== null) {
                     return;
                 }
