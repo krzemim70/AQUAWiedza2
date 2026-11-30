@@ -26,7 +26,16 @@ class ApproveShopApplication
 
             $application->forceFill(['status' => ShopApplication::APPROVED, 'decided_by' => $actor->id, 'decided_at' => now(), 'decision_reason' => $reason])->save();
             // firma zweryfikowana: powstaje sklep w przygotowaniu, zgłaszający zostaje jego właścicielem
-            $this->openShop->handle($application->user, $application->company_name, $application->nip);
+            $this->openShop->handle(
+                $application->user,
+                $application->company_name,
+                $application->nip,
+                address: $application->address,
+                contactPhone: $application->phone,
+                contactEmail: $application->user->email,
+                prohibitedSpeciesDeclaredAt: $application->prohibited_species_declared_at,
+                shopTermsVersion: $application->shop_terms_version,
+            );
         });
     }
 }
