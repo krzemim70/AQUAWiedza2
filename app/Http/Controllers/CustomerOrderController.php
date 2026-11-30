@@ -2,15 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Shops\Actions\AcceptOrderAdjustment;
 use App\Domain\Shops\Actions\CloseOrder;
 use App\Domain\Shops\Actions\ReorderOrder;
 use App\Domain\Shops\Models\Order;
+use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Policies\ReviewPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-/** „Moje zamówienia”: lista i szczegóły własnych zamówień; klient może wycofać tylko nowe zamówienie. */
+/** „Moje zamówienia”: lista i szczegóły własnych zamówień; klient może wycofać nowe lub korygowane zamówienie oraz zaakceptować korektę. */
 class CustomerOrderController
 {
     public function index(Request $request): View
@@ -22,7 +24,7 @@ class CustomerOrderController
 
     public function show(Request $request, ReviewPolicy $reviews, int $order): View
     {
-        $order = Order::with(['shop', 'location', 'items', 'events'])->where('user_id', $request->user()->id)->findOrFail($order);
+        $order = Order::with(['shop', 'location', 'items', 'events', 'invoice'])->where('user_id', $request->user()->id)->findOrFail($order);
 
         return view('orders.show', [
             'order' => $order,
@@ -30,10 +32,21 @@ class CustomerOrderController
         ]);
     }
 
+    public function acceptAdjustment(Request $request, AcceptOrderAdjustment $accept, int $order): RedirectResponse
+    {
+        $order = Order::where('user_id', $request->user()->id)->findOrFail($order);
+        $accept->handle($request->user(), $order);
+
+        return redirect()->route('orders.show', $order->id)->with('status', 'Korekta ilości została zaakceptowana. Zamówienie jest potwierdzone.');
+    }
+
     public function close(Request $request, CloseOrder $close, int $order): RedirectResponse
     {
         $order = Order::where('user_id', $request->user()->id)->findOrFail($order);
-        $close->handle($request->user(), $order, 'Wycofane przez klienta');
+        $reason = $order->state === OrderState::AwaitingCustomer
+            ? 'Rezygnacja klienta po propozycji korekty ilości'
+            : 'Wycofane przez klienta';
+        $close->handle($request->user(), $order, $reason);
 
         return redirect()->route('orders.show', $order->id)->with('status', 'Zamówienie wycofane.');
     }

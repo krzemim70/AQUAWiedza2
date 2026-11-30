@@ -127,11 +127,11 @@ it('builds operator summary from module contracts and renders /admin widgets wit
     $offer = publishedOffer($owner, $shop, $location, faunaIds(1)[0], 10);
 
     app(ChangeCart::class)->handle($regularUser, $offer->id, 2);
-    $newOrders = app(SubmitCart::class)->handle($regularUser, 'klucz-zamowienia-01', '609 111 222');
+    $newOrders = app(SubmitCart::class)->handle($regularUser, 'klucz-zamowienia-01', '609 111 222', livingNoticeAccepted: true);
     $newOrder = $newOrders[0];
 
     app(ChangeCart::class)->handle($fishroomUser, $offer->id, 1);
-    $pickedOrders = app(SubmitCart::class)->handle($fishroomUser, 'klucz-zamowienia-02', '609 333 444');
+    $pickedOrders = app(SubmitCart::class)->handle($fishroomUser, 'klucz-zamowienia-02', '609 333 444', livingNoticeAccepted: true);
     $pickedOrder = app(ApproveOrder::class)->handle($owner, $pickedOrders[0]);
     app(AdvanceOrder::class)->handle($owner, $pickedOrder, OrderState::Preparing);
     app(AdvanceOrder::class)->handle($owner, $pickedOrder, OrderState::Ready);

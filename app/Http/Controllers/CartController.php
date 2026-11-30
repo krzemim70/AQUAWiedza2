@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\AcceptCartPrices;
 use App\Domain\Shops\Actions\ChangeCart;
 use App\Domain\Shops\Actions\ListCart;
 use App\Domain\Shops\Actions\SubmitCart;
+use App\Domain\Shops\Contracts\PublicShops;
+use App\Domain\Shops\Data\CartLine;
+use App\Domain\Shops\Data\OrderInvoiceData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -14,15 +19,23 @@ use Illuminate\View\View;
 /** Koszyk klienta: cienka warstwa nad operacjami Shops (błędy walidacji wracają do formularza). */
 class CartController
 {
-    public function show(Request $request, ListCart $cart): View
+    public function show(Request $request, ListCart $cart, PublicShops $shops, Settings $settings): View
     {
         $lines = $cart->handle($request->user());
+        $groups = collect($lines)->groupBy('shopId');
+        /** @var list<int> $shopIds */
+        $shopIds = $groups->keys()->map(static fn (int|string $id): int => (int) $id)->values()->all();
+        $withdrawalNotice = $settings->get(SettingKey::ShopWithdrawalNotice);
+        $noticeAreas = array_values((array) ($withdrawalNotice['areas'] ?? []));
 
         return view('cart.show', [
-            'groups' => collect($lines)->groupBy('shopId'),
-            'total' => array_sum(array_map(fn ($l) => $l->total(), $lines)),
-            'blocked' => collect($lines)->contains(fn ($l) => $l->issue !== null && ! str_contains($l->issue, 'Zaakceptuj')),
-            'priceChanged' => collect($lines)->contains(fn ($l) => $l->priceGrosze !== $l->priceSeenGrosze),
+            'groups' => $groups,
+            'sellers' => $shops->sellersByIds($shopIds),
+            'total' => array_sum(array_map(static fn (CartLine $l): int => $l->total(), $lines)),
+            'blocked' => collect($lines)->contains(static fn (CartLine $l): bool => $l->issue !== null && ! str_contains($l->issue, 'Zaakceptuj')),
+            'priceChanged' => collect($lines)->contains(static fn (CartLine $l): bool => $l->priceGrosze !== $l->priceSeenGrosze),
+            'needsLivingNotice' => collect($lines)->contains(static fn (CartLine $l): bool => in_array($l->area, $noticeAreas, true)),
+            'withdrawalNotice' => $withdrawalNotice,
             'key' => (string) Str::uuid(),
         ]);
     }
@@ -59,8 +72,29 @@ class CartController
 
     public function submit(Request $request, SubmitCart $submit): RedirectResponse
     {
-        $data = $request->validate(['key' => ['required', 'string'], 'phone' => ['required', 'string']]);
-        $submit->handle($request->user(), $data['key'], $data['phone']);
+        $data = $request->validate([
+            'key' => ['required', 'string'],
+            'phone' => ['required', 'string'],
+            'buyer_nip' => ['nullable', 'string'],
+            'company_name' => ['nullable', 'string'],
+            'company_address' => ['nullable', 'string'],
+        ]);
+
+        $invoice = $request->boolean('invoice_requested')
+            ? new OrderInvoiceData(
+                buyerNip: (string) ($data['buyer_nip'] ?? ''),
+                companyName: (string) ($data['company_name'] ?? ''),
+                address: (string) ($data['company_address'] ?? ''),
+            )
+            : null;
+
+        $submit->handle(
+            $request->user(),
+            $data['key'],
+            $data['phone'],
+            $invoice,
+            $request->boolean('living_notice'),
+        );
 
         return redirect()->route('orders.index')->with('status', 'Koszyk wysłany do sklepów. Każdy sklep zdecyduje o swoim zamówieniu.');
     }

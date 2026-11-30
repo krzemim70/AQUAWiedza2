@@ -94,7 +94,7 @@ it('sends filament database notification to shop members without customer contac
     ]);
 
     app(ChangeCart::class)->handle($customer, $offer->id, 2);
-    $orders = app(SubmitCart::class)->handle($customer, 'klucz-koszyk-001', '609 808 707');
+    $orders = app(SubmitCart::class)->handle($customer, 'klucz-koszyk-001', '609 808 707', livingNoticeAccepted: true);
     $order = $orders[0];
 
     expect(DatabaseNotification::query()->where('notifiable_id', $owner->id)->count())->toBe(1)
