@@ -25,12 +25,16 @@ class AccountData
             ->get(['shop_id', 'offer_id', 'qty', 'price_seen_grosze', 'created_at', 'updated_at'])->all();
         $orders = Order::where('user_id', $userId)->orderBy('id')->with([
             'contact:order_id,nick,email,phone',
-            'items:id,order_id,offer_id,area,legacy_id,name,variant,price_grosze,terms_version,qty',
+            'invoice:order_id,buyer_nip,company_name,address',
+            'items:id,order_id,offer_id,area,legacy_id,name,variant,price_grosze,terms_version,qty,qty_confirmed',
             'events:id,order_id,from_state,to_state,occurred_at',
         ])->get()->map(fn (Order $order) => Arr::only($order->toArray(), [
-            'id', 'shop_id', 'location_id', 'state', 'total_grosze', 'ean13', 'rejection_code',
-            'created_at', 'decided_at', 'finished_at', 'items', 'events',
-        ]) + ['contact' => $order->contactVisible() ? $order->contact?->only(['nick', 'email', 'phone']) : null])->all();
+            'id', 'shop_id', 'location_id', 'state', 'payment_mode', 'total_grosze', 'ean13', 'rejection_code',
+            'seller_snapshot', 'created_at', 'decided_at', 'finished_at', 'items', 'events',
+        ]) + [
+            'contact' => $order->contactVisible() ? $order->contact?->only(['nick', 'email', 'phone']) : null,
+            'invoice' => $order->contactVisible() ? $order->invoice?->only(['buyer_nip', 'company_name', 'address']) : null,
+        ])->all();
 
         $watches = RecordWatch::where('user_id', $userId)->orderBy('id')
             ->get(['area', 'legacy_id', 'created_at', 'notified_at', 'removed_at'])->toArray();

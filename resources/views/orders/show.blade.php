@@ -3,8 +3,20 @@
 @section('title', 'Zamówienie — Aikwarium')
 
 @section('content')
-    <p><a href="{{ route('orders.index') }}">Wszystkie zamówienia</a></p>
-    <h1>Zamówienie w sklepie {{ $order->shop->name }}</h1>
+    @php
+        $tz = config('app.display_timezone');
+        $isAtPickup = $order->payment_mode === \App\Domain\Shops\Models\PaymentMode::AtPickup;
+        $snapshot = is_array($order->seller_snapshot) ? $order->seller_snapshot : null;
+        $sellerName = $snapshot !== null ? ($snapshot['name'] ?? $order->shop->name) : $order->shop->name;
+        $sellerNip = $snapshot !== null ? ($snapshot['nip'] ?? '') : $order->shop->nip;
+        $sellerAddress = $snapshot !== null ? ($snapshot['address'] ?? null) : $order->shop->address;
+        $sellerEmail = $snapshot !== null ? ($snapshot['email'] ?? null) : $order->shop->contact_email;
+        $sellerPhone = $snapshot !== null ? ($snapshot['phone'] ?? null) : $order->shop->contact_phone;
+        $hasAdjustedItems = $order->items->contains(fn ($item) => $item->qty_confirmed !== null && $item->qty_confirmed !== $item->qty);
+    @endphp
+
+    <p><a href="{{ route('orders.index') }}" class="inline-flex min-h-11 items-center">Wszystkie zamówienia</a></p>
+    <h1>Zamówienie w sklepie {{ $sellerName }}</h1>
 
     @if (session('status'))
         <x-alert role="status" aria-live="polite">{{ session('status') }}</x-alert>
@@ -13,69 +25,200 @@
         <x-alert type="error" role="alert">{{ $errors->first() }}</x-alert>
     @endif
 
-    <x-card>
+    <x-card class="mb-6">
         <h2>{{ $order->state->label() }}</h2>
-        @if ($order->state->value === 'new')
-            <p>Sklep jeszcze nie zdecydował. Dostępna ilość może się zmienić do czasu decyzji sklepu.</p>
-        @elseif ($order->state->value === 'rejected')
-            <p>Powód odrzucenia: {{ $order->rejection_code === 'inne' ? $order->note : (\App\Domain\Shops\Models\Order::REJECTION_CODES[$order->rejection_code] ?? '—') }}</p>
-            <p>Numer sprawy: <strong>{{ $order->ean13 }}</strong></p>
-        @elseif ($order->state->value === 'confirmed')
-            <p>Zamówienie potwierdzone. Zapłać przelewem poza platformą i odbierz towar osobiście.</p>
-        @elseif ($order->state->value === 'ready')
-            <p>Odbiór: {{ $order->location->name }}, {{ $order->location->address }}, {{ $order->location->city }}@if ($order->location->opening_hours) ({{ $order->location->opening_hours }})@endif.</p>
+        @if ($isAtPickup)
+            <p><strong>Płatność w sklepie przy odbiorze osobistym</strong> (gotówką lub kartą przy wydaniu towaru).</p>
+        @else
+            <p><strong>Sposób płatności:</strong> {{ $order->payment_mode->label() }}.</p>
         @endif
 
-        @if ($order->ean13 && $order->state->value !== 'rejected')
-            <p>Numer zamówienia i tytuł przelewu: <strong id="order-number">{{ $order->ean13 }}</strong>
-                <x-button type="button" variant="secondary" onclick="navigator.clipboard.writeText('{{ $order->ean13 }}')">Kopiuj tytuł przelewu</x-button></p>
-            <p>Kwota: <strong>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong>. Odbiorca: {{ $order->shop->name }}.</p>
+        @if ($order->state === \App\Domain\Shops\Models\OrderState::New)
+            <p>Sklep jeszcze nie zdecydował. Dostępna ilość może się zmienić do czasu decyzji sklepu.</p>
+            @if ($order->decision_due_at)
+                <p>Termin decyzji sklepu: <strong>{{ $order->decision_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong>.</p>
+            @endif
+        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::AwaitingCustomer)
+            <p>Sklep zaproponował zmienioną ilość. Zapoznaj się ze szczegółami korekty poniżej i zdecyduj, czy akceptujesz zmianę.</p>
+        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Rejected)
+            <p>Powód odrzucenia: {{ $order->rejection_code === 'inne' ? $order->note : (\App\Domain\Shops\Models\Order::REJECTION_CODES[$order->rejection_code] ?? '—') }}</p>
+            <p>Numer sprawy: <strong>{{ $order->ean13 }}</strong></p>
+        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Confirmed)
+            @if ($isAtPickup)
+                <p>Zamówienie potwierdzone i zarezerwowane przez sklep. Poczekaj na informację o gotowości do odbioru — zapłacisz na miejscu przy odbiorze osobistym.</p>
+            @else
+                <p>Zamówienie potwierdzone. Zapłać przelewem poza platformą i odbierz towar osobiście.</p>
+            @endif
+        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Preparing)
+            <p>Sklep przygotowuje Twoje zamówienie do odbioru osobistego.</p>
+        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Ready)
+            <p>Odbiór osobisty: {{ $order->location->name }}, {{ $order->location->address }}, {{ $order->location->city }}@if ($order->location->opening_hours) ({{ $order->location->opening_hours }})@endif.</p>
+            @if ($order->pickup_due_at)
+                <p>Termin odbioru: <strong>{{ $order->pickup_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong>.</p>
+            @endif
+        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::PickedUp)
+            <p>Zamówienie zostało odebrane w sklepie.</p>
+        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Closed && $order->note)
+            <p>Powód zamknięcia: {{ $order->note }}</p>
+        @endif
+
+        @if ($order->ean13 && $order->state !== \App\Domain\Shops\Models\OrderState::Rejected)
+            @if ($isAtPickup)
+                <p>Numer rezerwacji (EAN-13): <strong id="order-number">{{ $order->ean13 }}</strong>
+                    <x-button type="button" variant="secondary" onclick="navigator.clipboard?.writeText('{{ $order->ean13 }}').then(() => { const el = document.getElementById('copy-order-status'); if (el) el.textContent = 'Skopiowano numer zamówienia.'; })">Kopiuj numer zamówienia</x-button>
+                </p>
+                <p id="copy-order-status" class="sr-only" role="status" aria-live="polite"></p>
+                <p class="mb-0">Kwota do zapłaty przy odbiorze: <strong>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong>. Sprzedawca: {{ $sellerName }}.</p>
+            @else
+                <p>Numer zamówienia i tytuł przelewu: <strong id="order-number">{{ $order->ean13 }}</strong>
+                    <x-button type="button" variant="secondary" onclick="navigator.clipboard?.writeText('{{ $order->ean13 }}')">Kopiuj tytuł przelewu</x-button>
+                </p>
+                <p class="mb-0">Kwota: <strong>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong>. Odbiorca: {{ $sellerName }}.</p>
+            @endif
         @endif
     </x-card>
+
+    @if ($order->state === \App\Domain\Shops\Models\OrderState::AwaitingCustomer)
+        @php($proposedTotal = $order->items->sum(fn ($item) => $item->price_grosze * (int) ($item->qty_confirmed ?? 0)))
+        <x-card class="mb-6 border-aqua bg-aqua-50/50" role="region" aria-labelledby="adjustment-heading">
+            <h2 id="adjustment-heading">Propozycja korekty ilości</h2>
+            @if ($order->adjustment_reason)
+                <p><strong>Powód od sklepu:</strong> {{ $order->adjustment_reason }}</p>
+            @endif
+            @if ($order->customer_due_at)
+                <p>Termin ważności propozycji: <strong>{{ $order->customer_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong> (po upływie terminu rezerwacja zostanie automatycznie zamknięta).</p>
+            @endif
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Pozycja</th>
+                            <th>Cena</th>
+                            <th>Zamówiono</th>
+                            <th>Dostępne</th>
+                            <th>Nowa wartość</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($order->items as $item)
+                            @php($availableQty = (int) ($item->qty_confirmed ?? 0))
+                            <tr>
+                                <td>{{ $item->name }}@if ($item->variant !== '') ({{ $item->variant }})@endif</td>
+                                <td>{{ number_format($item->price_grosze / 100, 2, ',', ' ') }} zł</td>
+                                <td>{{ $item->qty }}</td>
+                                <td><strong>{{ $availableQty }}</strong></td>
+                                <td>{{ number_format($item->price_grosze * $availableQty / 100, 2, ',', ' ') }} zł</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <p class="mt-4"><strong>Nowa kwota zamówienia: {{ number_format($proposedTotal / 100, 2, ',', ' ') }} zł</strong> (poprzednio: {{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł).</p>
+            <div class="flex flex-wrap gap-3">
+                <form method="POST" action="{{ route('orders.accept-adjustment', $order->id) }}">
+                    @csrf
+                    <x-button type="submit">Akceptuję zmienioną ilość i kwotę</x-button>
+                </form>
+                <form method="POST" action="{{ route('orders.close', $order->id) }}">
+                    @csrf
+                    <x-button type="submit" variant="secondary">Rezygnuję z zamówienia</x-button>
+                </form>
+            </div>
+        </x-card>
+    @endif
 
     @if ($canReview)
         <p><x-button :href="route('orders.review.create', $order->id)">Oceń sklep</x-button></p>
     @endif
 
     @if ($order->state === \App\Domain\Shops\Models\OrderState::PickedUp)
-        <form method="POST" action="{{ route('orders.reorder', $order->id) }}" class="mb-4">
+        <form method="POST" action="{{ route('orders.reorder', $order->id) }}" class="mb-6">
             @csrf
             <x-button type="submit" variant="secondary">Zamów ponownie</x-button>
         </form>
     @endif
 
-    <x-card>
+    <x-card class="mb-6">
+        <h2>Dane sprzedawcy</h2>
+        <x-seller-omnibus-card
+            :name="$sellerName"
+            :nip="$sellerNip"
+            :address="$sellerAddress"
+            :contact-email="$sellerEmail"
+            :contact-phone="$sellerPhone"
+            :open="true"
+        />
+    </x-card>
+
+    @if ($order->contactVisible() && $order->invoice !== null)
+        <x-card class="mb-6">
+            <h2>Dane do faktury</h2>
+            <p>Dane przekazane sklepowi przed wystawieniem paragonu fiskalnego z NIP:</p>
+            <dl>
+                <div>
+                    <dt>NIP nabywcy</dt>
+                    <dd>{{ $order->invoice->buyer_nip }}</dd>
+                </div>
+                <div>
+                    <dt>Nazwa firmy</dt>
+                    <dd>{{ $order->invoice->company_name }}</dd>
+                </div>
+                <div>
+                    <dt>Adres siedziby</dt>
+                    <dd class="wrap-break-word">{{ $order->invoice->address }}</dd>
+                </div>
+            </dl>
+        </x-card>
+    @endif
+
+    <x-card class="mb-6">
         <h2>Pozycje</h2>
         <div class="table-scroll">
             <table>
-                <thead><tr><th>Pozycja</th><th>Cena</th><th>Ilość</th><th>Razem</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th>Pozycja</th>
+                        <th>Cena</th>
+                        @if ($hasAdjustedItems)
+                            <th>Zamówiono</th>
+                            <th>Potwierdzono</th>
+                        @else
+                            <th>Ilość</th>
+                        @endif
+                        <th>Razem</th>
+                    </tr>
+                </thead>
                 <tbody>
                     @foreach ($order->items as $item)
+                        @php($effectiveQty = $order->state !== \App\Domain\Shops\Models\OrderState::AwaitingCustomer && $item->qty_confirmed !== null ? $item->qty_confirmed : $item->qty)
                         <tr>
                             <td>{{ $item->name }}@if ($item->variant !== '') ({{ $item->variant }})@endif</td>
                             <td>{{ number_format($item->price_grosze / 100, 2, ',', ' ') }} zł</td>
                             <td>{{ $item->qty }}</td>
-                            <td>{{ number_format($item->price_grosze * $item->qty / 100, 2, ',', ' ') }} zł</td>
+                            @if ($hasAdjustedItems)
+                                <td>{{ $item->qty_confirmed ?? '—' }}</td>
+                            @endif
+                            <td>{{ number_format($item->price_grosze * $effectiveQty / 100, 2, ',', ' ') }} zł</td>
                         </tr>
                     @endforeach
                 </tbody>
             </table>
         </div>
-        <p><strong>Suma: {{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong></p>
+        <p class="mt-4 mb-0"><strong>Suma: {{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong></p>
     </x-card>
 
-    <x-card>
+    <x-card class="mb-6">
         <h2>Przebieg</h2>
         <ol>
             @foreach ($order->events as $event)
                 <li>
-                    {{ $event->occurred_at->timezone(config('app.display_timezone'))->format('d.m.Y H:i') }} — {{ $event->to_state->label() }}
+                    {{ $event->occurred_at->timezone($tz)->format('d.m.Y H:i') }} — {{ $event->to_state->label() }}
                 </li>
             @endforeach
         </ol>
     </x-card>
 
-    @if ($order->state->value === 'new')
+    @if ($order->state === \App\Domain\Shops\Models\OrderState::New)
         <form method="POST" action="{{ route('orders.close', $order->id) }}">
             @csrf
             <x-button variant="secondary" onclick="return confirm('Wycofać to zamówienie?')">Wycofaj zamówienie</x-button>

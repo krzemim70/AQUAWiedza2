@@ -30,6 +30,7 @@ class PseudonymizeOrders
                     return;
                 }
                 $order->contact()->delete();
+                $order->invoice()->delete();
                 $order->events()->update(['reason' => null]);
                 $order->events()->where('actor_id', $order->user_id)->update(['actor_id' => null]);
                 // Opinia pozostaje przypisana do konta na potrzeby eksportu i usunięcia danych.

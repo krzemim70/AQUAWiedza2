@@ -66,7 +66,7 @@ function ordPlace(User $customer, array $lines, string $key = 'klucz-0001'): arr
         app(ChangeCart::class)->handle($customer, $offerId, $qty);
     }
 
-    return app(SubmitCart::class)->handle($customer, $key, '600 100 200');
+    return app(SubmitCart::class)->handle($customer, $key, '600 100 200', livingNoticeAccepted: true);
 }
 
 function ordFree(Offer $offer): array
@@ -119,10 +119,10 @@ it('enforces the daily order limit for the whole basket and keeps it open', func
     expect(Order::count())->toBe(0)->and(DB::table('shop_cart_items')->count())->toBe(3);
 
     app(ChangeCart::class)->handle($customer, $c1->id, 0);
-    expect(app(SubmitCart::class)->handle($customer, 'klucz-0004', '600 100 200'))->toHaveCount(2);
+    expect(app(SubmitCart::class)->handle($customer, 'klucz-0004', '600 100 200', livingNoticeAccepted: true))->toHaveCount(2);
 
     app(ChangeCart::class)->handle($customer, $c1->id, 1);
-    expect(fn () => app(SubmitCart::class)->handle($customer, 'klucz-0005', '600 100 200'))->toThrow(ValidationException::class);
+    expect(fn () => app(SubmitCart::class)->handle($customer, 'klucz-0005', '600 100 200', livingNoticeAccepted: true))->toThrow(ValidationException::class);
 });
 
 it('blocks buying from the own shop and respects quantity bounds', function () {
@@ -443,14 +443,18 @@ it('serves the customer pages and hides foreign orders', function () {
     $this->actingAs($customer)->post('/koszyk', ['offer_id' => $a1->id, 'qty' => 2])->assertRedirect('/koszyk');
     $this->get('/koszyk')->assertOk()->assertSee('Sklep 5260250274')->assertSee('dostępna ilość');
     $this->post('/koszyk/wyslij', ['key' => 'klucz-0009', 'phone' => 'abc'])->assertSessionHasErrors('phone');
-    $this->post('/koszyk/wyslij', ['key' => 'klucz-0009', 'phone' => '600 100 200'])->assertRedirect('/zamowienia');
+    $this->post('/koszyk/wyslij', ['key' => 'klucz-0009', 'phone' => '600 100 200', 'living_notice' => '1'])->assertRedirect('/zamowienia');
 
     $order = Order::firstOrFail();
     $this->get('/zamowienia')->assertOk()->assertSee('Czeka na decyzję sklepu');
     $this->get("/zamowienia/{$order->id}")->assertOk()->assertSee('Wycofaj zamówienie');
 
     app(ApproveOrder::class)->handle($owner, $order);
-    $this->get("/zamowienia/{$order->id}")->assertOk()->assertSee($order->refresh()->ean13)->assertSee('Kopiuj tytuł przelewu');
+    $this->get("/zamowienia/{$order->id}")->assertOk()
+        ->assertSee($order->refresh()->ean13)
+        ->assertSee('Kopiuj numer zamówienia')
+        ->assertSee('Płatność w sklepie przy odbiorze osobistym')
+        ->assertDontSee('Kopiuj tytuł przelewu');
 
     $this->actingAs($other)->get("/zamowienia/{$order->id}")->assertNotFound();
     $this->post("/zamowienia/{$order->id}/zamknij")->assertNotFound();

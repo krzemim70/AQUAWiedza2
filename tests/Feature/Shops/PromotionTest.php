@@ -244,7 +244,7 @@ it('asks the customer to accept the changed price when a promotion starts or end
     app(SetOfferPromotion::class)->handle($owner, $offer, 1800, now(), now()->addDays(2));
     $line = app(ListCart::class)->handle($customer)[0];
     expect($line->priceGrosze)->toBe(1800)->and($line->issue)->toContain('Cena zmieniła się');
-    expect(fn () => app(SubmitCart::class)->handle($customer, 'klucz-promo-1', '600 100 200'))->toThrow(ValidationException::class);
+    expect(fn () => app(SubmitCart::class)->handle($customer, 'klucz-promo-1', '600 100 200', livingNoticeAccepted: true))->toThrow(ValidationException::class);
 
     app(AcceptCartPrices::class)->handle($customer);
     expect(app(ListCart::class)->handle($customer)[0]->issue)->toBeNull();
@@ -260,7 +260,7 @@ it('approves an order placed in a promotion after it ended but still catches a r
     later(1);
     app(SetOfferPromotion::class)->handle($owner, $offer, 1800, now(), now()->addDays(2));
     app(ChangeCart::class)->handle($customer, $offer->id, 2);
-    [$order] = app(SubmitCart::class)->handle($customer, 'klucz-promo-2', '600 100 200');
+    [$order] = app(SubmitCart::class)->handle($customer, 'klucz-promo-2', '600 100 200', livingNoticeAccepted: true);
 
     expect($order->items[0])->price_grosze->toBe(1800)->regular_price_grosze->toBe(2000)
         ->and($order->total_grosze)->toBe(3600);
@@ -271,7 +271,7 @@ it('approves an order placed in a promotion after it ended but still catches a r
 
     [$owner2, $shop2, $loc2, $offer2] = promoOffer(2000, '7740001454');
     app(ChangeCart::class)->handle($customer, $offer2->id, 1);
-    [$order2] = app(SubmitCart::class)->handle($customer, 'klucz-promo-3', '600 100 200');
+    [$order2] = app(SubmitCart::class)->handle($customer, 'klucz-promo-3', '600 100 200', livingNoticeAccepted: true);
     reprice($owner2, $shop2, $loc2, $offer2, 2100);
     expect(fn () => app(ApproveOrder::class)->handle($owner2, $order2))->toThrow(ValidationException::class);
 });

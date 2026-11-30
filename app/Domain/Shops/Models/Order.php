@@ -22,6 +22,12 @@ use Illuminate\Support\Carbon;
  * @property PaymentMode $payment_mode
  * @property int $version
  * @property int $total_grosze
+ * @property int $commission_bps
+ * @property int $commission_grosze
+ * @property string|null $customer_terms_version
+ * @property string|null $shop_terms_version
+ * @property string|null $withdrawal_notice_version
+ * @property array{name: string, nip: string, address: string|null, email: string|null, phone: string|null}|null $seller_snapshot
  * @property string|null $ean13
  * @property string|null $rejection_code
  * @property string|null $note
@@ -35,6 +41,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $pseudonymize_at
  * @property Carbon|null $pseudonymized_at
  * @property Carbon $created_at
+ * @property-read OrderInvoice|null $invoice
  */
 #[Table('shop_orders')]
 class Order extends Model
@@ -46,7 +53,11 @@ class Order extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['payment_mode' => 'at_pickup'];
+    protected $attributes = [
+        'payment_mode' => 'at_pickup',
+        'commission_bps' => 0,
+        'commission_grosze' => 0,
+    ];
 
     protected function casts(): array
     {
@@ -55,6 +66,8 @@ class Order extends Model
             'pseudonymize_at' => 'datetime', 'pseudonymized_at' => 'datetime',
             'payment_mode' => PaymentMode::class, 'decision_due_at' => 'datetime', 'customer_due_at' => 'datetime',
             'payment_due_at' => 'datetime', 'pickup_due_at' => 'datetime',
+            'commission_bps' => 'integer', 'commission_grosze' => 'integer',
+            'seller_snapshot' => 'array',
         ];
     }
 
@@ -98,5 +111,11 @@ class Order extends Model
     public function contact(): HasOne
     {
         return $this->hasOne(OrderContact::class);
+    }
+
+    /** @return HasOne<OrderInvoice, $this> */
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(OrderInvoice::class);
     }
 }

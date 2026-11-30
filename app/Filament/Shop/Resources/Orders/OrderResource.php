@@ -100,6 +100,13 @@ class OrderResource extends Resource
                 TextEntry::make('email')->label('E-mail')->getStateUsing(fn (Order $r) => $r->contactVisible() ? $r->contact?->email : null)->placeholder('—'),
                 TextEntry::make('phone')->label('Telefon')->getStateUsing(fn (Order $r) => $r->contactVisible() ? $r->contact?->phone : null)->placeholder('—'),
             ]),
+            Section::make('Faktura na firmę (nabij NIP na paragonie)')->columns(3)
+                ->visible(fn (Order $r) => $r->contactVisible() && $r->invoice !== null)
+                ->schema([
+                    TextEntry::make('invoice_nip')->label('NIP nabywcy')->getStateUsing(fn (Order $r) => $r->contactVisible() ? $r->invoice?->buyer_nip : null)->placeholder('—'),
+                    TextEntry::make('invoice_company')->label('Nazwa firmy')->getStateUsing(fn (Order $r) => $r->contactVisible() ? $r->invoice?->company_name : null)->placeholder('—'),
+                    TextEntry::make('invoice_address')->label('Adres firmy')->getStateUsing(fn (Order $r) => $r->contactVisible() ? $r->invoice?->address : null)->placeholder('—'),
+                ]),
             RepeatableEntry::make('items')->label('Pozycje')
                 ->table([
                     TableColumn::make('Pozycja'),
