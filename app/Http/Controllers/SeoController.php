@@ -36,6 +36,7 @@ class SeoController
                 $urls[] = [route('home'), null];
                 $urls[] = [route('drop.show'), null];
                 $urls[] = [route('advisor'), null];
+                $urls[] = [route('advisor.together'), null];
 
                 foreach ([
                     'creator.show',
