@@ -99,3 +99,11 @@ Przez 60 s obserwować ruch ryb między kępami, przesuwać obiekt i zmieniać k
 3. Czy w pierwszym presecie dopuszczamy element „Tylko w aranżacji”, czy każdy widoczny element ma odpowiadać pozycji katalogowej do wyszukania w sklepach?
 4. W którym mieście i z którymi placówkami przejdziemy próbę rezerwacji, korekty ilości i odbioru?
 5. Które dwa fizyczne telefony przyjmujemy do odbioru płynności i czasu pierwszej edycji?
+
+## 8. Decyzje właściciela (30.11.2026)
+
+1. Start od pustego zbiornika z piaskiem — użytkownik sam buduje akwarium, o jakim marzy. Gotowe aranżacje są opcjonalną inspiracją, nie domyślnym startem.
+2. Dekoracje (skały, korzenie, ozdoby) są pozycjami katalogu, które docelowo da się kupić w sklepach; elementy „tylko w aranżacji” nie są celem.
+3. Dane o wzroście i zachowaniu ryb oraz zgodność kadru zatwierdza specjalista Aikwarium (redakcja bazy wiedzy).
+4. Brak jeszcze sklepów partnerskich — próbę rezerwacji, korekty i odbioru przechodzimy na sklepach testowych; pilotaż z prawdziwym sklepem po pozyskaniu pierwszego partnera.
+5. Płynność i czas pierwszej edycji właściciel mierzy na własnych urządzeniach (kilka telefonów z różnymi systemami).
