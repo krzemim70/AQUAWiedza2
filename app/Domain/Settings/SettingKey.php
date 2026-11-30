@@ -90,6 +90,11 @@ enum SettingKey: string
     case CreatorGuestOffers = 'advisor.creator.guest_offers';
     case CatalogSpecSources = 'knowledge_base.spec.source_kinds';
     case SeoSitemapSections = 'seo.sitemap.sections';
+    case ShopOrderDeadlines = 'shops.orders.deadlines';
+    case ShopPaymentModes = 'shops.payments.modes';
+    case ShopBilling = 'shops.billing';
+    case ShopWithdrawalNotice = 'shops.orders.withdrawal_notice';
+    case ShopTermsNoticeDays = 'shops.terms.min_notice_days';
 
     public function default(): mixed
     {
@@ -416,6 +421,68 @@ enum SettingKey: string
                     ['present', 'boolean'],
                 )),
                 'Mapa strony (sitemap.xml): włączone sekcje', $system,
+            ],
+            self::ShopOrderDeadlines => [
+                ['decision_hours' => 24, 'customer_adjustment_hours' => 12, 'pickup_hours' => 48, 'payment_hours' => 24],
+                self::obj([
+                    'decision_hours' => self::int(1, 720),
+                    'customer_adjustment_hours' => self::int(1, 720),
+                    'pickup_hours' => self::int(1, 720),
+                    'payment_hours' => self::int(1, 720),
+                ]),
+                'Zamówienia: terminy decyzji, korekty, odbioru i płatności (h)', $shops,
+            ],
+            self::ShopPaymentModes => [
+                ['allowed_modes' => ['at_pickup'], 'default_mode' => 'at_pickup', 'online_timing' => 'after_confirm'],
+                [
+                    ...self::obj([
+                        'allowed_modes' => ['required', 'array', 'min:1'],
+                        'default_mode' => ['required', 'string', 'in:at_pickup'],
+                        'online_timing' => ['required', 'string', 'in:after_confirm,before_confirm'],
+                    ]),
+                    'value.allowed_modes.*' => ['required', 'string', 'in:at_pickup', 'distinct'],
+                ],
+                'Płatności sklepów: dozwolone tryby, domyślny tryb i moment płatności online', $shops,
+            ],
+            self::ShopBilling => [
+                [
+                    'pilot_free' => true,
+                    'subscription_enabled' => false,
+                    'subscription_monthly_grosze' => 0,
+                    'subscription_period_days' => 30,
+                    'online_commission_enabled' => false,
+                    'online_commission_bps' => 0,
+                ],
+                self::obj([
+                    'pilot_free' => ['present', 'boolean'],
+                    'subscription_enabled' => ['present', 'boolean'],
+                    'subscription_monthly_grosze' => self::int(0, 100000000),
+                    'subscription_period_days' => self::int(1, 365),
+                    'online_commission_enabled' => ['present', 'boolean'],
+                    'online_commission_bps' => self::int(0, 5000),
+                ]),
+                'Rozliczenia sklepów: pilot bez opłat, abonament i prowizja online', $shops,
+            ],
+            self::ShopWithdrawalNotice => [
+                [
+                    'areas' => ['fauna'],
+                    'version' => '1',
+                    'text' => 'Zamówienie obejmuje żywe zwierzęta akwariowe odbierane osobiście w sklepie. W przypadku zawarcia umowy na odległość konsumentowi nie przysługuje prawo odstąpienia od umowy na podstawie art. 38 pkt 4 ustawy o prawach konsumenta (towar ulegający szybkiemu zepsuciu lub mający krótki termin przydatności do użycia). Nie wyłącza to odpowiedzialności sklepu za niezgodność towaru z umową. [Treść robocza do zatwierdzenia przez prawnika]',
+                ],
+                [
+                    ...self::obj([
+                        'areas' => ['present', 'array'],
+                        'version' => ['required', 'string', 'max:16'],
+                        'text' => ['required', 'string', 'min:20', 'max:2000'],
+                    ]),
+                    'value.areas.*' => ['required', 'string', 'in:fauna,flora,equipment,care', 'distinct'],
+                ],
+                'Zamówienia: pouczenie o braku prawa odstąpienia (obszary, wersja, treść)', $shops,
+            ],
+            self::ShopTermsNoticeDays => [
+                15,
+                ['value' => self::int(15, 365)],
+                'Regulamin dla sklepów: minimalne wyprzedzenie zmian P2B (dni)', $shops,
             ],
         };
     }

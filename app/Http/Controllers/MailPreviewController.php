@@ -10,8 +10,10 @@ use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\ShopTermsVersion;
 use App\Domain\Shops\Notifications\DailyReportNotice;
 use App\Domain\Shops\Notifications\OrderNotice;
+use App\Domain\Shops\Notifications\ShopTermsChangedNotice;
 use App\Models\User;
 use Illuminate\Http\Response;
 
@@ -47,6 +49,13 @@ class MailPreviewController
                     'pieces' => ['reserved' => 8, 'released' => 2, 'issued' => 4],
                     'payments_grosze' => 24900,
                 ],
+            ])),
+            'regulamin-sklepow' => new ShopTermsChangedNotice(new ShopTermsVersion([
+                'version' => '2.0',
+                'title' => 'Regulamin dla Sklepów',
+                'summary' => 'Aktualizacja zasad realizacji zamówień i terminów odbioru.',
+                'body' => 'Pełna treść regulaminu dla sklepów.',
+                'effective_from' => now()->addDays(15),
             ])),
             default => abort(404),
         };
