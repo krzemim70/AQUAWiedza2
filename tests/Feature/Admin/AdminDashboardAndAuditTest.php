@@ -10,6 +10,7 @@ use App\Domain\KnowledgeBase\Actions\ImportPackage;
 use App\Domain\KnowledgeBase\Actions\SavePhoto;
 use App\Domain\KnowledgeBase\Actions\SaveRecordSpec;
 use App\Domain\KnowledgeBase\Actions\UpdateDescription;
+use App\Domain\KnowledgeBase\Data\SaveRecordSpecData;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Batch;
 use App\Domain\KnowledgeBase\Models\Photo;
@@ -99,7 +100,7 @@ it('builds operator summary from module contracts and renders /admin widgets wit
     // 1 specyfikacja draft + 1 wyłączona
     $care = Record::query()->where('area', Area::Care->value)->where('legacy_id', 'CH0089')->firstOrFail();
     $fauna = Record::query()->where('area', Area::Fauna->value)->where('legacy_id', 'FN0001')->firstOrFail();
-    app(SaveRecordSpec::class)->handle($admin, new App\Domain\KnowledgeBase\Data\SaveRecordSpecData(
+    app(SaveRecordSpec::class)->handle($admin, new SaveRecordSpecData(
         recordId: $care->id,
         sourceKind: SpecSourceKind::CatalogQuote,
         sourceRef: null,
@@ -107,7 +108,7 @@ it('builds operator summary from module contracts and renders /admin widgets wit
         ean: null,
         attributes: ['parameter' => 'ph', 'direction' => 'down'],
     ));
-    $disabledSpec = app(SaveRecordSpec::class)->handle($admin, new App\Domain\KnowledgeBase\Data\SaveRecordSpecData(
+    $disabledSpec = app(SaveRecordSpec::class)->handle($admin, new SaveRecordSpecData(
         recordId: $fauna->id,
         sourceKind: SpecSourceKind::CatalogQuote,
         sourceRef: null,
