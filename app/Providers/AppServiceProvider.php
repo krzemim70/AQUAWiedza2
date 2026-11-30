@@ -10,6 +10,7 @@ use App\Domain\IdentityAccess\LegacyAwareHasher;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Models\RecordSpec;
 use App\Domain\KnowledgeBase\Policies\RecordSpecPolicy;
+use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Notifications\Contracts\PushTransport;
 use App\Domain\Notifications\WebPushTransport;
 use App\Domain\Settings\SettingChanged;
@@ -18,6 +19,7 @@ use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\EvaluateShop;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
+use App\Filament\Notifications\FilamentPanelAlerts;
 use App\Models\User;
 use App\View\TankResultCards;
 use Illuminate\Support\Facades\Event;
@@ -33,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(Settings::class);
         $this->app->bind(PushTransport::class, WebPushTransport::class);
         $this->app->bind(LowStockNotifier::class, NullLowStockNotifier::class);
+        $this->app->bind(PanelAlerts::class, FilamentPanelAlerts::class);
     }
 
     public function boot(): void

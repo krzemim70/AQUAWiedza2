@@ -7,6 +7,7 @@ use App\Domain\IdentityAccess\Models\AccountType;
 use App\Domain\IdentityAccess\Models\Consent;
 use App\Domain\IdentityAccess\Models\ShopApplication;
 use App\Domain\IdentityAccess\Nip;
+use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Models\User;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\DB;
 
 class RegisterAccount
 {
+    public function __construct(private ?PanelAlerts $alerts = null) {}
+
     /** Zwraca null, gdy e-mail jest już zajęty (wołający nie ujawnia tego użytkownikowi). */
     public function handle(RegisterAccountData $data): ?User
     {
@@ -24,7 +27,7 @@ class RegisterAccount
         }
 
         try {
-            $user = DB::transaction(function () use ($data) {
+            [$user, $application] = DB::transaction(function () use ($data): array {
                 $user = User::create([
                     'name' => $data->name, 'email' => $data->email, 'password' => $data->password, 'type' => $data->type,
                 ]);
@@ -38,8 +41,9 @@ class RegisterAccount
                     ]);
                 }
 
+                $application = null;
                 if ($data->type === AccountType::Shop) {
-                    ShopApplication::create([
+                    $application = ShopApplication::create([
                         'user_id' => $user->id, 'company_name' => (string) $data->companyName, 'nip' => Nip::normalize((string) $data->nip),
                         'address' => (string) $data->address, 'phone' => (string) $data->phone,
                     ]);
@@ -50,13 +54,19 @@ class RegisterAccount
                     $user->refresh();
                 }
 
-                return $user;
+                return [$user, $application];
             });
         } catch (UniqueConstraintViolationException) {
             return null;
         }
 
-        DB::afterCommit(fn () => event(new Registered($user)));
+        DB::afterCommit(function () use ($user, $application): void {
+            event(new Registered($user));
+
+            if ($application !== null) {
+                ($this->alerts ?? app(PanelAlerts::class))->shopApplicationSubmitted($application->id, $application->company_name);
+            }
+        });
 
         return $user;
     }

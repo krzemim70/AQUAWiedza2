@@ -1,6 +1,7 @@
 @extends('layouts.public')
 
 @section('title', 'Dawkowanie z etykiety — Aikwarium')
+@section('description', 'Przelicz dawkę preparatu lub nawozu z etykiety producenta proporcjonalnie do litrażu Twojego akwarium lub podmienianej wody.')
 
 @section('content')
     <div class="page-hero">

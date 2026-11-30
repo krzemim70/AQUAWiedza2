@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Filament;
+
+use App\Domain\IdentityAccess\Models\Tier;
+use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\KnowledgeBase\Models\RecordSpecStatus;
+use App\Domain\Shops\Models\OfferState;
+use App\Domain\Shops\Models\OrderState;
+use App\Domain\Shops\Models\ShopState;
+use Filament\Support\Icons\Heroicon;
+
+/** Spójna mapa kolorów i ikon Heroicon dla stanów domenowych w tabelach i kartach obu paneli. */
+final class StatusBadges
+{
+    public static function color(mixed $state): string
+    {
+        return match (true) {
+            $state instanceof OrderState => match ($state) {
+                OrderState::New => 'warning',
+                OrderState::Confirmed => 'info',
+                OrderState::Paid => 'primary',
+                OrderState::Preparing => 'info',
+                OrderState::Ready, OrderState::PickedUp => 'success',
+                OrderState::Rejected => 'danger',
+                OrderState::Closed => 'gray',
+            },
+            $state instanceof ShopState => match ($state) {
+                ShopState::Verification => 'warning',
+                ShopState::Preparation => 'info',
+                ShopState::Active => 'success',
+                ShopState::Suspended => 'danger',
+                ShopState::Ended => 'gray',
+            },
+            $state instanceof OfferState => match ($state) {
+                OfferState::Draft => 'gray',
+                OfferState::Published => 'success',
+                OfferState::Expired => 'warning',
+                OfferState::Withdrawn => 'danger',
+            },
+            $state instanceof RecordSpecStatus => match ($state) {
+                RecordSpecStatus::Draft => 'warning',
+                RecordSpecStatus::Verified => 'success',
+                RecordSpecStatus::Disabled => 'danger',
+            },
+            $state instanceof Area => match ($state) {
+                Area::Fauna => 'info',
+                Area::Flora => 'success',
+                Area::Equipment => 'primary',
+                Area::Care => 'warning',
+            },
+            $state instanceof Tier => match ($state) {
+                Tier::Drop => 'gray',
+                Tier::Tank => 'info',
+                Tier::Fishroom => 'primary',
+            },
+            default => 'gray',
+        };
+    }
+
+    public static function icon(mixed $state): ?Heroicon
+    {
+        return match (true) {
+            $state instanceof OrderState => match ($state) {
+                OrderState::New => Heroicon::OutlinedSparkles,
+                OrderState::Confirmed => Heroicon::OutlinedClock,
+                OrderState::Paid => Heroicon::OutlinedBanknotes,
+                OrderState::Preparing => Heroicon::OutlinedCube,
+                OrderState::Ready => Heroicon::OutlinedShoppingBag,
+                OrderState::PickedUp => Heroicon::OutlinedCheckBadge,
+                OrderState::Rejected => Heroicon::OutlinedXCircle,
+                OrderState::Closed => Heroicon::OutlinedArchiveBox,
+            },
+            $state instanceof ShopState => match ($state) {
+                ShopState::Verification => Heroicon::OutlinedClock,
+                ShopState::Preparation => Heroicon::OutlinedWrenchScrewdriver,
+                ShopState::Active => Heroicon::OutlinedCheckCircle,
+                ShopState::Suspended => Heroicon::OutlinedPauseCircle,
+                ShopState::Ended => Heroicon::OutlinedArchiveBox,
+            },
+            $state instanceof OfferState => match ($state) {
+                OfferState::Draft => Heroicon::OutlinedPencilSquare,
+                OfferState::Published => Heroicon::OutlinedCheckCircle,
+                OfferState::Expired => Heroicon::OutlinedClock,
+                OfferState::Withdrawn => Heroicon::OutlinedNoSymbol,
+            },
+            $state instanceof RecordSpecStatus => match ($state) {
+                RecordSpecStatus::Draft => Heroicon::OutlinedClock,
+                RecordSpecStatus::Verified => Heroicon::OutlinedCheckBadge,
+                RecordSpecStatus::Disabled => Heroicon::OutlinedExclamationTriangle,
+            },
+            $state instanceof Area => match ($state) {
+                Area::Fauna => Heroicon::OutlinedHeart,
+                Area::Flora => Heroicon::OutlinedSparkles,
+                Area::Equipment => Heroicon::OutlinedWrenchScrewdriver,
+                Area::Care => Heroicon::OutlinedBeaker,
+            },
+            $state instanceof Tier => match ($state) {
+                Tier::Drop => Heroicon::OutlinedUser,
+                Tier::Tank => Heroicon::OutlinedCube,
+                Tier::Fishroom => Heroicon::OutlinedStar,
+            },
+            default => null,
+        };
+    }
+}
