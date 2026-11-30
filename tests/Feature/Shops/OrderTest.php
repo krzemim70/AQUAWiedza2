@@ -19,6 +19,7 @@ use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderEvent;
 use App\Domain\Shops\Models\OrderState;
+use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Models\Reservation;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\StockMovement;
@@ -245,9 +246,25 @@ it('treats a repeated decision as a no-op and refuses a conflicting one', functi
 
 it('walks the full status path and records who and when', function () {
     Notification::fake();
-    [, $owner, [$a1]] = ordShop('5260250274', 1);
+    [, $owner, [$a1, $pickupOffer]] = ordShop('5260250274');
     $customer = aquarist();
-    [$order] = ordPlace($customer, [$a1->id => 2]);
+    [$pickup] = ordPlace($customer, [$pickupOffer->id => 2]);
+    expect($pickup->payment_mode)->toBe(PaymentMode::AtPickup);
+    app(ApproveOrder::class)->handle($owner, $pickup);
+    expect(fn () => app(AdvanceOrder::class)->handle($owner, $pickup, OrderState::Paid))->toThrow(ValidationException::class);
+
+    $ready = app(AdvanceOrder::class)->handle($owner, $pickup, OrderState::Ready);
+    expect($ready)->state->toBe(OrderState::Ready)->pickup_due_at->not->toBeNull()
+        ->and(ordFree($pickupOffer))->toBe([3, 2]);
+    app(AdvanceOrder::class)->handle($owner, $pickup, OrderState::PickedUp);
+    expect($pickup->refresh())->state->toBe(OrderState::PickedUp)->pickup_due_at->toBeNull()
+        ->and(ordFree($pickupOffer))->toBe([3, 0])
+        ->and(Reservation::where('offer_id', $pickupOffer->id)->sole()->state)->toBe('consumed')
+        ->and(DB::table('shop_order_payments')->where('order_id', $pickup->id)->exists())->toBeFalse()
+        ->and($pickup->events()->pluck('to_state')->map->value->all())->toBe(['new', 'confirmed', 'ready', 'picked_up']);
+
+    [$order] = ordPlace($customer, [$a1->id => 2], 'klucz-online');
+    $order->forceFill(['payment_mode' => PaymentMode::Online])->save();
     app(ApproveOrder::class)->handle($owner, $order);
 
     expect(fn () => app(AdvanceOrder::class)->handle($owner, $order, OrderState::Preparing))->toThrow(ValidationException::class)
@@ -257,15 +274,15 @@ it('walks the full status path and records who and when', function () {
         app(AdvanceOrder::class)->handle($owner, $order, $to);
     }
     expect(ordFree($a1))->toBe([3, 2]); // do wydania rezerwacja trwa
-    Notification::assertSentTo($customer, OrderNotice::class, fn ($n) => $n->kind === 'ready');
+    Notification::assertSentTo($customer, OrderNotice::class, fn ($n) => $n->kind === 'ready' && $n->order->id === $order->id);
 
     app(AdvanceOrder::class)->handle($owner, $order, OrderState::PickedUp);
     app(AdvanceOrder::class)->handle($owner, $order, OrderState::PickedUp); // powtórka bez skutku
 
     expect($order->refresh())->state->toBe(OrderState::PickedUp)->finished_at->not->toBeNull()->pseudonymize_at->not->toBeNull()
         ->and(ordFree($a1))->toBe([3, 0])
-        ->and(Reservation::first()->state)->toBe('consumed')
-        ->and(StockMovement::where('kind', 'issue')->count())->toBe(1)
+        ->and(Reservation::where('offer_id', $a1->id)->sole()->state)->toBe('consumed')
+        ->and(StockMovement::where('kind', 'issue')->where('offer_id', $a1->id)->count())->toBe(1)
         ->and((int) DB::table('shop_order_payments')->where('order_id', $order->id)->value('amount_grosze'))->toBe(3000)
         ->and(OrderEvent::where('order_id', $order->id)->pluck('to_state')->map->value->all())->toBe(['new', 'confirmed', 'paid', 'preparing', 'ready', 'picked_up'])
         ->and(OrderEvent::where('order_id', $order->id)->whereNotNull('actor_id')->count())->toBe(6);
@@ -277,13 +294,14 @@ it('closes without fulfilment releasing reservations exactly once', function () 
     $customer = aquarist();
     [$order] = ordPlace($customer, [$a1->id => 2, $a2->id => 3]);
 
-    // klient może wycofać tylko nowe zamówienie; bez decyzji zamknięcie nie nadaje numeru
+    // Zamknięcie nowego zamówienia nie nadaje numeru.
     $draft = app(CloseOrder::class)->handle($customer, $order, 'Rezygnuję');
     expect($draft)->state->toBe(OrderState::Closed)->ean13->toBeNull()->and(ordFree($a1))->toBe([5, 0]);
 
     [$second] = ordPlace($customer, [$a1->id => 2, $a2->id => 3], 'klucz-0008');
     app(ApproveOrder::class)->handle($owner, $second);
     expect(fn () => app(CloseOrder::class)->handle($customer, $second, 'Rezygnuję'))->toThrow(AuthorizationException::class);
+    $second->forceFill(['payment_mode' => PaymentMode::Online])->save();
     app(AdvanceOrder::class)->handle($owner, $second, OrderState::Paid);
     expect(fn () => app(CloseOrder::class)->handle($owner, $second, 'Brak towaru'))->toThrow(ValidationException::class); // brak rozliczenia po wpływie
     expect(ordFree($a1))->toBe([3, 2]);

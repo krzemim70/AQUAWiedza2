@@ -4,12 +4,8 @@ namespace App\Domain\Shops\Actions;
 
 use App\Domain\Shops\Access;
 use App\Domain\Shops\EanNumber;
-use App\Domain\Shops\Models\Offer;
-use App\Domain\Shops\Models\OfferState;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
-use App\Domain\Shops\Models\Reservation;
-use App\Domain\Shops\Models\StockMovement;
 use App\Domain\Shops\Orders;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -36,35 +32,11 @@ class ApproveOrder
             $order->state === OrderState::New || throw ValidationException::withMessages(['order' => 'Zamówienie nie jest już nowe, więc nie można go zatwierdzić.']);
 
             $items = $order->items()->get();
-            $offers = Offer::whereIn('id', $items->pluck('offer_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-
-            $problems = [];
-            foreach ($items as $item) {
-                $offer = $offers[$item->offer_id];
-                $problem = match (true) {
-                    $offer->state !== OfferState::Published || $offer->valid_from->isFuture() || $offer->valid_to->isPast() => 'oferta nie jest już ważna',
-                    // porównanie z ceną regularną z chwili złożenia: koniec promocji po złożeniu nie blokuje
-                    $offer->price_grosze !== ($item->regular_price_grosze ?? $item->price_grosze) || $offer->terms_version !== $item->terms_version => 'zmieniły się warunki oferty',
-                    $offer->free_qty < $item->qty => "dostępna ilość to {$offer->free_qty}, zamówiono {$item->qty}",
-                    default => null,
-                };
-                $problem === null || $problems[] = "{$item->name}: $problem.";
-            }
-            $problems === [] || throw ValidationException::withMessages(['order' => $problems]);
-
-            foreach ($items->sortBy('offer_id') as $item) {
-                $offer = $offers[$item->offer_id];
-                $offer->forceFill(['free_qty' => $offer->free_qty - $item->qty, 'reserved_qty' => $offer->reserved_qty + $item->qty, 'version' => $offer->version + 1])->save();
-                StockMovement::create([
-                    'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'kind' => 'reserve', 'delta_free' => -$item->qty, 'delta_reserved' => $item->qty,
-                    'free_after' => $offer->free_qty, 'reserved_after' => $offer->reserved_qty, 'actor_id' => $actor->id,
-                    'reason' => "Zamówienie #{$order->id}", 'occurred_at' => now(),
-                ]);
-                Reservation::create(['order_item_id' => $item->id, 'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'qty' => $item->qty, 'held_at' => now()]);
-            }
+            $this->orders->reserve($order, $actor, $items, $items->pluck('qty', 'id')->all());
 
             $order->ean13 = $this->ean->next($order->location);
             $order->decided_at = now();
+            $order->decision_due_at = null;
             $this->orders->move($order, OrderState::Confirmed, $actor);
             $this->orders->notify($order, 'confirmed');
 

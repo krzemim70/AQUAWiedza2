@@ -33,7 +33,7 @@ class RejectOrder
             }
             $order->state === OrderState::New || throw ValidationException::withMessages(['order' => 'Zamówienie nie jest już nowe, więc nie można go odrzucić.']);
 
-            $order->forceFill(['ean13' => $this->ean->next($order->location), 'decided_at' => now(), 'rejection_code' => $code, 'note' => $note]);
+            $order->forceFill(['ean13' => $this->ean->next($order->location), 'decided_at' => now(), 'decision_due_at' => null, 'rejection_code' => $code, 'note' => $note]);
             $this->orders->move($order, OrderState::Rejected, $actor, Order::REJECTION_CODES[$code].($note ? ": $note" : ''));
             $this->orders->notify($order, 'rejected');
 

@@ -2,17 +2,19 @@
 
 namespace App\Domain\Shops\Actions;
 
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
+use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Orders;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Kolejny krok realizacji po zatwierdzeniu: Opłacone (potwierdzenie wpływu pełnej kwoty), W przygotowaniu,
- * Gotowe do odbioru, Odebrane (rezerwacje zużyte). Powtórzenie osiągniętego kroku nie ma skutku.
+ * Kolejny krok realizacji zależnie od sposobu płatności. Powtórzenie osiągniętego kroku nie ma skutku.
  */
 class AdvanceOrder
 {
@@ -24,7 +26,7 @@ class AdvanceOrder
         'picked_up' => OrderState::Ready,
     ];
 
-    public function __construct(private Access $access, private Orders $orders) {}
+    public function __construct(private Access $access, private Orders $orders, private Settings $settings) {}
 
     public function handle(User $actor, Order $order, OrderState $to): Order
     {
@@ -37,15 +39,28 @@ class AdvanceOrder
             if ($order->state === $to) {
                 return $order;
             }
-            $order->state === $from || throw ValidationException::withMessages(['order' => "Zamówienie jest w stanie „{$order->state->label()}”, więc nie można przejść do „{$to->label()}”."]);
+            $atPickup = $order->payment_mode === PaymentMode::AtPickup;
+            if ($atPickup && $to === OrderState::Paid) {
+                throw ValidationException::withMessages(['order' => 'W zamówieniu płatnym przy odbiorze zapłata następuje w sklepie przy wydaniu towaru.']);
+            }
+            $allowedFrom = $atPickup ? match ($to) {
+                OrderState::Preparing => [OrderState::Confirmed],
+                OrderState::Ready => [OrderState::Confirmed, OrderState::Preparing],
+                default => [$from],
+            } : [$from];
+            in_array($order->state, $allowedFrom, true)
+                || throw ValidationException::withMessages(['order' => "Zamówienie jest w stanie „{$order->state->label()}”, więc nie można przejść do „{$to->label()}”."]);
 
-            match ($to) {
-                OrderState::Paid => DB::table('shop_order_payments')->insert([
+            if ($to === OrderState::Paid) {
+                DB::table('shop_order_payments')->insert([
                     'order_id' => $order->id, 'amount_grosze' => $order->total_grosze, 'confirmed_by' => $actor->id, 'confirmed_at' => now(),
-                ]),
-                OrderState::PickedUp => $this->orders->resolveReservations($order, 'consumed'),
-                default => null,
-            };
+                ]);
+            } elseif ($to === OrderState::Ready && $atPickup) {
+                $order->pickup_due_at = now()->addHours((int) $this->settings->get(SettingKey::ShopOrderDeadlines)['pickup_hours']);
+            } elseif ($to === OrderState::PickedUp) {
+                $this->orders->resolveReservations($order, 'consumed');
+                $order->pickup_due_at = null;
+            }
             $this->orders->move($order, $to, $actor);
             $to === OrderState::Ready && $this->orders->notify($order, 'ready');
 

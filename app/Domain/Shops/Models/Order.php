@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
- * Zamówienie w jednym sklepie (jedna placówka odbioru). EAN-13 dostaje przy decyzji sklepu.
+ * Zamówienie w jednym sklepie (jedna placówka odbioru). EAN-13 dostaje po potwierdzeniu lub odrzuceniu.
  *
  * @property int $id
  * @property int $checkout_id
@@ -19,11 +19,17 @@ use Illuminate\Support\Carbon;
  * @property int $location_id
  * @property int|null $user_id
  * @property OrderState $state
+ * @property PaymentMode $payment_mode
  * @property int $version
  * @property int $total_grosze
  * @property string|null $ean13
  * @property string|null $rejection_code
  * @property string|null $note
+ * @property string|null $adjustment_reason
+ * @property Carbon|null $decision_due_at
+ * @property Carbon|null $customer_due_at
+ * @property Carbon|null $payment_due_at
+ * @property Carbon|null $pickup_due_at
  * @property Carbon|null $decided_at
  * @property Carbon|null $finished_at
  * @property Carbon|null $pseudonymize_at
@@ -40,11 +46,15 @@ class Order extends Model
 
     protected $guarded = [];
 
+    protected $attributes = ['payment_mode' => 'at_pickup'];
+
     protected function casts(): array
     {
         return [
             'state' => OrderState::class, 'decided_at' => 'datetime', 'finished_at' => 'datetime',
             'pseudonymize_at' => 'datetime', 'pseudonymized_at' => 'datetime',
+            'payment_mode' => PaymentMode::class, 'decision_due_at' => 'datetime', 'customer_due_at' => 'datetime',
+            'payment_due_at' => 'datetime', 'pickup_due_at' => 'datetime',
         ];
     }
 
