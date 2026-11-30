@@ -136,7 +136,7 @@ class Photo extends Model
 
         return $this->verified
             || $this->isApprovedShopPhoto()
-            || ($includeTest && ! $this->verified && $this->is_test);
+            || ($includeTest && $this->is_test);
     }
 
     /** @param Builder<Photo> $query */

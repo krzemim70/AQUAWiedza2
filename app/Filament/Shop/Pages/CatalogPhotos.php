@@ -38,6 +38,7 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use UnitEnum;
 
+/** @property-read bool $canSubmit */
 class CatalogPhotos extends Page implements HasTable
 {
     use InteractsWithTable;

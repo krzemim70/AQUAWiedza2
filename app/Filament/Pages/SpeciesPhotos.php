@@ -127,7 +127,7 @@ class SpeciesPhotos extends Page implements HasTable
                 TextColumn::make('reports_count')
                     ->label('Zgłoszenia')
                     ->badge()
-                    ->state(fn (Entry $record): int => self::reviewPhoto($record)?->reports_count ?? 0)
+                    ->state(fn (Entry $record): int => self::reviewPhoto($record)->reports_count ?? 0)
                     ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray'),
             ])
             ->filters([
@@ -141,10 +141,7 @@ class SpeciesPhotos extends Page implements HasTable
                 Filter::make('without_photo')
                     ->label('Bez zdjęcia')
                     ->toggle()
-                    ->query(fn (Builder $query) => $query->whereDoesntHave(
-                        'photos',
-                        fn ($p) => $p->publiclyVisible(true),
-                    )),
+                    ->query(fn (Builder $query): Builder => self::whereWithoutPublicPhoto($query)),
                 Filter::make('from_shops')
                     ->label('Od sklepów')
                     ->toggle()
@@ -174,7 +171,7 @@ class SpeciesPhotos extends Page implements HasTable
                         'shop_pending' => $query->whereHas('photos', fn ($p) => $p->whereNotNull('shop_id')->where('shop_status', ShopPhotoStatus::Pending->value)),
                         'test' => $query->whereDoesntHave('photos', fn ($p) => $p->where('verified', true))
                             ->whereHas('photos', fn ($p) => $p->where('is_test', true)),
-                        'none' => $query->whereDoesntHave('photos', fn ($p) => $p->publiclyVisible(true)),
+                        'none' => self::whereWithoutPublicPhoto($query),
                         default => $query,
                     }),
             ])
@@ -302,7 +299,7 @@ class SpeciesPhotos extends Page implements HasTable
                     ->label('Zgłoszenia')
                     ->icon(Heroicon::OutlinedFlag)
                     ->color('warning')
-                    ->visible(fn (Entry $record): bool => (self::reviewPhoto($record)?->reports_count ?? 0) > 0)
+                    ->visible(fn (Entry $record): bool => (self::reviewPhoto($record)->reports_count ?? 0) > 0)
                     ->modalHeading(fn (Entry $record): string => 'Zgłoszenia zdjęcia: '.$record->label())
                     ->modalContent(function (Entry $record): HtmlString {
                         $photo = self::reviewPhoto($record);
@@ -330,6 +327,17 @@ class SpeciesPhotos extends Page implements HasTable
         return $query->where(fn ($q) => $q
             ->where('search_text', 'like', '%'.$escaped.'%')
             ->orWhereHas('record', fn ($r) => $r->whereRaw('lower(legacy_id) like ?', ['%'.$escaped.'%'])));
+    }
+
+    /**
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    private static function whereWithoutPublicPhoto(Builder $query): Builder
+    {
+        return $query->whereNotIn('record_id', Photo::query()->publiclyVisible(true)->select('record_id'));
     }
 
     private static function reviewPhoto(Entry $record): ?Photo

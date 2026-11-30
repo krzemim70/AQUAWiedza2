@@ -208,7 +208,7 @@ class PhotoResource extends Resource
         $items = $photo->reports->map(function ($report) use ($tz): string {
             $reason = e($report->reason->label());
             $when = e($report->created_at->copy()->timezone($tz)->format('d.m.Y H:i'));
-            $who = e($report->reporter?->name ?? 'Gość');
+            $who = e($report->reporter->name ?? 'Gość');
             $desc = filled($report->description) ? '<p class="mt-1 text-gray-700 dark:text-gray-300">'.e((string) $report->description).'</p>' : '';
 
             return '<li class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">'
