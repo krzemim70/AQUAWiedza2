@@ -3,8 +3,10 @@
 namespace App\Filament\Pages;
 
 use App\Domain\KnowledgeBase\Actions\ApprovePhotos;
+use App\Domain\KnowledgeBase\Actions\ImportSpeciesPhotoFromUrl;
 use App\Domain\KnowledgeBase\Actions\UploadSpeciesPhoto;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
+use App\Domain\KnowledgeBase\Data\ImportSpeciesPhotoFromUrlData;
 use App\Domain\KnowledgeBase\Data\UploadSpeciesPhotoData;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Entry;
@@ -15,10 +17,13 @@ use App\Filament\Support;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -144,15 +149,36 @@ class SpeciesPhotos extends Page implements HasTable
                     ->schema(fn (): array => self::uploadSchema())
                     ->action(function (Entry $record, array $data, Action $action): void {
                         Support::run($action, function () use ($record, $data): void {
+                            $sourceType = is_string($data['source_type'] ?? null) ? $data['source_type'] : 'file';
+                            $author = is_string($data['author'] ?? null) ? $data['author'] : null;
+                            $licence = is_string($data['licence'] ?? null) ? $data['licence'] : null;
+                            $sourceUrl = is_string($data['source_url'] ?? null) ? $data['source_url'] : null;
+                            $isTest = (bool) ($data['is_test'] ?? true);
+
+                            if ($sourceType === 'url') {
+                                $imageUrl = is_string($data['image_url'] ?? null) ? $data['image_url'] : '';
+                                app(ImportSpeciesPhotoFromUrl::class)->handle(new ImportSpeciesPhotoFromUrlData(
+                                    actor: Support::user(),
+                                    record: $record->record,
+                                    imageUrl: $imageUrl,
+                                    author: $author,
+                                    licence: $licence,
+                                    sourceUrl: $sourceUrl,
+                                    isTest: $isTest,
+                                ));
+
+                                return;
+                            }
+
                             $filePath = is_string($data['file_path'] ?? null) ? $data['file_path'] : '';
                             app(UploadSpeciesPhoto::class)->handle(new UploadSpeciesPhotoData(
                                 actor: Support::user(),
                                 record: $record->record,
                                 filePath: $filePath,
-                                author: is_string($data['author'] ?? null) ? $data['author'] : null,
-                                licence: is_string($data['licence'] ?? null) ? $data['licence'] : null,
-                                sourceUrl: is_string($data['source_url'] ?? null) ? $data['source_url'] : null,
-                                isTest: (bool) ($data['is_test'] ?? true),
+                                author: $author,
+                                licence: $licence,
+                                sourceUrl: $sourceUrl,
+                                isTest: $isTest,
                             ));
                         });
                         unset($this->photoStats);
@@ -251,16 +277,36 @@ class SpeciesPhotos extends Page implements HasTable
     /** @return list<mixed> */
     private static function uploadSchema(): array
     {
-        $uploadConfig = app(Settings::class)->get(SettingKey::ShopLogo);
-        $maxBytes = is_array($uploadConfig) && is_numeric($uploadConfig['max_bytes'] ?? null)
-            ? (int) $uploadConfig['max_bytes']
-            : 2097152;
-        $maxKilobytes = max(1, (int) ceil($maxBytes / 1024));
-        $mimes = is_array($uploadConfig) && is_array($uploadConfig['mimes'] ?? null) && $uploadConfig['mimes'] !== []
-            ? array_values(array_filter($uploadConfig['mimes'], 'is_string'))
-            : ['image/png', 'image/jpeg', 'image/webp'];
+        $rawMaxMb = app(Settings::class)->get(SettingKey::SpeciesPhotoMaxMb);
+        $maxMb = is_numeric($rawMaxMb) ? max(1, (int) $rawMaxMb) : 12;
+        $maxKilobytes = $maxMb * 1024;
+        $mimes = ['image/jpeg', 'image/png', 'image/webp'];
 
         return [
+            Radio::make('source_type')
+                ->label('Źródło zdjęcia')
+                ->options([
+                    'file' => 'Plik z dysku',
+                    'url' => 'Adres URL zdjęcia',
+                ])
+                ->default('file')
+                ->inline()
+                ->required()
+                ->live()
+                ->afterStateUpdated(function (mixed $state, Set $set, Get $get): void {
+                    if ($state === 'file') {
+                        $oldUrl = is_string($get('image_url')) ? trim($get('image_url')) : '';
+                        $currentSource = is_string($get('source_url')) ? trim($get('source_url')) : '';
+                        if ($oldUrl !== '' && $currentSource === $oldUrl) {
+                            $set('source_url', null);
+                        }
+                        $set('image_url', null);
+
+                        return;
+                    }
+
+                    $set('file_path', null);
+                }),
             FileUpload::make('file_path')
                 ->label('Plik zdjęcia')
                 ->disk('public')
@@ -268,7 +314,31 @@ class SpeciesPhotos extends Page implements HasTable
                 ->visibility('public')
                 ->acceptedFileTypes($mimes)
                 ->maxSize($maxKilobytes)
-                ->required(),
+                ->helperText("JPG, PNG lub WebP, maks. {$maxMb} MB.")
+                ->visible(fn (Get $get): bool => ($get('source_type') ?? 'file') === 'file')
+                ->required(fn (Get $get): bool => ($get('source_type') ?? 'file') === 'file'),
+            TextInput::make('image_url')
+                ->label('Adres URL zdjęcia')
+                ->placeholder('https://...')
+                ->url()
+                ->maxLength(512)
+                ->helperText("Obsługiwane formaty: JPG, PNG lub WebP, maks. {$maxMb} MB.")
+                ->visible(fn (Get $get): bool => $get('source_type') === 'url')
+                ->required(fn (Get $get): bool => $get('source_type') === 'url')
+                ->live(onBlur: true)
+                ->afterStateUpdated(function (mixed $state, mixed $old, Set $set, Get $get): void {
+                    if ($get('source_type') !== 'url') {
+                        return;
+                    }
+
+                    $trimmed = is_string($state) ? trim($state) : '';
+                    $currentSource = is_string($get('source_url')) ? trim($get('source_url')) : '';
+                    $previousImage = is_string($old) ? trim($old) : '';
+
+                    if ($trimmed !== '' && ($currentSource === '' || $currentSource === $previousImage)) {
+                        $set('source_url', $trimmed);
+                    }
+                }),
             TextInput::make('author')
                 ->label('Autor')
                 ->maxLength(255)
@@ -284,6 +354,7 @@ class SpeciesPhotos extends Page implements HasTable
                 ->label('Zdjęcie testowe')
                 ->default(true)
                 ->live(),
+            Text::make('Używaj zdjęć, do których masz prawa albo zgodę autora (np. sklepu). Zapisz autora i licencję — bez nich zdjęcie nie może zostać zweryfikowane.'),
         ];
     }
 }

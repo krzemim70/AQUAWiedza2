@@ -3,8 +3,10 @@
 use App\Domain\Advisor\CreatorBundle;
 use App\Domain\KnowledgeBase\Actions\ApprovePhotos;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
+use App\Domain\KnowledgeBase\Actions\ImportSpeciesPhotoFromUrl;
 use App\Domain\KnowledgeBase\Actions\UploadSpeciesPhoto;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
+use App\Domain\KnowledgeBase\Data\ImportSpeciesPhotoFromUrlData;
 use App\Domain\KnowledgeBase\Data\UploadSpeciesPhotoData;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Entry;
@@ -13,11 +15,14 @@ use App\Domain\KnowledgeBase\Models\Record;
 use App\Domain\Settings\ChangeSetting;
 use App\Domain\Settings\ChangeSettingData;
 use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use App\Filament\Pages\SpeciesPhotos;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -256,4 +261,191 @@ it('forbids users without admin knowledge permissions from viewing or uploading 
 
     $this->actingAs($suspendedAdmin, 'admin');
     Livewire::test(SpeciesPhotos::class)->assertForbidden();
+});
+
+it('imports a test photo from URL via Filament action, auto-fills source_url and stores local file', function () {
+    $guppy = activeEntry(Area::Fauna, 'FN0001');
+    $jpegBytes = (string) file_get_contents((string) UploadedFile::fake()->image('shop-guppy.jpg', 320, 240)->getRealPath());
+
+    Http::fake([
+        'https://sklep.test/zdjecia/gupik-nazwa-z-url.jpg' => Http::response($jpegBytes, 200, ['Content-Type' => 'image/jpeg']),
+    ]);
+
+    Filament::setCurrentPanel('admin');
+    $this->actingAs($this->admin, 'admin');
+
+    Livewire::test(SpeciesPhotos::class)
+        ->mountTableAction('uploadPhoto', $guppy)
+        ->assertSee('Używaj zdjęć, do których masz prawa albo zgodę autora (np. sklepu). Zapisz autora i licencję — bez nich zdjęcie nie może zostać zweryfikowane.')
+        ->set('mountedActions.0.data.source_type', 'url')
+        ->set('mountedActions.0.data.image_url', 'https://sklep.test/zdjecia/gupik-nazwa-z-url.jpg')
+        ->assertTableActionDataSet([
+            'source_url' => 'https://sklep.test/zdjecia/gupik-nazwa-z-url.jpg',
+            'is_test' => true,
+        ])
+        ->callMountedTableAction()
+        ->assertHasNoTableActionErrors()
+        ->assertSee('1 z 612 gatunków ma zdjęcie');
+
+    $photo = Photo::query()
+        ->where('record_id', $guppy->record_id)
+        ->where('is_test', true)
+        ->sole();
+
+    expect($photo->verified)->toBeFalse()
+        ->and($photo->is_test)->toBeTrue()
+        ->and($photo->source_url)->toBe('https://sklep.test/zdjecia/gupik-nazwa-z-url.jpg')
+        ->and($photo->file_path)->toStartWith('photos/species/')
+        ->and($photo->file_path)->toEndWith('.jpg')
+        ->and($photo->file_path)->not->toContain('gupik-nazwa-z-url')
+        ->and($photo->publicUrl())->not->toContain('sklep.test')
+        ->and(Storage::disk('public')->exists($photo->file_path))->toBeTrue();
+});
+
+it('requires either file or URL depending on selected source in upload modal', function () {
+    $guppy = activeEntry(Area::Fauna, 'FN0001');
+
+    Filament::setCurrentPanel('admin');
+    $this->actingAs($this->admin, 'admin');
+
+    Livewire::test(SpeciesPhotos::class)
+        ->callTableAction('uploadPhoto', $guppy, data: [
+            'source_type' => 'file',
+        ])
+        ->assertHasTableActionErrors(['file_path' => 'required']);
+
+    Livewire::test(SpeciesPhotos::class)
+        ->callTableAction('uploadPhoto', $guppy, data: [
+            'source_type' => 'url',
+        ])
+        ->assertHasTableActionErrors(['image_url' => 'required']);
+});
+
+it('rejects private, loopback, link-local, localhost and non-http URLs when importing photo', function (string $blockedUrl) {
+    $guppy = activeEntry(Area::Fauna, 'FN0001');
+
+    Http::fake();
+
+    expect(fn () => app(ImportSpeciesPhotoFromUrl::class)->handle(new ImportSpeciesPhotoFromUrlData(
+        actor: $this->admin,
+        record: $guppy->record,
+        imageUrl: $blockedUrl,
+    )))->toThrow(ValidationException::class);
+
+    Http::assertNothingSent();
+    expect(Photo::query()->where('record_id', $guppy->record_id)->count())->toBe(0);
+})->with([
+    'loopback ipv4' => ['http://127.0.0.1/x.jpg'],
+    'localhost' => ['http://localhost/x.jpg'],
+    'private 10.x' => ['http://10.0.0.5/x.jpg'],
+    'private 192.168.x' => ['http://192.168.1.10/x.jpg'],
+    'link-local metadata' => ['http://169.254.169.254/latest/meta-data'],
+    'loopback ipv6' => ['http://[::1]/x.jpg'],
+    'ftp scheme' => ['ftp://example.com/x.jpg'],
+]);
+
+it('rejects redirect to private URL during photo import', function () {
+    $guppy = activeEntry(Area::Fauna, 'FN0001');
+
+    Http::fake([
+        'https://sklep.test/redirect.jpg' => Http::response('', 302, ['Location' => 'http://127.0.0.1/internal.jpg']),
+        '*' => Http::response('should not be reached', 200),
+    ]);
+
+    expect(fn () => app(ImportSpeciesPhotoFromUrl::class)->handle(new ImportSpeciesPhotoFromUrlData(
+        actor: $this->admin,
+        record: $guppy->record,
+        imageUrl: 'https://sklep.test/redirect.jpg',
+    )))->toThrow(ValidationException::class);
+
+    Http::assertSentCount(1);
+    expect(Photo::query()->where('record_id', $guppy->record_id)->count())->toBe(0);
+});
+
+it('rejects non-image payloads, spoofed content types and failed HTTP responses', function () {
+    $guppy = activeEntry(Area::Fauna, 'FN0001');
+    $jpegBytes = (string) file_get_contents((string) UploadedFile::fake()->image('real.jpg', 100, 100)->getRealPath());
+
+    Http::fake([
+        'https://sklep.test/html.jpg' => Http::response('<html><body>Nie obraz</body></html>', 200, ['Content-Type' => 'text/html']),
+        'https://sklep.test/spoofed.jpg' => Http::response('not-an-image', 200, ['Content-Type' => 'image/jpeg']),
+        'https://sklep.test/wrong-mime.jpg' => Http::response($jpegBytes, 200, ['Content-Type' => 'text/plain']),
+        'https://sklep.test/missing.jpg' => Http::response('Not found', 404),
+        'https://sklep.test/timeout.jpg' => fn () => throw new ConnectionException('Timeout'),
+    ]);
+
+    foreach ([
+        ['https://sklep.test/html.jpg', 'Adres nie wskazuje na obraz JPG/PNG/WebP.'],
+        ['https://sklep.test/spoofed.jpg', 'Adres nie wskazuje na obraz JPG/PNG/WebP.'],
+        ['https://sklep.test/wrong-mime.jpg', 'Adres nie wskazuje na obraz JPG/PNG/WebP.'],
+        ['https://sklep.test/missing.jpg', 'Nie udało się pobrać zdjęcia.'],
+        ['https://sklep.test/timeout.jpg', 'Nie udało się pobrać zdjęcia.'],
+    ] as [$url, $expectedMessage]) {
+        try {
+            app(ImportSpeciesPhotoFromUrl::class)->handle(new ImportSpeciesPhotoFromUrlData(
+                actor: $this->admin,
+                record: $guppy->record,
+                imageUrl: $url,
+            ));
+            test()->fail("Oczekiwano wyjątku walidacji dla {$url}");
+        } catch (ValidationException $e) {
+            expect(collect($e->errors())->flatten()->implode(' '))->toContain($expectedMessage);
+        }
+    }
+
+    expect(Photo::query()->where('record_id', $guppy->record_id)->count())->toBe(0);
+});
+
+it('enforces configurable species photo max size setting for both file upload and URL import', function () {
+    $guppy = activeEntry(Area::Fauna, 'FN0001');
+    $jpegBytes = (string) file_get_contents((string) UploadedFile::fake()->image('base.jpg', 100, 100)->getRealPath());
+
+    expect(app(Settings::class)->get(SettingKey::SpeciesPhotoMaxMb))->toBe(12);
+
+    // Ponad 2 MB (dawny limit logo sklepu) przechodzi przy domyślnym limicie 12 MB
+    $overTwoMb = $jpegBytes.str_repeat("\0", 2_500_000);
+    Http::fake([
+        'https://sklep.test/medium.jpg' => Http::response($overTwoMb, 200, ['Content-Type' => 'image/jpeg']),
+        'https://sklep.test/too-big-header.jpg' => Http::response($jpegBytes, 200, [
+            'Content-Type' => 'image/jpeg',
+            'Content-Length' => (string) (2 * 1024 * 1024),
+        ]),
+    ]);
+
+    $saved = app(ImportSpeciesPhotoFromUrl::class)->handle(new ImportSpeciesPhotoFromUrlData(
+        actor: $this->admin,
+        record: $guppy->record,
+        imageUrl: 'https://sklep.test/medium.jpg',
+    ));
+    expect($saved->is_test)->toBeTrue();
+
+    // Po obniżeniu limitu do 1 MB zarówno URL, jak i plik ponad limit są odrzucane
+    shopSetting(SettingKey::SpeciesPhotoMaxMb, 1);
+
+    foreach (['https://sklep.test/medium.jpg', 'https://sklep.test/too-big-header.jpg'] as $url) {
+        try {
+            app(ImportSpeciesPhotoFromUrl::class)->handle(new ImportSpeciesPhotoFromUrlData(
+                actor: $this->admin,
+                record: $guppy->record,
+                imageUrl: $url,
+            ));
+            test()->fail("Oczekiwano odrzucenia za dużego pliku dla {$url}");
+        } catch (ValidationException $e) {
+            expect(collect($e->errors())->flatten()->implode(' '))->toContain('Plik jest za duży.');
+        }
+    }
+
+    $oversizedLocalPath = 'photos/species/too-big-local.jpg';
+    Storage::disk('public')->put($oversizedLocalPath, $overTwoMb);
+
+    try {
+        app(UploadSpeciesPhoto::class)->handle(new UploadSpeciesPhotoData(
+            actor: $this->admin,
+            record: $guppy->record,
+            filePath: $oversizedLocalPath,
+        ));
+        test()->fail('Oczekiwano odrzucenia za dużego pliku z dysku');
+    } catch (ValidationException $e) {
+        expect(collect($e->errors())->flatten()->implode(' '))->toContain('Plik jest za duży.');
+    }
 });
