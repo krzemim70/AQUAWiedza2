@@ -25,8 +25,6 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        $requiresTwoFactor = (bool) config('auth.admin_requires_2fa');
-
         $panel = $panel
             ->default()
             ->id('admin')
@@ -39,7 +37,9 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authGuard('admin')
             ->login(AdminLogin::class)
-            ->multiFactorAuthentication($requiresTwoFactor ? AppAuthentication::make()->recoverable() : [], isRequired: $requiresTwoFactor)
+            ->profile()
+            // Filament rejestruje trasę konfiguracji i middleware, który odczytuje ustawienie przy żądaniu.
+            ->multiFactorAuthentication(AppAuthentication::make()->recoverable(), isRequired: true)
             ->multiFactorAuthenticationRequiredMiddlewareName(RequireAdminTwoFactor::class)
             ->persistentMiddleware([RequireAdminTwoFactor::class])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')

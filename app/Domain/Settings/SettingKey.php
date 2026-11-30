@@ -22,6 +22,7 @@ enum SettingKey: string
     case DropAttemptRate = 'drop.attempt_rate';
     case TankLimit = 'aquarium.tank_limit';
     case EmailVerificationRequired = 'accounts.email_verification_required';
+    case AdminTwoFactorRequired = 'accounts.admin_two_factor_required';
     case RegistrationTimer = 'identity.registration.timer_seconds';
     case RegistrationRate = 'identity.registration.rate';
     case ActivationLifetime = 'identity.activation.lifetime_seconds';
@@ -118,6 +119,14 @@ enum SettingKey: string
         return $this->definition()[3];
     }
 
+    public function description(): ?string
+    {
+        return match ($this) {
+            self::AdminTwoFactorRequired => 'Włącz przed uruchomieniem produkcyjnym.',
+            default => null,
+        };
+    }
+
     /** @return array{mixed, array<string, mixed>, string, string} */
     private function definition(): array
     {
@@ -159,6 +168,7 @@ enum SettingKey: string
                 'Limit zbiorników: Drop, Tank, Fishroom (null = bez limitu)', $aquarium,
             ],
             self::EmailVerificationRequired => [true, $bool, 'Wymagaj potwierdzenia adresu e-mail', $access],
+            self::AdminTwoFactorRequired => [false, $bool, 'Wymagaj uwierzytelniania dwuskładnikowego dla administratorów', $access],
             self::RegistrationTimer => [['min' => 3, 'max' => 3600], self::minMax(0, 86400), 'Rejestracja: dopuszczalny wiek formularza (s)', $access],
             self::RegistrationRate => [['max' => 5, 'window_seconds' => 900], $rate(), 'Rejestracja: limit prób na IP', $access],
             self::ActivationLifetime => [604800, ['value' => self::int()], 'Ważność tokenu aktywacji (s)', $access],
