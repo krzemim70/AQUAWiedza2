@@ -85,6 +85,7 @@
                         </div>
                     </template>
                 </div>
+                <p class="m-0 text-xs text-muted" x-show="item.thumb && item.thumbIsTest" x-cloak>Zdjęcie poglądowe</p>
 
                 <div class="min-w-0">
                     <h3 class="creator-card-title">

@@ -89,6 +89,7 @@ enum SettingKey: string
     case TogetherSpeciesLimits = 'advisor.together.species_limits';
     case CreatorGuestOffers = 'advisor.creator.guest_offers';
     case CatalogSpecSources = 'knowledge_base.spec.source_kinds';
+    case ShowTestPhotos = 'knowledge_base.photos.show_test';
 
     public function default(): mixed
     {
@@ -406,6 +407,12 @@ enum SettingKey: string
                 ['catalog_quote', 'manufacturer_label', 'literature'],
                 ['value' => ['required', 'array', 'min:1'], 'value.*' => ['required', 'string', 'in:catalog_quote,manufacturer_label,literature', 'distinct']],
                 'Redakcja specyfikacji bazy: dozwolone rodzaje źródeł', $knowledgeBase,
+            ],
+            self::ShowTestPhotos => [
+                true,
+                $bool,
+                'Pokazuj zdjęcia testowe na stronach publicznych (przed startem produkcyjnym wyłączyć)',
+                $knowledgeBase,
             ],
         };
     }

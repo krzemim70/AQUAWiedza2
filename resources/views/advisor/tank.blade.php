@@ -52,8 +52,14 @@
                         <figure class="mb-4 max-w-sm">
                             <img class="aspect-[8/5] w-full rounded-xl bg-tint object-cover" src="{{ $photo['url'] }}"
                                 alt="{{ $top->record->name }}" width="800" height="500" loading="lazy" decoding="async">
-                            @if ($photo['author'] || $photo['licence'])
-                                <figcaption class="mt-2 text-sm text-muted">Zdjęcie: {{ implode(' · ', array_filter([$photo['author'], $photo['licence']])) }}</figcaption>
+                            @if (($photo['is_test'] ?? false) || $photo['author'] || $photo['licence'])
+                                <figcaption class="mt-2 text-sm text-muted">
+                                    @if ($photo['is_test'] ?? false) Zdjęcie poglądowe @endif
+                                    @if (($photo['is_test'] ?? false) && ($photo['author'] || $photo['licence'])) · @endif
+                                    @if ($photo['author'] || $photo['licence'])
+                                        Zdjęcie: {{ implode(' · ', array_filter([$photo['author'], $photo['licence']])) }}
+                                    @endif
+                                </figcaption>
                             @endif
                         </figure>
                     @endif
