@@ -26,8 +26,8 @@ class GuideSource
     public function guide(?int $batch): Guide
     {
         $items = [];
-        foreach (Area::cases() as $area) {
-            foreach ($this->catalog->snapshot($area, $batch) as $entry) {
+        foreach (GuideArea::cases() as $area) {
+            foreach ($this->catalog->snapshot(Area::from($area->value), $batch) as $entry) {
                 $items[] = self::item($entry);
             }
         }

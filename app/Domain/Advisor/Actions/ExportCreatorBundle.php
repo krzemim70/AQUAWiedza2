@@ -100,6 +100,9 @@ class ExportCreatorBundle
         $equipmentEntries = $resolvedBatchId === null ? [] : $this->catalog->snapshot(Area::Equipment, $resolvedBatchId);
         $careEntries = $resolvedBatchId === null ? [] : $this->catalog->snapshot(Area::Care, $resolvedBatchId);
 
+        $decorations = $resolvedBatchId === null ? [] : $this->catalog->snapshot(Area::Decorations, $resolvedBatchId);
+        $decorationThumbs = $this->catalog->thumbnailPhotos(Area::Decorations, array_map(fn (CatalogEntry $e) => $e->id, $decorations), $resolvedBatchId);
+
         $tankTypes = $this->collectTankTypes($faunaRecords, $floraEntries, $equipmentEntries);
         $tankTypeIndex = array_flip($tankTypes);
 
@@ -111,6 +114,14 @@ class ExportCreatorBundle
         return [
             'version' => $version,
             'batchId' => $resolvedBatchId,
+            'assets' => (object) ($resolvedBatchId === null ? [] : $this->catalog->visualAssets($resolvedBatchId)),
+            'decorations' => array_map(fn (CatalogEntry $entry) => [
+                'id' => $entry->id,
+                'name' => $entry->name,
+                'kind' => $entry->fields['rodzaj'],
+                'thumb' => $decorationThumbs[$entry->id]['url'] ?? null,
+                'thumbIsTest' => $decorationThumbs[$entry->id]['is_test'] ?? false,
+            ], $decorations),
             'dicts' => [
                 'tankBands' => array_map(fn (TankBand $band) => [
                     'code' => $band->value,

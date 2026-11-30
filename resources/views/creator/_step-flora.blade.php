@@ -33,36 +33,38 @@
                 Wyczyść filtry
             </button>
         </div>
-
-        <div class="creator-filter-block">
-            <span class="creator-filter-label">Strefa sadzenia</span>
-            <div class="creator-pill-group" role="group" aria-label="Filtr strefy sadzenia roślin">
-                <button type="button" class="creator-pill" :aria-pressed="floraFilters.plantZone === ''" @click="floraFilters.plantZone = ''">Wszystkie</button>
-                <template x-for="zone in floraZones" :key="zone">
-                    <button type="button" class="creator-pill" :aria-pressed="floraFilters.plantZone === zone" @click="floraFilters.plantZone = floraFilters.plantZone === zone ? '' : zone" x-text="zone"></button>
-                </template>
+        <details>
+            <summary>Filtry</summary>
+            <div class="creator-filter-block">
+                <span class="creator-filter-label">Strefa sadzenia</span>
+                <div class="creator-pill-group" role="group" aria-label="Filtr strefy sadzenia roślin">
+                    <button type="button" class="creator-pill" :aria-pressed="floraFilters.plantZone === ''" @click="floraFilters.plantZone = ''">Wszystkie</button>
+                    <template x-for="zone in floraZones" :key="zone">
+                        <button type="button" class="creator-pill" :aria-pressed="floraFilters.plantZone === zone" @click="floraFilters.plantZone = floraFilters.plantZone === zone ? '' : zone" x-text="zone"></button>
+                    </template>
+                </div>
             </div>
-        </div>
 
-        <div class="creator-filter-block">
-            <span class="creator-filter-label">Poziom trudności</span>
-            <div class="creator-pill-group" role="group" aria-label="Filtr trudności uprawy">
-                <button type="button" class="creator-pill" :aria-pressed="floraFilters.difficulty === ''" @click="floraFilters.difficulty = ''">Wszystkie</button>
-                <template x-for="diff in floraDifficulties" :key="diff">
-                    <button type="button" class="creator-pill" :aria-pressed="floraFilters.difficulty === diff" @click="floraFilters.difficulty = floraFilters.difficulty === diff ? '' : diff" x-text="diff"></button>
-                </template>
+            <div class="creator-filter-block">
+                <span class="creator-filter-label">Poziom trudności</span>
+                <div class="creator-pill-group" role="group" aria-label="Filtr trudności uprawy">
+                    <button type="button" class="creator-pill" :aria-pressed="floraFilters.difficulty === ''" @click="floraFilters.difficulty = ''">Wszystkie</button>
+                    <template x-for="diff in floraDifficulties" :key="diff">
+                        <button type="button" class="creator-pill" :aria-pressed="floraFilters.difficulty === diff" @click="floraFilters.difficulty = floraFilters.difficulty === diff ? '' : diff" x-text="diff"></button>
+                    </template>
+                </div>
             </div>
-        </div>
 
-        <div class="creator-filter-block">
-            <span class="creator-filter-label">Zapotrzebowanie na CO₂</span>
-            <div class="creator-pill-group" role="group" aria-label="Filtr zapotrzebowania na CO2">
-                <button type="button" class="creator-pill" :aria-pressed="floraFilters.co2 === ''" @click="floraFilters.co2 = ''">Wszystkie</button>
-                <template x-for="co2Name in (bundle?.dicts?.co2Needs ?? [])" :key="co2Name">
-                    <button type="button" class="creator-pill" :aria-pressed="floraFilters.co2 === co2Name" @click="floraFilters.co2 = floraFilters.co2 === co2Name ? '' : co2Name" x-text="co2Name"></button>
-                </template>
+            <div class="creator-filter-block">
+                <span class="creator-filter-label">Zapotrzebowanie na CO₂</span>
+                <div class="creator-pill-group" role="group" aria-label="Filtr zapotrzebowania na CO2">
+                    <button type="button" class="creator-pill" :aria-pressed="floraFilters.co2 === ''" @click="floraFilters.co2 = ''">Wszystkie</button>
+                    <template x-for="co2Name in (bundle?.dicts?.co2Needs ?? [])" :key="co2Name">
+                        <button type="button" class="creator-pill" :aria-pressed="floraFilters.co2 === co2Name" @click="floraFilters.co2 = floraFilters.co2 === co2Name ? '' : co2Name" x-text="co2Name"></button>
+                    </template>
+                </div>
             </div>
-        </div>
+        </details>
     </div>
 
     <p class="mb-4 text-sm text-muted tabular-nums" x-show="bundle">
@@ -77,17 +79,7 @@
     <ul class="creator-cards-grid" aria-label="Lista roślin z bazy wiedzy">
         <template x-for="item in filteredFlora" :key="item.id">
             <li class="creator-card" :class="{ 'creator-card-selected': qtyOf('flora', item.id) > 0 }">
-                <div class="creator-card-media">
-                    <template x-if="item.thumb">
-                        <img :src="item.thumb" :alt="item.name" loading="lazy" decoding="async">
-                    </template>
-                    <template x-if="!item.thumb">
-                        <div class="creator-card-placeholder" aria-hidden="true">
-                            <x-heroicon-o-photo />
-                        </div>
-                    </template>
-                </div>
-                <p class="m-0 text-xs text-muted" x-show="item.thumb && item.thumbIsTest" x-cloak>Zdjęcie poglądowe</p>
+                @include('creator._card-photo')
 
                 <div class="min-w-0">
                     <h3 class="creator-card-title">
@@ -120,29 +112,7 @@
                     </details>
                 </template>
 
-                <div class="creator-card-actions">
-                    <template x-if="qtyOf('flora', item.id) === 0">
-                        <button type="button" class="creator-add-btn" @click="setQty('flora', item.id, 1)">+ Dodaj</button>
-                    </template>
-                    <template x-if="qtyOf('flora', item.id) > 0">
-                        <div class="creator-qty-stepper">
-                            <button
-                                type="button"
-                                class="creator-qty-btn"
-                                :aria-label="'Zmniejsz ilość: ' + item.name"
-                                @click="stepQty('flora', item.id, -1)"
-                            >−</button>
-                            <span class="creator-qty-value tabular-nums" x-text="qtyOf('flora', item.id) + ' szt.'"></span>
-                            <button
-                                type="button"
-                                class="creator-qty-btn"
-                                :aria-label="'Zwiększ ilość: ' + item.name"
-                                @click="stepQty('flora', item.id, 1)"
-                            >+</button>
-                        </div>
-                    </template>
-                    <a class="text-sm" :href="catalogUrl('flora', item.id)" target="_blank" rel="noopener">Szczegóły</a>
-                </div>
+                @include('creator._card-actions', ['area' => 'flora'])
             </li>
         </template>
     </ul>

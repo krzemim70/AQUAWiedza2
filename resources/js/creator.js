@@ -21,6 +21,7 @@ const AREA_LABELS = {
     flora: 'Flora',
     equipment: 'Sprzęt',
     care: 'Pielęgnacja',
+    decorations: 'Dekoracje',
 };
 
 const CHECK_LABELS = {
@@ -37,14 +38,6 @@ const CHECK_LABELS = {
 const CHECK_UNITS = {
     temperature_pair: 'par',
     ph_pair: 'par',
-};
-
-const BAND_BOX_SIZES = {
-    nano: { w: 148, h: 96 },
-    small: { w: 184, h: 106 },
-    medium: { w: 220, h: 118 },
-    large: { w: 252, h: 128 },
-    huge: { w: 278, h: 136 },
 };
 
 function foldText(text) {
@@ -118,7 +111,7 @@ function sanitizeDraft(raw) {
         phBand: typeof rawTank.phBand === 'string' && rawTank.phBand !== '' ? rawTank.phBand : null,
     };
 
-    const validAreas = new Set(['fauna', 'flora', 'equipment', 'care']);
+    const validAreas = new Set(Object.keys(AREA_LABELS));
     const seenKeys = new Set();
     const items = [];
     if (Array.isArray(raw.items)) {
@@ -226,7 +219,7 @@ function aquariumCreator(config = {}) {
             { id: 1, label: 'Zbiornik', area: null },
             { id: 2, label: 'Ryby i bezkręgowce', area: 'fauna' },
             { id: 3, label: 'Rośliny', area: 'flora' },
-            { id: 4, label: 'Sprzęt', area: 'equipment' },
+            { id: 4, label: 'Sprzęt i dekoracje', area: 'equipment' },
             { id: 5, label: 'Pielęgnacja', area: 'care' },
             { id: 6, label: 'Lista zakupów', area: null },
         ],
@@ -243,6 +236,7 @@ function aquariumCreator(config = {}) {
             difficulty: '',
             co2: '',
         },
+        equipmentSection: 'equipment',
         equipmentFilters: {
             query: '',
             category: 'Filtracja',
@@ -324,7 +318,7 @@ function aquariumCreator(config = {}) {
                 this.bundle = data;
 
                 const index = {};
-                for (const area of ['fauna', 'flora', 'equipment', 'care']) {
+                for (const area of Object.keys(AREA_LABELS)) {
                     for (const rec of data[area] ?? []) {
                         index[`${area}:${rec.id}`] = rec;
                     }
@@ -817,7 +811,7 @@ function aquariumCreator(config = {}) {
         },
 
         get groupedSelectedItems() {
-            return ['fauna', 'flora', 'equipment', 'care'].map((area) => ({
+            return Object.keys(AREA_LABELS).map((area) => ({
                 area,
                 label: AREA_LABELS[area],
                 items: this.items
@@ -864,71 +858,15 @@ function aquariumCreator(config = {}) {
             return (this.compatibility.findings ?? []).filter((f) => f.check === 'temperament').length;
         },
 
-        get svgLayout() {
-            const viewW = 320;
-            const viewH = 200;
-            const isCylinder = this.tank.mode === 'dimensions' && this.tank.shape === 'cylinder';
-
-            let boxW = 220;
-            let boxH = 118;
-
-            if (this.tank.mode === 'dimensions') {
-                const span = isCylinder
-                    ? toNullableNumber(this.tank.diameter)
-                    : toNullableNumber(this.tank.length);
-                const height = toNullableNumber(this.tank.height);
-                if (span && height && span > 0 && height > 0) {
-                    const ratio = clamp(span / height, 0.75, 3.0);
-                    if (ratio >= 1.9) {
-                        boxW = 272;
-                        boxH = clamp(Math.round(boxW / ratio), 78, 138);
-                    } else {
-                        boxH = 132;
-                        boxW = clamp(Math.round(boxH * ratio), 96, 272);
-                    }
-                }
-            } else {
-                const bandCode = this.activeTankBand?.code ?? 'medium';
-                const preset = BAND_BOX_SIZES[bandCode] ?? BAND_BOX_SIZES.medium;
-                boxW = preset.w;
-                boxH = preset.h;
-            }
-
-            const x = Math.round((viewW - boxW) / 2);
-            const y = Math.round((viewH - boxH) / 2) - 4;
-            const substrateH = 12;
-            const waterY = y + 8;
-            const waterH = Math.max(48, boxH - substrateH - 8);
-            const zoneH = waterH / 3;
-
-            const zoneCounts = { 0: 0, 1: 0, 2: 0 };
+        get selectedZones() {
+            const counts = {};
             for (const item of this.items) {
-                if (item.area !== 'fauna') {
-                    continue;
-                }
-                const rec = this.recordsByKey[`fauna:${item.id}`];
-                if (rec && rec.zone !== null && rec.zone !== undefined && zoneCounts[rec.zone] !== undefined) {
-                    zoneCounts[rec.zone] += 1;
-                }
+                if (item.area !== 'fauna') continue;
+                const label = this.zoneLabel(this.recordsByKey['fauna:' + item.id]?.zone) ?? 'brak danych';
+                counts[label] = (counts[label] ?? 0) + item.qty;
             }
 
-            return {
-                x,
-                y,
-                w: boxW,
-                h: boxH,
-                isCylinder,
-                waterY,
-                waterH,
-                substrateY: y + boxH - substrateH,
-                substrateH,
-                zones: [
-                    { key: 'top', idx: 2, label: 'Górna', y: waterY, h: zoneH, count: zoneCounts[2] },
-                    { key: 'middle', idx: 1, label: 'Środkowa', y: waterY + zoneH, h: zoneH, count: zoneCounts[1] },
-                    { key: 'bottom', idx: 0, label: 'Dolna', y: waterY + zoneH * 2, h: zoneH, count: zoneCounts[0] },
-                ],
-                hasFlora: this.selectedCountForArea('flora') > 0,
-            };
+            return Object.entries(counts);
         },
 
         zoneLabel(zoneIdx) {
@@ -991,6 +929,18 @@ function aquariumCreator(config = {}) {
             }
 
             return [rec.domain, rec.brand || rec.producer].filter(Boolean).join(' · ');
+        },
+
+        cardPhoto(item, failedUrls) {
+            if (item.thumb && !item.thumbIsTest && !failedUrls.includes(item.thumb)) {
+                return { url: item.thumb };
+            }
+            const alpha = this.bundle?.assets?.[item.id]?.alpha;
+            if (alpha?.url.split('?')[0].endsWith('.webp') && !failedUrls.includes(alpha.url)) {
+                return alpha;
+            }
+
+            return null;
         },
 
         catalogUrl(area, id) {

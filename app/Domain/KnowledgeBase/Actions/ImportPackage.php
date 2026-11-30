@@ -8,6 +8,7 @@ use App\Domain\KnowledgeBase\Data\Package;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Batch;
 use App\Domain\KnowledgeBase\Models\Description;
+use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\Record;
 use App\Domain\KnowledgeBase\Models\RegistryEntry;
@@ -45,8 +46,21 @@ class ImportPackage
             return new ImportResult(ImportResult::UNCHANGED, $existing);
         }
 
-        $batch = DB::transaction(fn () => $this->store($package, $by));
-        $this->activate->handle($batch, $by);
+        $batch = DB::transaction(function () use ($package, $by): Batch {
+            $previous = Batch::query()->active()->lockForUpdate()->first();
+            $batch = $this->store($package, $by);
+            if ($previous !== null && ! isset($package->files[Area::Decorations->file()])) {
+                $decorations = Entry::query()->inBatch($previous->id)
+                    ->whereHas('record', fn ($query) => $query->where('area', Area::Decorations->value))->get();
+                foreach ($decorations as $entry) {
+                    $entry->replicate()->fill(['batch_id' => $batch->id])->save();
+                }
+                $batch->update(['counts' => array_merge($batch->counts, ['decorations' => $decorations->count()])]);
+            }
+            $this->activate->handle($batch, $by);
+
+            return $batch;
+        });
 
         return new ImportResult(ImportResult::IMPORTED, $batch->refresh());
     }

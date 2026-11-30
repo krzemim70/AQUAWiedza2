@@ -43,7 +43,7 @@ class ConvertPlanToTank
             $items = $plan->items()->orderBy('id')->get();
             $this->equipment->ensureLimit($items->where('area', Area::Equipment)->count());
             foreach ($items as $item) {
-                if ($item->area === Area::Care) {
+                if (in_array($item->area, [Area::Care, Area::Decorations], true)) {
                     continue;
                 }
                 $rows = $item->area === Area::Equipment ? $tank->equipment() : $tank->livestock();

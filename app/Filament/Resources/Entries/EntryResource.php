@@ -106,6 +106,13 @@ class EntryResource extends Resource
             TextEntry::make('label')->label('Nazwa')->getStateUsing(fn (Entry $r) => $r->label()),
             TextEntry::make('description.body')->label('Opis')->placeholder('Brak opisu')->columnSpanFull(),
             TextEntry::make('description.source_ref')->label('Źródło opisu')->placeholder('—')->columnSpanFull(),
+            TextEntry::make('assets')->label('Rejestr pochodzenia zasobów')->bulleted()
+                ->state(fn (Entry $record): array => collect(app(Catalog::class)->visualAssets($record->batch_id)[$record->record->legacy_id] ?? [])
+                    ->map(fn (array $asset, string $kind): string => implode(' · ', [
+                        $kind === 'alpha' ? 'Karta alfa' : 'Bryła GLB', $asset['url'], $asset['author'], $asset['source'],
+                        $asset['licence'], $asset['attributionRequired'] ? 'Wymagany podpis' : 'Podpis opcjonalny',
+                        $asset['scaleCm'] === null ? 'Skala: brak danych' : $asset['scaleCm'].' cm',
+                    ]))->values()->all())->placeholder('Brak zasobów')->columnSpanFull(),
             KeyValueEntry::make('fields')->label('Atrybuty (wartości z pliku)')->columnSpanFull(),
         ]);
     }

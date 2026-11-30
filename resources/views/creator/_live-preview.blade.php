@@ -5,99 +5,18 @@
             <span class="creator-preview-badge tabular-nums" x-text="displayVolumeText"></span>
         </div>
 
-        <div class="creator-svg-frame">
-            <svg
-                role="img"
-                aria-label="Schemat wybranego zbiornika i stref"
-                viewBox="0 0 320 200"
-                class="creator-tank-svg"
-            >
-                <title>Schemat wybranego zbiornika i stref</title>
-                <defs>
-                    <linearGradient id="creator-water-grad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#6fd3c6" stop-opacity="0.28" />
-                        <stop offset="100%" stop-color="#176b68" stop-opacity="0.45" />
-                    </linearGradient>
-                </defs>
-
-                {{-- Woda --}}
-                <rect
-                    :x="svgLayout.x"
-                    :y="svgLayout.waterY"
-                    :width="svgLayout.w"
-                    :height="svgLayout.waterH"
-                    :rx="svgLayout.isCylinder ? 16 : 4"
-                    fill="url(#creator-water-grad)"
-                />
-
-                {{-- Strefy wody: Górna, Środkowa, Dolna --}}
-                @foreach ([0, 1, 2] as $zonePos)
-                    <g>
-                        <rect
-                            :x="svgLayout.x"
-                            :y="svgLayout.zones[{{ $zonePos }}].y"
-                            :width="svgLayout.w"
-                            :height="svgLayout.zones[{{ $zonePos }}].h"
-                            :fill="svgLayout.zones[{{ $zonePos }}].count > 0 ? '#6fd3c6' : 'transparent'"
-                            :fill-opacity="svgLayout.zones[{{ $zonePos }}].count > 0 ? '0.16' : '0'"
-                        />
-                        @if ($zonePos > 0)
-                            <line
-                                :x1="svgLayout.x + 6"
-                                :y1="svgLayout.zones[{{ $zonePos }}].y"
-                                :x2="svgLayout.x + svgLayout.w - 6"
-                                :y2="svgLayout.zones[{{ $zonePos }}].y"
-                                stroke="#a9c7c0"
-                                stroke-opacity="0.3"
-                                stroke-dasharray="3 4"
-                            />
-                        @endif
-                        <text
-                            :x="svgLayout.x + 10"
-                            :y="svgLayout.zones[{{ $zonePos }}].y + svgLayout.zones[{{ $zonePos }}].h / 2 + 4"
-                            font-size="11"
-                            font-weight="600"
-                            :fill="svgLayout.zones[{{ $zonePos }}].count > 0 ? '#6fd3c6' : '#a9c7c0'"
-                            x-text="svgLayout.zones[{{ $zonePos }}].count > 0 ? svgLayout.zones[{{ $zonePos }}].label + ' (' + svgLayout.zones[{{ $zonePos }}].count + ')' : svgLayout.zones[{{ $zonePos }}].label"
-                        ></text>
-                        <circle
-                            :cx="svgLayout.x + svgLayout.w - 14"
-                            :cy="svgLayout.zones[{{ $zonePos }}].y + svgLayout.zones[{{ $zonePos }}].h / 2"
-                            r="4"
-                            fill="#6fd3c6"
-                            x-show="svgLayout.zones[{{ $zonePos }}].count > 0"
-                        />
-                    </g>
-                @endforeach
-
-                {{-- Sylwetki roślin przy wybranej florze --}}
-                <g x-show="svgLayout.hasFlora" fill="#6fd3c6" fill-opacity="0.42">
-                    <path :d="'M ' + (svgLayout.x + svgLayout.w - 42) + ' ' + svgLayout.substrateY + ' q -8 -24 2 -40 q 8 18 -2 40 Z'" />
-                    <path :d="'M ' + (svgLayout.x + svgLayout.w - 28) + ' ' + svgLayout.substrateY + ' q -6 -18 4 -30 q 6 14 -4 30 Z'" />
-                </g>
-
-                {{-- Podłoże --}}
-                <rect
-                    :x="svgLayout.x"
-                    :y="svgLayout.substrateY"
-                    :width="svgLayout.w"
-                    :height="svgLayout.substrateH"
-                    fill="#1f4a46"
-                />
-
-                {{-- Obrys szkła --}}
-                <rect
-                    :x="svgLayout.x"
-                    :y="svgLayout.y"
-                    :width="svgLayout.w"
-                    :height="svgLayout.h"
-                    :rx="svgLayout.isCylinder ? 18 : 6"
-                    fill="none"
-                    stroke="#6fd3c6"
-                    stroke-width="2"
-                />
-            </svg>
-        </div>
+        <section class="creator-tank-summary" aria-label="Schemat wybranego zbiornika i stref">
+            <p class="font-semibold" x-show="items.length === 0">Pusty zbiornik z piaskiem</p>
+            <dl x-show="selectedZones.length > 0">
+                <template x-for="[zone, count] in selectedZones" :key="zone">
+                    <div class="flex justify-between gap-2">
+                        <dt x-text="'Strefa: ' + zone"></dt>
+                        <dd x-text="count + ' szt.'"></dd>
+                    </div>
+                </template>
+            </dl>
+            <p class="creator-substrate">Podłoże początkowe · Piasek</p>
+        </section>
 
         <div class="creator-preview-status" role="status" aria-live="polite">
             <p class="m-0 font-semibold">
@@ -110,6 +29,7 @@
                 Fauna: <span x-text="selectedCountForArea('fauna')"></span> ·
                 Flora: <span x-text="selectedCountForArea('flora')"></span> ·
                 Sprzęt: <span x-text="selectedCountForArea('equipment')"></span> ·
+                Dekoracje: <span x-text="selectedCountForArea('decorations')"></span> ·
                 Pielęgnacja: <span x-text="selectedCountForArea('care')"></span>
             </p>
         </div>
