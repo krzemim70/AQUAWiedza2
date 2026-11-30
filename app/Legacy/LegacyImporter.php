@@ -7,6 +7,7 @@ use App\Domain\Advisor\Engine\PhBand;
 use App\Domain\Advisor\Engine\TankBand;
 use App\Domain\Advisor\Engine\TemperatureBand;
 use App\Domain\Aquarium\Models\TankType;
+use App\Domain\IdentityAccess\Nip;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -316,7 +317,7 @@ class LegacyImporter
                     continue;
                 }
                 $nip = $verifications->get($s->id, collect())->where('decision', 'zatwierdzona')
-                    ->map(fn ($v) => preg_replace('/\D/', '', (string) $v->nip))->first(fn ($n) => strlen($n) === 10);
+                    ->map(fn ($v) => Nip::normalize((string) $v->nip))->first(fn (string $n): bool => Nip::isValid($n));
                 if ($nip === null) {
                     $this->count('sklepy', 'pominięto: brak zatwierdzonej weryfikacji z poprawnym NIP');
 

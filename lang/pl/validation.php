@@ -167,5 +167,7 @@ return [
         'value' => 'wartość',
         'reason' => 'powód',
         'effective_from' => 'obowiązuje od',
+        'prohibited_species' => 'oświadczenie o gatunkach zakazanych',
+        'shop_terms' => 'regulamin dla sklepów',
     ],
 ];

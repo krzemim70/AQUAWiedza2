@@ -10,20 +10,29 @@ use App\Domain\IdentityAccess\Nip;
 use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\ShopTerms;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class RegisterAccount
 {
-    public function __construct(private ?PanelAlerts $alerts = null) {}
+    public function __construct(
+        private ?PanelAlerts $alerts = null,
+        private ?ShopTerms $shopTerms = null,
+    ) {}
 
     /** Zwraca null, gdy e-mail jest już zajęty (wołający nie ujawnia tego użytkownikowi). */
     public function handle(RegisterAccountData $data): ?User
     {
         if (User::where('email', $data->email)->exists()) {
             return null;
+        }
+
+        if ($data->type === AccountType::Shop && ! Nip::isValid((string) $data->nip)) {
+            throw ValidationException::withMessages(['nip' => 'Sklep może prowadzić wyłącznie podmiot z poprawnym numerem NIP.']);
         }
 
         try {
@@ -43,10 +52,27 @@ class RegisterAccount
 
                 $application = null;
                 if ($data->type === AccountType::Shop) {
+                    $shopTermsVersion = $data->shopTermsVersion ?? ($this->shopTerms ?? app(ShopTerms::class))->currentVersion();
                     $application = ShopApplication::create([
-                        'user_id' => $user->id, 'company_name' => (string) $data->companyName, 'nip' => Nip::normalize((string) $data->nip),
-                        'address' => (string) $data->address, 'phone' => (string) $data->phone,
+                        'user_id' => $user->id,
+                        'company_name' => (string) $data->companyName,
+                        'nip' => Nip::normalize((string) $data->nip),
+                        'address' => (string) $data->address,
+                        'phone' => (string) $data->phone,
+                        'prohibited_species_declared_at' => $data->prohibitedSpeciesDeclared ? now() : null,
+                        'shop_terms_version' => $shopTermsVersion,
                     ]);
+
+                    if ($shopTermsVersion !== null && $shopTermsVersion !== '') {
+                        Consent::create([
+                            'user_id' => $user->id,
+                            'document' => 'shop_terms',
+                            'document_version' => $shopTermsVersion,
+                            'granted' => true,
+                            'ip' => $data->ip,
+                            'created_at' => now(),
+                        ]);
+                    }
                 }
 
                 if (! app(Settings::class)->get(SettingKey::EmailVerificationRequired)) {

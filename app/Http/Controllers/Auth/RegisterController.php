@@ -8,6 +8,7 @@ use App\Domain\IdentityAccess\Models\AccountType;
 use App\Domain\IdentityAccess\Nip;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\ShopTerms;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,7 +36,7 @@ class RegisterController
         ]);
     }
 
-    public function store(Request $request, string $type, Settings $settings, RegisterAccount $register): RedirectResponse
+    public function store(Request $request, string $type, Settings $settings, RegisterAccount $register, ShopTerms $shopTerms): RedirectResponse
     {
         $accountType = self::TYPES[$type];
         $shop = $accountType === AccountType::Shop;
@@ -69,13 +70,25 @@ class RegisterController
                 'nip' => ['required', fn ($a, $v, $fail) => Nip::isValid((string) $v) || $fail('Niepoprawny NIP.')],
                 'address' => ['required', 'string', 'max:255'],
                 'phone' => ['required', 'string', 'max:32'],
+                'prohibited_species' => ['accepted'],
+                'shop_terms' => ['accepted'],
             ];
         }
         $v = $request->validate($rules);
 
         $user = $register->handle(new RegisterAccountData(
-            $accountType, $v['name'], $v['email'], $v['password'], $request->boolean('newsletter'), $request->ip(),
-            $v['company_name'] ?? null, $v['nip'] ?? null, $v['address'] ?? null, $v['phone'] ?? null,
+            $accountType,
+            $v['name'],
+            $v['email'],
+            $v['password'],
+            $request->boolean('newsletter'),
+            $request->ip(),
+            $v['company_name'] ?? null,
+            $v['nip'] ?? null,
+            $v['address'] ?? null,
+            $v['phone'] ?? null,
+            prohibitedSpeciesDeclared: $shop && $request->boolean('prohibited_species'),
+            shopTermsVersion: $shop ? $shopTerms->currentVersion() : null,
         ));
 
         if ($user?->hasVerifiedEmail()) {

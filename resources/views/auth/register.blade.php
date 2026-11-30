@@ -25,6 +25,22 @@
         <p><label><input type="checkbox" name="terms" value="1" required> Akceptuję regulamin</label></p>
         <p><label><input type="checkbox" name="privacy" value="1" required> Zapoznałem(-am) się z polityką prywatności</label></p>
         <p><label><input type="checkbox" name="adult" value="1" required> Oświadczam, że jestem pełnoletni(-a)</label></p>
+        @if ($shop)
+            <p>
+                <label>
+                    <input type="checkbox" name="prohibited_species" value="1" @checked(old('prohibited_species')) required>
+                    Oświadczam, że prowadzę działalność gospodarczą pod podanym numerem NIP i zobowiązuję się nie wystawiać w serwisie gatunków zakazanych (w tym inwazyjnych gatunków obcych IGO oraz gatunków chronionych bez wymaganych zezwoleń)
+                </label>
+                @error("prohibited_species")<span class="field-error" role="alert">{{ $message }}</span>@enderror
+            </p>
+            <p>
+                <label>
+                    <input type="checkbox" name="shop_terms" value="1" @checked(old('shop_terms')) required>
+                    Akceptuję <a href="{{ route('shops.terms.show') }}" target="_blank" rel="noopener">Regulamin dla Sklepów</a>
+                </label>
+                @error("shop_terms")<span class="field-error" role="alert">{{ $message }}</span>@enderror
+            </p>
+        @endif
         <p><label><input type="checkbox" name="newsletter" value="1"> Chcę otrzymywać informacje e-mail (opcjonalnie, można wycofać w każdej chwili)</label></p>
         <p><button type="submit">Załóż konto</button></p>
     </form>
