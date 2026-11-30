@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use App\Filament\Auth\AdminLogin;
 use App\Models\User;
 use Closure;
@@ -13,20 +15,24 @@ class RequireAdminTwoFactor extends EnsureMultiFactorAuthenticationIsEnabled
 {
     public function handle(Request $request, Closure $next): mixed
     {
-        return parent::handle($request, function (Request $request) use ($next) {
-            $guard = Auth::guard('admin');
-            $user = $guard->user();
-            $secret = $user instanceof User ? $user->getAppAuthenticationSecret() : null;
+        $guard = Auth::guard('admin');
+        $user = $guard->user();
+        $secret = $user instanceof User ? $user->getAppAuthenticationSecret() : null;
 
-            // Sesja rozpoczęta przed konfiguracją służy wyłącznie do ustawienia 2FA.
-            if ($secret === null || $request->session()->get(AdminLogin::VERIFIED_SECRET) !== hash('sha256', $secret)) {
-                $guard->logoutCurrentDevice();
-                $request->session()->regenerate(true);
+        if ($secret === null) {
+            return app(Settings::class)->get(SettingKey::AdminTwoFactorRequired)
+                ? parent::handle($request, $next)
+                : $next($request);
+        }
 
-                return redirect()->guest(route('filament.admin.auth.login'));
-            }
+        // Po skonfigurowaniu 2FA trzeba zalogować się ponownie i podać kod.
+        if ($request->session()->get(AdminLogin::VERIFIED_SECRET) !== hash('sha256', $secret)) {
+            $guard->logoutCurrentDevice();
+            $request->session()->regenerate(true);
 
-            return $next($request);
-        });
+            return redirect()->guest(route('filament.admin.auth.login'));
+        }
+
+        return $next($request);
     }
 }
