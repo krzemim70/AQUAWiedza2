@@ -3,6 +3,9 @@
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Record;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
+use App\Http\Controllers\SeoController;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 
@@ -71,8 +74,10 @@ it('lists pages and products in a valid sitemap and caches it per active batch',
     expect($doc)->not->toBeFalse()
         ->and($xml)->toContain('<loc>'.url('/').'</loc>', '<loc>'.url('/dobor').'</loc>', '<loc>'.url('/doradca').'</loc>', '<loc>'.url('/regulamin').'</loc>', '<loc>'.url('/katalog/fauna/FN0013').'</loc>', '<lastmod>');
 
-    // Klucz cache zawiera ID aktywnej partii, więc nowa aktywacja unieważnia mapę.
-    expect(cache()->has('sitemap.'.app(Catalog::class)->activeBatchId()))->toBeTrue();
+    // Klucz cache zawiera ID aktywnej partii oraz skrót sekcji mapy, więc nowa aktywacja lub zmiana ustawień unieważnia mapę.
+    /** @var array<string, bool> $sections */
+    $sections = (array) app(Settings::class)->get(SettingKey::SeoSitemapSections);
+    expect(cache()->has(SeoController::sitemapCacheKey(app(Catalog::class)->activeBatchId(), $sections)))->toBeTrue();
 });
 
 it('adds Organization and WebSite JSON-LD on the home page and BreadcrumbList on products', function () {

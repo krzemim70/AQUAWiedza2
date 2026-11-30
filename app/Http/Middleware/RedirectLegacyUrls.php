@@ -4,14 +4,18 @@ namespace App\Http\Middleware;
 
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Seo\Contracts\PublicSeo;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** 301: końcowy ukośnik (jak w WordPressie) i stare adresy z `config('seo.redirects')`. Tylko GET/HEAD. */
+/** 301: końcowy ukośnik (jak w WordPressie) i stare adresy z tabeli `seo_redirects`. Tylko GET/HEAD. */
 class RedirectLegacyUrls
 {
-    public function __construct(private Catalog $catalog) {}
+    public function __construct(
+        private Catalog $catalog,
+        private PublicSeo $seo,
+    ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -20,7 +24,17 @@ class RedirectLegacyUrls
         }
 
         $path = rtrim($request->getPathInfo(), '/');
-        $target = $path === '/oferty-w-twojej-okolicy' ? $this->offer($request) : config('seo.redirects')[$path] ?? null;
+        if ($path === '/oferty-w-twojej-okolicy') {
+            $target = $this->offer($request);
+        } else {
+            $target = $this->seo->redirectTarget($path === '' ? '/' : $path);
+            if ($target !== null && ! str_contains($target, '?')) {
+                $query = $request->getQueryString();
+                if ($query !== null && $query !== '') {
+                    $target .= '?'.$query;
+                }
+            }
+        }
 
         if ($target === null && $path !== '' && $path !== $request->getPathInfo()) {
             $target = $path;

@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
 
-/** robots.txt i sitemap.xml. Mapa jest w cache pod kluczem z ID aktywnej partii, więc nowa aktywacja ją unieważnia. */
+/** robots.txt i sitemap.xml. Mapa jest w cache pod kluczem z ID aktywnej partii oraz skrótem sekcji mapy. */
 class SeoController
 {
     public function robots(): Response
@@ -19,15 +22,50 @@ class SeoController
         return response($body, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
     }
 
-    public function sitemap(Catalog $catalog): Response
+    public function sitemap(Catalog $catalog, Settings $settings): Response
     {
-        $xml = Cache::remember('sitemap.'.($catalog->activeBatchId() ?? 'none'), now()->addDay(), function () use ($catalog) {
+        /** @var array<string, bool> $sections */
+        $sections = (array) $settings->get(SettingKey::SeoSitemapSections);
+        $cacheKey = self::sitemapCacheKey($catalog->activeBatchId(), $sections);
+
+        $xml = Cache::remember($cacheKey, now()->addDay(), function () use ($catalog, $sections): string {
             $lastmod = $catalog->activatedAt()?->toAtomString();
-            $urls = [[route('home'), null], [route('drop.show'), null], [route('advisor'), null], [route('advisor.together'), null]];
-            foreach (PageController::SLUGS as $slug) {
-                $urls[] = [route('page', $slug), null];
+            $urls = [];
+
+            if ($sections['static'] ?? true) {
+                $urls[] = [route('home'), null];
+                $urls[] = [route('drop.show'), null];
+                $urls[] = [route('advisor'), null];
+                $urls[] = [route('advisor.together'), null];
+
+                foreach ([
+                    'creator.show',
+                    'calculators.index',
+                    'calculators.volume',
+                    'calculators.dosage',
+                    'calculators.co2',
+                    'calculators.stocking',
+                ] as $routeName) {
+                    if (Route::has($routeName)) {
+                        $urls[] = [route($routeName), null];
+                    }
+                }
             }
+
+            if ($sections['pages'] ?? true) {
+                foreach (PageController::SLUGS as $slug) {
+                    $urls[] = [route('page', $slug), null];
+                }
+            }
+
+            if (($sections['promotions'] ?? true) && Route::has('promotions.index')) {
+                $urls[] = [route('promotions.index'), null];
+            }
+
             foreach (Area::cases() as $area) {
+                if (! ($sections[$area->value] ?? true)) {
+                    continue;
+                }
                 foreach ($catalog->snapshot($area) as $entry) {
                     $urls[] = [route('catalog.show', [$area->value, $entry->id]), $lastmod];
                 }
@@ -42,5 +80,14 @@ class SeoController
         });
 
         return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+    }
+
+    /** @param array<string, mixed> $sections */
+    public static function sitemapCacheKey(?int $batchId, array $sections): string
+    {
+        ksort($sections);
+        $hash = substr(hash('xxh3', (string) json_encode($sections)), 0, 12);
+
+        return 'sitemap.'.($batchId ?? 'none').'.'.$hash;
     }
 }
