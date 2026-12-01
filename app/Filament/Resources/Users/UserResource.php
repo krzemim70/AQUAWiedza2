@@ -12,10 +12,12 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\Pages\ViewUser;
+use App\Filament\StatusBadges;
 use App\Filament\Support;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -23,6 +25,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -53,6 +57,8 @@ class UserResource extends Resource
 
     protected static ?int $navigationSort = 1;
 
+    protected static ?string $recordTitleAttribute = 'name';
+
     public static function canViewAny(): bool
     {
         return Gate::allows('manage-users');
@@ -78,6 +84,26 @@ class UserResource extends Resource
         return false;
     }
 
+    /** @return array<string> */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['name', 'email'];
+    }
+
+    /** @return array<string, string> */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof User) {
+            return [];
+        }
+
+        return [
+            'E-mail' => $record->email,
+            'Poziom' => $record->tier()->label(),
+            'Stan' => self::state($record),
+        ];
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -85,11 +111,25 @@ class UserResource extends Resource
             ->columns([
                 TextColumn::make('name')->label('Nazwa')->searchable(),
                 TextColumn::make('email')->label('E-mail')->searchable(),
-                TextColumn::make('type')->label('Typ')->formatStateUsing(fn (AccountType $state) => $state->label()),
-                TextColumn::make('tier')->label('Poziom')->badge()->getStateUsing(fn (User $r) => $r->tier()->label()),
-                TextColumn::make('fishroom_ends_at')->label('Koniec Fishroom')->dateTime()->timezone((string) config('app.display_timezone'))->placeholder('—'),
-                TextColumn::make('state')->label('Stan konta')->badge()->getStateUsing(fn (User $r) => self::state($r)),
-                IconColumn::make('verified')->label('Potwierdzony')->boolean()->getStateUsing(fn (User $r) => $r->hasVerifiedEmail()),
+                TextColumn::make('type')->label('Typ')
+                    ->formatStateUsing(fn (AccountType $state): string => $state->label())
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('tier')->label('Poziom')->badge()
+                    ->getStateUsing(fn (User $r): string => $r->tier()->label())
+                    ->color(fn (User $r): string => StatusBadges::color($r->tier()))
+                    ->icon(fn (User $r): ?Heroicon => StatusBadges::icon($r->tier())),
+                TextColumn::make('fishroom_ends_at')->label('Koniec Fishroom')
+                    ->dateTime()
+                    ->timezone((string) config('app.display_timezone'))
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('state')->label('Stan konta')->badge()
+                    ->getStateUsing(fn (User $r): string => self::state($r))
+                    ->color(fn (User $r): string => self::stateColor($r))
+                    ->icon(fn (User $r): Heroicon => self::stateIcon($r)),
+                IconColumn::make('verified')->label('Potwierdzony')->boolean()
+                    ->getStateUsing(fn (User $r): bool => $r->hasVerifiedEmail())
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('type')->label('Typ')->options(collect(AccountType::cases())->mapWithKeys(fn ($c) => [$c->value => $c->label()])),
@@ -110,7 +150,10 @@ class UserResource extends Resource
                     }),
                 TernaryFilter::make('verified')->label('E-mail potwierdzony')->nullable()->attribute('email_verified_at'),
             ])
-            ->recordActions([ViewAction::make()->authorize('manage-users'), ...self::accessActions()])
+            ->recordActions([
+                ViewAction::make()->label('Szczegóły')->authorize('manage-users'),
+                ActionGroup::make(self::accessActions())->label('Akcje'),
+            ])
             ->toolbarActions([
                 BulkAction::make('activate')
                     ->label('Aktywuj konto')
@@ -134,28 +177,69 @@ class UserResource extends Resource
     public static function infolist(Schema $schema): Schema
     {
         return $schema->components([
-            TextEntry::make('name')->label('Nazwa'),
-            TextEntry::make('email')->label('E-mail'),
-            TextEntry::make('type')->label('Typ')->formatStateUsing(fn (AccountType $state) => $state->label()),
-            TextEntry::make('email_verified_at')->label('E-mail potwierdzony')->dateTime()->timezone((string) config('app.display_timezone'))->placeholder('nie'),
-            TextEntry::make('tier')->label('Poziom')->badge()->getStateUsing(fn (User $r) => $r->tier()->label()),
-            TextEntry::make('fishroom_ends_at')->label('Koniec Fishroom')->dateTime()->timezone((string) config('app.display_timezone'))->placeholder('—'),
-            TextEntry::make('state')->label('Stan konta')->badge()->getStateUsing(fn (User $r) => self::state($r)),
-            RepeatableEntry::make('history')->label('Historia zmian dostępu')
-                ->getStateUsing(fn (User $r) => $r->accessChanges()->with('actor')->get()->map(fn ($c) => [
-                    'at' => $c->created_at->timezone((string) config('app.display_timezone'))->toDateTimeString(),
-                    'change' => $c->kind->label(),
-                    'until' => $c->fishroom_ends_at?->toDateString() ?? '—',
-                    'actor' => $c->actor->name ?? 'system',
-                    'reason' => $c->reason,
-                ])->all())
+            Grid::make(['default' => 1, 'lg' => 3])
+                ->columnSpanFull()
                 ->schema([
-                    TextEntry::make('at')->label('Kiedy'),
-                    TextEntry::make('change')->label('Zmiana'),
-                    TextEntry::make('until')->label('Fishroom do'),
-                    TextEntry::make('actor')->label('Kto'),
-                    TextEntry::make('reason')->label('Powód'),
-                ])->columns(5),
+                    Grid::make(1)
+                        ->columnSpan(['default' => 1, 'lg' => 2])
+                        ->schema([
+                            Section::make('Dane konta')
+                                ->columns(['default' => 1, 'sm' => 2])
+                                ->schema([
+                                    TextEntry::make('name')->label('Nazwa'),
+                                    TextEntry::make('email')->label('E-mail'),
+                                    TextEntry::make('type')->label('Typ')->formatStateUsing(fn (AccountType $state): string => $state->label()),
+                                    TextEntry::make('city')->label('Miasto')->placeholder('—'),
+                                    TextEntry::make('email_verified_at')->label('E-mail potwierdzony')
+                                        ->dateTime()
+                                        ->timezone((string) config('app.display_timezone'))
+                                        ->placeholder('nie'),
+                                ]),
+                            Section::make('Historia zmian dostępu')
+                                ->schema([
+                                    RepeatableEntry::make('history')
+                                        ->hiddenLabel()
+                                        ->getStateUsing(fn (User $r) => $r->accessChanges()->with('actor')->get()->map(fn ($c) => [
+                                            'at' => $c->created_at->timezone((string) config('app.display_timezone'))->toDateTimeString(),
+                                            'change' => $c->kind->label(),
+                                            'until' => $c->fishroom_ends_at?->toDateString() ?? '—',
+                                            'actor' => $c->actor->name ?? 'system',
+                                            'reason' => $c->reason,
+                                        ])->all())
+                                        ->schema([
+                                            TextEntry::make('at')->label('Kiedy'),
+                                            TextEntry::make('change')->label('Zmiana'),
+                                            TextEntry::make('until')->label('Fishroom do'),
+                                            TextEntry::make('actor')->label('Kto'),
+                                            TextEntry::make('reason')->label('Powód'),
+                                        ])
+                                        ->columns(['default' => 1, 'sm' => 2, 'lg' => 5]),
+                                ]),
+                        ]),
+                    Section::make('Status i plan')
+                        ->columnSpan(['default' => 1, 'lg' => 1])
+                        ->schema([
+                            TextEntry::make('state')->label('Stan konta')->badge()
+                                ->getStateUsing(fn (User $r): string => self::state($r))
+                                ->color(fn (User $r): string => self::stateColor($r))
+                                ->icon(fn (User $r): Heroicon => self::stateIcon($r)),
+                            TextEntry::make('tier')->label('Poziom')->badge()
+                                ->getStateUsing(fn (User $r): string => $r->tier()->label())
+                                ->color(fn (User $r): string => StatusBadges::color($r->tier()))
+                                ->icon(fn (User $r): ?Heroicon => StatusBadges::icon($r->tier())),
+                            TextEntry::make('fishroom_ends_at')->label('Koniec Fishroom')
+                                ->dateTime()
+                                ->timezone((string) config('app.display_timezone'))
+                                ->placeholder('—'),
+                            TextEntry::make('suspended_at')->label('Zawieszono')
+                                ->dateTime()
+                                ->timezone((string) config('app.display_timezone'))
+                                ->visible(fn (User $r): bool => $r->isSuspended()),
+                            TextEntry::make('created_at')->label('Utworzono')
+                                ->dateTime()
+                                ->timezone((string) config('app.display_timezone')),
+                        ]),
+                ]),
         ]);
     }
 
@@ -165,6 +249,24 @@ class UserResource extends Resource
             $user->isSuspended() => 'Zawieszone',
             ! $user->hasVerifiedEmail() => 'Oczekuje na aktywację',
             default => 'Aktywne',
+        };
+    }
+
+    private static function stateColor(User $user): string
+    {
+        return match (true) {
+            $user->isSuspended() => 'danger',
+            ! $user->hasVerifiedEmail() => 'warning',
+            default => 'success',
+        };
+    }
+
+    private static function stateIcon(User $user): Heroicon
+    {
+        return match (true) {
+            $user->isSuspended() => Heroicon::OutlinedPauseCircle,
+            ! $user->hasVerifiedEmail() => Heroicon::OutlinedClock,
+            default => Heroicon::OutlinedCheckCircle,
         };
     }
 

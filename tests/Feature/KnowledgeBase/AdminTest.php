@@ -88,6 +88,7 @@ it('filters unapproved photos and approves only the selected photos across recor
     ]);
 
     Livewire::test(ListPhotos::class)
+        ->tap(fn ($c) => showAllTableColumns($c))
         ->searchTable('FN0001')->assertSeeHtml('/storage/kb/guppy.jpg')->assertSee('Autor testowy')->assertSee('CC BY 4.0')
         ->searchTable('')
         ->filterTable('verified', false)->assertCanSeeTableRecords([$photo, $second, $unselected])->assertCanNotSeeTableRecords([$approved])
