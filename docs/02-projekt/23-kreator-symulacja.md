@@ -131,3 +131,13 @@ Import sprawdza cały manifest przed zapisem. Ponowny import tego samego ID i ro
 Ustawienie „Kreator: scena 3D (podgląd)” domyślnie jest wyłączone. Włącza dodatkowy kadr na stronie kreatora. Jedna karta reprezentuje jedną wybraną pozycję, a lista podaje liczbę sztuk. Bez wymiarów zbiornik ma podpisane proporcje poglądowe. Niedostępny WebGL pozostawia aktualną listę ze zdjęciami i wymiarami.
 
 Manifest przyjmuje również rodzaj `sand` dla fotografii powierzchni piasku w pliku WebP. Scena korzysta z pierwszego podłoża w kolejności pakietu z taką zatwierdzoną teksturą. Brak pliku pozostawia jednolity materiał.
+
+### Zapis układu
+
+Rozszerzoną aranżację udostępniają oba ustawienia `advisor.creator.extended` i `advisor.creator.stage3d`. Ustawienie `advisor.creator.scene_auto_anchors` ogranicza liczbę automatycznie rozmieszczanych sztuk. Ilości w planie i na liście zakupów pochodzą z `items`.
+
+Szkic przeglądarkowy i zapisany plan przyjmują opcjonalne `scene_layout` z `version: 1`. Pole `tankGeometry` przechowuje tryb i kształt dna oraz wejścia użyte do ustalenia litrażu. Wymiary są w centymetrach, a odjęcie w litrach. W trybie pasma brak wymiarów oznacza proporcje poglądowe. `camera`, `light` i `period` przechowują wybór prezentacji. Każdy wpis `objects` ma `instanceId`, `area`, `catalogId`, znormalizowane położenie `x, z` i `rotationDeg`. Scena pobiera zdjęcia z rejestru zasobów.
+
+Właściciel otwiera plan pod `/kreator-akwarium?plan=…`. Szkic przeglądarkowy przypisany do planu jest wczytywany przy zgodnej rewizji treści planu. Przy rozbieżności kreator pokazuje plan z konta i komunikat. Akcja wymagająca zastąpienia planu sprawdza podaną rewizję pod blokadą w tej samej transakcji, w której zastępuje pozycje i układ. Brak lub rozbieżność rewizji powoduje odpowiedź 409. Jeżeli inna karta zmieni lokalny szkic przed zapisem, kreator zachowuje go i wyświetla komunikat o odświeżeniu strony. Edycje wykonane w tej samej karcie podczas zapisu pozostają w szkicu powiązanym z rewizją otrzymaną po zapisie.
+
+Starszy szkic nowego planu bez układu otrzymuje kotwice poglądowe. Lista sceny pokazuje każdą kotwicę i liczbę pozostałych sztuk z `items`. W trybie aranżacji kadr pokazuje wyłącznie sztuki z kotwicą. Po odrzuceniu współrzędnej poza dnem pole przywraca ostatnią przyjętą wartość i podaje komunikat. Nieobsługiwana wersja układu blokuje zapis także przy rozbieżności rewizji szkicu. Przy wyłączonej aranżacji można zapisać zmiany zgodne z zachowanym układem. Lokalny układ pozostaje pod kluczem zapisanego planu do potwierdzenia zapisu przez `sceneLayoutSaved`.

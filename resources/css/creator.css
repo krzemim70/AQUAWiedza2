@@ -924,7 +924,7 @@
 .creator-stage-viewport { width: 100%; aspect-ratio: 16 / 10; max-height: 28rem; overflow: hidden; }
 .creator-stage-viewport canvas { display: block; width: 100%; height: 100%; }
 .creator-stage .creator-card-media { width: 7rem; }
-.creator-stage-ready .creator-card-media {
+.creator-stage-ready [data-stage-card] .creator-card-media {
     position: absolute;
     top: 0;
     left: 0;
@@ -933,9 +933,10 @@
     pointer-events: none;
     background: transparent;
 }
-.creator-stage-ready .creator-card-media img { object-fit: contain; filter: brightness(var(--stage-brightness, 1)); }
-.creator-stage-ready .creator-card-placeholder { background: white; color: #172c35; }
-.creator-stage-ready .creator-card-media:has(.creator-card-placeholder) {
+.creator-stage-ready [data-stage-card] .creator-card-media img { object-fit: contain; filter: brightness(var(--stage-brightness, 1)); }
+.creator-stage-ready [data-x] .creator-card-media img { transform: rotate(var(--stage-rotation, 0deg)); }
+.creator-stage-ready [data-stage-card] .creator-card-placeholder { background: white; color: #172c35; }
+.creator-stage-ready [data-stage-card] .creator-card-media:has(.creator-card-placeholder) {
     width: 7.5rem;
     aspect-ratio: auto;
 }

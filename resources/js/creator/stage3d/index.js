@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { cardPosition, dimensions } from './layout.js';
 
+export const stageCardRows = root => root.querySelectorAll('li[data-stage-card]');
+
 export function mount(viewport, onFailure) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -25,6 +27,7 @@ export function mount(viewport, onFailure) {
     const point = new THREE.Vector3();
     let cylinder;
     let view = 'front';
+    let lighting = 'auto';
     let paused = false;
     let visible = false;
     let disposed = false;
@@ -69,7 +72,7 @@ export function mount(viewport, onFailure) {
         const moving = !paused && !reduced.matches;
         if (moving && previous) seconds += Math.min((now - previous) / 1000, 0.1);
         previous = moving ? now : 0;
-        const daylight = (1 + Math.cos(seconds * Math.PI / 30)) / 2;
+        const daylight = lighting === 'day' ? 1 : lighting === 'night' ? 0 : (1 + Math.cos(seconds * Math.PI / 30)) / 2;
         light.intensity = 0.25 + 1.95 * daylight;
         fill.intensity = 0.4 + 0.9 * daylight;
         scene.background.lerpColors(night, day, daylight);
@@ -84,10 +87,16 @@ export function mount(viewport, onFailure) {
         camera.updateProjectionMatrix();
         renderer.render(scene, camera);
 
-        const rows = root.querySelectorAll('li[data-area]');
+        const rows = stageCardRows(root);
         rows.forEach((row, i) => {
             const zone = row.dataset.zone === '' ? null : Number(row.dataset.zone);
             const pos = cardPosition(i, rows.length, row.dataset.area, zone, seconds);
+            if (row.dataset.x !== undefined) {
+                pos.x = Number(row.dataset.x) - 0.5;
+                pos.z = 0.5 - Number(row.dataset.z);
+                if (row.dataset.area === 'decorations') pos.y = -0.43;
+                row.style.setProperty('--stage-rotation', (view === 'top' ? Number(row.dataset.rotation) : 0) + 'deg');
+            }
             point.set(pos.x, pos.y, pos.z).multiply(tank.scale).project(camera);
             row.style.setProperty('--stage-x', ((point.x + 1) * w / 2) + 'px');
             row.style.setProperty('--stage-y', ((1 - point.y) * h / 2) + 'px');
@@ -112,7 +121,7 @@ export function mount(viewport, onFailure) {
     });
     resize.observe(viewport);
     const cards = new MutationObserver(schedule);
-    cards.observe(root.querySelector('ul'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-area', 'data-zone'] });
+    cards.observe(root.querySelector('ul'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stage-card', 'data-area', 'data-zone', 'data-x', 'data-z', 'data-rotation'] });
     reduced.addEventListener('change', visibilityChanged);
     document.addEventListener('visibilitychange', visibilityChanged);
     function lost() {
@@ -139,7 +148,7 @@ export function mount(viewport, onFailure) {
     }
 
     return {
-        update(input, nextView, nextPaused, url) {
+        update(input, nextView, nextPaused, url, nextLighting) {
             const next = dimensions(input);
             if (!tank.children.length || cylinder !== next.cylinder) {
                 cylinder = next.cylinder;
@@ -147,6 +156,7 @@ export function mount(viewport, onFailure) {
             }
             tank.scale.set(next.width, next.height, next.depth).divideScalar(Math.max(next.width, next.height, next.depth));
             view = nextView;
+            lighting = nextLighting;
             paused = nextPaused;
             if (sandUrl !== url) {
                 sandUrl = url;

@@ -1,4 +1,5 @@
 import { dimensions } from './creator/stage3d/layout.js';
+import { insideFloor, reconcileScene, sceneGeometry, sceneTank, unsupportedScene } from './creator/scene-layout.js';
 import {
     calculateVolume,
     checkCompatibility,
@@ -87,7 +88,7 @@ function defaultTank() {
     };
 }
 
-function sanitizeDraft(raw) {
+export function sanitizeDraft(raw) {
     if (!raw || typeof raw !== 'object' || raw.schema !== 1) {
         return null;
     }
@@ -122,7 +123,7 @@ function sanitizeDraft(raw) {
             }
             const area = validAreas.has(entry.area) ? entry.area : null;
             const id = typeof entry.id === 'string' ? entry.id.trim() : '';
-            const qty = Math.floor(Number(entry.qty) || 0);
+            const qty = clamp(Math.floor(Number(entry.qty) || 0), 0, 9999);
             if (!area || id === '' || qty <= 0) {
                 continue;
             }
@@ -139,43 +140,48 @@ function sanitizeDraft(raw) {
 
     return {
         batchId: typeof raw.batchId === 'number' && Number.isFinite(raw.batchId) ? raw.batchId : null,
+        planRevision: typeof raw.planRevision === 'string' ? raw.planRevision : null,
         step: clamp(rawStep, 1, 6),
         planName: typeof raw.planName === 'string' ? raw.planName : '',
         tank,
         items,
+        scene_layout: raw.scene_layout ?? null,
     };
 }
 
-function readStoredDraft() {
-    try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (!raw) {
-            return null;
-        }
+function draftKey(planId) {
+    return planId == null ? STORAGE_KEY : STORAGE_KEY + '.plan.' + planId;
+}
 
-        return sanitizeDraft(JSON.parse(raw));
+function readStoredDraft(planId) {
+    try {
+        return window.localStorage.getItem(draftKey(planId));
     } catch {
         return null;
     }
 }
 
-function writeStoredDraft(payload) {
+function writeStoredDraft(planId, snapshot) {
     try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        window.localStorage.setItem(draftKey(planId), snapshot);
+        return true;
     } catch {
-        // Pamięć lokalna może być niedostępna w trybie prywatnym.
+        return false;
     }
 }
 
-function removeStoredDraft() {
+function removeStoredDraft(planId, snapshot) {
     try {
-        window.localStorage.removeItem(STORAGE_KEY);
+        const key = draftKey(planId);
+        if (window.localStorage.getItem(key) === snapshot) {
+            window.localStorage.removeItem(key);
+        }
     } catch {
         // Ignorujemy brak dostępu do localStorage.
     }
 }
 
-function aquariumCreator(config = {}) {
+export function aquariumCreator(config = {}) {
     return {
         config,
         bundle: null,
@@ -185,6 +191,13 @@ function aquariumCreator(config = {}) {
         planName: '',
         tank: defaultTank(),
         items: [],
+        sceneLayout: null,
+        openedPlanId: config.initialPlan?.id ?? null,
+        planRevision: config.initialPlan?.revision ?? null,
+        draftConflict: false,
+        storedDraftSnapshot: null,
+        draftStorageConflict: false,
+        unsupportedStoredLayout: false,
         loadedDraftBatchId: null,
         draftStatusNote: null,
         clearConfirmOpen: false,
@@ -258,17 +271,41 @@ function aquariumCreator(config = {}) {
         floraDifficulties: [],
 
         async init() {
-            const draft = readStoredDraft();
+            const plan = this.config.initialPlan;
+            this.storedDraftSnapshot = readStoredDraft(this.openedPlanId);
+            let stored = null;
+            try {
+                stored = sanitizeDraft(JSON.parse(this.storedDraftSnapshot));
+            } catch {
+                // Uszkodzonego szkicu nie można odtworzyć.
+            }
+            this.unsupportedStoredLayout = unsupportedScene(stored?.scene_layout);
+            if (plan?.editable === false || plan?.unsupportedLayout) stored = null;
+            this.draftConflict = Boolean(plan && stored && (stored.planRevision === null || stored.planRevision !== this.planRevision));
+            const local = this.draftConflict ? null : stored;
+            const saved = plan ? sanitizeDraft({
+                schema: 1,
+                planName: plan.name,
+                tank: { ...plan.tank, ...sceneTank(plan.scene_layout) },
+                items: plan.items,
+                scene_layout: plan.scene_layout,
+            }) : null;
+            const draft = local ?? saved;
             if (draft) {
                 this.step = draft.step;
                 this.planName = draft.planName;
                 this.tank = draft.tank;
                 this.items = draft.items;
+                this.sceneLayout = draft.scene_layout ?? saved?.scene_layout ?? null;
+                if (local && saved?.scene_layout && local.scene_layout === null && local.tank.mode === plan.tank.mode
+                    && local.tank.liters === plan.tank.liters) {
+                    this.tank = { ...local.tank, ...sceneTank(saved.scene_layout) };
+                }
                 this.loadedDraftBatchId = draft.batchId;
             }
 
             const urlParams = new URLSearchParams(window.location.search);
-            const returnAction = urlParams.get('akcja') || this.config.initialAction || null;
+            const returnAction = plan ? null : (urlParams.get('akcja') || this.config.initialAction);
             if (returnAction === 'zapisz') {
                 this.step = 6;
             }
@@ -402,6 +439,7 @@ function aquariumCreator(config = {}) {
                 this.bundle.rules,
             );
             this.volumeResult = vol;
+            this.syncScene();
 
             const activeSizeBand = this.tank.mode === 'band'
                 ? this.tank.sizeBand
@@ -459,13 +497,35 @@ function aquariumCreator(config = {}) {
                 window.clearTimeout(this.saveTimer);
             }
             this.saveTimer = window.setTimeout(() => {
+                this.saveTimer = null;
                 this.persistNow();
             }, SAVE_DEBOUNCE_MS);
         },
 
         persistNow() {
-            writeStoredDraft({
+            if (this.config.initialPlan?.editable === false || this.config.initialPlan?.unsupportedLayout || this.convertedTank) return;
+            this.persistDraft(this.draftSnapshot());
+        },
+
+        draftChangedInStorage() {
+            if (readStoredDraft(this.openedPlanId) !== this.storedDraftSnapshot) {
+                this.draftStorageConflict = true;
+            }
+            return this.draftStorageConflict;
+        },
+
+        persistDraft(snapshot) {
+            if (this.unsupportedStoredLayout || this.draftChangedInStorage() || !writeStoredDraft(this.openedPlanId, snapshot)) {
+                return false;
+            }
+            this.storedDraftSnapshot = snapshot;
+            return true;
+        },
+
+        draftSnapshot() {
+            return JSON.stringify({
                 schema: 1,
+                planRevision: this.planRevision,
                 batchId: this.bundle?.batchId ?? this.loadedDraftBatchId ?? null,
                 step: this.step,
                 planName: this.planName,
@@ -488,7 +548,7 @@ function aquariumCreator(config = {}) {
                     id: item.id,
                     qty: item.qty,
                 })),
-                updatedAt: new Date().toISOString(),
+                scene_layout: this.sceneLayout,
             });
         },
 
@@ -497,10 +557,21 @@ function aquariumCreator(config = {}) {
                 window.clearTimeout(this.saveTimer);
                 this.saveTimer = null;
             }
-            removeStoredDraft();
+            if (this.draftChangedInStorage()) {
+                this.clearConfirmOpen = false;
+                return;
+            }
+            removeStoredDraft(this.openedPlanId, this.storedDraftSnapshot);
+            this.storedDraftSnapshot = null;
+            this.unsupportedStoredLayout = false;
+            if (this.openedPlanId !== null) {
+                window.location.reload();
+                return;
+            }
             this.planName = '';
             this.tank = defaultTank();
             this.items = [];
+            this.sceneLayout = null;
             this.loadedDraftBatchId = null;
             this.draftStatusNote = null;
             this.clearConfirmOpen = false;
@@ -525,6 +596,29 @@ function aquariumCreator(config = {}) {
             this.convertedTank = null;
             this.recompute();
             this.goToStep(1);
+        },
+
+        get extendedStage() {
+            return Boolean(this.config.extended && this.config.stage3d);
+        },
+
+        get layoutUnsupported() {
+            return Boolean(this.config.initialPlan?.unsupportedLayout || this.unsupportedStoredLayout || unsupportedScene(this.sceneLayout));
+        },
+
+        get planReadOnly() {
+            return this.layoutUnsupported || this.config.initialPlan?.editable === false || Boolean(this.convertedTank);
+        },
+
+        syncScene() {
+            if (!this.extendedStage || this.layoutUnsupported) return;
+            const tank = Object.fromEntries(Object.entries(this.tank).map(([field, value]) => [
+                field, ['liters', 'length', 'width', 'height', 'diameter', 'deduct'].includes(field) ? toNullableNumber(value) : value,
+            ]));
+            const geometry = sceneGeometry(tank);
+            this.sceneLayout = reconcileScene(this.sceneLayout, geometry, this.items, this.config.sceneAutoAnchors, line =>
+                ['fauna', 'flora', 'decorations'].includes(line.area)
+                && this.recordsByKey[line.area + ':' + line.id]?.kind !== 'Podłoża');
         },
 
         removeWithdrawnItems() {
@@ -1228,15 +1322,14 @@ function aquariumCreator(config = {}) {
             }
         },
 
-        async savePlan(replacePlanId = null) {
+        async savePlan(replacePlanId = this.openedPlanId, replaceRevision = this.planRevision) {
             this.saveError = null;
             this.saveCode = null;
             this.actionPromptNote = null;
 
-            if (!this.config.savePlanUrl) {
+            if (!this.config.savePlanUrl || this.planReadOnly || this.planSaving) {
                 return;
             }
-
             const trimmedName = this.planName.trim();
             if (trimmedName === '') {
                 this.saveError = 'Podaj nazwę planu przed zapisem.';
@@ -1258,6 +1351,12 @@ function aquariumCreator(config = {}) {
                 ? this.tank.sizeBand
                 : (this.volumeResult.sizeBand ?? this.tank.sizeBand);
 
+            this.syncScene();
+            const draftPlanId = this.openedPlanId;
+            const sentDraft = this.draftSnapshot();
+            this.persistDraft(sentDraft);
+            if (this.draftStorageConflict) return;
+
             this.planSaving = true;
             try {
                 const { ok, data } = await this.postJson(this.config.savePlanUrl, {
@@ -1268,6 +1367,8 @@ function aquariumCreator(config = {}) {
                     temp_band: this.tank.tempBand || null,
                     ph_band: this.tank.phBand || null,
                     replace_plan_id: replacePlanId,
+                    replace_plan_revision: replaceRevision,
+                    ...(this.extendedStage ? { scene_layout: this.sceneLayout } : {}),
                     items: this.items.map((item) => ({
                         area: item.area,
                         id: item.id,
@@ -1285,12 +1386,28 @@ function aquariumCreator(config = {}) {
                     return;
                 }
 
-                removeStoredDraft();
+                const currentDraft = this.draftSnapshot();
+                const keepDraft = currentDraft !== sentDraft || (this.sceneLayout !== null && data.sceneLayoutSaved !== true);
+                const previousSnapshot = this.storedDraftSnapshot;
+                this.draftChangedInStorage();
+                this.openedPlanId = data.planId;
+                this.planRevision = data.planRevision;
+                const moved = draftPlanId !== this.openedPlanId;
+                if (moved) this.storedDraftSnapshot = null;
+                const stored = keepDraft && this.persistDraft(this.draftSnapshot());
+                if (!this.draftStorageConflict && (!keepDraft || (stored && moved))) {
+                    removeStoredDraft(draftPlanId, previousSnapshot);
+                    if (!moved) this.storedDraftSnapshot = null;
+                }
+                window.clearTimeout(this.saveTimer);
+                this.saveTimer = null;
+                window.history.replaceState({}, '', data.creatorUrl);
+                this.draftConflict = false;
                 this.savedPlan = data;
                 this.convertedTank = null;
                 this.convertError = null;
 
-                const entry = { id: data.planId, name: data.planName ?? trimmedName };
+                const entry = { id: data.planId, name: data.planName ?? trimmedName, revision: data.planRevision };
                 const idx = this.draftPlans.findIndex((p) => p.id === entry.id);
                 if (idx !== -1) {
                     this.draftPlans.splice(idx, 1, entry);
@@ -1330,7 +1447,7 @@ function aquariumCreator(config = {}) {
     };
 }
 
-function registerCreatorComponent() {
+export function registerCreatorComponent() {
     if (!window.Alpine || window.__aquariumCreatorRegistered) {
         return;
     }
@@ -1345,6 +1462,39 @@ function registerCreatorComponent() {
             failed: false,
             view: 'front',
             paused: false,
+            selectedId: '',
+            anchorStatus: '',
+            get scene() {
+                return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
+            },
+            get selectedAnchor() {
+                return this.scene?.objects.find(object => object.instanceId === this.selectedId) ?? null;
+            },
+            setPresentation(field, value) {
+                this.scene[field] = value;
+                this.persistNow();
+            },
+            setAnchor(field, input) {
+                const anchor = this.selectedAnchor;
+                const value = input.valueAsNumber;
+                const next = { ...anchor, [field]: value };
+                const valid = insideFloor(next.x, next.z, this.scene.tankGeometry.shape)
+                    && Number.isFinite(next.rotationDeg) && next.rotationDeg >= 0 && next.rotationDeg <= 360;
+                if (!valid) {
+                    input.value = anchor[field];
+                    this.anchorStatus = 'Przywrócono poprzednią wartość. Podaj liczbę w podanym zakresie i wybierz miejsce wewnątrz dna.';
+                    return;
+                }
+                this.anchorStatus = '';
+                anchor[field] = value;
+                this.persistNow();
+            },
+            anchorLabel(object, index) {
+                return (this.sceneRecord(object)?.name ?? object.catalogId) + ' · ' + (index + 1);
+            },
+            sceneRecord(object) {
+                return this.recordsByKey[object.area + ':' + object.catalogId];
+            },
             async init() {
                 try {
                     const { mount } = await import('./creator/stage3d/index.js');
@@ -1360,7 +1510,7 @@ function registerCreatorComponent() {
             },
             refresh() {
                 if (this.ready) {
-                    stage.update(this.tank, this.view, this.paused, this.sand?.url);
+                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.sand?.url, this.scene?.light ?? 'auto');
                 }
             },
             get dimensionLabel() {
@@ -1376,10 +1526,21 @@ function registerCreatorComponent() {
                 return this.bundle?.assets?.[id]?.sand;
             },
             get cards() {
-                return this.items.filter(line => ['fauna', 'flora'].includes(line.area)).map(line => ({
+                const placed = new Map();
+                for (const object of this.scene?.objects ?? []) {
+                    const key = object.area + ':' + object.catalogId;
+                    placed.set(key, (placed.get(key) ?? 0) + 1);
+                }
+                const areas = this.scene ? ['fauna', 'flora', 'decorations'] : ['fauna', 'flora'];
+                return this.items.filter(line => areas.includes(line.area)).map(line => ({
                     ...this.recordsByKey[line.area + ':' + line.id],
                     ...line,
-                }));
+                    qty: line.qty - (placed.get(line.area + ':' + line.id) ?? 0),
+                })).filter(item => item.qty > 0);
+            },
+            scenePhoto(id) {
+                const alpha = this.bundle?.assets?.[id]?.alpha;
+                return alpha?.url.split('?')[0].endsWith('.webp') ? alpha : null;
             },
             destroy() {
                 removed = true;
@@ -1389,7 +1550,7 @@ function registerCreatorComponent() {
     });
 }
 
-if (window.Alpine) {
-    registerCreatorComponent();
+if (typeof window !== 'undefined') {
+    if (window.Alpine) registerCreatorComponent();
+    document.addEventListener('alpine:init', registerCreatorComponent);
 }
-document.addEventListener('alpine:init', registerCreatorComponent);
