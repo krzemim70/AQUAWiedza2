@@ -5,6 +5,7 @@ namespace App\Domain\Shops;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Backoffice\FefoAllocator;
+use App\Domain\Shops\Data\FefoBatch;
 use App\Domain\Shops\Models\Member;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
@@ -208,9 +209,16 @@ class Orders
             $release = $to === 'released';
             if ($stockItem !== null) {
                 if ($to === 'consumed' && isset($batchesByItem[$stockItem->id])) {
-                    $plan = FefoAllocator::allocate($batchesByItem[$stockItem->id], $reservation->qty, 'sellable', includeExpired: true);
+                    $batchesById = [];
+                    $fefoBatches = [];
+                    foreach ($batchesByItem[$stockItem->id] as $batch) {
+                        $batchesById[$batch->id] = $batch;
+                        $fefoBatches[] = FefoBatch::fromStockBatch($batch);
+                    }
+
+                    $plan = FefoAllocator::allocate($fefoBatches, $reservation->qty, 'sellable', includeExpired: true);
                     foreach ($plan['allocations'] as $allocation) {
-                        $batch = $allocation['batch'];
+                        $batch = $allocation['batch_id'] !== null ? ($batchesById[$allocation['batch_id']] ?? null) : null;
                         if ($batch === null) {
                             continue;
                         }

@@ -8,6 +8,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Backoffice\FefoAllocator;
+use App\Domain\Shops\Data\FefoBatch;
 use App\Domain\Shops\Data\ReleaseFromQuarantineData;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
@@ -132,9 +133,16 @@ class ReleaseFromQuarantine
                     'remaining_sellable_qty' => $batch->remaining_sellable_qty + $data->qty,
                 ])->save();
             } elseif ($lockedBatches->isNotEmpty()) {
-                $plan = FefoAllocator::allocate($lockedBatches, $data->qty, 'quarantine', includeExpired: true);
+                $batchesById = [];
+                $fefoBatches = [];
+                foreach ($lockedBatches as $batch) {
+                    $batchesById[$batch->id] = $batch;
+                    $fefoBatches[] = FefoBatch::fromStockBatch($batch);
+                }
+
+                $plan = FefoAllocator::allocate($fefoBatches, $data->qty, 'quarantine', includeExpired: true);
                 foreach ($plan['allocations'] as $allocation) {
-                    $batch = $allocation['batch'];
+                    $batch = $allocation['batch_id'] !== null ? ($batchesById[$allocation['batch_id']] ?? null) : null;
                     if ($batch === null) {
                         continue;
                     }

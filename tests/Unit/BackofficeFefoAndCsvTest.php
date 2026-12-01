@@ -3,7 +3,7 @@
 use App\Domain\Shops\Backoffice\DeliveryCsv;
 use App\Domain\Shops\Backoffice\FefoAllocator;
 use App\Domain\Shops\Backoffice\VatCalculator;
-use App\Domain\Shops\Models\StockBatch;
+use App\Domain\Shops\Data\FefoBatch;
 use App\Domain\Shops\Models\VatRate;
 use Illuminate\Support\Carbon;
 
@@ -24,21 +24,16 @@ it('calculates net and gross amounts in grosze and parses VAT rates', function (
 it('sorts and allocates batches in strict FEFO order with optional exclusion of expired batches', function () {
     $now = Carbon::parse('2026-06-15 12:00:00', 'UTC');
 
-    $makeBatch = static function (int $id, ?string $expiresAt, string $receivedAt, int $sellable, int $netGrosze): StockBatch {
-        $batch = new StockBatch;
-        $batch->forceFill([
-            'id' => $id,
-            'batch_code' => "LOT-{$id}",
-            'received_at' => Carbon::parse($receivedAt, 'UTC'),
-            'expires_at' => $expiresAt !== null ? Carbon::parse($expiresAt, 'UTC') : null,
-            'remaining_sellable_qty' => $sellable,
-            'remaining_quarantine_qty' => 0,
-            'unit_cost_net_grosze' => $netGrosze,
-            'unit_cost_gross_grosze' => $netGrosze,
-        ]);
-
-        return $batch;
-    };
+    $makeBatch = static fn (int $id, ?string $expiresAt, string $receivedAt, int $sellable, int $netGrosze): FefoBatch => new FefoBatch(
+        id: $id,
+        receivedAt: Carbon::parse($receivedAt, 'UTC'),
+        expiresAt: $expiresAt !== null ? Carbon::parse($expiresAt, 'UTC') : null,
+        remainingSellableQty: $sellable,
+        remainingQuarantineQty: 0,
+        unitCostNetGrosze: $netGrosze,
+        unitCostGrossGrosze: $netGrosze,
+        batchCode: "LOT-{$id}",
+    );
 
     $noExpiry = $makeBatch(1, null, '2026-05-01 08:00:00', 4, 300);
     $laterExpiry = $makeBatch(2, '2026-09-01', '2026-05-10 08:00:00', 5, 500);
@@ -46,7 +41,7 @@ it('sorts and allocates batches in strict FEFO order with optional exclusion of 
     $soonExpiry = $makeBatch(4, '2026-07-01', '2026-05-20 08:00:00', 3, 450);
 
     $sorted = FefoAllocator::sort([$noExpiry, $laterExpiry, $expired, $soonExpiry]);
-    expect(array_map(static fn (StockBatch $b): int => $b->id, $sorted))->toBe([3, 4, 2, 1]);
+    expect(array_map(static fn (FefoBatch $b): int => $b->id, $sorted))->toBe([3, 4, 2, 1]);
 
     // Z pominięciem przeterminowanych (np. sprzedaż): najpierw 4 (3 szt. * 450), potem 2 (2 szt. * 500)
     $forSale = FefoAllocator::allocate(

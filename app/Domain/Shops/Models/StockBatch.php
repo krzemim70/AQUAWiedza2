@@ -2,6 +2,7 @@
 
 namespace App\Domain\Shops\Models;
 
+use App\Domain\Shops\Backoffice\FefoAllocator;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -65,14 +66,11 @@ class StockBatch extends Model
     /** Partia z datą ważności jest przeterminowana od dnia następnego po `expires_at` (w strefie wyświetlania). */
     public function isExpired(?DateTimeInterface $at = null): bool
     {
-        if ($this->expires_at === null) {
-            return false;
-        }
-
-        $timezone = (string) config('app.display_timezone', 'Europe/Warsaw');
-        $today = Carbon::instance($at ?? now())->setTimezone($timezone)->toDateString();
-
-        return $this->expires_at->toDateString() < $today;
+        return FefoAllocator::isDateExpired(
+            expiresAt: $this->expires_at,
+            at: $at ?? now(),
+            timezone: (string) config('app.display_timezone', 'Europe/Warsaw'),
+        );
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Backoffice\FefoAllocator;
+use App\Domain\Shops\Data\FefoBatch;
 use App\Domain\Shops\Data\RecordStockLossData;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\Order;
@@ -499,10 +500,17 @@ class RecordStockLoss
             ];
         }
 
+        $batchesById = [];
+        $fefoBatches = [];
+        foreach ($lockedBatches as $batch) {
+            $batchesById[$batch->id] = $batch;
+            $fefoBatches[] = FefoBatch::fromStockBatch($batch);
+        }
+
         $fallbackNet = $item->last_cost_net_grosze ?? 0;
         $fallbackGross = $item->last_cost_gross_grosze ?? $fallbackNet;
         $plan = FefoAllocator::allocate(
-            batches: $lockedBatches,
+            batches: $fefoBatches,
             qty: $qty,
             pool: $pool,
             includeExpired: true,
@@ -512,7 +520,7 @@ class RecordStockLoss
 
         $serialized = [];
         foreach ($plan['allocations'] as $allocation) {
-            $batch = $allocation['batch'];
+            $batch = $allocation['batch_id'] !== null ? ($batchesById[$allocation['batch_id']] ?? null) : null;
             if ($batch !== null) {
                 if ($pool === 'quarantine') {
                     $batch->forceFill(['remaining_quarantine_qty' => $batch->remaining_quarantine_qty - $allocation['qty']])->save();

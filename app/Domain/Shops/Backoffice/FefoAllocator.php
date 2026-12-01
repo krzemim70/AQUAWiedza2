@@ -2,8 +2,10 @@
 
 namespace App\Domain\Shops\Backoffice;
 
-use App\Domain\Shops\Models\StockBatch;
+use App\Domain\Shops\Data\FefoBatch;
+use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use InvalidArgumentException;
 
 /**
@@ -13,10 +15,31 @@ use InvalidArgumentException;
 final class FefoAllocator
 {
     /**
+     * Partia z datą ważności jest przeterminowana od dnia następnego po `expiresAt` we wskazanej strefie czasowej.
+     */
+    public static function isDateExpired(
+        ?DateTimeInterface $expiresAt,
+        ?DateTimeInterface $at = null,
+        string $timezone = 'Europe/Warsaw',
+    ): bool {
+        if ($expiresAt === null) {
+            return false;
+        }
+
+        $reference = $at !== null
+            ? DateTimeImmutable::createFromInterface($at)
+            : new DateTimeImmutable('now', new DateTimeZone('UTC'));
+
+        $today = $reference->setTimezone(new DateTimeZone($timezone))->format('Y-m-d');
+
+        return $expiresAt->format('Y-m-d') < $today;
+    }
+
+    /**
      * Sortuje partie w porządku FEFO: najpierw z najwcześniejszą datą ważności, potem bez daty ważności (wg przyjęcia i id).
      *
-     * @param  iterable<StockBatch>  $batches
-     * @return list<StockBatch>
+     * @param  iterable<FefoBatch>  $batches
+     * @return list<FefoBatch>
      */
     public static function sort(iterable $batches): array
     {
@@ -25,22 +48,26 @@ final class FefoAllocator
             $list[] = $batch;
         }
 
-        usort($list, static function (StockBatch $a, StockBatch $b): int {
-            $aExpires = $a->expires_at;
-            $bExpires = $b->expires_at;
+        $utc = new DateTimeZone('UTC');
+
+        usort($list, static function (FefoBatch $a, FefoBatch $b) use ($utc): int {
+            $aExpires = $a->expiresAt;
+            $bExpires = $b->expiresAt;
 
             if (($aExpires !== null) !== ($bExpires !== null)) {
                 return $aExpires !== null ? -1 : 1;
             }
 
             if ($aExpires !== null && $bExpires !== null) {
-                $dateCmp = $aExpires->toDateString() <=> $bExpires->toDateString();
+                $dateCmp = $aExpires->format('Y-m-d') <=> $bExpires->format('Y-m-d');
                 if ($dateCmp !== 0) {
                     return $dateCmp;
                 }
             }
 
-            $receivedCmp = $a->received_at->format('Y-m-d H:i:s.u') <=> $b->received_at->format('Y-m-d H:i:s.u');
+            $aReceived = DateTimeImmutable::createFromInterface($a->receivedAt)->setTimezone($utc)->format('Y-m-d H:i:s.u');
+            $bReceived = DateTimeImmutable::createFromInterface($b->receivedAt)->setTimezone($utc)->format('Y-m-d H:i:s.u');
+            $receivedCmp = $aReceived <=> $bReceived;
             if ($receivedCmp !== 0) {
                 return $receivedCmp;
             }
@@ -54,10 +81,9 @@ final class FefoAllocator
     /**
      * Wylicza rozchód `$qty` sztuk z podanych partii w kolejności FEFO bez modyfikacji bazy.
      *
-     * @param  iterable<StockBatch>  $batches
+     * @param  iterable<FefoBatch>  $batches
      * @return array{
      *     allocations: list<array{
-     *         batch: StockBatch|null,
      *         batch_id: int|null,
      *         batch_code: string|null,
      *         origin_doc_ref: string|null,
@@ -81,6 +107,7 @@ final class FefoAllocator
         ?DateTimeInterface $at = null,
         ?int $fallbackUnitCostNetGrosze = null,
         ?int $fallbackUnitCostGrossGrosze = null,
+        string $timezone = 'Europe/Warsaw',
     ): array {
         if ($qty < 0) {
             throw new InvalidArgumentException('Ilość do rozchodu nie może być ujemna.');
@@ -101,30 +128,29 @@ final class FefoAllocator
                 break;
             }
 
-            if (! $includeExpired && $batch->isExpired($at)) {
+            if (! $includeExpired && self::isDateExpired($batch->expiresAt, $at, $timezone)) {
                 continue;
             }
 
             $available = $pool === 'quarantine'
-                ? $batch->remaining_quarantine_qty
-                : $batch->remaining_sellable_qty;
+                ? $batch->remainingQuarantineQty
+                : $batch->remainingSellableQty;
 
             if ($available <= 0) {
                 continue;
             }
 
             $take = min($remaining, $available);
-            $lineNet = $take * $batch->unit_cost_net_grosze;
-            $lineGross = $take * $batch->unit_cost_gross_grosze;
+            $lineNet = $take * $batch->unitCostNetGrosze;
+            $lineGross = $take * $batch->unitCostGrossGrosze;
 
             $allocations[] = [
-                'batch' => $batch,
                 'batch_id' => $batch->id,
-                'batch_code' => $batch->batch_code,
-                'origin_doc_ref' => $batch->origin_doc_ref,
+                'batch_code' => $batch->batchCode,
+                'origin_doc_ref' => $batch->originDocRef,
                 'qty' => $take,
-                'unit_cost_net_grosze' => $batch->unit_cost_net_grosze,
-                'unit_cost_gross_grosze' => $batch->unit_cost_gross_grosze,
+                'unit_cost_net_grosze' => $batch->unitCostNetGrosze,
+                'unit_cost_gross_grosze' => $batch->unitCostGrossGrosze,
                 'total_cost_net_grosze' => $lineNet,
                 'total_cost_gross_grosze' => $lineGross,
             ];
@@ -143,7 +169,6 @@ final class FefoAllocator
             $lineGross = $remaining * $grossUnit;
 
             $allocations[] = [
-                'batch' => null,
                 'batch_id' => null,
                 'batch_code' => null,
                 'origin_doc_ref' => null,

@@ -17,12 +17,14 @@ use App\Domain\Shops\Actions\SaveSupplier;
 use App\Domain\Shops\Actions\SetOfferPromotion;
 use App\Domain\Shops\Actions\SubmitCart;
 use App\Domain\Shops\Actions\WatchRecord;
+use App\Domain\Shops\Backoffice\FefoAllocator;
 use App\Domain\Shops\Contracts\MerchantVerification;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\Contracts\ShopStock;
 use App\Domain\Shops\Data\DeliveryCsvImportData;
 use App\Domain\Shops\Data\DeliveryData;
 use App\Domain\Shops\Data\DeliveryLineData;
+use App\Domain\Shops\Data\FefoBatch;
 use App\Domain\Shops\Data\GenerateLossProtocolData;
 use App\Domain\Shops\Data\LossProtocol;
 use App\Domain\Shops\Data\RecordStockLossData;
@@ -573,4 +575,78 @@ it('deducts FEFO batches on PickedUp, enforces tenant isolation and exposes batc
         ->and(fn () => $contract->quarantineBatchesForShop($outsider, $shop->id))->toThrow(AuthorizationException::class)
         ->and(fn () => $contract->expiringBatchesForShop($outsider, $shop->id))->toThrow(AuthorizationException::class)
         ->and(fn () => $contract->lossesForShop($outsider, $shop->id))->toThrow(AuthorizationException::class);
+});
+
+it('persists StockBatch records with SQL FEFO ordering and excludes expired batches when requested', function () {
+    [$shop, $owner, $location] = openShop();
+    app(AcceptShopDpa::class)->handle($owner, $shop);
+
+    $stockItem = app(SaveStockItem::class)->handle($owner, $shop, new StockItemData(
+        locationId: $location->id,
+        name: 'Test kropelkowy pH',
+        retailPriceGrosze: 3500,
+    ));
+
+    $receive = app(ReceiveDelivery::class);
+    $receive->handle($owner, $shop, new DeliveryData(
+        locationId: $location->id,
+        docNumber: 'FV/2026/06/40',
+        issuedOn: Carbon::parse('2026-06-01'),
+        receivedAt: Carbon::parse('2026-06-01 08:00:00', 'UTC'),
+        lines: [
+            new DeliveryLineData(
+                stockItemId: $stockItem->id,
+                qty: 4,
+                unitCostNetGrosze: 1200,
+                expiresAt: null,
+                batchCode: 'BATCH-NO-EXP',
+            ),
+            new DeliveryLineData(
+                stockItemId: $stockItem->id,
+                qty: 5,
+                unitCostNetGrosze: 1400,
+                expiresAt: Carbon::parse('2026-09-01'),
+                batchCode: 'BATCH-LATER',
+            ),
+            new DeliveryLineData(
+                stockItemId: $stockItem->id,
+                qty: 2,
+                unitCostNetGrosze: 1100,
+                expiresAt: Carbon::parse('2026-06-05'),
+                batchCode: 'BATCH-EXPIRED',
+            ),
+            new DeliveryLineData(
+                stockItemId: $stockItem->id,
+                qty: 3,
+                unitCostNetGrosze: 1300,
+                expiresAt: Carbon::parse('2026-07-01'),
+                batchCode: 'BATCH-SOON',
+            ),
+        ],
+    ));
+
+    Carbon::setTestNow('2026-06-15 12:00:00');
+
+    $sqlFefo = StockBatch::where('stock_item_id', $stockItem->id)->fefo()->get();
+    expect($sqlFefo->pluck('batch_code')->all())
+        ->toBe(['BATCH-EXPIRED', 'BATCH-SOON', 'BATCH-LATER', 'BATCH-NO-EXP']);
+
+    $expiredBatch = $sqlFefo->firstWhere('batch_code', 'BATCH-EXPIRED');
+    $soonBatch = $sqlFefo->firstWhere('batch_code', 'BATCH-SOON');
+    expect($expiredBatch?->isExpired())->toBeTrue()
+        ->and($soonBatch?->isExpired())->toBeFalse();
+
+    $fefoBatches = $sqlFefo->map(static fn (StockBatch $b): FefoBatch => FefoBatch::fromStockBatch($b))->all();
+    $forSale = FefoAllocator::allocate(
+        batches: $fefoBatches,
+        qty: 5,
+        pool: 'sellable',
+        includeExpired: false,
+        at: now(),
+        timezone: (string) config('app.display_timezone', 'Europe/Warsaw'),
+    );
+
+    expect(array_map(static fn (array $a): ?string => $a['batch_code'], $forSale['allocations']))
+        ->toBe(['BATCH-SOON', 'BATCH-LATER'])
+        ->and($forSale['total_cost_net_grosze'])->toBe(3 * 1300 + 2 * 1400);
 });
