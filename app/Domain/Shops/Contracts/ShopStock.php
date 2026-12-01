@@ -5,14 +5,21 @@ namespace App\Domain\Shops\Contracts;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\Data\DeliverySummary;
 use App\Domain\Shops\Data\InStockDecision;
+use App\Domain\Shops\Data\StockBatchSummary;
 use App\Domain\Shops\Data\StockItemSummary;
+use App\Domain\Shops\Data\StockLossSummary;
 use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\InStockEligibility;
+use App\Domain\Shops\Models\Delivery;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\StockBatch;
 use App\Domain\Shops\Models\StockItem;
+use App\Domain\Shops\Models\StockLoss;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 
 /**
@@ -96,6 +103,171 @@ class ShopStock
         }
 
         return $this->inStock->evaluate($offer);
+    }
+
+    /**
+     * Partie na sprzedaży z datą ważności upływającą w ciągu `$withinDays` dni (lub już przeterminowane), w kolejności FEFO.
+     *
+     * @return list<StockBatchSummary>
+     */
+    public function expiringBatchesForShop(User $actor, int $shopId, int $withinDays = 30, ?int $locationId = null): array
+    {
+        $this->authorizeRead($actor, $shopId);
+
+        $timezone = (string) config('app.display_timezone', 'Europe/Warsaw');
+        $cutoff = now()->setTimezone($timezone)->addDays(max(0, $withinDays))->toDateString();
+
+        $query = StockBatch::query()
+            ->with('stockItem:id,location_id,name,variant')
+            ->where('shop_id', $shopId)
+            ->where('remaining_sellable_qty', '>', 0)
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<=', $cutoff);
+
+        if ($locationId !== null) {
+            $query->whereHas('stockItem', fn ($q) => $q->where('location_id', $locationId));
+        }
+
+        return $query->fefo()->get()->map(fn (StockBatch $batch): StockBatchSummary => $this->toBatchSummary($batch))->values()->all();
+    }
+
+    /**
+     * Partie przebywające aktualnie w kwarantannie (`remaining_quarantine_qty > 0`).
+     *
+     * @return list<StockBatchSummary>
+     */
+    public function quarantineBatchesForShop(User $actor, int $shopId, ?int $locationId = null): array
+    {
+        $this->authorizeRead($actor, $shopId);
+
+        $query = StockBatch::query()
+            ->with('stockItem:id,location_id,name,variant')
+            ->where('shop_id', $shopId)
+            ->where('remaining_quarantine_qty', '>', 0);
+
+        if ($locationId !== null) {
+            $query->whereHas('stockItem', fn ($q) => $q->where('location_id', $locationId));
+        }
+
+        return $query->fefo()->get()->map(fn (StockBatch $batch): StockBatchSummary => $this->toBatchSummary($batch))->values()->all();
+    }
+
+    /**
+     * Ostatnie dostawy PZ sklepu (dla raportów i panelu bez bezpośrednich zapytań SQL).
+     *
+     * @return list<DeliverySummary>
+     */
+    public function deliveriesForShop(User $actor, int $shopId, ?int $locationId = null, int $limit = 50): array
+    {
+        $this->authorizeRead($actor, $shopId);
+
+        $query = Delivery::query()
+            ->with('supplier:id,name')
+            ->withCount('items')
+            ->where('shop_id', $shopId);
+
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+
+        return $query
+            ->orderByDesc('received_at')
+            ->orderByDesc('id')
+            ->limit(max(1, min($limit, 200)))
+            ->get()
+            ->map(static fn (Delivery $delivery): DeliverySummary => new DeliverySummary(
+                id: $delivery->id,
+                shopId: $delivery->shop_id,
+                locationId: $delivery->location_id,
+                supplierId: $delivery->supplier_id,
+                supplierName: $delivery->supplier?->name,
+                docNumber: $delivery->doc_number,
+                issuedOn: $delivery->issued_on->toDateString(),
+                receivedAt: CarbonImmutable::instance($delivery->received_at),
+                dueOn: $delivery->due_on?->toDateString(),
+                paidAt: $delivery->paid_at !== null ? CarbonImmutable::instance($delivery->paid_at) : null,
+                totalNetGrosze: $delivery->total_net_grosze,
+                totalGrossGrosze: $delivery->total_gross_grosze,
+                source: $delivery->source,
+                itemsCount: (int) ($delivery->getAttribute('items_count') ?? 0),
+            ))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Zarejestrowane straty magazynowe (RW) sklepu z opcjonalnym filtrem placówki i numeru protokołu.
+     *
+     * @return list<StockLossSummary>
+     */
+    public function lossesForShop(
+        User $actor,
+        int $shopId,
+        ?int $locationId = null,
+        ?string $protocolNo = null,
+        int $limit = 100,
+    ): array {
+        $this->authorizeRead($actor, $shopId);
+
+        $query = StockLoss::query()
+            ->with('stockItem:id,name')
+            ->where('shop_id', $shopId);
+
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+        if ($protocolNo !== null) {
+            $query->where('protocol_no', $protocolNo);
+        }
+
+        return $query
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->limit(max(1, min($limit, 500)))
+            ->get()
+            ->map(static fn (StockLoss $loss): StockLossSummary => new StockLossSummary(
+                id: $loss->id,
+                shopId: $loss->shop_id,
+                locationId: $loss->location_id,
+                orderId: $loss->order_id,
+                protocolNo: $loss->protocol_no,
+                stockItemId: $loss->stock_item_id,
+                stockItemName: $loss->stockItem->name,
+                batchId: $loss->batch_id,
+                sourcePool: $loss->source_pool,
+                qty: $loss->qty,
+                reason: $loss->reason_code,
+                unitCostNetGrosze: $loss->unit_cost_net_grosze,
+                totalCostNetGrosze: $loss->total_cost_net_grosze,
+                note: $loss->note,
+                disposalNote: $loss->disposal_note,
+                occurredAt: CarbonImmutable::instance($loss->occurred_at),
+            ))
+            ->values()
+            ->all();
+    }
+
+    private function toBatchSummary(StockBatch $batch): StockBatchSummary
+    {
+        return new StockBatchSummary(
+            id: $batch->id,
+            shopId: $batch->shop_id,
+            stockItemId: $batch->stock_item_id,
+            stockItemName: $batch->stockItem->name,
+            variant: $batch->stockItem->variant,
+            locationId: $batch->stockItem->location_id,
+            deliveryItemId: $batch->delivery_item_id,
+            batchCode: $batch->batch_code,
+            originDocRef: $batch->origin_doc_ref,
+            receivedAt: CarbonImmutable::instance($batch->received_at),
+            expiresAt: $batch->expires_at?->toDateString(),
+            initialQty: $batch->initial_qty,
+            remainingSellableQty: $batch->remaining_sellable_qty,
+            remainingQuarantineQty: $batch->remaining_quarantine_qty,
+            unitCostNetGrosze: $batch->unit_cost_net_grosze,
+            unitCostGrossGrosze: $batch->unit_cost_gross_grosze,
+            expired: $batch->isExpired(),
+        );
     }
 
     private function authorizeRead(User $actor, int $shopId): void

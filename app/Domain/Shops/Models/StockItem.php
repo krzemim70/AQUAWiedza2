@@ -115,4 +115,22 @@ class StockItem extends Model
     {
         return $this->hasMany(StockMovement::class, 'stock_item_id')->latest('id');
     }
+
+    /** @return HasMany<StockBatch, $this> */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(StockBatch::class, 'stock_item_id');
+    }
+
+    /** @return HasMany<DeliveryItem, $this> */
+    public function deliveryItems(): HasMany
+    {
+        return $this->hasMany(DeliveryItem::class, 'stock_item_id')->latest('id');
+    }
+
+    /** @return HasMany<StockLoss, $this> */
+    public function losses(): HasMany
+    {
+        return $this->hasMany(StockLoss::class, 'stock_item_id')->latest('occurred_at');
+    }
 }

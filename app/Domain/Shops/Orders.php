@@ -4,6 +4,7 @@ namespace App\Domain\Shops;
 
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Backoffice\FefoAllocator;
 use App\Domain\Shops\Models\Member;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
@@ -12,6 +13,7 @@ use App\Domain\Shops\Models\OrderEvent;
 use App\Domain\Shops\Models\OrderItem;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\Reservation;
+use App\Domain\Shops\Models\StockBatch;
 use App\Domain\Shops\Models\StockItem;
 use App\Domain\Shops\Models\StockMovement;
 use App\Domain\Shops\Notifications\OrderNotice;
@@ -150,9 +152,9 @@ class Orders
     }
 
     /**
-     * Zamyka aktywne rezerwacje zamówienia: `released` zwraca sztuki do dostępnych, `consumed` je wydaje.
+     * Zamyka aktywne rezerwacje zamówienia: `released` zwraca sztuki do dostępnych, `consumed` je wydaje i rozlicza partie FEFO.
      * Rezerwacja jest rozliczana tylko w stanie `held`, więc powtórka niczego nie zwraca drugi raz.
-     * Porządek blokad: `Order` → `StockItem` (rosnąco po id) → `Offer` (rosnąco po id) → `Reservation` (rosnąco po id).
+     * Porządek blokad: `Order` → `StockItem` (rosnąco po id) → `StockBatch` (rosnąco po id) → `Offer` (rosnąco po id) → `Reservation` (rosnąco po id).
      */
     public function resolveReservations(Order $order, string $to): void
     {
@@ -183,6 +185,19 @@ class Orders
         $stockItems = $stockItemIds === []
             ? []
             : StockItem::whereIn('id', $stockItemIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id')->all();
+
+        /** @var array<int, list<StockBatch>> $batchesByItem */
+        $batchesByItem = [];
+        if ($to === 'consumed' && $stockItemIds !== []) {
+            foreach (StockBatch::whereIn('stock_item_id', $stockItemIds)
+                ->where('remaining_sellable_qty', '>', 0)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get() as $batch) {
+                $batchesByItem[$batch->stock_item_id][] = $batch;
+            }
+        }
+
         $offers = Offer::whereIn('id', $offerIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $held = Reservation::whereIn('order_item_id', $orderItemIds)->where('state', 'held')->orderBy('id')->lockForUpdate()->get();
 
@@ -192,6 +207,18 @@ class Orders
             $stockItem = $offer->stock_item_id !== null ? ($stockItems[$offer->stock_item_id] ?? null) : null;
             $release = $to === 'released';
             if ($stockItem !== null) {
+                if ($to === 'consumed' && isset($batchesByItem[$stockItem->id])) {
+                    $plan = FefoAllocator::allocate($batchesByItem[$stockItem->id], $reservation->qty, 'sellable', includeExpired: true);
+                    foreach ($plan['allocations'] as $allocation) {
+                        $batch = $allocation['batch'];
+                        if ($batch === null) {
+                            continue;
+                        }
+                        $batch->forceFill([
+                            'remaining_sellable_qty' => $batch->remaining_sellable_qty - $allocation['qty'],
+                        ])->save();
+                    }
+                }
                 $stockItem->forceFill([
                     'sellable_qty' => $stockItem->sellable_qty + ($release ? $reservation->qty : 0),
                     'reserved_qty' => max(0, $stockItem->reserved_qty - $reservation->qty),
