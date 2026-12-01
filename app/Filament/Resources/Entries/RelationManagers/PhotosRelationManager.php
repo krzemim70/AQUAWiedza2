@@ -10,7 +10,9 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -25,14 +27,22 @@ class PhotosRelationManager extends RelationManager
     {
         return $table
             ->columns([
-                TextColumn::make('url')->label('Adres URL')->limit(50)->placeholder('—'),
-                TextColumn::make('file_path')->label('Plik')->placeholder('—'),
-                TextColumn::make('author')->label('Autor')->placeholder('—'),
-                TextColumn::make('licence')->label('Licencja')->placeholder('—'),
+                ImageColumn::make('preview')->label('Miniatura')->disk('public')->size(48)
+                    ->state(fn (Photo $record): ?string => $record->url ? url($record->url) : $record->file_path)
+                    ->placeholder('brak')
+                    ->extraImgAttributes(['loading' => 'lazy', 'referrerpolicy' => 'no-referrer']),
+                TextColumn::make('author')->label('Autor')->placeholder('—')->wrap(),
                 IconColumn::make('verified')->label('Zweryfikowane')->boolean(),
+                TextColumn::make('licence')->label('Licencja')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('url')->label('Adres URL')->limit(50)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('file_path')->label('Plik')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
             ])
-            ->headerActions([$this->save('add', 'Dodaj zdjęcie')])
-            ->recordActions([$this->save('edit', 'Edytuj')->fillForm(fn (Photo $record) => $record->only(['url', 'file_path', 'source_url', 'author', 'licence', 'verified']))]);
+            ->headerActions([$this->save('add', 'Dodaj zdjęcie')->icon(Heroicon::OutlinedPlus)])
+            ->recordActions([
+                $this->save('edit', 'Edytuj')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->fillForm(fn (Photo $record) => $record->only(['url', 'file_path', 'source_url', 'author', 'licence', 'verified'])),
+            ]);
     }
 
     private function save(string $name, string $label): Action

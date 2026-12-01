@@ -18,8 +18,11 @@ use Illuminate\Support\Carbon;
  * @property string $status
  * @property Carbon|null $prohibited_species_declared_at
  * @property string|null $shop_terms_version
+ * @property int|null $decided_by
  * @property Carbon|null $decided_at
+ * @property string|null $decision_reason
  * @property-read User $user
+ * @property-read User|null $decider
  */
 #[Fillable(['user_id', 'company_name', 'nip', 'address', 'phone', 'prohibited_species_declared_at', 'shop_terms_version'])]
 class ShopApplication extends Model
@@ -42,5 +45,11 @@ class ShopApplication extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function decider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
     }
 }

@@ -9,7 +9,9 @@ use App\Filament\Support;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Support\Icons\Heroicon;
 
+/** Karta rekordu katalogu z podglądem atrybutów i edycją opisu. */
 class ViewEntry extends ViewRecord
 {
     protected static string $resource = EntryResource::class;
@@ -19,6 +21,7 @@ class ViewEntry extends ViewRecord
         return [
             Action::make('editDescription')
                 ->label('Edytuj opis')
+                ->icon(Heroicon::OutlinedPencilSquare)
                 ->authorize('manage-knowledge')
                 ->fillForm(fn (Entry $record) => ['body' => $record->description?->body, 'source_ref' => $record->description?->source_ref])
                 ->schema([
