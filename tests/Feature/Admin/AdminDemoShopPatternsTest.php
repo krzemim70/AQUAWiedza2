@@ -6,7 +6,6 @@ use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Batch;
 use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\Photo;
-use App\Domain\KnowledgeBase\Models\Record;
 use App\Domain\KnowledgeBase\Models\RecordSpec;
 use App\Domain\KnowledgeBase\Models\RecordSpecStatus;
 use App\Domain\KnowledgeBase\Models\SpecSourceKind;
@@ -87,7 +86,7 @@ it('returns accurate navigation badges and colors for admin resources', function
         'phone' => '500100100',
         'status' => ShopApplication::PENDING,
     ]);
-    ShopApplication::create([
+    ShopApplication::forceCreate([
         'user_id' => $applicant2->id,
         'company_name' => 'Sklep Zatwierdzony',
         'nip' => '7740001454',
@@ -102,8 +101,8 @@ it('returns accurate navigation badges and colors for admin resources', function
     makeOrderForDemo($customer, $shop->id, $location->id, OrderState::New, 3500);
     makeOrderForDemo($customer, $shop->id, $location->id, OrderState::Confirmed, 4000);
 
-    $record1 = Record::firstOrCreate(['area' => Area::Equipment, 'legacy_id' => 'SP9701']);
-    $record2 = Record::firstOrCreate(['area' => Area::Equipment, 'legacy_id' => 'SP9702']);
+    $record1 = catalogRecord(Area::Equipment, 'SP9701');
+    $record2 = catalogRecord(Area::Equipment, 'SP9702');
     Photo::create(['record_id' => $record1->id, 'url' => 'https://example.test/p1.jpg', 'verified' => false]);
     Photo::create(['record_id' => $record2->id, 'url' => 'https://example.test/p2.jpg', 'verified' => true, 'verified_at' => now()]);
 
@@ -183,7 +182,7 @@ it('finds users, shops, shop applications, orders, entries, specs and seo entrie
         'activated_at' => now(),
     ]);
 
-    $entryRecord = Record::firstOrCreate(['area' => Area::Fauna, 'legacy_id' => 'FN9711']);
+    $entryRecord = catalogRecord(Area::Fauna, 'FN9711');
     $entry = Entry::create([
         'batch_id' => $batch->id,
         'record_id' => $entryRecord->id,
@@ -195,7 +194,7 @@ it('finds users, shops, shop applications, orders, entries, specs and seo entrie
         'search_text' => Catalog::fold('Żaglowiec skalar Pterophyllum scalare'),
     ]);
 
-    $specRecord = Record::firstOrCreate(['area' => Area::Equipment, 'legacy_id' => 'SP9711']);
+    $specRecord = catalogRecord(Area::Equipment, 'SP9711');
     $spec = RecordSpec::create([
         'record_id' => $specRecord->id,
         'status' => RecordSpecStatus::Draft,
@@ -275,8 +274,8 @@ it('supports tabs, OrderStatsWidget, order Sum summarizer and bulk verification 
         ->assertCanSeeTableRecords([$pickedUpOrder])
         ->assertCanNotSeeTableRecords([$newOrder]);
 
-    $record1 = Record::firstOrCreate(['area' => Area::Equipment, 'legacy_id' => 'SP9721']);
-    $record2 = Record::firstOrCreate(['area' => Area::Equipment, 'legacy_id' => 'SP9722']);
+    $record1 = catalogRecord(Area::Equipment, 'SP9721');
+    $record2 = catalogRecord(Area::Equipment, 'SP9722');
     $spec1 = RecordSpec::create([
         'record_id' => $record1->id,
         'status' => RecordSpecStatus::Draft,
@@ -381,7 +380,7 @@ it('renders ViewShop with locations and activation exceptions relation managers 
         'errors' => [],
         'activated_at' => now(),
     ]);
-    $careRecord = Record::firstOrCreate(['area' => Area::Care, 'legacy_id' => 'CH9721']);
+    $careRecord = catalogRecord(Area::Care, 'CH9721');
     $careEntry = Entry::create([
         'batch_id' => $batch->id,
         'record_id' => $careRecord->id,

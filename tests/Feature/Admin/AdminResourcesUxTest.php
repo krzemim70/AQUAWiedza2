@@ -7,7 +7,6 @@ use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Batch;
 use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\Photo;
-use App\Domain\KnowledgeBase\Models\Record;
 use App\Domain\Shops\Models\Checkout;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
@@ -107,16 +106,19 @@ it('filters batches by state and opens full error list modal when batch has over
         'errors' => [],
     ]);
 
-    Livewire::test(ListBatches::class)
+    $list = Livewire::test(ListBatches::class)
         ->filterTable('state', Batch::FAILED)
         ->assertCanSeeTableRecords([$failedBatch])
         ->assertCanNotSeeTableRecords([$pendingBatch])
         ->resetTableFilters()
         ->assertTableActionVisible('showErrors', $failedBatch)
         ->assertTableActionHidden('showErrors', $pendingBatch)
-        ->mountTableAction('showErrors', $failedBatch)
-        ->assertSee('Błąd importu nr 1')
-        ->assertSee('Błąd importu nr 15');
+        ->mountTableAction('showErrors', $failedBatch);
+
+    // modale akcji tabeli trafiają do odpowiedzi Livewire jako fragment (partial), nie do html()
+    expect($list->effects['partials']['action-modals'])
+        ->toContain('Błąd importu nr 1')
+        ->toContain('Błąd importu nr 15');
 });
 
 it('filters orders by shop and renders support order view without customer contact data', function () {
@@ -254,7 +256,7 @@ it('hides deprecated settings by default and supports visibility, group and sear
 it('allows editing photo metadata and revoking verification via SavePhoto', function () {
     actingAsAdminUx();
 
-    $record = Record::firstOrCreate(['area' => Area::Fauna, 'legacy_id' => 'FN9801']);
+    $record = catalogRecord(Area::Fauna, 'FN9801');
     $photo = Photo::create([
         'record_id' => $record->id,
         'url' => 'https://example.test/fish.jpg',
@@ -294,7 +296,7 @@ it('displays Polish attribute labels in ViewEntry infolist', function () {
         'activated_at' => now(),
     ]);
 
-    $record = Record::firstOrCreate(['area' => Area::Flora, 'legacy_id' => 'FL9801']);
+    $record = catalogRecord(Area::Flora, 'FL9801');
     $entry = Entry::create([
         'batch_id' => $batch->id,
         'record_id' => $record->id,

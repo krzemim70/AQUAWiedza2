@@ -250,9 +250,10 @@ it('displays timestamps in configured display timezone across admin tables and i
     ]);
 
     // 10:00 UTC w czerwcu = 12:00 Europe/Warsaw (CEST)
-    Livewire::test(ListUsers::class)->assertSee('12:00');
+    // kolumny dat są domyślnie ukryte (przełączane), więc włączamy je w teście
+    Livewire::test(ListUsers::class)->tap(fn ($c) => showAllTableColumns($c))->assertSee('12:00');
     Livewire::test(ViewUser::class, ['record' => $user->getKey()])->assertSee('12:00');
-    Livewire::test(ListShopApplications::class)->assertSee('12:00');
-    Livewire::test(ListShops::class)->assertSee('12:00');
+    Livewire::test(ListShopApplications::class)->tap(fn ($c) => showAllTableColumns($c))->assertSee('12:00');
+    Livewire::test(ListShops::class)->tap(fn ($c) => showAllTableColumns($c))->assertSee('12:00');
     Livewire::test(ListBatches::class)->assertSee('12:00');
 });
