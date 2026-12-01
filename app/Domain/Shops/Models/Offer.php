@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $promo_price_grosze
  * @property Carbon|null $promo_from
  * @property Carbon|null $promo_to
+ * @property int|null $campaign_id
  * @property Carbon $valid_from
  * @property Carbon $valid_to
  * @property OfferState $state

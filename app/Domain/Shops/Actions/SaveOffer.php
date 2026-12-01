@@ -2,6 +2,7 @@
 
 namespace App\Domain\Shops\Actions;
 
+use App\Domain\Campaigns\Contracts\Campaigns;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
@@ -25,7 +26,13 @@ use Illuminate\Validation\ValidationException;
  */
 class SaveOffer
 {
-    public function __construct(private Access $access, private Settings $settings, private Catalog $catalog, private PriceHistory $history) {}
+    public function __construct(
+        private Access $access,
+        private Settings $settings,
+        private Catalog $catalog,
+        private PriceHistory $history,
+        private ?Campaigns $campaigns = null,
+    ) {}
 
     public function handle(User $actor, Shop $shop, OfferData $data, ?Offer $offer = null): Offer
     {
@@ -61,6 +68,15 @@ class SaveOffer
                     || ! $offer->valid_from->equalTo($data->validFrom) || ! $offer->valid_to->equalTo($data->validTo);
                 if ($offer->promo_price_grosze !== null && $offer->promo_to > now() && $data->priceGrosze <= $offer->promo_price_grosze) {
                     throw ValidationException::withMessages(['price' => 'Cena regularna musi być wyższa od ceny promocyjnej. Najpierw zakończ promocję.']);
+                }
+                if ($offer->promo_price_grosze !== null && $offer->promo_to > now() && $offer->campaign_id !== null) {
+                    $campaign = ($this->campaigns ?? app(Campaigns::class))->findForShop($offer->campaign_id);
+                    if ($campaign !== null && $campaign->minDiscountPercent !== null
+                        && ($data->priceGrosze - $offer->promo_price_grosze) * 100 < $campaign->minDiscountPercent * $data->priceGrosze) {
+                        throw ValidationException::withMessages([
+                            'price' => "Nowa cena regularna nie spełnia minimalnej obniżki wymaganej przez kampanię ({$campaign->minDiscountPercent}%). Najpierw zakończ promocję.",
+                        ]);
+                    }
                 }
                 $offer->version++;
                 $offer->terms_version += $changed ? 1 : 0;
