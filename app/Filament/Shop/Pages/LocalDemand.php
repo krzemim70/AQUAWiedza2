@@ -11,6 +11,7 @@ use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use UnitEnum;
 
 class LocalDemand extends Page
 {
@@ -18,7 +19,11 @@ class LocalDemand extends Page
 
     protected static ?string $slug = 'popyt-w-okolicy';
 
+    protected static string|UnitEnum|null $navigationGroup = 'Analizy i opinie';
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
+
+    protected static ?int $navigationSort = 1;
 
     protected static string|array $routeMiddleware = 'access:shop_panel';
 

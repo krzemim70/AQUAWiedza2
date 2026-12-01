@@ -107,3 +107,27 @@ Przez 60 s obserwować ruch ryb między kępami, przesuwać obiekt i zmieniać k
 3. Dane o wzroście i zachowaniu ryb oraz zgodność kadru zatwierdza specjalista Aikwarium (redakcja bazy wiedzy).
 4. Brak jeszcze sklepów partnerskich — próbę rezerwacji, korekty i odbioru przechodzimy na sklepach testowych; pilotaż z prawdziwym sklepem po pozyskaniu pierwszego partnera.
 5. Płynność i czas pierwszej edycji właściciel mierzy na własnych urządzeniach (kilka telefonów z różnymi systemami).
+
+### Kontrakt importu fundamentów
+
+Nowy szkic zaczyna się od piasku i pustej listy zakupów. W kroku „Sprzęt i dekoracje” można dodać dekorację z katalogu. Zapisany plan przechowuje jej ID i ilość. Konwersja do zbiornika przenosi obsadę i sprzęt, a dekoracje pozostają w planie i na liście zakupów.
+
+Opcjonalny plik TSV `baza_dekoracje.txt.php` ma kolejno kolumny `id`, `rodzaj`, `produkt`. ID zaczyna się od `DK` i zawiera dalej wyłącznie cyfry. Dozwolone rodzaje to `Skały`, `Korzenie`, `Podłoża`, `Ozdoby`. Plik określa pełną listę dekoracji w partii. Sam nagłówek publikuje pustą listę. Paczka bez tego pliku zachowuje dekoracje poprzedniej partii. W panelu „Baza wiedzy” przycisk „Dodaj dekorację” publikuje nową partię z dodaną pozycją.
+
+`php artisan kb:assets-import manifest.json` przyjmuje obiekt z listą `assets`. Jeden wpis dotyczy jednego pliku i zawiera pola opisane w tabeli.
+
+| Pole | Wartość |
+|---|---|
+| `id`, `kind`, `path` | ID aktywnego rekordu, `alpha` dla WebP/KTX2 lub `glb` dla GLB oraz ścieżka pod `creator/` na lokalnym dysku `public`. |
+| `scale_cm` | Opcjonalny dodatni wymiar odniesienia w centymetrach. Brak wartości oznacza brak danych o skali. |
+| `licence`, `author`, `source` | `own_photo`, `manufacturer_consent`, `cc0` albo `cc_by_4`, podpis autora i wskazanie pochodzenia pliku lub udokumentowanej zgody. |
+| `attribution_required` | Wartość logiczna. Przy `cc_by_4` podpis jest wymagany. |
+| `verified`, `publication`, `modification`, `frame_export` | Redakcja potwierdza weryfikację oraz prawa do publikacji, opracowania i eksportu kadru wartością `true`. |
+
+Import sprawdza cały manifest przed zapisem. Ponowny import tego samego ID i rodzaju aktualizuje wpis. Zmiana pliku lub podpisu zmienia wersję pakietu. Pole `assets` pakietu grupuje pliki według ID rekordu i rodzaju. Metadane są widoczne w szczegółach rekordu w panelu. Karta pokazuje zweryfikowaną miniaturę lub zatwierdzoną kartę alfa WebP z wymaganym podpisem. Gdy oba źródła są niedostępne, pokazuje „Zdjęcie w przygotowaniu”.
+
+### Podgląd sceny 3D
+
+Ustawienie „Kreator: scena 3D (podgląd)” domyślnie jest wyłączone. Włącza dodatkowy kadr na stronie kreatora. Jedna karta reprezentuje jedną wybraną pozycję, a lista podaje liczbę sztuk. Bez wymiarów zbiornik ma podpisane proporcje poglądowe. Niedostępny WebGL pozostawia aktualną listę ze zdjęciami i wymiarami.
+
+Manifest przyjmuje również rodzaj `sand` dla fotografii powierzchni piasku w pliku WebP. Scena korzysta z pierwszego podłoża w kolejności pakietu z taką zatwierdzoną teksturą. Brak pliku pozostawia jednolity materiał.

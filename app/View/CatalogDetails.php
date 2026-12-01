@@ -30,6 +30,7 @@ final class CatalogDetails
             Area::Fauna => ['Wielkość', 'Temperatura', 'pH', 'WielkośćAkwarium'],
             Area::Flora => ['Wielkość', 'Trudność', 'CO2', 'WielkośćAkwarium'],
             Area::Equipment => ['kategoria_glowna', 'rodzaj', 'Marka', 'WielkośćAkwarium'],
+            Area::Decorations => ['rodzaj'],
             Area::Care => ['kategoria_zadania', 'rodzaj_zadania', 'obszar', 'Marka'],
         };
         $labels = [

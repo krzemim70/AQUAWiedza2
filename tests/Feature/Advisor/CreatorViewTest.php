@@ -2,6 +2,7 @@
 
 use App\Domain\Advisor\CreatorBundle;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
+use App\Domain\Settings\SettingKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -36,6 +37,15 @@ it('serves /kreator-akwarium publicly for guests and logged-in users with SEO me
         ->get(route('creator.show'))
         ->assertOk()
         ->assertSee('<link rel="preload" href="'.e($bundleUrl).'" as="fetch" crossorigin>', false);
+});
+
+it('enables the optional scene only through its versioned setting', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+
+    $this->get(route('creator.show'))->assertOk()->assertDontSee('x-data="creatorStage"', false);
+    shopSetting(SettingKey::CreatorStage3d, true);
+    $this->get(route('creator.show'))->assertOk()->assertSee('x-data="creatorStage"', false)
+        ->assertSee('Elementy sceny')->assertSee('Wstrzymaj ruch');
 });
 
 it('renders empty state with HTTP 200 when no active catalog batch exists', function () {

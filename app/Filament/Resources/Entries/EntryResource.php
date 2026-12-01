@@ -195,6 +195,25 @@ class EntryResource extends Resource
                                         ->label('Źródło opisu')
                                         ->placeholder('—'),
                                 ]),
+                            Section::make('Rejestr pochodzenia zasobów')
+                                ->schema([
+                                    TextEntry::make('assets')
+                                        ->hiddenLabel()
+                                        ->bulleted()
+                                        ->state(fn (Entry $record): array => collect(app(Catalog::class)->visualAssets($record->batch_id)[$record->record->legacy_id] ?? [])
+                                            ->map(fn (array $asset, string $kind): string => implode(' · ', [
+                                                $kind === 'alpha' ? 'Karta alfa' : 'Bryła GLB',
+                                                $asset['url'],
+                                                $asset['author'],
+                                                $asset['source'],
+                                                $asset['licence'],
+                                                $asset['attributionRequired'] ? 'Wymagany podpis' : 'Podpis opcjonalny',
+                                                $asset['scaleCm'] === null ? 'Skala: brak danych' : $asset['scaleCm'].' cm',
+                                            ]))
+                                            ->values()
+                                            ->all())
+                                        ->placeholder('Brak zasobów'),
+                                ]),
                             Section::make('Atrybuty (wartości z pliku)')
                                 ->schema([
                                     KeyValueEntry::make('fields')

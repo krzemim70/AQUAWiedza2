@@ -19,6 +19,6 @@ class VerifyRecord
         $batch = $this->source->batchId($batch);
         $entry = $this->catalog->find($area, $id, $batch);
 
-        return $entry === null ? null : new GuidedStep($batch, $answers, $this->source->guide($batch)->verify(GuideSource::item($entry), $answers));
+        return $entry === null || $area === Area::Decorations ? null : new GuidedStep($batch, $answers, $this->source->guide($batch)->verify(GuideSource::item($entry), $answers));
     }
 }

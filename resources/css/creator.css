@@ -3,7 +3,8 @@
 .creator-page {
     position: relative;
     isolation: isolate;
-    overflow-x: clip;
+    min-width: 0;
+    overflow-wrap: anywhere;
     flex: 1;
     width: min(100% - 2rem, 1280px);
     margin-inline: auto;
@@ -54,15 +55,11 @@
     margin-bottom: 1rem;
 }
 
-.creator-header-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-}
-
 /* Oś kroków */
 .creator-stepper {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     margin-bottom: 2rem;
     padding: 0.5rem;
     border: 1px solid var(--color-line);
@@ -71,9 +68,16 @@
     box-shadow: var(--shadow-card);
 }
 
+.creator-step-select {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.75rem;
+    color: var(--color-ink);
+}
+
 .creator-stepper-list {
-    display: flex;
-    flex-wrap: wrap;
+    display: none;
+    flex: 1;
     gap: 0.4rem;
     list-style: none;
     margin: 0;
@@ -371,7 +375,7 @@
 /* Siatka kart katalogowych */
 .creator-cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
     list-style: none;
     margin: 0;
@@ -401,7 +405,7 @@
     border-radius: 0.85rem;
     border: 1px solid var(--color-line);
     background: var(--color-tint);
-    aspect-ratio: 16 / 10;
+    aspect-ratio: 4 / 3;
 }
 
 .creator-card-media img {
@@ -414,14 +418,21 @@
 .creator-card-placeholder {
     display: grid;
     place-items: center;
+    text-align: center;
+    font-size: 0.875rem;
+    padding: 0.3rem;
     width: 100%;
     height: 100%;
     color: var(--color-muted);
 }
 
-.creator-card-placeholder svg {
-    width: 2rem;
-    height: 2rem;
+@media (max-width: 640px) {
+    .creator-step-panel, .creator-card { padding: 0.55rem; }
+    .creator-cards-grid { gap: 0.5rem; overflow-wrap: anywhere; }
+    .creator-card .creator-fit-badge, .creator-card .creator-tag { max-width: 100%; }
+    .creator-card-top, .creator-qty-stepper { flex-wrap: wrap; }
+    .creator-card .creator-qty-btn { min-width: 2rem; }
+    .creator-card .creator-qty-value { min-width: 2rem; }
 }
 
 .creator-card-top {
@@ -667,18 +678,28 @@
     font-weight: 700;
 }
 
-.creator-svg-frame {
-    padding: 0.75rem;
+.creator-tank-summary {
+    background: var(--color-dark);
     border: 1px solid var(--color-dark-line);
     border-radius: var(--radius-card);
-    background: rgb(255 255 255 / 0.03);
+    padding: 1rem;
     margin-bottom: 1rem;
 }
 
-.creator-tank-svg {
-    display: block;
-    width: 100%;
-    height: auto;
+.creator-substrate {
+    background: #e6d6b8;
+    color: #382f22;
+    margin: 0.75rem -1rem -1rem;
+    padding: 0.5rem 1rem;
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+@media (max-width: 959px) {
+    .creator-preview-desktop { display: block; grid-row: 1; }
+    .creator-preview-desktop .creator-preview-status,
+    .creator-preview-desktop .creator-preview-list,
+    .creator-preview-desktop .creator-preview-card > .mt-4 { display: none; }
+    .creator-tank-summary { margin-bottom: 0; }
 }
 
 .creator-preview-status {
@@ -880,9 +901,41 @@
     .creator-card,
     .creator-choice-card,
     .creator-pill,
-    .creator-step-btn,
-    .creator-tank-svg * {
+    .creator-step-btn {
         animation: none !important;
         transition: none !important;
     }
+}
+
+@media (min-width: 1200px) {
+    .creator-step-select { display: none; }
+    .creator-stepper-list { display: flex; }
+}
+
+.creator-toolbar summary {
+    cursor: pointer;
+    padding-block: 0.6rem;
+    font-weight: 600;
+}
+
+.creator-toolbar details[open] .creator-filter-block { margin-top: 0.75rem; }
+
+.creator-stage { position: relative; }
+.creator-stage-viewport { width: 100%; aspect-ratio: 16 / 10; max-height: 28rem; overflow: hidden; }
+.creator-stage-viewport canvas { display: block; width: 100%; height: 100%; }
+.creator-stage .creator-card-media { width: 7rem; }
+.creator-stage-ready .creator-card-media {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: clamp(4rem, 11%, 7rem);
+    transform: translate(var(--stage-x, -200px), var(--stage-y, -200px)) translate(-50%, -50%);
+    pointer-events: none;
+    background: transparent;
+}
+.creator-stage-ready .creator-card-media img { object-fit: contain; filter: brightness(var(--stage-brightness, 1)); }
+.creator-stage-ready .creator-card-placeholder { background: white; color: #172c35; }
+.creator-stage-ready .creator-card-media:has(.creator-card-placeholder) {
+    width: 7.5rem;
+    aspect-ratio: auto;
 }

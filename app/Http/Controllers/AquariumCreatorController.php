@@ -20,6 +20,8 @@ use App\Domain\IdentityAccess\Actions\AcceptConsents;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\AddLocationOffersToCart;
 use App\Domain\Shops\Actions\ListRecordWatches;
 use App\Domain\Shops\Actions\WatchRecord;
@@ -40,6 +42,7 @@ class AquariumCreatorController
     public function show(
         Request $request,
         CreatorBundle $bundle,
+        Settings $settings,
         ResolveAccess $access,
         AcceptConsents $consents,
         ListDraftPlans $draftPlans,
@@ -61,6 +64,7 @@ class AquariumCreatorController
             'bundleUrl' => $built['url'],
             'bundleVersion' => $built['version'],
             'hasCatalog' => $hasCatalog,
+            'stage3d' => $settings->get(SettingKey::CreatorStage3d),
             'config' => [
                 'bundleUrl' => $built['url'],
                 'bundleVersion' => $built['version'],

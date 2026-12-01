@@ -8,6 +8,9 @@ enum Area: string
     case Flora = 'flora';
     case Equipment = 'equipment';
     case Care = 'care';
+    case Decorations = 'decorations';
+
+    public const DECORATION_KINDS = ['Skały', 'Korzenie', 'Podłoża', 'Ozdoby'];
 
     public function label(): string
     {
@@ -16,6 +19,7 @@ enum Area: string
             self::Flora => 'Flora',
             self::Equipment => 'Sprzęt',
             self::Care => 'Pielęgnacja',
+            self::Decorations => 'Dekoracje',
         };
     }
 
@@ -26,6 +30,7 @@ enum Area: string
             self::Flora => 'baza_flora_end1.txt.php',
             self::Equipment => 'baza_biotop_end2.txt.php',
             self::Care => 'baza_pielegnacja_end1.txt.php',
+            self::Decorations => 'baza_dekoracje.txt.php',
         };
     }
 
@@ -36,6 +41,7 @@ enum Area: string
             self::Flora => 'FL',
             self::Equipment => 'SP',
             self::Care => 'CH',
+            self::Decorations => 'DK',
         };
     }
 
@@ -57,6 +63,7 @@ enum Area: string
             self::Flora => ['id', 'Nazwa łacińska', 'Nazwa polska', 'Region', 'Wielkość', 'Trudność', 'Strefa', 'CO2', 'Kolor', 'WielkośćAkwarium', 'TypAkwarium'],
             self::Equipment => ['id', 'kategoria_glowna', 'rodzaj', 'producent', 'Marka', 'produkt', 'Poziom_doświadczenia', 'Zdalne_sterowanie', 'WielkośćAkwarium', 'TypAkwarium', 'opis_krotki'],
             self::Care => ['id', 'kategoria_zadania', 'rodzaj_zadania', 'obszar', 'producent', 'Marka', 'produkt', 'opis'],
+            self::Decorations => ['id', 'rodzaj', 'produkt'],
         };
     }
 
@@ -86,6 +93,7 @@ enum Area: string
             self::Fauna, self::Flora => ['Nazwa polska', 'Nazwa łacińska'],
             self::Equipment => ['rodzaj', 'producent', 'Marka', 'produkt'],
             self::Care => ['rodzaj_zadania', 'producent', 'Marka', 'produkt'],
+            self::Decorations => ['rodzaj', 'produkt'],
         };
     }
 }
