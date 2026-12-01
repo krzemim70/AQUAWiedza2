@@ -96,4 +96,28 @@ class Shop extends Model
     {
         return $this->hasMany(ShopDpaAcceptance::class)->latest('accepted_at');
     }
+
+    /** @return HasMany<Supplier, $this> */
+    public function suppliers(): HasMany
+    {
+        return $this->hasMany(Supplier::class);
+    }
+
+    /** @return HasMany<Delivery, $this> */
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(Delivery::class)->latest('received_at');
+    }
+
+    /** @return HasMany<StockBatch, $this> */
+    public function stockBatches(): HasMany
+    {
+        return $this->hasMany(StockBatch::class);
+    }
+
+    /** @return HasMany<StockLoss, $this> */
+    public function stockLosses(): HasMany
+    {
+        return $this->hasMany(StockLoss::class)->latest('occurred_at');
+    }
 }
