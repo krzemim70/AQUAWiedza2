@@ -36,13 +36,27 @@
             <p x-show="scene && scene.period !== 'today'" x-cloak role="status">Wzrost w tym okresie — brak danych. Wielkość na podglądzie bez zmian.</p>
         @endif
         <h3>Elementy sceny</h3>
+        @if ($extendedStage)
+            <div class="flex flex-wrap gap-2 my-3" role="group" aria-label="Historia edycji">
+                <button type="button" class="creator-pill min-h-11" :disabled="!historyPast.length" @click="restoreEdit(historyPast, historyFuture)">Cofnij</button>
+                <button type="button" class="creator-pill min-h-11" :disabled="!historyFuture.length" @click="restoreEdit(historyFuture, historyPast)">Ponów</button>
+            </div>
+            <button type="button" x-ref="addFirst" class="creator-pill min-h-11" @click="equipmentSection = 'decorations'; goToStep(4)">Dodaj pierwszy element</button>
+        @endif
         <p x-show="!(scene?.objects.length || cards.length)">Pusty zbiornik z piaskiem</p>
-        <ul class="space-y-2">
+        <ul class="space-y-2" x-ref="sceneList">
             @if ($extendedStage)
                 <template x-for="(object, index) in scene?.objects ?? []" :key="object.instanceId">
                     <li data-stage-card x-data="{ failedUrl: null }"
                         :data-area="object.area === 'fauna' && sceneRecord(object)?.kind === 'Ryba' ? 'fish' : object.area"
                         :data-zone="sceneRecord(object)?.zone ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
+                        <span class="text-sm" x-show="['missing', 'failed'].includes(assetStates[object.instanceId])">Zas&oacute;b sceny &mdash; brak danych lub nie uda&#322;o si&#281; go pobra&#263;.</span>
+                        <template x-if="bundle?.assets?.[object.catalogId]?.glb">
+                            <p class="text-sm">
+                                <span x-show="!bundle.assets[object.catalogId].glb.scaleCm">Skala elementu &mdash; brak danych.</span>
+                                <span x-show="bundle.assets[object.catalogId].glb.attributionRequired" x-text="[bundle.assets[object.catalogId].glb.author, bundle.assets[object.catalogId].glb.source, bundle.assets[object.catalogId].glb.licence].filter(Boolean).join(' / ')"></span>
+                            </p>
+                        </template>
                         <button type="button" class="creator-pill min-h-11" :aria-pressed="selectedId === object.instanceId"
                             @click="selectedId = object.instanceId; anchorStatus = ''; $nextTick(() => $refs.anchorEditor?.querySelector('input')?.focus())"
                             x-text="anchorLabel(object, index)"></button>
@@ -87,6 +101,7 @@
                             </label>
                         @endforeach
                     </div>
+                    <button type="button" class="creator-pill min-h-11" @click="removeAnchor()">Usuń wybraną sztukę</button>
                     <p role="status" x-text="anchorStatus"></p>
                 </fieldset>
             </template>

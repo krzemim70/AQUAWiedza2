@@ -714,7 +714,24 @@ export function aquariumCreator(config = {}) {
             return found ? found.qty : 0;
         },
 
+        historyPast: [],
+        historyFuture: [],
+        rememberEdit() {
+            if (!this.extendedStage || !this.sceneLayout) return;
+            this.historyPast.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
+            this.historyFuture = [];
+        },
+        restoreEdit(from, to) {
+            if (!from.length) return;
+            to.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
+            const state = JSON.parse(from.pop());
+            this.items = state.items;
+            this.sceneLayout = state.scene;
+            this.recompute();
+            this.persistNow();
+        },
         setQty(area, id, qty) {
+            if (Number(qty) !== this.qtyOf(area, id)) this.rememberEdit();
             const nextQty = Math.max(0, Math.min(9999, Math.floor(Number(qty) || 0)));
             const idx = this.items.findIndex((i) => i.area === area && i.id === id);
             if (nextQty === 0) {
@@ -1464,6 +1481,7 @@ export function registerCreatorComponent() {
             paused: false,
             selectedId: '',
             anchorStatus: '',
+            assetStates: {},
             get scene() {
                 return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
             },
@@ -1486,8 +1504,21 @@ export function registerCreatorComponent() {
                     return;
                 }
                 this.anchorStatus = '';
+                if (anchor[field] !== value) this.rememberEdit();
                 anchor[field] = value;
                 this.persistNow();
+            },
+            removeAnchor() {
+                const object = this.selectedAnchor;
+                if (!object) return;
+                this.rememberEdit();
+                this.scene.objects = this.scene.objects.filter(entry => entry.instanceId !== object.instanceId);
+                const item = this.items.find(entry => entry.area === object.area && entry.id === object.catalogId);
+                if (item && --item.qty === 0) this.items = this.items.filter(entry => entry !== item);
+                this.selectedId = '';
+                this.recompute();
+                this.persistNow();
+                this.$nextTick(() => (this.$refs.sceneList?.querySelector('button') ?? this.$refs.addFirst)?.focus());
             },
             anchorLabel(object, index) {
                 return (this.sceneRecord(object)?.name ?? object.catalogId) + ' · ' + (index + 1);
@@ -1502,7 +1533,7 @@ export function registerCreatorComponent() {
                     stage = mount(this.$refs.viewport, () => {
                         this.ready = false;
                         this.failed = true;
-                    });
+                    }, (id, status) => { this.assetStates = { ...this.assetStates, [id]: status }; });
                     this.ready = true;
                 } catch {
                     this.failed = true;
@@ -1510,7 +1541,7 @@ export function registerCreatorComponent() {
             },
             refresh() {
                 if (this.ready) {
-                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.sand?.url, this.scene?.light ?? 'auto');
+                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.sand?.url, this.scene?.light ?? 'auto', this.scene?.objects ?? [], this.bundle?.assets ?? {});
                 }
             },
             get dimensionLabel() {

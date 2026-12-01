@@ -301,3 +301,25 @@ test('po odrzuceniu punktu poza dnem zapis odpowiada wartości widocznej w edyto
     assert.equal(sent.scene_layout.objects[0].x, Number(input.value));
     assert.equal(creator.savedPlan.planId, 7);
 });
+
+
+test('edycja sztuki, usunięcie i cofnięcie zachowują ilość i układ po odświeżeniu', async () => {
+    storage.set(key, JSON.stringify(oldDraft));
+    const creator = await open();
+    const stage = stageFor(creator);
+    stage.$refs = {};
+    stage.$nextTick = () => {};
+    const [first, second] = creator.sceneLayout.objects;
+    stage.selectedId = first.instanceId;
+    stage.setAnchor('rotationDeg', { valueAsNumber: 90 });
+    stage.selectedId = second.instanceId;
+    stage.removeAnchor();
+    assert.equal(stage.items[0].qty, 1);
+    assert.equal(stage.sceneLayout.objects.length, 1);
+    stage.restoreEdit(stage.historyPast, stage.historyFuture);
+    assert.equal(stage.items[0].qty, 2);
+    assert.equal(stage.sceneLayout.objects.length, 2);
+    assert.equal(stage.sceneLayout.objects[0].rotationDeg, 90);
+    const refreshed = await open();
+    assert.deepEqual(refreshed.sceneLayout.objects, stage.sceneLayout.objects);
+});

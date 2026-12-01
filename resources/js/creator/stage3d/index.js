@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { cardPosition, dimensions } from './layout.js';
 
 export const stageCardRows = root => root.querySelectorAll('li[data-stage-card]');
 
-export function mount(viewport, onFailure) {
+export function mount(viewport, onFailure, onAsset = () => {}) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     viewport.append(renderer.domElement);
@@ -23,6 +24,43 @@ export function mount(viewport, onFailure) {
     const rim = new THREE.LineBasicMaterial({ color: 0xc6dee0, transparent: true, opacity: 0.65 });
     const tank = new THREE.Group();
     scene.add(tank);
+    const objects3d = new THREE.Group();
+    scene.add(objects3d);
+    const loader = new GLTFLoader();
+    let objectSignature = '';
+    let generation = 0;
+
+    function updateObjects(objects, assets, size) {
+        const signature = JSON.stringify([objects, assets, size]);
+        if (signature === objectSignature) return;
+        objectSignature = signature;
+        const current = ++generation;
+        objects3d.clear();
+        for (const object of objects) {
+            const asset = object.area === 'decorations' ? assets[object.catalogId]?.glb : object.area === 'flora' ? assets[object.catalogId]?.alpha : null;
+            if (!asset?.url) { onAsset(object.instanceId, 'missing'); continue; }
+            const add = mesh => {
+                if (disposed || generation !== current) return;
+                const bounds = new THREE.Box3().setFromObject(mesh);
+                const extent = bounds.getSize(new THREE.Vector3());
+                const longest = Math.max(extent.x, extent.y, extent.z);
+                if (!longest) return;
+                const scale = size.measured && asset.scaleCm ? asset.scaleCm / Math.max(size.width, size.height, size.depth) / longest : 0.2 / longest;
+                mesh.scale.setScalar(scale);
+                const center = bounds.getCenter(new THREE.Vector3()).multiplyScalar(scale);
+                mesh.position.set((object.x - 0.5) * tank.scale.x - center.x, -0.43 * tank.scale.y - bounds.min.y * scale, (0.5 - object.z) * tank.scale.z - center.z);
+                mesh.rotation.y = -THREE.MathUtils.degToRad(object.rotationDeg);
+                objects3d.add(mesh);
+                onAsset(object.instanceId, 'ready');
+                schedule();
+            };
+            if (object.area === 'decorations') loader.load(asset.url, gltf => add(gltf.scene), undefined, () => onAsset(object.instanceId, 'failed'));
+            else if (asset.url.split('?')[0].endsWith('.webp')) new THREE.TextureLoader().load(asset.url, texture => {
+                texture.colorSpace = THREE.SRGBColorSpace;
+                add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide })));
+            }, undefined, () => onAsset(object.instanceId, 'failed'));
+        }
+    }
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const point = new THREE.Vector3();
     let cylinder;
@@ -141,6 +179,8 @@ export function mount(viewport, onFailure) {
         document.removeEventListener('visibilitychange', visibilityChanged);
         renderer.domElement.removeEventListener('webglcontextlost', lost);
         clearTank();
+        generation++;
+        objects3d.clear();
         sand.map?.dispose();
         for (const material of [sand, water, glass, rim]) material.dispose();
         renderer.dispose();
@@ -148,13 +188,14 @@ export function mount(viewport, onFailure) {
     }
 
     return {
-        update(input, nextView, nextPaused, url, nextLighting) {
+        update(input, nextView, nextPaused, url, nextLighting, objects, assets) {
             const next = dimensions(input);
             if (!tank.children.length || cylinder !== next.cylinder) {
                 cylinder = next.cylinder;
                 buildTank();
             }
             tank.scale.set(next.width, next.height, next.depth).divideScalar(Math.max(next.width, next.height, next.depth));
+            updateObjects(objects, assets, next);
             view = nextView;
             lighting = nextLighting;
             paused = nextPaused;
