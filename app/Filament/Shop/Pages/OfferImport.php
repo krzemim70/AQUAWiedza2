@@ -15,6 +15,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Attributes\Locked;
+use UnitEnum;
 
 class OfferImport extends Page
 {
@@ -22,9 +23,13 @@ class OfferImport extends Page
 
     protected static ?string $slug = 'import-ofert';
 
+    protected static string|UnitEnum|null $navigationGroup = 'Sprzedaż';
+
     protected static ?string $navigationParentItem = 'Oferty';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowUpTray;
+
+    protected static ?int $navigationSort = 3;
 
     protected static string|array $routeMiddleware = 'access:shop_panel';
 

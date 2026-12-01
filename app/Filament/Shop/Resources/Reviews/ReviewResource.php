@@ -9,11 +9,17 @@ use App\Domain\Shops\Models\Review;
 use App\Domain\Shops\Models\Shop;
 use App\Filament\Shop\Resources\Reviews\Pages\ListReviews;
 use App\Models\User;
+use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Resources\Resource;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
 
 class ReviewResource extends Resource
 {
@@ -24,6 +30,12 @@ class ReviewResource extends Resource
     protected static ?string $modelLabel = 'opinia';
 
     protected static ?string $pluralModelLabel = 'Opinie o sklepie';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Analizy i opinie';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;
+
+    protected static ?int $navigationSort = 2;
 
     public static function canViewAny(): bool
     {
@@ -55,11 +67,49 @@ class ReviewResource extends Resource
         return $table
             ->defaultSort('id', 'desc')
             ->columns([
-                TextColumn::make('rating')->label('Ocena (1–5)')->sortable(),
-                TextColumn::make('comment')->label('Komentarz')->placeholder('—')->wrap()
-                    ->state(fn (Review $record) => $record->hidden_reason === null ? $record->comment : null),
-                TextColumn::make('created_at')->label('Dodano')->dateTime()->timezone(config('app.display_timezone'))->sortable(),
-                TextColumn::make('visibility')->label('Widoczność')->state(fn (Review $record) => $record->hidden_reason === null ? 'Widoczna' : 'Ukryta'),
+                TextColumn::make('rating')
+                    ->label('Ocena (1–5)')
+                    ->badge()
+                    ->color(fn (int $state): string => $state >= 4 ? 'success' : ($state === 3 ? 'warning' : 'danger'))
+                    ->sortable(),
+                TextColumn::make('comment')
+                    ->label('Komentarz')
+                    ->placeholder('—')
+                    ->wrap()
+                    ->state(fn (Review $record): ?string => $record->hidden_reason === null ? $record->comment : null),
+                TextColumn::make('visibility')
+                    ->label('Widoczność')
+                    ->badge()
+                    ->state(fn (Review $record): string => $record->hidden_reason === null ? 'Widoczna' : 'Ukryta')
+                    ->color(fn (string $state): string => $state === 'Widoczna' ? 'success' : 'danger')
+                    ->icon(fn (string $state): Heroicon => $state === 'Widoczna' ? Heroicon::OutlinedEye : Heroicon::OutlinedEyeSlash),
+                TextColumn::make('created_at')
+                    ->label('Dodano')
+                    ->dateTime()
+                    ->timezone((string) config('app.display_timezone'))
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                TernaryFilter::make('visible')
+                    ->label('Widoczność')
+                    ->placeholder('Wszystkie')
+                    ->trueLabel('Widoczne')
+                    ->falseLabel('Ukryte')
+                    ->queries(
+                        true: fn (Builder $query) => $query->whereNull('hidden_reason'),
+                        false: fn (Builder $query) => $query->whereNotNull('hidden_reason'),
+                        blank: fn (Builder $query) => $query,
+                    ),
+                SelectFilter::make('rating')
+                    ->label('Ocena')
+                    ->options([
+                        '5' => '5',
+                        '4' => '4',
+                        '3' => '3',
+                        '2' => '2',
+                        '1' => '1',
+                    ]),
             ]);
     }
 
