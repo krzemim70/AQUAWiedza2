@@ -264,7 +264,7 @@ it('handles manual and CSV deliveries idempotently, updates offer price via Pric
     // Import dostawy z CSV (Windows-1250): dopasowanie po EAN i automatyczne założenie nowej pozycji katalogowej i prywatnej
     $csvUtf8 = implode("\n", [
         'kod_ean;id_katalogu;nazwa;wariant;ilosc;cena_zakupu_netto;vat;cena_detaliczna_brutto;data_waznosci;kwarantanna;nr_partii;dokument_pochodzenia',
-        "5909998887776;;; ;5;7,50;8;21,00;;nie;LOT-A;",
+        '5909998887776;;; ;5;7,50;8;21,00;;nie;LOT-A;',
         ";{$secondFauna};Żyworódka z importu;M;8;4,00;8;12,00;;tak;LOT-KW;CITES/2026/09",
         ';;Korzeń Mangrowca;L;3;25,00;23;59,00;2027-01-15;nie;LOT-K;',
     ])."\n";
