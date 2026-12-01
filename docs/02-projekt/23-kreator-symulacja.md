@@ -125,3 +125,9 @@ Opcjonalny plik TSV `baza_dekoracje.txt.php` ma kolejno kolumny `id`, `rodzaj`, 
 | `verified`, `publication`, `modification`, `frame_export` | Redakcja potwierdza weryfikację oraz prawa do publikacji, opracowania i eksportu kadru wartością `true`. |
 
 Import sprawdza cały manifest przed zapisem. Ponowny import tego samego ID i rodzaju aktualizuje wpis. Zmiana pliku lub podpisu zmienia wersję pakietu. Pole `assets` pakietu grupuje pliki według ID rekordu i rodzaju. Metadane są widoczne w szczegółach rekordu w panelu. Karta pokazuje zweryfikowaną miniaturę lub zatwierdzoną kartę alfa WebP z wymaganym podpisem. Gdy oba źródła są niedostępne, pokazuje „Zdjęcie w przygotowaniu”.
+
+### Podgląd sceny 3D
+
+Ustawienie „Kreator: scena 3D (podgląd)” domyślnie jest wyłączone. Włącza dodatkowy kadr na stronie kreatora. Jedna karta reprezentuje jedną wybraną pozycję, a lista podaje liczbę sztuk. Bez wymiarów zbiornik ma podpisane proporcje poglądowe. Niedostępny WebGL pozostawia aktualną listę ze zdjęciami i wymiarami.
+
+Manifest przyjmuje również rodzaj `sand` dla fotografii powierzchni piasku w pliku WebP. Scena korzysta z pierwszego podłoża w kolejności pakietu z taką zatwierdzoną teksturą. Brak pliku pozostawia jednolity materiał.

@@ -32,7 +32,7 @@ class ImportVisualAssets
             }
             $asset = Validator::make($asset, [
                 'id' => ['required', 'string', 'max:64'],
-                'kind' => ['required', Rule::in(['alpha', 'glb'])],
+                'kind' => ['required', Rule::in(['alpha', 'glb', 'sand'])],
                 'path' => ['required', 'string', 'max:512', 'regex:~\Acreator/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:webp|ktx2|glb)\z~'],
                 'scale_cm' => ['nullable', 'numeric', 'gt:0'],
                 'licence' => ['required', Rule::in(['own_photo', 'manufacturer_consent', 'cc0', 'cc_by_4'])],
@@ -47,7 +47,7 @@ class ImportVisualAssets
 
             $path = $asset['path'];
             $isGlb = str_ends_with($path, '.glb');
-            if ($isGlb !== ($asset['kind'] === 'glb') || ($asset['licence'] === 'cc_by_4' && ! $asset['attribution_required'])) {
+            if (($asset['kind'] === 'sand' && ! str_ends_with($path, '.webp')) || $isGlb !== ($asset['kind'] === 'glb') || ($asset['licence'] === 'cc_by_4' && ! $asset['attribution_required'])) {
                 throw new DomainException("Niepoprawny typ pliku lub wymóg atrybucji: $path.");
             }
             $recordId = Record::query()->where('legacy_id', $asset['id'])->whereHas('activeEntry')->value('id');
