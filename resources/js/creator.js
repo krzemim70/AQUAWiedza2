@@ -155,12 +155,7 @@ function draftKey(planId) {
 
 function readStoredDraft(planId) {
     try {
-        const raw = window.localStorage.getItem(draftKey(planId));
-        if (!raw) {
-            return null;
-        }
-
-        return sanitizeDraft(JSON.parse(raw));
+        return window.localStorage.getItem(draftKey(planId));
     } catch {
         return null;
     }
@@ -175,10 +170,10 @@ function writeStoredDraft(planId, snapshot) {
     }
 }
 
-function removeStoredDraft(planId, ...snapshots) {
+function removeStoredDraft(planId, snapshot) {
     try {
         const key = draftKey(planId);
-        if (snapshots.length === 0 || snapshots.includes(window.localStorage.getItem(key))) {
+        if (window.localStorage.getItem(key) === snapshot) {
             window.localStorage.removeItem(key);
         }
     } catch {
@@ -200,6 +195,9 @@ export function aquariumCreator(config = {}) {
         openedPlanId: config.initialPlan?.id ?? null,
         planRevision: config.initialPlan?.revision ?? null,
         draftConflict: false,
+        storedDraftSnapshot: null,
+        draftStorageConflict: false,
+        unsupportedStoredLayout: false,
         loadedDraftBatchId: null,
         draftStatusNote: null,
         clearConfirmOpen: false,
@@ -274,7 +272,15 @@ export function aquariumCreator(config = {}) {
 
         async init() {
             const plan = this.config.initialPlan;
-            const stored = plan?.editable === false || plan?.unsupportedLayout ? null : readStoredDraft(this.openedPlanId);
+            this.storedDraftSnapshot = readStoredDraft(this.openedPlanId);
+            let stored = null;
+            try {
+                stored = sanitizeDraft(JSON.parse(this.storedDraftSnapshot));
+            } catch {
+                // Uszkodzonego szkicu nie można odtworzyć.
+            }
+            this.unsupportedStoredLayout = unsupportedScene(stored?.scene_layout);
+            if (plan?.editable === false || plan?.unsupportedLayout) stored = null;
             this.draftConflict = Boolean(plan && stored && (stored.planRevision === null || stored.planRevision !== this.planRevision));
             const local = this.draftConflict ? null : stored;
             const saved = plan ? sanitizeDraft({
@@ -498,7 +504,22 @@ export function aquariumCreator(config = {}) {
 
         persistNow() {
             if (this.config.initialPlan?.editable === false || this.config.initialPlan?.unsupportedLayout || this.convertedTank) return;
-            writeStoredDraft(this.openedPlanId, this.draftSnapshot());
+            this.persistDraft(this.draftSnapshot());
+        },
+
+        draftChangedInStorage() {
+            if (readStoredDraft(this.openedPlanId) !== this.storedDraftSnapshot) {
+                this.draftStorageConflict = true;
+            }
+            return this.draftStorageConflict;
+        },
+
+        persistDraft(snapshot) {
+            if (this.unsupportedStoredLayout || this.draftChangedInStorage() || !writeStoredDraft(this.openedPlanId, snapshot)) {
+                return false;
+            }
+            this.storedDraftSnapshot = snapshot;
+            return true;
         },
 
         draftSnapshot() {
@@ -536,7 +557,13 @@ export function aquariumCreator(config = {}) {
                 window.clearTimeout(this.saveTimer);
                 this.saveTimer = null;
             }
-            removeStoredDraft(this.openedPlanId);
+            if (this.draftChangedInStorage()) {
+                this.clearConfirmOpen = false;
+                return;
+            }
+            removeStoredDraft(this.openedPlanId, this.storedDraftSnapshot);
+            this.storedDraftSnapshot = null;
+            this.unsupportedStoredLayout = false;
             if (this.openedPlanId !== null) {
                 window.location.reload();
                 return;
@@ -576,7 +603,7 @@ export function aquariumCreator(config = {}) {
         },
 
         get layoutUnsupported() {
-            return Boolean(this.config.initialPlan?.unsupportedLayout || unsupportedScene(this.sceneLayout));
+            return Boolean(this.config.initialPlan?.unsupportedLayout || this.unsupportedStoredLayout || unsupportedScene(this.sceneLayout));
         },
 
         get planReadOnly() {
@@ -1303,7 +1330,6 @@ export function aquariumCreator(config = {}) {
             if (!this.config.savePlanUrl || this.planReadOnly || this.planSaving) {
                 return;
             }
-
             const trimmedName = this.planName.trim();
             if (trimmedName === '') {
                 this.saveError = 'Podaj nazwę planu przed zapisem.';
@@ -1328,7 +1354,9 @@ export function aquariumCreator(config = {}) {
             this.syncScene();
             const draftPlanId = this.openedPlanId;
             const sentDraft = this.draftSnapshot();
-            writeStoredDraft(draftPlanId, sentDraft);
+            this.persistDraft(sentDraft);
+            if (this.draftStorageConflict) return;
+
             this.planSaving = true;
             try {
                 const { ok, data } = await this.postJson(this.config.savePlanUrl, {
@@ -1359,12 +1387,17 @@ export function aquariumCreator(config = {}) {
                 }
 
                 const currentDraft = this.draftSnapshot();
-                const keepDraft = currentDraft !== sentDraft || (!this.extendedStage && this.sceneLayout !== null);
+                const keepDraft = currentDraft !== sentDraft || (this.sceneLayout !== null && data.sceneLayoutSaved !== true);
+                const previousSnapshot = this.storedDraftSnapshot;
+                this.draftChangedInStorage();
                 this.openedPlanId = data.planId;
                 this.planRevision = data.planRevision;
-                const stored = keepDraft && writeStoredDraft(this.openedPlanId, this.draftSnapshot());
-                if (!keepDraft || (stored && draftPlanId !== this.openedPlanId)) {
-                    removeStoredDraft(draftPlanId, sentDraft, currentDraft);
+                const moved = draftPlanId !== this.openedPlanId;
+                if (moved) this.storedDraftSnapshot = null;
+                const stored = keepDraft && this.persistDraft(this.draftSnapshot());
+                if (!this.draftStorageConflict && (!keepDraft || (stored && moved))) {
+                    removeStoredDraft(draftPlanId, previousSnapshot);
+                    if (!moved) this.storedDraftSnapshot = null;
                 }
                 window.clearTimeout(this.saveTimer);
                 this.saveTimer = null;

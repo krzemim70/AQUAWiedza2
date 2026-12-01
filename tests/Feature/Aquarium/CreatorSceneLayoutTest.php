@@ -48,7 +48,8 @@ it('round-trips both decorations and their positions and denies access to anothe
     enableCreatorScene();
     $payload = creatorScenePayload();
     $user = aquarist();
-    $id = $this->actingAs($user)->postJson(route('creator.save-plan'), $payload)->assertOk()->json('planId');
+    $id = $this->actingAs($user)->postJson(route('creator.save-plan'), $payload)->assertOk()
+        ->assertJsonPath('sceneLayoutSaved', true)->json('planId');
     $open = route('creator.show', ['plan' => $id]);
 
     $read = fn () => $this->get($open)->assertOk()->viewData('config')['initialPlan'];
@@ -70,7 +71,8 @@ it('requires both switches and preserves stored layouts while the extension is o
     $payload = creatorScenePayload();
     $this->actingAs(aquarist());
     shopSetting(SettingKey::CreatorExtended, true);
-    $id = $this->postJson(route('creator.save-plan'), $payload)->assertOk()->json('planId');
+    $id = $this->postJson(route('creator.save-plan'), $payload)->assertOk()
+        ->assertJsonPath('sceneLayoutSaved', false)->json('planId');
     $plan = TankPlan::findOrFail($id);
     $open = route('creator.show', ['plan' => $id]);
     $config = $this->get($open)->assertOk()->assertDontSee('Położenie wybranej sztuki')->viewData('config');
@@ -79,18 +81,25 @@ it('requires both switches and preserves stored layouts while the extension is o
     shopSetting(SettingKey::CreatorStage3d, true);
     $this->postJson(route('creator.save-plan'), [
         'replace_plan_id' => $id, 'replace_plan_revision' => $config['initialPlan']['revision'],
-    ] + $payload)->assertOk();
+    ] + $payload)->assertOk()->assertJsonPath('sceneLayoutSaved', true);
     $stored = $plan->refresh()->scene_layout;
+    $opened = $this->get($open)->assertOk()
+        ->assertSee('<li data-stage-card', false)
+        ->assertSee('<li :data-stage-card="!scene"', false)
+        ->viewData('config');
+    expect($opened['stage3d'])->toBeTrue();
+
     $this->travel(2)->seconds();
     shopSetting(SettingKey::CreatorExtended, false);
 
     $config = $this->get($open)->assertOk()->assertDontSee('Położenie wybranej sztuki')->viewData('config');
     expect($config['initialPlan']['scene_layout'])->toBeNull()
         ->and($config['initialPlan']['items'])->toBe($payload['items']);
+    $payload['scene_layout']['objects'][0]['x'] = 0.3;
     $renamed = $this->postJson(route('creator.save-plan'), [
-        'replace_plan_id' => $id, 'replace_plan_revision' => $config['initialPlan']['revision'],
-        'name' => 'Nowa nazwa', 'scene_layout' => [],
-    ] + $payload)->assertOk();
+        'replace_plan_id' => $id, 'replace_plan_revision' => $opened['initialPlan']['revision'],
+        'name' => 'Nowa nazwa',
+    ] + $payload)->assertOk()->assertJsonPath('sceneLayoutSaved', false);
     expect($plan->refresh()->scene_layout)->toBe($stored)->and($plan->name)->toBe('Nowa nazwa');
 
     $this->postJson(route('creator.save-plan'), [

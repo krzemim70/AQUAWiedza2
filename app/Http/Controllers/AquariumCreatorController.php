@@ -243,9 +243,10 @@ class AquariumCreatorController
             isset($validated['ph_band']) ? (string) $validated['ph_band'] : null,
         );
         $lines = $this->toCreatorLines($validated['items'] ?? []);
+        $sceneLayout = $request->input('scene_layout');
 
         try {
-            $plan = $save->handle($user, $planData, $lines, $replacePlanId, $request->input('scene_layout'), $validated['replace_plan_revision'] ?? '');
+            $plan = $save->handle($user, $planData, $lines, $replacePlanId, $sceneLayout, $validated['replace_plan_revision'] ?? null);
         } catch (CreatorPlanConflict) {
             return response()->json([
                 'message' => 'Plan zmienił się od chwili otwarcia. Otwórz aktualny plan przed ponownym zapisem.',
@@ -263,6 +264,7 @@ class AquariumCreatorController
             'planId' => $plan->id,
             'planName' => $plan->name,
             'planRevision' => $plan->creatorRevision(),
+            'sceneLayoutSaved' => is_array($sceneLayout) && $plan->scene_layout == $sceneLayout,
             'planUrl' => route('plans.show', $plan->id),
             'creatorUrl' => route('creator.show', ['plan' => $plan->id]),
             'convertUrl' => route('creator.convert', ['plan' => $plan->id]),

@@ -40,7 +40,7 @@
         <ul class="space-y-2">
             @if ($extendedStage)
                 <template x-for="(object, index) in scene?.objects ?? []" :key="object.instanceId">
-                    <li x-data="{ failedUrl: null }"
+                    <li data-stage-card x-data="{ failedUrl: null }"
                         :data-area="object.area === 'fauna' && sceneRecord(object)?.kind === 'Ryba' ? 'fish' : object.area"
                         :data-zone="sceneRecord(object)?.zone ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
                         <button type="button" class="creator-pill min-h-11" :aria-pressed="selectedId === object.instanceId"
@@ -63,7 +63,7 @@
                 </template>
             @endif
             <template x-for="item in cards" :key="item.area + ':' + item.id">
-                <li :data-area="item.kind === 'Ryba' ? 'fish' : item.area" :data-zone="item.zone ?? ''">
+                <li :data-stage-card="!scene" :data-area="item.kind === 'Ryba' ? 'fish' : item.area" :data-zone="item.zone ?? ''">
                     <span x-text="(item.name ?? item.id) + ' · ' + item.qty + ' szt.'"></span>
                     <span x-show="scene"> · Nierozmieszczone</span>
                     <span x-show="item.area === 'fauna'" x-text="' · Strefa pływania — ' + (bundle?.dicts.zones[item.zone] ?? 'brak danych')"></span>

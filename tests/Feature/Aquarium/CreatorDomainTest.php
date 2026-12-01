@@ -11,6 +11,7 @@ use App\Domain\Aquarium\Actions\SaveCreatorPlan;
 use App\Domain\Aquarium\Actions\SplitShoppingList;
 use App\Domain\Aquarium\Data\CreatorLine;
 use App\Domain\Aquarium\Data\PlanData;
+use App\Domain\Aquarium\Exceptions\CreatorPlanConflict;
 use App\Domain\Aquarium\Models\Equipment;
 use App\Domain\Aquarium\Models\Livestock;
 use App\Domain\Aquarium\Models\TankPlan;
@@ -85,15 +86,17 @@ describe('creator plan saving', function () {
             [new CreatorLine(Area::Fauna, 'FN0001', 1)],
         ))->toThrow(AuthorizationException::class, 'Limit aktywnych planów');
 
-        $replaced = app(SaveCreatorPlan::class)->handle(
-            $tankUser,
-            new PlanData('Kreator po zmianie', 'Ogólne / Towarzyskie', 'small', null, TemperatureBand::Cool->value, PhBand::Acidic->value),
-            [
-                new CreatorLine(Area::Fauna, 'FN0002', 6),
-                new CreatorLine(Area::Care, 'CH0007', 2),
-            ],
-            $plan->id,
-        );
+        $change = new PlanData('Kreator po zmianie', 'Ogólne / Towarzyskie', 'small', null, TemperatureBand::Cool->value, PhBand::Acidic->value);
+        $lines = [
+            new CreatorLine(Area::Fauna, 'FN0002', 6),
+            new CreatorLine(Area::Care, 'CH0007', 2),
+        ];
+        $save = app(SaveCreatorPlan::class);
+        $revision = $plan->creatorRevision();
+        expect(fn () => $save->handle($tankUser, $change, $lines, $plan->id))->toThrow(CreatorPlanConflict::class);
+        expect($plan->refresh()->creatorRevision())->toBe($revision);
+
+        $replaced = $save->handle($tankUser, $change, $lines, $plan->id, expectedRevision: $revision);
 
         expect($replaced->id)->toBe($plan->id)
             ->and($replaced->name)->toBe('Kreator po zmianie')
@@ -116,6 +119,7 @@ describe('creator plan saving', function () {
             new PlanData('Po konwersji', 'Ogólne / Towarzyskie', 'small'),
             [new CreatorLine(Area::Fauna, 'FN0001', 1)],
             $plan->id,
+            expectedRevision: $plan->refresh()->creatorRevision(),
         ))->toThrow(ValidationException::class);
     });
 

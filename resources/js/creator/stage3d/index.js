@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { cardPosition, dimensions } from './layout.js';
 
+export const stageCardRows = root => root.querySelectorAll('li[data-stage-card]');
+
 export function mount(viewport, onFailure) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -85,7 +87,7 @@ export function mount(viewport, onFailure) {
         camera.updateProjectionMatrix();
         renderer.render(scene, camera);
 
-        const rows = root.querySelectorAll('li[data-area]');
+        const rows = stageCardRows(root);
         rows.forEach((row, i) => {
             const zone = row.dataset.zone === '' ? null : Number(row.dataset.zone);
             const pos = cardPosition(i, rows.length, row.dataset.area, zone, seconds);
@@ -119,7 +121,7 @@ export function mount(viewport, onFailure) {
     });
     resize.observe(viewport);
     const cards = new MutationObserver(schedule);
-    cards.observe(root.querySelector('ul'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-area', 'data-zone', 'data-x', 'data-z', 'data-rotation'] });
+    cards.observe(root.querySelector('ul'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stage-card', 'data-area', 'data-zone', 'data-x', 'data-z', 'data-rotation'] });
     reduced.addEventListener('change', visibilityChanged);
     document.addEventListener('visibilitychange', visibilityChanged);
     function lost() {

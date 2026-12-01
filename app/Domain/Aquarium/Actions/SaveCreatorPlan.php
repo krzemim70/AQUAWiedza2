@@ -77,7 +77,7 @@ class SaveCreatorPlan
             if (SceneLayout::unsupported($plan?->scene_layout)) {
                 throw ValidationException::withMessages(['scene_layout' => 'Plan ma układ w nieobsługiwanej wersji. Zapis tego planu jest zablokowany.']);
             }
-            if ($plan !== null && $expectedRevision !== null && $plan->creatorRevision() !== $expectedRevision) {
+            if ($plan !== null && $plan->creatorRevision() !== $expectedRevision) {
                 throw new CreatorPlanConflict;
             }
             if ($canEditLayout && $sceneLayout !== null) {

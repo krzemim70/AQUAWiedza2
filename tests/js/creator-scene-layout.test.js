@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { aquariumCreator, registerCreatorComponent } from '../../resources/js/creator.js';
 import { insideFloor } from '../../resources/js/creator/scene-layout.js';
+import { stageCardRows } from '../../resources/js/creator/stage3d/index.js';
 
 const key = 'aikwarium.creator.v1';
 const items = [{ area: 'decorations', id: 'DK0001', qty: 2 }];
@@ -12,6 +13,7 @@ let stageComponent;
 
 beforeEach(() => {
     storage.clear();
+    globalThis.document = {};
     globalThis.window = {
         localStorage: {
             getItem: key => storage.get(key) ?? null,
@@ -22,6 +24,7 @@ beforeEach(() => {
         history: { replaceState: (state, title, url) => { window.location = new URL(url, window.location); } },
         setTimeout,
         clearTimeout,
+        matchMedia: () => ({ matches: false }),
         Alpine: { data: (name, component) => { if (name === 'creatorStage') stageComponent = component; } },
     };
     registerCreatorComponent();
@@ -72,7 +75,7 @@ test('odświeżenie i nowa sesja zachowują współrzędne, prezentację i geome
     let payload;
     creator.postJson = async (url, body) => {
         payload = JSON.parse(JSON.stringify(body));
-        return { ok: true, data: { planId: 7, planRevision: 'pierwsza', creatorUrl: '/kreator-akwarium?plan=7' } };
+        return { ok: true, data: { planId: 7, planRevision: 'pierwsza', sceneLayoutSaved: true, creatorUrl: '/kreator-akwarium?plan=7' } };
     };
     await creator.savePlan();
     assert.deepEqual(payload.scene_layout, refreshed.sceneLayout);
@@ -108,6 +111,72 @@ test('lokalny układ nowszej wersji jest zachowany i blokuje zapis', async () =>
     await creator.savePlan();
     creator.persistNow();
     assert.deepEqual(JSON.parse(storage.get(key)).scene_layout, newer);
+});
+
+test('zmiana kroku przy innej rewizji nie nadpisuje nowszego układu', async () => {
+    const seed = await open();
+    const plan = savedPlan({ name: oldDraft.planName, items, scene_layout: seed.sceneLayout }, 'aktualna');
+    const newer = { version: 2, data: { points: [1, 2] } };
+    const planKey = key + '.plan.7';
+    const snapshot = JSON.stringify({ ...oldDraft, planRevision: 'inna', scene_layout: newer });
+    storage.set(planKey, snapshot);
+
+    const creator = await open({ initialPlan: plan });
+    assert.equal(creator.draftConflict, true);
+    assert.equal(creator.layoutUnsupported, true);
+    creator.$nextTick = () => {};
+    let persist;
+    window.setTimeout = callback => { persist = callback; };
+    creator.goToStep(2);
+    assert.equal(creator.step, 2);
+    persist();
+    assert.equal(storage.get(planKey), snapshot);
+
+    const refreshed = await open({ initialPlan: plan });
+    assert.equal(refreshed.layoutUnsupported, true);
+    const matching = await open({ initialPlan: { ...plan, revision: 'inna' } });
+    assert.deepEqual(matching.sceneLayout, newer);
+});
+
+test('zapis w starszej karcie pozostawia szkic drugiej karty do odtworzenia', async () => {
+    storage.set(key, JSON.stringify(oldDraft));
+    const seed = await open();
+    const plan = savedPlan({ name: oldDraft.planName, items, scene_layout: seed.sceneLayout }, 'pierwsza');
+    const first = await open({ initialPlan: plan, savePlanUrl: '/plany' });
+    const second = await open({ initialPlan: plan });
+    second.sceneLayout.objects[0].x = 0.3;
+    second.persistNow();
+
+    first.sceneLayout.objects[0].x = 0.7;
+    let sent = false;
+    first.postJson = async () => { sent = true; };
+    await first.savePlan();
+    first.persistNow();
+    assert.equal(sent, false);
+    assert.equal(first.draftStorageConflict, true);
+
+    const refreshed = await open({ initialPlan: plan });
+    assert.deepEqual(refreshed.sceneLayout, second.sceneLayout);
+    assert.equal(refreshed.sceneLayout.objects[0].x, 0.3);
+});
+
+test('brak potwierdzenia po wyłączeniu aranżacji zachowuje przesunięcie pod nową rewizją', async () => {
+    storage.set(key, JSON.stringify(oldDraft));
+    const seed = await open();
+    const plan = savedPlan({ name: oldDraft.planName, items, scene_layout: seed.sceneLayout }, 'pierwsza');
+    const creator = await open({ initialPlan: plan, savePlanUrl: '/plany' });
+    creator.sceneLayout.objects[0].x = 0.3;
+    creator.postJson = async (url, payload) => {
+        assert.equal(payload.scene_layout.objects[0].x, 0.3);
+        return { ok: true, data: { planId: 7, planRevision: 'druga', sceneLayoutSaved: false, creatorUrl: '/kreator-akwarium?plan=7' } };
+    };
+    await creator.savePlan();
+    assert.equal(creator.savedPlan.planId, 7);
+
+    const refreshed = await open({ stage3d: false, initialPlan: { ...plan, revision: 'druga', scene_layout: null } });
+    assert.equal(refreshed.draftConflict, false);
+    assert.deepEqual(refreshed.sceneLayout, creator.sceneLayout);
+    assert.equal(refreshed.sceneLayout.objects[0].x, 0.3);
 });
 
 test('wyłączenie rozszerzenia zachowuje układ w szkicu i pomija go w żądaniu zapisu', async () => {
@@ -157,7 +226,7 @@ test('starszy szkic nie zastępuje planu po przesunięciu skały w innej sesji',
         let sent;
         reopened.postJson = async (url, payload) => {
             sent = payload;
-            return { ok: true, data: { planId: 7, planRevision: 'trzecia', creatorUrl: '/kreator-akwarium?plan=7' } };
+            return { ok: true, data: { planId: 7, planRevision: 'trzecia', sceneLayoutSaved: true, creatorUrl: '/kreator-akwarium?plan=7' } };
         };
         await reopened.savePlan();
         assert.equal(sent.replace_plan_revision, 'druga');
@@ -182,7 +251,7 @@ for (const persistDuringRequest of [false, true]) {
         creator.sceneLayout.objects[1].x = 0.7;
         if (persistDuringRequest) creator.persistNow();
         else creator.scheduleSave();
-        complete({ ok: true, data: { planId: 7, planRevision: 'druga', creatorUrl: '/kreator-akwarium?plan=7' } });
+        complete({ ok: true, data: { planId: 7, planRevision: 'druga', sceneLayoutSaved: true, creatorUrl: '/kreator-akwarium?plan=7' } });
         await saving;
 
         assert.notEqual(sent.scene_layout.objects[1].x, 0.7);
@@ -193,13 +262,20 @@ for (const persistDuringRequest of [false, true]) {
     });
 }
 
-test('lista sceny uwzględnia pozostałe ilości obu dekoracji przy jednej kotwicy', async () => {
+test('lista pokazuje obie dekoracje, a renderer pobiera tylko jedną kotwicę', async () => {
     const second = { area: 'decorations', id: 'DK0002', qty: 3 };
     storage.set(key, JSON.stringify({ ...oldDraft, items: [...items, second] }));
     const creator = await open({ sceneAutoAnchors: 1 });
     assert.equal(creator.sceneLayout.objects.length, 1);
     const stage = stageFor(creator);
     assert.deepEqual(stage.cards, [items[0], { ...second, qty: 2 }]);
+    const anchors = stage.scene.objects.map(object => ({ id: object.catalogId, 'data-area': object.area, 'data-stage-card': '' }));
+    const rows = [...anchors, ...stage.cards.map(item => ({ id: item.id, 'data-area': item.area }))];
+    assert.deepEqual(new Set(rows.map(row => row.id)), new Set(['DK0001', 'DK0002']));
+    const root = {
+        querySelectorAll: selector => rows.filter(row => Object.hasOwn(row, selector.slice(3, -1))),
+    };
+    assert.deepEqual(stageCardRows(root), anchors);
 });
 
 test('po odrzuceniu punktu poza dnem zapis odpowiada wartości widocznej w edytorze', async () => {
