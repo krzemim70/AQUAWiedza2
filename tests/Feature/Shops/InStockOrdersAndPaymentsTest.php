@@ -6,6 +6,7 @@ use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Shops\Actions\AcceptShopDpa;
 use App\Domain\Shops\Actions\AdvanceOrder;
+use App\Domain\Shops\Actions\ApproveOrder;
 use App\Domain\Shops\Actions\CancelInStockOrder;
 use App\Domain\Shops\Actions\ChangeCart;
 use App\Domain\Shops\Actions\CloseOrder;
@@ -629,4 +630,77 @@ it('renders cart with default online payment for in-stock offers without dark pa
     expect($intent->refresh()->user_id)->toBeNull()
         ->and(WebhookEvent::where('event_id', 'evt-ui-paid')->sole()->payload)->not->toHaveKey('buyer_email')
         ->and($inStockOrder->refresh()->total_grosze)->toBe(5000);
+});
+
+it('respects auto_expire_paid_ready when expiring overdue ready orders and refunds paid online orders once', function () {
+    Notification::fake();
+    [$shopInStock, $ownerInStock, , $inStockOffer, $stockItem] = inStockBackofficeSetup('5260250274', 'Sklep Odbiór Online', qty: 10, priceGrosze: 2500);
+    [$shopPickup, $ownerPickup, $locPickup] = openShop('7740001454', 'Sklep Odbiór Lada');
+    $pickupOffer = publishedOffer($ownerPickup, $shopPickup, $locPickup, faunaIds(2)[1], qty: 5);
+    $buyer = aquarist();
+
+    // 1. Opłacone zamówienie „Na stanie” w stanie Ready
+    [$paidOrder] = createPaidInStockOrder($buyer, $inStockOffer, 2, 'ready-paid-001');
+    app(AdvanceOrder::class)->handle($ownerInStock, $paidOrder, OrderState::Ready);
+
+    // 2. Zamówienie płatne przy odbiorze w stanie Ready
+    app(ChangeCart::class)->handle($buyer, $pickupOffer->id, 1);
+    $pickupOrder = app(SubmitCart::class)->handle($buyer, 'ready-pickup-001', '+48 600 100 200', livingNoticeAccepted: true)[0];
+    app(ApproveOrder::class)->handle($ownerPickup, $pickupOrder);
+    app(AdvanceOrder::class)->handle($ownerPickup, $pickupOrder, OrderState::Ready);
+
+    expect($paidOrder->refresh()->state)->toBe(OrderState::Ready)
+        ->and($paidOrder->pickup_due_at)->not->toBeNull()
+        ->and($pickupOrder->refresh()->state)->toBe(OrderState::Ready)
+        ->and($pickupOrder->pickup_due_at)->not->toBeNull()
+        ->and($stockItem->refresh()->sellable_qty)->toBe(8)
+        ->and($stockItem->reserved_qty)->toBe(2)
+        ->and($pickupOffer->refresh()->free_qty)->toBe(4)
+        ->and($pickupOffer->reserved_qty)->toBe(1);
+
+    // Po upływie terminu odbioru (domyślnie auto_expire_paid_ready = false) wygasa wyłącznie zamówienie przy odbiorze
+    Carbon::setTestNow(now()->addHours(49));
+    expect(app(ExpireOverdueOrders::class)->handle())->toBe(1);
+
+    expect($pickupOrder->refresh()->state)->toBe(OrderState::Closed)
+        ->and($pickupOrder->cancelled_by_shop)->toBeFalse()
+        ->and($pickupOffer->refresh()->free_qty)->toBe(5)
+        ->and($pickupOffer->reserved_qty)->toBe(0)
+        ->and($paidOrder->refresh()->state)->toBe(OrderState::Ready)
+        ->and($stockItem->refresh()->sellable_qty)->toBe(8)
+        ->and($stockItem->reserved_qty)->toBe(2)
+        ->and(PaymentRefund::where('order_id', $paidOrder->id)->exists())->toBeFalse();
+
+    // Po włączeniu auto_expire_paid_ready = true opłacone zamówienie wygasa ze zwolnieniem rezerwacji i zwrotem 100% bez kary sklepu
+    shopSetting(SettingKey::ShopInStockPolicy, [
+        ...SettingKey::ShopInStockPolicy->default(),
+        'auto_expire_paid_ready' => true,
+    ]);
+
+    expect(app(ExpireOverdueOrders::class)->handle())->toBe(1)
+        ->and(app(ExpireOverdueOrders::class)->handle())->toBe(0);
+
+    $paidOrder->refresh();
+    $stockItem->refresh();
+    $inStockOffer->refresh();
+    $refund = PaymentRefund::where('order_id', $paidOrder->id)->sole();
+
+    expect($paidOrder->state)->toBe(OrderState::Closed)
+        ->and($paidOrder->cancelled_by_shop)->toBeFalse()
+        ->and($paidOrder->refunded_grosze)->toBe(5000)
+        ->and($stockItem->sellable_qty)->toBe(10)
+        ->and($stockItem->reserved_qty)->toBe(0)
+        ->and($inStockOffer->free_qty)->toBe(10)
+        ->and($inStockOffer->reserved_qty)->toBe(0)
+        ->and(Reservation::where('offer_id', $inStockOffer->id)->sole()->state)->toBe('released')
+        ->and($refund->reason_code)->toBe('pickup_expired')
+        ->and($refund->amount_grosze)->toBe(5000)
+        ->and($refund->status)->toBe(PaymentRefund::STATUS_SUCCEEDED);
+
+    $standing = app(EvaluateShopInStockStanding::class)->inspect($shopInStock);
+    expect($standing->paidInStockCount)->toBe(1)
+        ->and($standing->cancelledInStockCount)->toBe(0)
+        ->and($standing->suspended)->toBeFalse();
+
+    Notification::assertSentTo($buyer, OrderNotice::class, fn (OrderNotice $n) => $n->kind === 'expired' && $n->order->id === $paidOrder->id);
 });
