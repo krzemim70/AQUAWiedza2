@@ -11,11 +11,21 @@ use App\Domain\Settings\Settings;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Data\CartLine;
 use App\Domain\Shops\Data\OrderInvoiceData;
+use App\Domain\Shops\EanNumber;
+use App\Domain\Shops\InStockEligibility;
 use App\Domain\Shops\Models\Checkout;
+use App\Domain\Shops\Models\FulfilmentMode;
+use App\Domain\Shops\Models\Offer;
+use App\Domain\Shops\Models\OfferState;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
+use App\Domain\Shops\Models\Reservation;
+use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopTermsVersion;
+use App\Domain\Shops\Models\StockItem;
+use App\Domain\Shops\Models\StockMovement;
+use App\Domain\Shops\Models\StockSource;
 use App\Domain\Shops\Orders;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -24,9 +34,12 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Wysyła cały koszyk atomowo: jedno zamówienie per sklep (nagłówek, pozycje z migawką, kontakt, opcjonalna faktura, historia),
- * naliczenie dziennego limitu i opróżnienie koszyka w jednej transakcji. Klucz ponowienia ze skrótem treści zwraca pierwszy wynik.
- * Bez rezerwacji; ilość może się zmienić do decyzji sklepu.
+ * Wysyła cały koszyk atomowo: jedno zamówienie per sklep w jednej transakcji.
+ * - Dla grup „Na stanie” (`in_stock`): ponowna weryfikacja `InStockEligibility` pod blokadą, natychmiastowa rezerwacja
+ *   stanu (`StockItem` + `Offer` + `Reservation`), stan `Confirmed` z krótkim terminem `payment_due_at`, nadanie `ean13`
+ *   oraz wstrzymanie powiadomienia sklepu do chwili potwierdzenia wpłaty online (`Confirmed → Paid`).
+ * - Dla grup „Do potwierdzenia” (`to_confirm`): stan `New` bez rezerwacji, powiadomienie sklepu o nowym zamówieniu.
+ * Globalny porządek blokad: `User` → `shop_customer_request_days` → `Shop` (asc) → `StockItem` (asc) → `Offer` (asc) → `shop_ean_sequence` → `Location`.
  */
 class SubmitCart
 {
@@ -37,15 +50,21 @@ class SubmitCart
         private Settings $settings,
         private ?PanelAlerts $alerts = null,
         private ?PublicShops $publicShops = null,
+        private ?InStockEligibility $inStock = null,
+        private ?EanNumber $ean = null,
     ) {}
 
-    /** @return list<Order> */
+    /**
+     * @param  array<int, string>  $paymentModesByShop  opcjonalna mapa `shop_id => 'online'|'at_pickup'`
+     * @return list<Order>
+     */
     public function handle(
         User $user,
         string $idempotencyKey,
         string $phone,
         ?OrderInvoiceData $invoice = null,
         bool $livingNoticeAccepted = false,
+        array $paymentModesByShop = [],
     ): array {
         $decision = $this->access->handle($user, Feature::ShopCart);
         $decision->allowed || throw new AuthorizationException($decision->message);
@@ -57,8 +76,8 @@ class SubmitCart
 
         $normalizedInvoice = $this->validateInvoice($invoice);
 
-        return DB::transaction(function () use ($user, $idempotencyKey, $phone, $normalizedInvoice, $livingNoticeAccepted) {
-            // blokada klienta serializuje wysyłki, zmiany koszyka i licznik dzienny
+        return DB::transaction(function () use ($user, $idempotencyKey, $phone, $normalizedInvoice, $livingNoticeAccepted, $paymentModesByShop) {
+            // 1. Blokada klienta serializuje wysyłki, zmiany koszyka i licznik dzienny
             $user = User::lockForUpdate()->findOrFail($user->id);
 
             $done = Checkout::where('user_id', $user->id)->where('idempotency_key', $idempotencyKey)->first();
@@ -121,21 +140,185 @@ class SubmitCart
                 ]);
             }
 
+            /** @var array<int, list<CartLine>> $groups */
             $groups = [];
             foreach ($lines as $line) {
                 $groups[$line->shopId][] = $line;
             }
-            foreach ($groups as $group) {
+            ksort($groups);
+
+            /** @var array<int, FulfilmentMode> $groupModes */
+            $groupModes = [];
+            foreach ($groups as $shopId => $group) {
                 count(array_unique(array_map(fn (CartLine $l) => $l->locationId, $group))) === 1
                     || throw ValidationException::withMessages(['cart' => "{$group[0]->shopName}: pozycje z różnych placówek odbioru. Zamów je osobno."]);
+
+                $hasInStockLine = false;
+                $hasToConfirmLine = false;
+                foreach ($group as $line) {
+                    if ($line->inStock) {
+                        $hasInStockLine = true;
+                    } else {
+                        $hasToConfirmLine = true;
+                    }
+                }
+                if ($hasInStockLine && $hasToConfirmLine) {
+                    throw ValidationException::withMessages([
+                        'cart' => "{$group[0]->shopName}: w jednym sklepie nie można łączyć ofert „Na stanie” z ofertami „Do potwierdzenia”. Złóż je jako osobne zamówienia.",
+                    ]);
+                }
+
+                $groupModes[$shopId] = $hasInStockLine ? FulfilmentMode::InStock : FulfilmentMode::ToConfirm;
             }
 
+            // 2. Blokada licznika dziennego klienta
             $date = now()->timezone(config('app.display_timezone'))->toDateString();
             DB::table('shop_customer_request_days')->insertOrIgnore(['user_id' => $user->id, 'business_date' => $date, 'used_orders' => 0]);
             $used = (int) DB::table('shop_customer_request_days')->where('user_id', $user->id)->where('business_date', $date)->lockForUpdate()->value('used_orders');
             $limit = (int) $this->settings->get(SettingKey::ShopOrders)['daily_orders'];
             if ($used + count($groups) > $limit) {
                 throw ValidationException::withMessages(['cart' => "Dzienny limit zamówień to $limit (wykorzystano $used, w koszyku jest ".count($groups).' sklepów). Pozostało: '.max($limit - $used, 0).'.']);
+            }
+
+            // 3. Blokada wszystkich sklepów rosnąco po id
+            $shopIds = array_keys($groups);
+            $lockedShops = Shop::whereIn('id', $shopIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+            // 4. Dla wszystkich grup „Na stanie”: blokada StockItem (asc) → Offer (asc) przed jakimkolwiek zapisem i EAN
+            $inStockOfferIds = [];
+            foreach ($groups as $shopId => $group) {
+                if ($groupModes[$shopId] === FulfilmentMode::InStock) {
+                    foreach ($group as $l) {
+                        $inStockOfferIds[] = $l->offerId;
+                    }
+                }
+            }
+            $inStockOfferIds = array_values(array_unique($inStockOfferIds));
+            sort($inStockOfferIds);
+
+            /** @var array<int, StockItem> $lockedStockItems */
+            $lockedStockItems = [];
+            /** @var array<int, Offer> $lockedInStockOffers */
+            $lockedInStockOffers = [];
+
+            $now = now();
+            if ($inStockOfferIds !== []) {
+                $stockItemIds = Offer::whereIn('id', $inStockOfferIds)
+                    ->whereNotNull('stock_item_id')
+                    ->pluck('stock_item_id')
+                    ->unique()
+                    ->sort()
+                    ->values()
+                    ->all();
+
+                if ($stockItemIds !== []) {
+                    $lockedStockItems = StockItem::whereIn('id', $stockItemIds)
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->get()
+                        ->keyBy('id')
+                        ->all();
+                }
+
+                $offersCollection = Offer::with('location')
+                    ->whereIn('id', $inStockOfferIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                $eligibility = $this->inStock ?? app(InStockEligibility::class);
+                foreach ($offersCollection as $offer) {
+                    if (isset($lockedShops[$offer->shop_id])) {
+                        $offer->setRelation('shop', $lockedShops[$offer->shop_id]);
+                    }
+                    $lockedInStockOffers[$offer->id] = $offer;
+                }
+
+                $inStockProblems = [];
+                foreach ($groups as $shopId => $group) {
+                    if ($groupModes[$shopId] !== FulfilmentMode::InStock) {
+                        continue;
+                    }
+                    foreach ($group as $l) {
+                        $offer = $lockedInStockOffers[$l->offerId] ?? null;
+                        if ($offer === null) {
+                            $inStockProblems[] = "{$l->name}: oferta nie jest już dostępna.";
+
+                            continue;
+                        }
+                        if ($offer->stock_item_id !== null && ! isset($lockedStockItems[$offer->stock_item_id])) {
+                            $inStockProblems[] = "{$l->name}: powiązanie oferty z magazynem zmieniło się w trakcie wysyłki. Spróbuj ponownie.";
+
+                            continue;
+                        }
+                        $stockItem = $offer->stock_item_id !== null ? $lockedStockItems[$offer->stock_item_id] : null;
+                        $availableQty = $stockItem !== null ? min($offer->free_qty, $stockItem->sellable_qty) : $offer->free_qty;
+
+                        if ($offer->state !== OfferState::Published || $offer->valid_from->gt($now) || $offer->valid_to->lte($now)) {
+                            $inStockProblems[] = "{$l->name}: oferta nie jest już ważna.";
+
+                            continue;
+                        }
+                        if ($offer->price_grosze !== ($l->regularPriceGrosze ?? $l->priceGrosze) || $offer->terms_version !== $l->termsVersion) {
+                            $inStockProblems[] = "{$l->name}: zmieniły się warunki oferty. Odśwież koszyk.";
+
+                            continue;
+                        }
+                        if ($availableQty < $l->qty) {
+                            $inStockProblems[] = "{$l->name}: dostępna ilość to {$availableQty}, zamówiono {$l->qty}.";
+
+                            continue;
+                        }
+                        $decisionInStock = $eligibility->evaluate($offer, at: $now);
+                        if (! $decisionInStock->eligible) {
+                            $inStockProblems[] = "{$l->name}: oferta utraciła status „Na stanie” — odśwież koszyk, aby złożyć ją jako „Do potwierdzenia”.";
+                        }
+                    }
+                }
+
+                if ($inStockProblems !== []) {
+                    throw ValidationException::withMessages(['cart' => $inStockProblems]);
+                }
+            }
+
+            $paymentModeSettings = $this->settings->get(SettingKey::ShopPaymentModes);
+            $allowedToConfirmModes = array_values((array) ($paymentModeSettings['allowed_modes'] ?? ['at_pickup']));
+            $defaultToConfirmMode = PaymentMode::from((string) ($paymentModeSettings['default_mode'] ?? PaymentMode::AtPickup->value));
+            $decisionDueAt = $now->copy()->addHours((int) $this->settings->get(SettingKey::ShopOrderDeadlines)['decision_hours']);
+            $inStockPolicy = $this->settings->get(SettingKey::ShopInStockPolicy);
+            $checkoutPaymentMinutes = (int) ($inStockPolicy['checkout_payment_minutes'] ?? 15);
+            $billing = $this->settings->get(SettingKey::ShopBilling);
+            $customerTermsVersion = (string) $this->settings->get(SettingKey::ConsentVersion);
+            $shopTermsVersion = ShopTermsVersion::currentAt()?->version;
+            $sellers = ($this->publicShops ?? app(PublicShops::class))->sellersByIds($shopIds);
+
+            /** @var array<int, PaymentMode> $resolvedPaymentModes */
+            $resolvedPaymentModes = [];
+            foreach ($groups as $shopId => $group) {
+                $requestedMode = isset($paymentModesByShop[$shopId]) ? (string) $paymentModesByShop[$shopId] : null;
+                if ($groupModes[$shopId] === FulfilmentMode::InStock) {
+                    if ($requestedMode !== null && $requestedMode !== PaymentMode::Online->value) {
+                        throw ValidationException::withMessages([
+                            'payment_modes' => "{$group[0]->shopName}: oferty „Na stanie” wymagają płatności online („Kup i zapłać”).",
+                        ]);
+                    }
+                    $resolvedPaymentModes[$shopId] = PaymentMode::Online;
+                } else {
+                    $modeValue = $requestedMode ?? $defaultToConfirmMode->value;
+                    if (! in_array($modeValue, $allowedToConfirmModes, true)) {
+                        throw ValidationException::withMessages([
+                            'payment_modes' => "{$group[0]->shopName}: wybrany sposób płatności nie jest dostępny dla ofert „Do potwierdzenia”.",
+                        ]);
+                    }
+                    $mode = PaymentMode::from($modeValue);
+                    $shopModel = $lockedShops->get($shopId);
+                    if ($mode === PaymentMode::AtPickup && $shopModel !== null && ! $shopModel->allows_at_pickup) {
+                        throw ValidationException::withMessages([
+                            'payment_modes' => "{$group[0]->shopName}: sklep nie obsługuje płatności przy odbiorze.",
+                        ]);
+                    }
+                    $resolvedPaymentModes[$shopId] = $mode;
+                }
             }
 
             $cartHash = $this->cartHash(
@@ -154,22 +337,19 @@ class SubmitCart
                 'cart_hash' => $cartHash,
                 'business_date' => $date,
                 'orders_count' => count($groups),
-                'submitted_at' => now(),
+                'submitted_at' => $now,
             ]);
 
-            ksort($groups);
             $created = [];
-            $paymentMode = PaymentMode::from($this->settings->get(SettingKey::ShopPaymentModes)['default_mode']);
-            $decisionDueAt = now()->addHours((int) $this->settings->get(SettingKey::ShopOrderDeadlines)['decision_hours']);
-            $billing = $this->settings->get(SettingKey::ShopBilling);
-            $commissionBps = ((bool) ($billing['pilot_free'] ?? true) || $paymentMode === PaymentMode::AtPickup || ! (bool) ($billing['online_commission_enabled'] ?? false))
-                ? 0
-                : (int) ($billing['online_commission_bps'] ?? 0);
-            $customerTermsVersion = (string) $this->settings->get(SettingKey::ConsentVersion);
-            $shopTermsVersion = ShopTermsVersion::currentAt()?->version;
-            $sellers = ($this->publicShops ?? app(PublicShops::class))->sellersByIds(array_keys($groups));
+            /** @var list<Order> $inStockOrdersForEan */
+            $inStockOrdersForEan = [];
 
             foreach ($groups as $shopId => $group) {
+                $fulfilmentMode = $groupModes[$shopId];
+                $paymentMode = $resolvedPaymentModes[$shopId];
+                $commissionBps = ((bool) ($billing['pilot_free'] ?? true) || $paymentMode === PaymentMode::AtPickup || ! (bool) ($billing['online_commission_enabled'] ?? false))
+                    ? 0
+                    : (int) ($billing['online_commission_bps'] ?? 0);
                 $totalGrosze = array_sum(array_map(fn (CartLine $l) => $l->total(), $group));
                 $commissionGrosze = $commissionBps === 0 ? 0 : (int) round($totalGrosze * $commissionBps / 10000);
                 $orderHasNoticeArea = false;
@@ -188,16 +368,21 @@ class SubmitCart
                     'phone' => $seller->contactPhone,
                 ];
 
+                $isInStock = $fulfilmentMode === FulfilmentMode::InStock;
+
                 $order = Order::create([
                     'checkout_id' => $checkout->id,
                     'shop_id' => $shopId,
                     'location_id' => $group[0]->locationId,
                     'user_id' => $user->id,
-                    'state' => OrderState::New,
+                    'state' => $isInStock ? OrderState::Confirmed : OrderState::New,
                     'version' => 1,
                     'total_grosze' => $totalGrosze,
                     'payment_mode' => $paymentMode,
-                    'decision_due_at' => $decisionDueAt,
+                    'fulfilment_mode' => $fulfilmentMode,
+                    'decided_at' => $isInStock ? $now : null,
+                    'decision_due_at' => $isInStock ? null : $decisionDueAt,
+                    'payment_due_at' => $isInStock ? $now->copy()->addMinutes($checkoutPaymentMinutes) : null,
                     'commission_bps' => $commissionBps,
                     'commission_grosze' => $commissionGrosze,
                     'customer_terms_version' => $customerTermsVersion,
@@ -205,25 +390,101 @@ class SubmitCart
                     'withdrawal_notice_version' => $orderHasNoticeArea ? $noticeVersion : null,
                     'seller_snapshot' => $sellerSnapshot,
                 ]);
+
                 foreach ($group as $l) {
-                    $order->items()->create([
-                        'shop_id' => $shopId, 'offer_id' => $l->offerId, 'area' => $l->area, 'legacy_id' => $l->legacyId, 'name' => $l->name,
-                        'variant' => $l->variant, 'price_grosze' => $l->priceGrosze, 'regular_price_grosze' => $l->regularPriceGrosze, 'terms_version' => $l->termsVersion, 'qty' => $l->qty,
+                    $orderItem = $order->items()->create([
+                        'shop_id' => $shopId,
+                        'offer_id' => $l->offerId,
+                        'area' => $l->area,
+                        'legacy_id' => $l->legacyId,
+                        'name' => $l->name,
+                        'variant' => $l->variant,
+                        'price_grosze' => $l->priceGrosze,
+                        'regular_price_grosze' => $l->regularPriceGrosze,
+                        'terms_version' => $l->termsVersion,
+                        'qty' => $l->qty,
+                        'qty_confirmed' => $isInStock ? $l->qty : null,
                     ]);
+
+                    if ($isInStock) {
+                        $offer = $lockedInStockOffers[$l->offerId];
+                        $stockItem = $offer->stock_item_id !== null ? $lockedStockItems[$offer->stock_item_id] : null;
+                        if ($stockItem !== null) {
+                            $stockItem->forceFill([
+                                'sellable_qty' => $stockItem->sellable_qty - $l->qty,
+                                'reserved_qty' => $stockItem->reserved_qty + $l->qty,
+                                'version' => $stockItem->version + 1,
+                            ])->save();
+                            $offer->forceFill([
+                                'free_qty' => $stockItem->sellable_qty,
+                                'reserved_qty' => $stockItem->reserved_qty,
+                                'stock_source' => StockSource::Backoffice,
+                                'stock_synced_at' => $now,
+                                'version' => $offer->version + 1,
+                            ])->save();
+                        } else {
+                            $offer->forceFill([
+                                'free_qty' => $offer->free_qty - $l->qty,
+                                'reserved_qty' => $offer->reserved_qty + $l->qty,
+                                'version' => $offer->version + 1,
+                            ])->save();
+                        }
+
+                        StockMovement::create([
+                            'shop_id' => $offer->shop_id,
+                            'offer_id' => $offer->id,
+                            'stock_item_id' => $stockItem?->id,
+                            'kind' => 'reserve',
+                            'delta_free' => -$l->qty,
+                            'delta_reserved' => $l->qty,
+                            'delta_quarantine' => 0,
+                            'free_after' => $offer->free_qty,
+                            'reserved_after' => $offer->reserved_qty,
+                            'quarantine_after' => $stockItem?->quarantine_qty,
+                            'actor_id' => $user->id,
+                            'reason' => "Zamówienie Na stanie #{$order->id}",
+                            'occurred_at' => $now,
+                        ]);
+
+                        Reservation::create([
+                            'order_item_id' => $orderItem->id,
+                            'shop_id' => $offer->shop_id,
+                            'offer_id' => $offer->id,
+                            'qty' => $l->qty,
+                            'state' => 'held',
+                            'held_at' => $now,
+                        ]);
+                    }
                 }
+
                 $order->contact()->create(['nick' => $user->name, 'email' => $user->email, 'phone' => $phone]);
                 if ($normalizedInvoice !== null) {
                     $order->invoice()->create([
                         'buyer_nip' => $normalizedInvoice['buyer_nip'],
                         'company_name' => $normalizedInvoice['company_name'],
                         'address' => $normalizedInvoice['address'],
-                        'created_at' => now(),
+                        'created_at' => $now,
                     ]);
                 }
-                $this->orders->event($order, null, $user);
-                $this->orders->notify($order, 'submitted');
-                ($this->alerts ?? app(PanelAlerts::class))->orderSubmitted($order->shop_id, $order->id);
+
+                if ($isInStock) {
+                    $this->orders->event($order, null, $user, 'Zamówienie „Na stanie” — rezerwacja do czasu opłacenia');
+                    $inStockOrdersForEan[] = $order;
+                } else {
+                    $this->orders->event($order, null, $user);
+                    $this->orders->notify($order, 'submitted');
+                    ($this->alerts ?? app(PanelAlerts::class))->orderSubmitted($order->shop_id, $order->id);
+                }
+
                 $created[] = $order;
+            }
+
+            // 5. Na końcu porządku blokad (`shop_ean_sequence` → `Location`): nadanie numerów EAN-13 dla zamówień „Na stanie”
+            if ($inStockOrdersForEan !== []) {
+                $ean = $this->ean ?? app(EanNumber::class);
+                foreach ($inStockOrdersForEan as $order) {
+                    $order->forceFill(['ean13' => $ean->next($order->location)])->save();
+                }
             }
 
             DB::table('shop_customer_request_days')->where('user_id', $user->id)->where('business_date', $date)->update(['used_orders' => $used + count($groups)]);

@@ -4,7 +4,10 @@ namespace App\Domain\Shops\Actions;
 
 use App\Domain\Shops\Models\Checkout;
 use App\Domain\Shops\Models\Order;
+use App\Domain\Shops\Models\PaymentAllocation;
+use App\Domain\Shops\Models\PaymentIntent;
 use App\Domain\Shops\Models\Review;
+use App\Domain\Shops\Models\WebhookEvent;
 use App\Domain\Shops\Orders;
 use Illuminate\Support\Facades\DB;
 
@@ -35,9 +38,16 @@ class PseudonymizeOrders
                 $order->events()->where('actor_id', $order->user_id)->update(['actor_id' => null]);
                 // Opinia pozostaje przypisana do konta na potrzeby eksportu i usunięcia danych.
                 Review::where('order_id', $id)->update(['order_id' => null]);
-                $order->forceFill(['user_id' => null, 'note' => null, 'adjustment_reason' => null, 'pseudonymized_at' => now()]);
+                $order->forceFill([
+                    'user_id' => null,
+                    'note' => null,
+                    'adjustment_reason' => null,
+                    'pickup_code_encrypted' => null,
+                    'pseudonymized_at' => now(),
+                ]);
                 $order->version++;
                 $order->save();
+                $this->scrubPaymentWebhookPiiForOrder($id);
                 $this->orders->event($order, $order->state, null, 'Pseudonimizacja danych klienta');
                 $count++;
             });
@@ -50,6 +60,42 @@ class PseudonymizeOrders
         }
         $checkouts->whereDoesntHave('orders', fn ($q) => $q->whereNull('pseudonymized_at'))->update(['user_id' => null]);
 
+        // intencje płatności odłączamy od konta po pseudonimizacji powiązanych zamówień (kwoty i identyfikatory zostają pod księgowość/DAC7)
+        $intents = PaymentIntent::whereNotNull('user_id');
+        if ($userId !== null) {
+            $intents->where('user_id', $userId);
+        }
+        $intents->whereDoesntHave('allocations.order', fn ($q) => $q->whereNull('pseudonymized_at'))
+            ->update(['user_id' => null]);
+
         return $count;
+    }
+
+    private function scrubPaymentWebhookPiiForOrder(int $orderId): void
+    {
+        $txIds = PaymentIntent::query()
+            ->whereIn('id', PaymentAllocation::where('order_id', $orderId)->pluck('payment_intent_id'))
+            ->whereNotNull('provider_tx_id')
+            ->pluck('provider_tx_id')
+            ->all();
+
+        if ($txIds === []) {
+            return;
+        }
+
+        $piiKeys = ['buyer_email', 'payer_email', 'payer_name', 'payer_phone', 'customer_email', 'customer_name'];
+        foreach (WebhookEvent::whereIn('provider_tx_id', $txIds)->get() as $event) {
+            $payload = $event->payload;
+            $changed = false;
+            foreach ($piiKeys as $key) {
+                if (array_key_exists($key, $payload)) {
+                    unset($payload[$key]);
+                    $changed = true;
+                }
+            }
+            if ($changed) {
+                $event->forceFill(['payload' => $payload])->save();
+            }
+        }
     }
 }

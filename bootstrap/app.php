@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->authenticateSessions();
         $middleware->web(append: RequireActiveSession::class);
         $middleware->alias(['access' => RequireAccess::class, 'consents' => RequireConsents::class]);
+        $middleware->validateCsrfTokens(except: ['webhooki/platnosci/*']);
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->homePath() ?? '/');
     })
     ->withExceptions(function (Exceptions $exceptions): void {

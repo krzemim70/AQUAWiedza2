@@ -25,6 +25,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $in_stock_suspended_at
  * @property string|null $in_stock_suspension_reason
  * @property Carbon|null $in_stock_restored_at
+ * @property bool $allows_at_pickup
+ * @property string|null $online_timing_override
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -42,6 +44,10 @@ use Illuminate\Support\Carbon;
 ])]
 class Shop extends Model
 {
+    protected $attributes = [
+        'allows_at_pickup' => true,
+    ];
+
     protected function casts(): array
     {
         return [
@@ -52,6 +58,7 @@ class Shop extends Model
             'plan_ends_at' => 'datetime:Y-m-d H:i:s.u',
             'in_stock_suspended_at' => 'datetime:Y-m-d H:i:s.u',
             'in_stock_restored_at' => 'datetime:Y-m-d H:i:s.u',
+            'allows_at_pickup' => 'boolean',
         ];
     }
 
@@ -119,5 +126,17 @@ class Shop extends Model
     public function stockLosses(): HasMany
     {
         return $this->hasMany(StockLoss::class)->latest('occurred_at');
+    }
+
+    /** @return HasMany<MerchantAccount, $this> */
+    public function merchantAccounts(): HasMany
+    {
+        return $this->hasMany(MerchantAccount::class);
+    }
+
+    /** @return HasMany<Order, $this> */
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
     }
 }

@@ -27,6 +27,7 @@
 
     <x-card class="mb-6">
         <h2>{{ $order->state->label() }}</h2>
+        <p><strong>Tryb oferty:</strong> {{ $order->fulfilment_mode->label() }}.</p>
         @if ($isAtPickup)
             <p><strong>Płatność w sklepie przy odbiorze osobistym</strong> (gotówką lub kartą przy wydaniu towaru).</p>
         @else
@@ -46,9 +47,26 @@
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Confirmed)
             @if ($isAtPickup)
                 <p>Zamówienie potwierdzone i zarezerwowane przez sklep. Poczekaj na informację o gotowości do odbioru — zapłacisz na miejscu przy odbiorze osobistym.</p>
+            @elseif ($order->isInStock())
+                <p>Towar został zarezerwowany w magazynie sklepu. Dokończ płatność online, aby sklep rozpoczął kompletację zamówienia.</p>
+                @if ($order->payment_due_at)
+                    <p>Termin opłacenia: <strong>{{ $order->payment_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong> (po upływie terminu rezerwacja zostanie zwolniona).</p>
+                @endif
+                <div class="my-4 flex flex-wrap gap-3">
+                    <form method="POST" action="{{ route('orders.pay', $order->id) }}">
+                        @csrf
+                        <x-button type="submit">Opłać zamówienie online</x-button>
+                    </form>
+                    <form method="POST" action="{{ route('orders.close', $order->id) }}">
+                        @csrf
+                        <x-button type="submit" variant="secondary">Rezygnuję z zamówienia</x-button>
+                    </form>
+                </div>
             @else
                 <p>Zamówienie potwierdzone. Zapłać przelewem poza platformą i odbierz towar osobiście.</p>
             @endif
+        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Paid)
+            <p>Zamówienie zostało opłacone online ({{ number_format($order->paid_grosze / 100, 2, ',', ' ') }} zł). Sklep przygotuje towar do odbioru osobistego.</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Preparing)
             <p>Sklep przygotowuje Twoje zamówienie do odbioru osobistego.</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Ready)
@@ -56,10 +74,20 @@
             @if ($order->pickup_due_at)
                 <p>Termin odbioru: <strong>{{ $order->pickup_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong>.</p>
             @endif
+            @if (! $isAtPickup && $order->pickup_code_encrypted !== null)
+                <p>Twój 6-cyfrowy kod odbioru (podaj sprzedawcy przy ladzie): <strong id="pickup-code">{{ $order->pickup_code_encrypted }}</strong></p>
+            @endif
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::PickedUp)
             <p>Zamówienie zostało odebrane w sklepie.</p>
-        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Closed && $order->note)
-            <p>Powód zamknięcia: {{ $order->note }}</p>
+        @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Closed)
+            @if ($order->note)
+                <p>Powód zamknięcia: {{ $order->note }}</p>
+            @endif
+            @if ($order->refunded_grosze > 0)
+                <p>Zwrócona kwota: <strong>{{ number_format($order->refunded_grosze / 100, 2, ',', ' ') }} zł</strong>.</p>
+            @elseif ($order->refunds->isNotEmpty())
+                <p>Zlecono automatyczny zwrot: <strong>{{ number_format($order->refunds->sum('amount_grosze') / 100, 2, ',', ' ') }} zł</strong>.</p>
+            @endif
         @endif
 
         @if ($order->ean13 && $order->state !== \App\Domain\Shops\Models\OrderState::Rejected)

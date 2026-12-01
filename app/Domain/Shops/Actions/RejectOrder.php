@@ -28,6 +28,9 @@ class RejectOrder
             $order = $this->orders->lock($order);
             $this->access->authorizeMember($actor, $order->shop_id);
 
+            if ($order->isInStock()) {
+                throw ValidationException::withMessages(['order' => 'Zamówienie „Na stanie” jest wiążące i nie podlega odrzuceniu.']);
+            }
             if ($order->state === OrderState::Rejected) {
                 return $order;
             }
