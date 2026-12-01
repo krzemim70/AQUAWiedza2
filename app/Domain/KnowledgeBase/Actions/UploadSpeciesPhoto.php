@@ -4,18 +4,28 @@ namespace App\Domain\KnowledgeBase\Actions;
 
 use App\Domain\KnowledgeBase\Data\UploadSpeciesPhotoData;
 use App\Domain\KnowledgeBase\Models\Photo;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 /** Zapisuje nowe zdjęcie gatunku na podstawie wgranego pliku; historia wcześniejszych zdjęć pozostaje nienaruszona. */
 class UploadSpeciesPhoto
 {
-    public function __construct(private SavePhoto $save) {}
+    public function __construct(
+        private SavePhoto $save,
+        private ?Settings $settings = null,
+    ) {}
 
     public function handle(UploadSpeciesPhotoData $data): Photo
     {
-        Gate::forUser($data->actor)->authorize('manage-knowledge');
+        if ($data->shopSubmission !== null) {
+            Gate::forUser($data->actor)->authorize('submitByShop', [Photo::class, $data->shopSubmission->shopId]);
+        } else {
+            Gate::forUser($data->actor)->authorize('manage-knowledge');
+        }
 
         $author = self::normalize($data->author);
         $licence = self::normalize($data->licence);
@@ -38,15 +48,26 @@ class UploadSpeciesPhoto
             'licence.required' => 'Podaj licencję dla zdjęcia zweryfikowanego.',
         ])->validate();
 
+        $disk = Storage::disk('public');
+        if ($disk->exists($data->filePath)) {
+            $rawMaxMb = ($this->settings ?? app(Settings::class))->get(SettingKey::SpeciesPhotoMaxMb);
+            $maxMb = is_numeric($rawMaxMb) ? max(1, (int) $rawMaxMb) : 12;
+            if ($disk->size($data->filePath) > $maxMb * 1024 * 1024) {
+                throw ValidationException::withMessages([
+                    'file_path' => ['Plik jest za duży.'],
+                ]);
+            }
+        }
+
         return $this->save->handle($data->actor, $data->record, [
             'file_path' => $data->filePath,
-            'url' => Storage::disk('public')->url($data->filePath),
+            'url' => $disk->url($data->filePath),
             'source_url' => $sourceUrl,
             'author' => $author,
             'licence' => $licence,
             'verified' => ! $data->isTest,
             'is_test' => $data->isTest,
-        ]);
+        ], shopSubmission: $data->shopSubmission);
     }
 
     private static function normalize(?string $value): ?string

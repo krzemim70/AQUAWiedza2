@@ -146,6 +146,12 @@ class ApplyOfferImport
             }
         }
 
+        if ($offer !== null && $offer->isManagedByBackoffice() && $offer->free_qty !== $data->freeQty) {
+            throw ValidationException::withMessages([
+                'qty' => 'Ilością oferty powiązanej z magazynem zarządza moduł magazynu — import CSV nie może jej nadpisać.',
+            ]);
+        }
+
         if ($offer === null || ImportRow::changesTerms($offer, $data)) {
             $offer = $this->save->handle($actor, $shop, $data, $offer);
         }

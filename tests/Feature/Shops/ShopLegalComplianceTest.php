@@ -113,6 +113,7 @@ it('requires prohibited species declaration and shop terms on registration and c
     Filament::setCurrentPanel('admin');
     $this->actingAs($admin, 'admin');
     Livewire::test(ListShopApplications::class)
+        ->tap(fn ($c) => showAllTableColumns($c))
         ->assertCanSeeTableRecords([$application])
         ->assertSee('Oświadczenie NIP/IGO');
 

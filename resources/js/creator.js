@@ -318,8 +318,19 @@ function aquariumCreator(config = {}) {
                 this.bundle = data;
 
                 const index = {};
+                const searchFields = {
+                    fauna: (rec) => [rec.name, rec.latin, rec.id],
+                    flora: (rec) => [rec.name, rec.latin, rec.id],
+                    equipment: (rec) => [rec.name, rec.producer, rec.brand, rec.kind, rec.id],
+                    care: (rec) => [rec.name, rec.producer, rec.brand, rec.taskKind, rec.domain, rec.id],
+                    decorations: (rec) => [rec.name, rec.kind, rec.id],
+                };
                 for (const area of Object.keys(AREA_LABELS)) {
+                    const fieldsFor = searchFields[area];
                     for (const rec of data[area] ?? []) {
+                        if (!rec.search && fieldsFor) {
+                            rec.search = foldText(fieldsFor(rec).filter(Boolean).join(' '));
+                        }
                         index[`${area}:${rec.id}`] = rec;
                     }
                 }
@@ -935,11 +946,14 @@ function aquariumCreator(config = {}) {
 
         cardPhoto(item, failedUrls) {
             if (item.thumb && !item.thumbIsTest && !failedUrls.includes(item.thumb)) {
-                return { url: item.thumb };
+                return { url: item.thumb, isTest: false, shopName: item.thumbShopName ?? null };
             }
             const alpha = this.bundle?.assets?.[item.id]?.alpha;
             if (alpha?.url.split('?')[0].endsWith('.webp') && !failedUrls.includes(alpha.url)) {
                 return alpha;
+            }
+            if (item.thumb && item.thumbIsTest && !failedUrls.includes(item.thumb)) {
+                return { url: item.thumb, isTest: true, shopName: item.thumbShopName ?? null };
             }
 
             return null;

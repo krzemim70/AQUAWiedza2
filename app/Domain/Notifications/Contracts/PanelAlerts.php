@@ -15,4 +15,8 @@ interface PanelAlerts
      * @param  array<string, int>  $counts
      */
     public function offerImportFinished(int $shopId, int $batchId, string $state, array $counts): void;
+
+    public function shopPhotoApproved(int $shopId, int $photoId, string $recordLabel): void;
+
+    public function shopPhotoRejected(int $shopId, int $photoId, string $recordLabel, string $reason): void;
 }

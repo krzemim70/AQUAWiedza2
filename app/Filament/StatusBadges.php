@@ -2,6 +2,7 @@
 
 namespace App\Filament;
 
+use App\Domain\Campaigns\Models\CampaignState;
 use App\Domain\IdentityAccess\Models\Tier;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\RecordSpecStatus;
@@ -42,6 +43,11 @@ final class StatusBadges
                 RecordSpecStatus::Draft => 'warning',
                 RecordSpecStatus::Verified => 'success',
                 RecordSpecStatus::Disabled => 'danger',
+            },
+            $state instanceof CampaignState => match ($state) {
+                CampaignState::Draft => 'gray',
+                CampaignState::Published => 'success',
+                CampaignState::Ended => 'danger',
             },
             $state instanceof Area => match ($state) {
                 Area::Fauna => 'info',
@@ -90,6 +96,11 @@ final class StatusBadges
                 RecordSpecStatus::Draft => Heroicon::OutlinedClock,
                 RecordSpecStatus::Verified => Heroicon::OutlinedCheckBadge,
                 RecordSpecStatus::Disabled => Heroicon::OutlinedExclamationTriangle,
+            },
+            $state instanceof CampaignState => match ($state) {
+                CampaignState::Draft => Heroicon::OutlinedPencilSquare,
+                CampaignState::Published => Heroicon::OutlinedMegaphone,
+                CampaignState::Ended => Heroicon::OutlinedNoSymbol,
             },
             $state instanceof Area => match ($state) {
                 Area::Fauna => Heroicon::OutlinedHeart,

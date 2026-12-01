@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $id
  * @property int|null $user_id
  * @property string $idempotency_key
+ * @property string|null $cart_hash
  */
 #[Table('shop_checkouts')]
 class Checkout extends Model

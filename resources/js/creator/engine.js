@@ -892,6 +892,10 @@ export function checkCompatibility(bundle, tankContext, selectedItems, candidate
     };
 }
 
+function floraSearchText(item) {
+    return item.search ?? fold([item.name, item.latin, item.id].filter(Boolean).join(' '));
+}
+
 /**
  * 4. Filtrowanie flory dla pasma i typu zbiornika oraz opcjonalnych filtrów użytkownika.
  */
@@ -933,7 +937,7 @@ export function filterFlora(bundle, tankContext, filters = {}) {
         if (co2Idx !== null && item.co2 !== co2Idx) {
             return false;
         }
-        if (query !== '' && !(item.search ?? '').includes(query)) {
+        if (query !== '' && !floraSearchText(item).includes(query)) {
             return false;
         }
 

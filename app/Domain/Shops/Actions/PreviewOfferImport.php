@@ -99,6 +99,9 @@ class PreviewOfferImport
                 if ($offer !== null && $offer->variant_key !== $key) {
                     $errors[] = 'Wariant koliduje z istniejącym wariantem tej placówki.';
                 }
+                if ($qty !== null && $offer !== null && $offer->isManagedByBackoffice() && $qty !== $offer->free_qty) {
+                    $errors[] = 'Ilością oferty powiązanej z magazynem zarządza moduł magazynu — import CSV nie może jej nadpisać.';
+                }
                 if ($qty !== null && $offer !== null && $qty !== $offer->free_qty && $qty + $offer->reserved_qty > $bounds['max_qty']) {
                     $errors[] = "Dostępna i zarezerwowana ilość razem przekraczają limit {$bounds['max_qty']}.";
                 }

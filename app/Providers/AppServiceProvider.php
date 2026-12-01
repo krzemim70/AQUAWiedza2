@@ -8,7 +8,9 @@ use App\Domain\Aquarium\NullLowStockNotifier;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\LegacyAwareHasher;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\RecordSpec;
+use App\Domain\KnowledgeBase\Policies\PhotoPolicy;
 use App\Domain\KnowledgeBase\Policies\RecordSpecPolicy;
 use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Notifications\Contracts\PushTransport;
@@ -17,6 +19,8 @@ use App\Domain\Settings\SettingChanged;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\EvaluateShop;
+use App\Domain\Shops\Contracts\MerchantVerification;
+use App\Domain\Shops\DatabaseMerchantVerification;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
 use App\Filament\Notifications\FilamentPanelAlerts;
@@ -36,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PushTransport::class, WebPushTransport::class);
         $this->app->bind(LowStockNotifier::class, NullLowStockNotifier::class);
         $this->app->bind(PanelAlerts::class, FilamentPanelAlerts::class);
+        $this->app->bind(MerchantVerification::class, DatabaseMerchantVerification::class);
     }
 
     public function boot(): void
@@ -50,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-settings', $admin);
         Gate::define('manage-users', $admin);
         Gate::define('manage-knowledge', $admin);
+        Gate::policy(Photo::class, PhotoPolicy::class);
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
 
         $bundleKeys = [

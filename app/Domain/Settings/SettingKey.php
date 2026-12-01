@@ -91,12 +91,16 @@ enum SettingKey: string
     case CreatorGuestOffers = 'advisor.creator.guest_offers';
     case CatalogSpecSources = 'knowledge_base.spec.source_kinds';
     case ShowTestPhotos = 'knowledge_base.photos.show_test';
+    case SpeciesPhotoMaxMb = 'knowledge_base.photos.max_mb';
+    case ShopPhotosRequireApproval = 'knowledge_base.photos.shop_requires_approval';
     case SeoSitemapSections = 'seo.sitemap.sections';
     case ShopOrderDeadlines = 'shops.orders.deadlines';
     case ShopPaymentModes = 'shops.payments.modes';
     case ShopBilling = 'shops.billing';
     case ShopWithdrawalNotice = 'shops.orders.withdrawal_notice';
     case ShopTermsNoticeDays = 'shops.terms.min_notice_days';
+    case ShopInStockPolicy = 'shops.in_stock.policy';
+    case ShopDpaTerms = 'shops.dpa.terms';
 
     public function default(): mixed
     {
@@ -431,6 +435,18 @@ enum SettingKey: string
                 'Pokazuj zdjęcia testowe na stronach publicznych (przed startem produkcyjnym wyłączyć)',
                 $knowledgeBase,
             ],
+            self::SpeciesPhotoMaxMb => [
+                12,
+                ['value' => self::int(1, 1024)],
+                'Zdjęcia gatunków: maks. rozmiar (MB)',
+                $knowledgeBase,
+            ],
+            self::ShopPhotosRequireApproval => [
+                false,
+                $bool,
+                'Zdjęcia od sklepów wymagają zatwierdzenia',
+                $knowledgeBase,
+            ],
             self::SeoSitemapSections => [
                 ['static' => true, 'pages' => true, 'promotions' => true, 'fauna' => true, 'flora' => true, 'equipment' => true, 'care' => true],
                 self::obj(array_fill_keys(
@@ -469,16 +485,49 @@ enum SettingKey: string
                     'subscription_period_days' => 30,
                     'online_commission_enabled' => false,
                     'online_commission_bps' => 0,
+                    'trial_days' => 60,
+                    'grace_days' => 14,
+                    'export_only_days' => 90,
+                    'plans' => [
+                        [
+                            'code' => 'showcase',
+                            'name' => 'Wizytówka i Rezerwacje',
+                            'monthly_grosze' => 2900,
+                            'offer_limit' => 500,
+                            'online_commission_bps' => 400,
+                            'backoffice_enabled' => false,
+                        ],
+                        [
+                            'code' => 'backoffice',
+                            'name' => 'Sklep i Magazyn',
+                            'monthly_grosze' => 5900,
+                            'offer_limit' => 2000,
+                            'online_commission_bps' => 250,
+                            'backoffice_enabled' => true,
+                        ],
+                    ],
                 ],
-                self::obj([
-                    'pilot_free' => ['present', 'boolean'],
-                    'subscription_enabled' => ['present', 'boolean'],
-                    'subscription_monthly_grosze' => self::int(0, 100000000),
-                    'subscription_period_days' => self::int(1, 365),
-                    'online_commission_enabled' => ['present', 'boolean'],
-                    'online_commission_bps' => self::int(0, 5000),
-                ]),
-                'Rozliczenia sklepów: pilot bez opłat, abonament i prowizja online', $shops,
+                [
+                    ...self::obj([
+                        'pilot_free' => ['present', 'boolean'],
+                        'subscription_enabled' => ['present', 'boolean'],
+                        'subscription_monthly_grosze' => self::int(0, 100000000),
+                        'subscription_period_days' => self::int(1, 365),
+                        'online_commission_enabled' => ['present', 'boolean'],
+                        'online_commission_bps' => self::int(0, 5000),
+                        'trial_days' => self::int(0, 365),
+                        'grace_days' => self::int(0, 365),
+                        'export_only_days' => self::int(0, 3650),
+                        'plans' => ['required', 'array', 'min:1'],
+                    ]),
+                    'value.plans.*.code' => ['required', 'string', 'max:32', 'regex:/^[a-z0-9_-]+$/', 'distinct'],
+                    'value.plans.*.name' => ['required', 'string', 'max:100'],
+                    'value.plans.*.monthly_grosze' => self::int(0, 100000000),
+                    'value.plans.*.offer_limit' => self::int(1, 100000),
+                    'value.plans.*.online_commission_bps' => self::int(0, 5000),
+                    'value.plans.*.backoffice_enabled' => ['present', 'boolean'],
+                ],
+                'Rozliczenia sklepów: pilot bez opłat, plany, okres próbny, karencja i prowizja online', $shops,
             ],
             self::ShopWithdrawalNotice => [
                 [
@@ -500,6 +549,62 @@ enum SettingKey: string
                 15,
                 ['value' => self::int(15, 365)],
                 'Regulamin dla sklepów: minimalne wyprzedzenie zmian P2B (dni)', $shops,
+            ],
+            self::ShopInStockPolicy => [
+                [
+                    'integration_freshness_minutes' => 15,
+                    'checkout_payment_minutes' => 15,
+                    'paid_pickup_hours' => 48,
+                    'auto_expire_paid_ready' => false,
+                    'payout_hold_until_pickup' => false,
+                    'allow_shop_disable_at_pickup' => true,
+                    'cancel_rate_window_days' => 30,
+                    'cancel_rate_max_bps' => 500,
+                    'cancel_rate_min_orders' => 10,
+                ],
+                self::obj([
+                    'integration_freshness_minutes' => self::int(1, 1440),
+                    'checkout_payment_minutes' => self::int(5, 120),
+                    'paid_pickup_hours' => self::int(12, 720),
+                    'auto_expire_paid_ready' => ['present', 'boolean'],
+                    'payout_hold_until_pickup' => ['present', 'boolean'],
+                    'allow_shop_disable_at_pickup' => ['present', 'boolean'],
+                    'cancel_rate_window_days' => self::int(7, 365),
+                    'cancel_rate_max_bps' => self::int(0, 10000),
+                    'cancel_rate_min_orders' => self::int(1, 1000),
+                ]),
+                'Oferty „Na stanie”: próg świeżości, terminy płatności/odbioru i wskaźnik anulowań', $shops,
+            ],
+            self::ShopDpaTerms => [
+                [
+                    'version' => '1.0',
+                    'title' => 'Umowa powierzenia przetwarzania danych osobowych (art. 28 RODO) — projekt do weryfikacji prawnika',
+                    'summary' => 'Pierwsza wersja umowy powierzenia przetwarzania danych w module Sklep i Magazyn (projekt do weryfikacji prawnika).',
+                    'body' => <<<'TEXT'
+PROJEKT DO WERYFIKACJI PRAWNIKA — Umowa powierzenia przetwarzania danych osobowych (art. 28 RODO)
+
+1. Strony i zakres powierzenia
+Sklep (Administrator danych) powierza operatorowi serwisu Aikwarium (Podmiot przetwarzający) przetwarzanie danych osobowych wprowadzanych przez Sklep do zaplecza operacyjnego modułu „Sklep i Magazyn” wyłącznie w celu świadczenia usługi prowadzenia kartoteki dostawców, ewidencji dostaw oraz protokołów strat. Powierzenie nie obejmuje danych kupujących w zamówieniach składanych w serwisie Aikwarium (gdzie Sklep i Aikwarium są odrębnymi administratorami) ani sprzedaży stacjonarnej z lady, która nie zbiera danych klientów.
+
+2. Kategorie danych i osób
+Dane identyfikacyjne i kontaktowe dostawców prowadzących jednoosobową działalność gospodarczą lub ich przedstawicieli (nazwa, NIP, e-mail, telefon) oraz dane pracowników Sklepu wykonujących operacje magazynowe i podpisujących protokoły strat.
+
+3. Obowiązki Podmiotu przetwarzającego (art. 28 ust. 3 RODO)
+Podmiot przetwarzający przetwarza dane wyłącznie na udokumentowane polecenie Sklepu (poprzez korzystanie z panelu sklepu), zapewnia poufność osób dopuszczonych do przetwarzania, stosuje odpowiednie środki techniczne i organizacyjne (art. 32 RODO), pomaga Sklepowi w realizacji praw osób i zgłaszaniu naruszeń oraz informuje o podpowierzeniu usług hostingowych i infrastrukturalnych.
+
+4. Czas trwania, eksport i usunięcie danych
+Umowa obowiązuje przez czas korzystania z modułu „Sklep i Magazyn” oraz przez okres udostępnienia danych do eksportu po zakończeniu subskrypcji. Po upływie tego okresu dane powierzone podlegają usunięciu lub zwrotowi w formacie CSV/PDF/XML, o ile przepisy prawa nie wymagają ich dalszego przechowywania.
+
+[Projekt do weryfikacji prawnika przed uruchomieniem produkcyjnym — ten dokument stanowi projekt do weryfikacji prawnika.]
+TEXT,
+                ],
+                self::obj([
+                    'version' => ['required', 'string', 'max:16', 'regex:/^[A-Za-z0-9._-]{1,16}$/'],
+                    'title' => ['required', 'string', 'max:255'],
+                    'summary' => ['required', 'string', 'min:5', 'max:2000'],
+                    'body' => ['required', 'string', 'min:20'],
+                ]),
+                'Umowa powierzenia RODO (moduł Sklep i Magazyn): wersja, tytuł, podsumowanie i treść', $shops,
             ],
         };
     }

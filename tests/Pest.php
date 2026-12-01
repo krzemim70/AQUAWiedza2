@@ -8,6 +8,8 @@ use App\Domain\Aquarium\Models\Measurement;
 use App\Domain\Aquarium\Models\Tank;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\KnowledgeBase\Models\Record;
+use App\Domain\KnowledgeBase\Models\RegistryEntry;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Settings\SettingVersion;
@@ -25,6 +27,7 @@ use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Features\SupportTesting\Testable;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('Feature', 'Golden');
@@ -39,6 +42,24 @@ function kbPackage(): string
     }
 
     return $dir;
+}
+
+/** Włącza kolumny tabeli ukryte domyślnie (przełączane przez użytkownika). */
+function showAllTableColumns(Testable $component): void
+{
+    $state = array_map(
+        fn (array $column): array => [...$column, 'isToggled' => true],
+        $component->instance()->getDefaultTableColumnState(),
+    );
+
+    $component->call('applyTableColumnManager', $state);
+}
+
+function catalogRecord(Area $area, string $legacyId): Record
+{
+    RegistryEntry::firstOrCreate(['area' => $area, 'legacy_id' => $legacyId], ['status' => RegistryEntry::ACTIVE]);
+
+    return Record::firstOrCreate(['area' => $area, 'legacy_id' => $legacyId]);
 }
 
 function aquarist(bool $fishroom = false): User
@@ -110,7 +131,7 @@ function staffOf(Shop $shop, User $owner): User
 function inShopPanel(Model $shop, User $user): void
 {
     Filament::setCurrentPanel('shop');
-    test()->actingAs($user);
+    test()->actingAs($user, Filament::getCurrentPanel()?->getAuthGuard());
     Filament::setTenant($shop);
     Filament::bootCurrentPanel();
 }

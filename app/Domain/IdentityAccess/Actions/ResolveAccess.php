@@ -7,17 +7,21 @@ use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\IdentityAccess\Models\Tier;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\ShopBackofficeAccess;
 use App\Models\User;
 
 /**
  * Jedyne miejsce decyzji o dostępie i komunikatów odmowy. Odczyt, bez zapisów.
- * Kontekst: `tank_count` (TankAdd).
+ * Kontekst: `tank_count` (TankAdd), `shop_id` (ShopBackofficeRead, ShopBackofficeWrite).
  */
 class ResolveAccess
 {
     private const RANK = ['drop' => 0, 'tank' => 1, 'fishroom' => 2];
 
-    public function __construct(private Settings $settings) {}
+    public function __construct(
+        private Settings $settings,
+        private ?ShopBackofficeAccess $shopBackoffice = null,
+    ) {}
 
     /** @param array<string, mixed> $context */
     public function handle(?User $actor, Feature $feature, array $context = []): AccessDecision
@@ -45,6 +49,20 @@ class ResolveAccess
             case Feature::ShopPanel:
                 return $actor?->isShopMember() ? $allow('shop_member')
                     : $deny('not_shop', $actor ? 'Panel sklepu jest dostępny po zatwierdzeniu zgłoszenia sklepu lub dodaniu do zespołu sklepu.' : $login);
+            case Feature::ShopBackofficeRead:
+            case Feature::ShopBackofficeWrite:
+                if (! $actor?->isShopMember()) {
+                    return $deny('not_shop', $actor ? 'Panel sklepu jest dostępny po zatwierdzeniu zgłoszenia sklepu lub dodaniu do zespołu sklepu.' : $login);
+                }
+                $shopId = isset($context['shop_id']) && is_numeric($context['shop_id']) ? (int) $context['shop_id'] : 0;
+                if ($shopId <= 0) {
+                    return $deny('shop_required', 'Wskaż sklep, aby sprawdzić dostęp do modułu magazynu.');
+                }
+
+                $shopDecision = ($this->shopBackoffice ?? app(ShopBackofficeAccess::class))
+                    ->decide($actor, $shopId, $feature === Feature::ShopBackofficeWrite);
+
+                return new AccessDecision($shopDecision->allowed, $tier, $shopDecision->reason, $shopDecision->message);
             case Feature::DropSelection:
                 return $actor ? $deny('has_account', 'Masz konto. Skorzystaj z doboru dla swojego zbiornika.') : $allow('guest');
             default:

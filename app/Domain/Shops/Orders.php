@@ -12,6 +12,7 @@ use App\Domain\Shops\Models\OrderEvent;
 use App\Domain\Shops\Models\OrderItem;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\Reservation;
+use App\Domain\Shops\Models\StockItem;
 use App\Domain\Shops\Models\StockMovement;
 use App\Domain\Shops\Notifications\OrderNotice;
 use App\Models\User;
@@ -22,7 +23,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Wspólne klocki operacji na zamówieniu: blokada nagłówka, zmiana stanu z historią, rozliczenie rezerwacji
- * i powiadomienia po zatwierdzeniu transakcji. Kolejność blokad: zamówienie, oferty rosnąco po id, rezerwacje, licznik EAN.
+ * i powiadomienia po zatwierdzeniu transakcji.
+ * Kolejność blokad: zamówienie, pozycje magazynowe rosnąco po id, oferty rosnąco po id, rezerwacje rosnąco po id, licznik EAN.
  */
 class Orders
 {
@@ -66,13 +68,32 @@ class Orders
 
     /**
      * Rezerwuje zatwierdzone ilości po zablokowaniu zamówienia i sprawdzeniu mapy pozycji.
+     * Porządek blokad: `Order` → `StockItem` (rosnąco po id) → `Offer` (rosnąco po id).
      *
      * @param  Collection<int, OrderItem>  $items
      * @param  array<int, int>  $quantities
      */
     public function reserve(Order $order, User $actor, Collection $items, array $quantities): void
     {
-        $offers = Offer::whereIn('id', $items->pluck('offer_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $offerIds = $items->pluck('offer_id')->unique()->sort()->values()->all();
+        $stockItemIds = Offer::whereIn('id', $offerIds)
+            ->whereNotNull('stock_item_id')
+            ->pluck('stock_item_id')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+        /** @var array<int, StockItem> $stockItems */
+        $stockItems = $stockItemIds === []
+            ? []
+            : StockItem::whereIn('id', $stockItemIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id')->all();
+        $offers = Offer::whereIn('id', $offerIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+        foreach ($offers as $offer) {
+            if ($offer->stock_item_id !== null && ! isset($stockItems[$offer->stock_item_id])) {
+                throw ValidationException::withMessages(['order' => 'Powiązanie oferty z magazynem zmieniło się w trakcie rezerwacji. Spróbuj ponownie.']);
+            }
+        }
 
         $problems = [];
         foreach ($items as $item) {
@@ -81,17 +102,20 @@ class Orders
                 continue;
             }
             $offer = $offers[$item->offer_id];
+            $stockItem = $offer->stock_item_id !== null ? $stockItems[$offer->stock_item_id] : null;
+            $availableQty = $stockItem !== null ? min($offer->free_qty, $stockItem->sellable_qty) : $offer->free_qty;
             $problem = match (true) {
                 $offer->state !== OfferState::Published || $offer->valid_from->isFuture() || $offer->valid_to->isPast() => 'oferta nie jest już ważna',
                 // Koniec promocji po złożeniu zamówienia nie blokuje rezerwacji.
                 $offer->price_grosze !== ($item->regular_price_grosze ?? $item->price_grosze) || $offer->terms_version !== $item->terms_version => 'zmieniły się warunki oferty',
-                $offer->free_qty < $qty => "dostępna ilość to {$offer->free_qty}, ".($qty === $item->qty ? "zamówiono {$qty}" : "zaproponowano {$qty}"),
+                $availableQty < $qty => "dostępna ilość to {$availableQty}, ".($qty === $item->qty ? "zamówiono {$qty}" : "zaproponowano {$qty}"),
                 default => null,
             };
             $problem === null || $problems[] = "{$item->name}: $problem.";
         }
         $problems === [] || throw ValidationException::withMessages(['order' => $problems]);
 
+        $now = now();
         foreach ($items->sortBy('offer_id') as $item) {
             $qty = $quantities[$item->id];
             $item->forceFill(['qty_confirmed' => $qty])->save();
@@ -99,40 +123,101 @@ class Orders
                 continue;
             }
             $offer = $offers[$item->offer_id];
-            $offer->forceFill(['free_qty' => $offer->free_qty - $qty, 'reserved_qty' => $offer->reserved_qty + $qty, 'version' => $offer->version + 1])->save();
+            $stockItem = $offer->stock_item_id !== null ? $stockItems[$offer->stock_item_id] : null;
+            if ($stockItem !== null) {
+                $stockItem->forceFill([
+                    'sellable_qty' => $stockItem->sellable_qty - $qty,
+                    'reserved_qty' => $stockItem->reserved_qty + $qty,
+                    'version' => $stockItem->version + 1,
+                ])->save();
+                $offer->forceFill([
+                    'free_qty' => $stockItem->sellable_qty,
+                    'reserved_qty' => $stockItem->reserved_qty,
+                    'stock_synced_at' => $now,
+                    'version' => $offer->version + 1,
+                ])->save();
+            } else {
+                $offer->forceFill(['free_qty' => $offer->free_qty - $qty, 'reserved_qty' => $offer->reserved_qty + $qty, 'version' => $offer->version + 1])->save();
+            }
             StockMovement::create([
-                'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'kind' => 'reserve', 'delta_free' => -$qty, 'delta_reserved' => $qty,
-                'free_after' => $offer->free_qty, 'reserved_after' => $offer->reserved_qty, 'actor_id' => $actor->id,
-                'reason' => "Zamówienie #{$order->id}", 'occurred_at' => now(),
+                'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'stock_item_id' => $stockItem?->id,
+                'kind' => 'reserve', 'delta_free' => -$qty, 'delta_reserved' => $qty, 'delta_quarantine' => 0,
+                'free_after' => $offer->free_qty, 'reserved_after' => $offer->reserved_qty, 'quarantine_after' => $stockItem?->quarantine_qty,
+                'actor_id' => $actor->id, 'reason' => "Zamówienie #{$order->id}", 'occurred_at' => $now,
             ]);
-            Reservation::create(['order_item_id' => $item->id, 'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'qty' => $qty, 'state' => 'held', 'held_at' => now()]);
+            Reservation::create(['order_item_id' => $item->id, 'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'qty' => $qty, 'state' => 'held', 'held_at' => $now]);
         }
     }
 
     /**
      * Zamyka aktywne rezerwacje zamówienia: `released` zwraca sztuki do dostępnych, `consumed` je wydaje.
      * Rezerwacja jest rozliczana tylko w stanie `held`, więc powtórka niczego nie zwraca drugi raz.
+     * Porządek blokad: `Order` → `StockItem` (rosnąco po id) → `Offer` (rosnąco po id) → `Reservation` (rosnąco po id).
      */
     public function resolveReservations(Order $order, string $to): void
     {
-        $reservations = Reservation::whereIn('order_item_id', $order->items()->pluck('id'))->where('state', 'held');
-        $offers = Offer::whereIn('id', $reservations->pluck('offer_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-        $held = $reservations->orderBy('offer_id')->lockForUpdate()->get();
+        $orderItemIds = $order->items()->pluck('id')->all();
+        if ($orderItemIds === []) {
+            return;
+        }
 
+        $offerIds = Reservation::whereIn('order_item_id', $orderItemIds)
+            ->where('state', 'held')
+            ->pluck('offer_id')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+        if ($offerIds === []) {
+            return;
+        }
+
+        $stockItemIds = Offer::whereIn('id', $offerIds)
+            ->whereNotNull('stock_item_id')
+            ->pluck('stock_item_id')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+        /** @var array<int, StockItem> $stockItems */
+        $stockItems = $stockItemIds === []
+            ? []
+            : StockItem::whereIn('id', $stockItemIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id')->all();
+        $offers = Offer::whereIn('id', $offerIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $held = Reservation::whereIn('order_item_id', $orderItemIds)->where('state', 'held')->orderBy('id')->lockForUpdate()->get();
+
+        $now = now();
         foreach ($held as $reservation) {
             $offer = $offers[$reservation->offer_id];
+            $stockItem = $offer->stock_item_id !== null ? ($stockItems[$offer->stock_item_id] ?? null) : null;
             $release = $to === 'released';
-            $offer->forceFill([
-                'free_qty' => $offer->free_qty + ($release ? $reservation->qty : 0),
-                'reserved_qty' => $offer->reserved_qty - $reservation->qty,
-                'version' => $offer->version + 1,
-            ])->save();
+            if ($stockItem !== null) {
+                $stockItem->forceFill([
+                    'sellable_qty' => $stockItem->sellable_qty + ($release ? $reservation->qty : 0),
+                    'reserved_qty' => max(0, $stockItem->reserved_qty - $reservation->qty),
+                    'version' => $stockItem->version + 1,
+                ])->save();
+                $offer->forceFill([
+                    'free_qty' => $stockItem->sellable_qty,
+                    'reserved_qty' => $stockItem->reserved_qty,
+                    'stock_synced_at' => $now,
+                    'version' => $offer->version + 1,
+                ])->save();
+            } else {
+                $offer->forceFill([
+                    'free_qty' => $offer->free_qty + ($release ? $reservation->qty : 0),
+                    'reserved_qty' => $offer->reserved_qty - $reservation->qty,
+                    'version' => $offer->version + 1,
+                ])->save();
+            }
             StockMovement::create([
-                'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'kind' => $release ? 'release' : 'issue',
-                'delta_free' => $release ? $reservation->qty : 0, 'delta_reserved' => -$reservation->qty,
-                'free_after' => $offer->free_qty, 'reserved_after' => $offer->reserved_qty, 'reason' => "Zamówienie #{$order->id}", 'occurred_at' => now(),
+                'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'stock_item_id' => $stockItem?->id,
+                'kind' => $release ? 'release' : 'issue',
+                'delta_free' => $release ? $reservation->qty : 0, 'delta_reserved' => -$reservation->qty, 'delta_quarantine' => 0,
+                'free_after' => $offer->free_qty, 'reserved_after' => $offer->reserved_qty, 'quarantine_after' => $stockItem?->quarantine_qty,
+                'reason' => "Zamówienie #{$order->id}", 'occurred_at' => $now,
             ]);
-            $reservation->forceFill(['state' => $to, 'resolved_at' => now()])->save();
+            $reservation->forceFill(['state' => $to, 'resolved_at' => $now])->save();
         }
     }
 

@@ -10,12 +10,15 @@ use App\Filament\Support;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use UnitEnum;
@@ -35,6 +38,10 @@ class ShopApplicationResource extends Resource
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
 
     protected static ?int $navigationSort = 2;
+
+    protected static ?string $recordTitleAttribute = 'company_name';
+
+    protected static string|Htmlable|null $navigationBadgeTooltip = 'Oczekujące zgłoszenia sklepów';
 
     public static function canViewAny(): bool
     {
@@ -56,26 +63,110 @@ class ShopApplicationResource extends Resource
         return false;
     }
 
+    public static function getNavigationBadge(): ?string
+    {
+        $count = ShopApplication::query()
+            ->where('status', ShopApplication::PENDING)
+            ->count();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    /** @return string|array<string>|null */
+    public static function getNavigationBadgeColor(): string|array|null
+    {
+        return 'warning';
+    }
+
+    /** @return array<string> */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['company_name', 'nip'];
+    }
+
+    /** @return array<string, string> */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof ShopApplication) {
+            return [];
+        }
+
+        return [
+            'NIP' => $record->nip,
+            'Status' => self::statuses()[$record->status] ?? $record->status,
+        ];
+    }
+
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        if (! $record instanceof ShopApplication) {
+            return null;
+        }
+
+        return static::getUrl('index', ['search' => $record->nip]);
+    }
+
     public static function table(Table $table): Table
     {
         return $table
             ->defaultSort('id', 'desc')
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['user', 'decider']))
             ->columns([
                 TextColumn::make('company_name')->label('Firma')->searchable(),
                 TextColumn::make('nip')->label('NIP')->searchable(),
-                TextColumn::make('user.email')->label('E-mail właściciela'),
-                TextColumn::make('phone')->label('Telefon'),
-                TextColumn::make('address')->label('Adres'),
-                TextColumn::make('prohibited_species_declared_at')->label('Oświadczenie NIP/IGO')->dateTime('d.m.Y H:i')->timezone((string) config('app.display_timezone'))->placeholder('Brak'),
-                TextColumn::make('shop_terms_version')->label('Regulamin')->placeholder('—'),
-                TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (string $state) => self::statuses()[$state] ?? $state),
-                TextColumn::make('decision_reason')->label('Uzasadnienie')->placeholder('—'),
-                TextColumn::make('created_at')->label('Zgłoszono')->dateTime()->timezone((string) config('app.display_timezone')),
+                TextColumn::make('user.email')->label('E-mail właściciela')->searchable(),
+                TextColumn::make('status')->label('Status')->badge()
+                    ->formatStateUsing(fn (string $state): string => self::statuses()[$state] ?? $state)
+                    ->color(fn (string $state): string => match ($state) {
+                        ShopApplication::PENDING => 'warning',
+                        ShopApplication::APPROVED => 'success',
+                        ShopApplication::REJECTED => 'danger',
+                        default => 'gray',
+                    })
+                    ->icon(fn (string $state): Heroicon => match ($state) {
+                        ShopApplication::PENDING => Heroicon::OutlinedClock,
+                        ShopApplication::APPROVED => Heroicon::OutlinedCheckCircle,
+                        ShopApplication::REJECTED => Heroicon::OutlinedXCircle,
+                        default => Heroicon::OutlinedDocumentText,
+                    }),
+                TextColumn::make('phone')->label('Telefon')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('address')->label('Adres')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('prohibited_species_declared_at')->label('Oświadczenie NIP/IGO')
+                    ->dateTime('d.m.Y H:i')
+                    ->timezone((string) config('app.display_timezone'))
+                    ->placeholder('Brak')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('shop_terms_version')->label('Regulamin')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('decision_reason')->label('Uzasadnienie')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('decider.name')->label('Rozpatrzył')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('decided_at')->label('Data decyzji')
+                    ->dateTime()
+                    ->timezone((string) config('app.display_timezone'))
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('created_at')->label('Zgłoszono')
+                    ->dateTime()
+                    ->timezone((string) config('app.display_timezone'))
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
-            ->filters([SelectFilter::make('status')->label('Status')->options(self::statuses())->default(ShopApplication::PENDING)])
+            ->filters([
+                SelectFilter::make('status')->label('Status')->options(self::statuses()),
+            ])
             ->recordActions([
-                self::decide('approve', 'Zatwierdź', false, fn ($record, $reason) => app(ApproveShopApplication::class)->handle(Support::user(), $record, $reason)),
-                self::decide('reject', 'Odrzuć', true, fn ($record, $reason) => app(RejectShopApplication::class)->handle(Support::user(), $record, (string) $reason)),
+                ActionGroup::make([
+                    self::decide('approve', 'Zatwierdź', false, fn ($record, $reason) => app(ApproveShopApplication::class)->handle(Support::user(), $record, $reason))
+                        ->color('success')
+                        ->icon(Heroicon::OutlinedCheckCircle),
+                    self::decide('reject', 'Odrzuć', true, fn ($record, $reason) => app(RejectShopApplication::class)->handle(Support::user(), $record, (string) $reason))
+                        ->color('danger')
+                        ->icon(Heroicon::OutlinedXCircle),
+                ])->label('Akcje'),
             ]);
     }
 

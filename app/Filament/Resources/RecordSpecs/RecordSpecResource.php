@@ -18,10 +18,14 @@ use App\Domain\Settings\Settings;
 use App\Filament\Resources\RecordSpecs\Pages\CreateRecordSpec;
 use App\Filament\Resources\RecordSpecs\Pages\EditRecordSpec;
 use App\Filament\Resources\RecordSpecs\Pages\ListRecordSpecs;
+use App\Filament\StatusBadges;
 use App\Models\User;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
@@ -31,6 +35,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -39,7 +44,10 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
@@ -61,6 +69,60 @@ class RecordSpecResource extends Resource
 
     protected static ?int $navigationSort = 4;
 
+    protected static string|Htmlable|null $navigationBadgeTooltip = 'Szkice i wyłączone specyfikacje';
+
+    public static function getNavigationBadge(): ?string
+    {
+        $count = RecordSpec::query()
+            ->whereIn('status', [RecordSpecStatus::Draft->value, RecordSpecStatus::Disabled->value])
+            ->count();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    /** @return string|array<string>|null */
+    public static function getNavigationBadgeColor(): string|array|null
+    {
+        $hasDisabled = RecordSpec::query()
+            ->where('status', RecordSpecStatus::Disabled->value)
+            ->exists();
+
+        return $hasDisabled ? 'danger' : 'warning';
+    }
+
+    /** @return array<string> */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['ean', 'record.legacy_id'];
+    }
+
+    public static function getGlobalSearchResultTitle(Model $record): string
+    {
+        if (! $record instanceof RecordSpec) {
+            return '';
+        }
+
+        $name = $record->record->activeEntry?->label();
+
+        return $name !== null
+            ? "{$record->record->legacy_id} — {$name}"
+            : $record->record->legacy_id;
+    }
+
+    /** @return array<string, string> */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof RecordSpec) {
+            return [];
+        }
+
+        return [
+            'Obszar' => $record->record->area->label(),
+            'Stan' => $record->status->label(),
+            'EAN' => $record->ean ?? '—',
+        ];
+    }
+
     /** @return Builder<RecordSpec> */
     public static function getEloquentQuery(): Builder
     {
@@ -70,158 +132,170 @@ class RecordSpecResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Stan wpisu')
-                ->visible(fn (?RecordSpec $record): bool => $record !== null)
-                ->columns(3)
+            Grid::make(['default' => 1, 'lg' => 3])
                 ->columnSpanFull()
                 ->schema([
-                    TextEntry::make('status_label')
-                        ->label('Stan')
-                        ->state(fn (?RecordSpec $record): string => $record?->status->label() ?? '—'),
-                    TextEntry::make('verified_info')
-                        ->label('Weryfikacja')
-                        ->state(fn (?RecordSpec $record): string => $record?->verified_at !== null
-                            ? ($record->verifier->name ?? '—').' ('.$record->verified_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i').')'
-                            : 'Niezweryfikowane'),
-                    TextEntry::make('disabled_reason_info')
-                        ->label('Powód wyłączenia')
-                        ->state(fn (?RecordSpec $record): string => $record->disabled_reason ?? '—'),
-                ]),
-
-            Section::make('Rekord katalogu i źródło')
-                ->columns(2)
-                ->columnSpanFull()
-                ->schema([
-                    Select::make('record_id')
-                        ->label('Rekord katalogu')
-                        ->required()
-                        ->searchable()
-                        ->live()
-                        ->disabled(fn (?RecordSpec $record): bool => $record !== null)
-                        ->dehydrated(fn (?RecordSpec $record): bool => $record === null)
-                        ->getSearchResultsUsing(fn (string $search): array => self::searchRecords($search))
-                        ->getOptionLabelUsing(fn (mixed $value): ?string => self::recordLabel($value))
-                        ->columnSpanFull(),
-
-                    TextEntry::make('active_description')
-                        ->label('Aktywny opis rekordu (źródło do cytowania)')
-                        ->state(fn (Get $get, ?RecordSpec $record): string => self::activeDescriptionPreview($get, $record))
-                        ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveRecord($get, $record) !== null)
-                        ->columnSpanFull(),
-
-                    Select::make('source_kind')
-                        ->label('Rodzaj źródła')
-                        ->required()
-                        ->live()
-                        ->options(fn (Get $get, ?RecordSpec $record): array => self::sourceOptions(self::resolveArea($get, $record))),
-
-                    TextInput::make('ean')
-                        ->label('Kod EAN (opcjonalny)')
-                        ->maxLength(32)
-                        ->helperText('Od 8 do 14 cyfr z opakowania produktu.'),
-
-                    Select::make('attributes.water_type')
-                        ->label('Rodzaj wody')
-                        ->options(RecordSpecValidator::WATER_TYPES)
-                        ->placeholder('— nie określono —')
-                        ->visible(fn (Get $get, ?RecordSpec $record): bool => in_array(self::resolveArea($get, $record), [Area::Care, Area::Equipment], true)),
-
-                    TextInput::make('source_ref')
-                        ->label('Referencja źródła')
-                        ->maxLength(500)
-                        ->required(fn (Get $get): bool => in_array($get('source_kind'), [
-                            SpecSourceKind::ManufacturerLabel->value,
-                            SpecSourceKind::Literature->value,
-                        ], true))
-                        ->helperText('Wymagane dla etykiety producenta (producent i nazwa karty) oraz literatury (publikacja lub stały odnośnik).')
-                        ->columnSpanFull(),
-
-                    Textarea::make('evidence_quote')
-                        ->label('Cytat potwierdzający')
-                        ->required()
-                        ->rows(4)
-                        ->maxLength(2000)
-                        ->helperText('Dla źródła „Katalog Aikwarium” cytat musi dosłownie występować w aktywnym opisie rekordu.')
-                        ->columnSpanFull(),
-                ]),
-
-            Section::make('Parametry preparatu')
-                ->description('Pola z etykiety lub opisu katalogowego. Zapis tworzy szkic do weryfikacji.')
-                ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveArea($get, $record) === Area::Care)
-                ->columns(2)
-                ->columnSpanFull()
-                ->schema([
-                    Select::make('attributes.parameter')
-                        ->label('Parametr wody')
-                        ->options(RecordSpecValidator::CARE_PARAMETERS)
-                        ->placeholder('— brak / nie dotyczy —'),
-
-                    Select::make('attributes.direction')
-                        ->label('Kierunek działania')
-                        ->options(RecordSpecValidator::CARE_DIRECTIONS)
-                        ->placeholder('— wybierz —'),
-
-                    TextInput::make('attributes.dose_amount')
-                        ->label('Dawka z etykiety')
-                        ->numeric()
-                        ->step('any'),
-
-                    Select::make('attributes.unit')
-                        ->label('Jednostka')
-                        ->options(RecordSpecValidator::CARE_UNITS)
-                        ->placeholder('— wybierz —'),
-
-                    TextInput::make('attributes.dose_per_liters')
-                        ->label('Na ile litrów')
-                        ->numeric()
-                        ->step('any')
-                        ->helperText('Pozostaw puste dla stałej porcji (np. karmy).'),
-
-                    TextInput::make('attributes.package_amount')
-                        ->label('Pojemność / masa opakowania')
-                        ->numeric()
-                        ->step('any'),
-
-                    Repeater::make('attributes.contraindications')
-                        ->label('Przeciwwskazania (każde z cytatem)')
-                        ->addActionLabel('Dodaj przeciwwskazanie')
-                        ->defaultItems(0)
-                        ->columns(2)
-                        ->columnSpanFull()
+                    Grid::make(1)
+                        ->columnSpan(['default' => 1, 'lg' => 2])
                         ->schema([
-                            Select::make('target')
-                                ->label('Dotyczy')
-                                ->options(RecordSpecValidator::CONTRAINDICATIONS)
-                                ->required(),
-                            Textarea::make('quote')
-                                ->label('Cytat potwierdzający przeciwwskazanie')
-                                ->required()
-                                ->rows(2)
-                                ->maxLength(500),
+                            Section::make('Rekord katalogu i źródło')
+                                ->columns(['default' => 1, 'sm' => 2])
+                                ->schema([
+                                    Select::make('record_id')
+                                        ->label('Rekord katalogu')
+                                        ->required()
+                                        ->searchable()
+                                        ->live()
+                                        ->disabled(fn (?RecordSpec $record): bool => $record !== null)
+                                        ->dehydrated(fn (?RecordSpec $record): bool => $record === null)
+                                        ->getSearchResultsUsing(fn (string $search): array => self::searchRecords($search))
+                                        ->getOptionLabelUsing(fn (mixed $value): ?string => self::recordLabel($value))
+                                        ->columnSpanFull(),
+
+                                    TextEntry::make('active_description')
+                                        ->label('Aktywny opis rekordu (źródło do cytowania)')
+                                        ->state(fn (Get $get, ?RecordSpec $record): string => self::activeDescriptionPreview($get, $record))
+                                        ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveRecord($get, $record) !== null)
+                                        ->columnSpanFull(),
+
+                                    Select::make('source_kind')
+                                        ->label('Rodzaj źródła')
+                                        ->required()
+                                        ->live()
+                                        ->options(fn (Get $get, ?RecordSpec $record): array => self::sourceOptions(self::resolveArea($get, $record))),
+
+                                    TextInput::make('ean')
+                                        ->label('Kod EAN (opcjonalny)')
+                                        ->maxLength(32)
+                                        ->helperText('Od 8 do 14 cyfr z opakowania produktu.'),
+
+                                    Select::make('attributes.water_type')
+                                        ->label('Rodzaj wody')
+                                        ->options(RecordSpecValidator::WATER_TYPES)
+                                        ->placeholder('— nie określono —')
+                                        ->visible(fn (Get $get, ?RecordSpec $record): bool => in_array(self::resolveArea($get, $record), [Area::Care, Area::Equipment], true)),
+
+                                    TextInput::make('source_ref')
+                                        ->label('Referencja źródła')
+                                        ->maxLength(500)
+                                        ->required(fn (Get $get): bool => in_array($get('source_kind'), [
+                                            SpecSourceKind::ManufacturerLabel->value,
+                                            SpecSourceKind::Literature->value,
+                                        ], true))
+                                        ->helperText('Wymagane dla etykiety producenta (producent i nazwa karty) oraz literatury (publikacja lub stały odnośnik).')
+                                        ->columnSpanFull(),
+
+                                    Textarea::make('evidence_quote')
+                                        ->label('Cytat potwierdzający')
+                                        ->required()
+                                        ->rows(4)
+                                        ->maxLength(2000)
+                                        ->helperText('Dla źródła „Katalog Aikwarium” cytat musi dosłownie występować w aktywnym opisie rekordu.')
+                                        ->columnSpanFull(),
+                                ]),
+
+                            Section::make('Parametry preparatu')
+                                ->description('Pola z etykiety lub opisu katalogowego. Zapis tworzy szkic do weryfikacji.')
+                                ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveArea($get, $record) === Area::Care)
+                                ->columns(['default' => 1, 'sm' => 2])
+                                ->schema([
+                                    Select::make('attributes.parameter')
+                                        ->label('Parametr wody')
+                                        ->options(RecordSpecValidator::CARE_PARAMETERS)
+                                        ->placeholder('— brak / nie dotyczy —'),
+
+                                    Select::make('attributes.direction')
+                                        ->label('Kierunek działania')
+                                        ->options(RecordSpecValidator::CARE_DIRECTIONS)
+                                        ->placeholder('— wybierz —'),
+
+                                    TextInput::make('attributes.dose_amount')
+                                        ->label('Dawka z etykiety')
+                                        ->numeric()
+                                        ->step('any'),
+
+                                    Select::make('attributes.unit')
+                                        ->label('Jednostka')
+                                        ->options(RecordSpecValidator::CARE_UNITS)
+                                        ->placeholder('— wybierz —'),
+
+                                    TextInput::make('attributes.dose_per_liters')
+                                        ->label('Na ile litrów')
+                                        ->numeric()
+                                        ->step('any')
+                                        ->helperText('Pozostaw puste dla stałej porcji (np. karmy).'),
+
+                                    TextInput::make('attributes.package_amount')
+                                        ->label('Pojemność / masa opakowania')
+                                        ->numeric()
+                                        ->step('any'),
+
+                                    Repeater::make('attributes.contraindications')
+                                        ->label('Przeciwwskazania (każde z cytatem)')
+                                        ->addActionLabel('Dodaj przeciwwskazanie')
+                                        ->defaultItems(0)
+                                        ->columns(['default' => 1, 'sm' => 2])
+                                        ->columnSpanFull()
+                                        ->schema([
+                                            Select::make('target')
+                                                ->label('Dotyczy')
+                                                ->options(RecordSpecValidator::CONTRAINDICATIONS)
+                                                ->required(),
+                                            Textarea::make('quote')
+                                                ->label('Cytat potwierdzający przeciwwskazanie')
+                                                ->required()
+                                                ->rows(2)
+                                                ->maxLength(500),
+                                        ]),
+                                ]),
+
+                            Section::make('Zakresy parametrów wody gatunku')
+                                ->description('Zakresy min–max potwierdzone cytatem z opisu lub literatury.')
+                                ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveArea($get, $record) === Area::Fauna)
+                                ->columns(['default' => 1, 'sm' => 2])
+                                ->schema(self::faunaRangeFields()),
+
+                            Section::make('Parametry sprzętu')
+                                ->description('Opcjonalne dane techniczne z etykiety lub opisu.')
+                                ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveArea($get, $record) === Area::Equipment)
+                                ->columns(['default' => 1, 'sm' => 2])
+                                ->schema([
+                                    TextInput::make('attributes.power_w')
+                                        ->label('Moc (W)')
+                                        ->numeric()
+                                        ->step('any'),
+                                    TextInput::make('attributes.flow_l_h')
+                                        ->label('Wydajność (l/h)')
+                                        ->numeric()
+                                        ->step('any'),
+                                ]),
                         ]),
-                ]),
 
-            Section::make('Zakresy parametrów wody gatunku')
-                ->description('Zakresy min–max potwierdzone cytatem z opisu lub literatury.')
-                ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveArea($get, $record) === Area::Fauna)
-                ->columns(2)
-                ->columnSpanFull()
-                ->schema(self::faunaRangeFields()),
-
-            Section::make('Parametry sprzętu')
-                ->description('Opcjonalne dane techniczne z etykiety lub opisu.')
-                ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveArea($get, $record) === Area::Equipment)
-                ->columns(2)
-                ->columnSpanFull()
-                ->schema([
-                    TextInput::make('attributes.power_w')
-                        ->label('Moc (W)')
-                        ->numeric()
-                        ->step('any'),
-                    TextInput::make('attributes.flow_l_h')
-                        ->label('Wydajność (l/h)')
-                        ->numeric()
-                        ->step('any'),
+                    Section::make('Stan i weryfikacja')
+                        ->columnSpan(['default' => 1, 'lg' => 1])
+                        ->schema([
+                            TextEntry::make('status_label')
+                                ->label('Stan')
+                                ->badge()
+                                ->state(fn (?RecordSpec $record): string => $record?->status->label() ?? RecordSpecStatus::Draft->label())
+                                ->color(fn (?RecordSpec $record): string => StatusBadges::color($record->status ?? RecordSpecStatus::Draft))
+                                ->icon(fn (?RecordSpec $record): ?Heroicon => StatusBadges::icon($record->status ?? RecordSpecStatus::Draft)),
+                            TextEntry::make('verified_info')
+                                ->label('Weryfikacja')
+                                ->state(fn (?RecordSpec $record): string => $record?->verified_at !== null
+                                    ? ($record->verifier->name ?? '—').' ('.$record->verified_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i').')'
+                                    : 'Niezweryfikowane'),
+                            TextEntry::make('disabled_reason_info')
+                                ->label('Powód wyłączenia')
+                                ->state(fn (?RecordSpec $record): string => $record->disabled_reason ?? '—')
+                                ->visible(fn (?RecordSpec $record): bool => $record !== null && $record->disabled_reason !== null),
+                            TextEntry::make('updated_at_display')
+                                ->label('Ostatnia zmiana')
+                                ->state(fn (?RecordSpec $record): string => $record !== null
+                                    ? $record->updated_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i')
+                                    : '—')
+                                ->visible(fn (?RecordSpec $record): bool => $record !== null),
+                        ]),
                 ]),
         ]);
     }
@@ -234,7 +308,9 @@ class RecordSpecResource extends Resource
                 TextColumn::make('record.area')
                     ->label('Obszar')
                     ->badge()
-                    ->formatStateUsing(fn (Area $state): string => $state->label()),
+                    ->formatStateUsing(fn (Area $state): string => $state->label())
+                    ->color(fn (Area $state): string => StatusBadges::color($state))
+                    ->icon(fn (Area $state): ?Heroicon => StatusBadges::icon($state)),
                 TextColumn::make('record.legacy_id')
                     ->label('ID')
                     ->searchable(),
@@ -245,31 +321,32 @@ class RecordSpecResource extends Resource
                     ->label('Stan')
                     ->badge()
                     ->formatStateUsing(fn (RecordSpecStatus $state): string => $state->label())
-                    ->color(fn (RecordSpecStatus $state): string => match ($state) {
-                        RecordSpecStatus::Draft => 'warning',
-                        RecordSpecStatus::Verified => 'success',
-                        RecordSpecStatus::Disabled => 'danger',
-                    }),
+                    ->color(fn (RecordSpecStatus $state): string => StatusBadges::color($state))
+                    ->icon(fn (RecordSpecStatus $state): ?Heroicon => StatusBadges::icon($state)),
                 TextColumn::make('source_kind')
                     ->label('Źródło')
-                    ->formatStateUsing(fn (SpecSourceKind $state): string => $state->label()),
+                    ->formatStateUsing(fn (SpecSourceKind $state): string => $state->label())
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('ean')
                     ->label('EAN')
                     ->placeholder('—')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('verifier.name')
                     ->label('Zweryfikował')
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('verified_at')
                     ->label('Data weryfikacji')
                     ->dateTime()
                     ->timezone((string) config('app.display_timezone'))
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('disabled_reason')
                     ->label('Powód wyłączenia')
                     ->placeholder('—')
                     ->wrap()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -291,8 +368,67 @@ class RecordSpecResource extends Resource
                     ->options(collect(SpecSourceKind::cases())->mapWithKeys(fn (SpecSourceKind $s): array => [$s->value => $s->label()])->all()),
             ])
             ->recordActions([
-                EditAction::make()->label('Edytuj'),
-                self::verifyAction(),
+                ActionGroup::make([
+                    EditAction::make()->label('Edytuj'),
+                    self::verifyAction(),
+                ])->label('Akcje'),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('verifySelected')
+                        ->label('Zweryfikuj zaznaczone')
+                        ->icon(Heroicon::OutlinedCheckBadge)
+                        ->color('success')
+                        ->authorize('manage-knowledge')
+                        ->requiresConfirmation()
+                        ->modalHeading('Zweryfikuj zaznaczone specyfikacje')
+                        ->modalDescription('Wszystkie zaznaczone niezweryfikowane specyfikacje spełniające reguły źródła i cytatu zostaną oznaczone jako zweryfikowane.')
+                        ->modalSubmitActionLabel('Zweryfikuj')
+                        ->action(function (Collection $records, BulkAction $action): void {
+                            $actor = self::actor();
+                            if ($actor === null) {
+                                $action->failureNotificationTitle('Brak uprawnień.')->failure();
+                                $action->halt();
+
+                                return;
+                            }
+
+                            $verified = 0;
+                            $errors = [];
+
+                            foreach ($records as $record) {
+                                if (! $record instanceof RecordSpec || $record->status === RecordSpecStatus::Verified) {
+                                    continue;
+                                }
+
+                                try {
+                                    app(VerifyRecordSpec::class)->handle($actor, $record);
+                                    $verified++;
+                                } catch (ValidationException $e) {
+                                    $firstError = (string) collect($e->errors())->flatten()->first();
+                                    $errors[] = $record->record->legacy_id.': '.$firstError;
+                                } catch (AuthorizationException $e) {
+                                    $errors[] = $record->record->legacy_id.': '.$e->getMessage();
+                                }
+                            }
+
+                            if ($verified > 0) {
+                                Notification::make()
+                                    ->success()
+                                    ->title("Zweryfikowano specyfikacji: {$verified}")
+                                    ->send();
+                            }
+
+                            if ($errors !== []) {
+                                Notification::make()
+                                    ->warning()
+                                    ->title('Część specyfikacji nie przeszła weryfikacji')
+                                    ->body(implode(' ', array_slice($errors, 0, 5)))
+                                    ->send();
+                            }
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                ]),
             ]);
     }
 
@@ -300,6 +436,7 @@ class RecordSpecResource extends Resource
     {
         return Action::make('verify')
             ->label('Zweryfikuj')
+            ->icon(Heroicon::OutlinedCheckBadge)
             ->color('success')
             ->visible(function (RecordSpec $record): bool {
                 $actor = self::actor();
