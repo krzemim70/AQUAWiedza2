@@ -113,7 +113,8 @@ it('configures 3 navigation groups and tenant-scoped badges in the shop panel', 
     makeShopOrder($shopB, $locB, $offerB, $customer, OrderState::New);
     makeShopOrder($shopB, $locB, $offerB, $customer, OrderState::New);
 
-    app(SaveLocation::class)->handle($ownerA, $shopA, new LocationData('Bez miasta', 'Ul. Polna 1', ''));
+    $withoutCity = app(SaveLocation::class)->handle($ownerA, $shopA, new LocationData('Bez miasta', 'Ul. Polna 1', 'Poznań'));
+    $withoutCity->forceFill(['city' => ''])->save();
     $staffA = staffOf($shopA, $ownerA);
 
     inShopPanel($shopA, $ownerA);
@@ -254,11 +255,17 @@ it('provides tabs, action group, toggleable columns, summarizers, 2/3+1/3 view a
         ->filter(fn (Column $col): bool => ! $col->isToggledHiddenByDefault())
         ->keys()
         ->all();
-    expect(count($defaultVisible))->toBeLessThanOrEqual(4);
+    expect(count($defaultVisible))->toBeLessThanOrEqual(4)
+        ->and($defaultVisible)->not->toContain('ean13');
 
-    $list->assertTableColumnHidden('ean13');
+    $list->assertTableColumnExists('ean13')
+        ->assertCanNotRenderTableColumn('ean13');
+    expect($list->instance()->isTableColumnToggledHidden('ean13'))->toBeTrue();
+
     showAllTableColumns($list);
-    $list->assertTableColumnVisible('ean13');
+
+    expect($list->instance()->isTableColumnToggledHidden('ean13'))->toBeFalse();
+    $list->assertCanRenderTableColumn('ean13');
 
     $list->set('activeTab', 'new')
         ->assertCanSeeTableRecords([$newA])
@@ -342,11 +349,17 @@ it('provides tabs, action group, toggleable columns, bulk publish/withdraw and t
         ->filter(fn (Column $col): bool => ! $col->isToggledHiddenByDefault())
         ->keys()
         ->all();
-    expect(count($defaultVisible))->toBeLessThanOrEqual(4);
+    expect(count($defaultVisible))->toBeLessThanOrEqual(4)
+        ->and($defaultVisible)->not->toContain('legacy_id');
 
-    $list->assertTableColumnHidden('legacy_id');
+    $list->assertTableColumnExists('legacy_id')
+        ->assertCanNotRenderTableColumn('legacy_id');
+    expect($list->instance()->isTableColumnToggledHidden('legacy_id'))->toBeTrue();
+
     showAllTableColumns($list);
-    $list->assertTableColumnVisible('legacy_id');
+
+    expect($list->instance()->isTableColumnToggledHidden('legacy_id'))->toBeFalse();
+    $list->assertCanRenderTableColumn('legacy_id');
 
     $list->set('activeTab', 'published')
         ->assertCanSeeTableRecords([$promoOffer])
