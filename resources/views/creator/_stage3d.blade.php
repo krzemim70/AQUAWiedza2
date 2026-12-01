@@ -10,14 +10,59 @@
         </template>
         <div x-show="ready" x-cloak class="flex flex-wrap gap-2 my-3" role="group" aria-label="Sterowanie sceną">
             @foreach (['front' => 'Przód', 'perspective' => 'Perspektywa', 'top' => 'Góra'] as $key => $label)
-                <button type="button" class="creator-pill min-h-11" :aria-pressed="view === '{{ $key }}'" @click="view = '{{ $key }}'">{{ $label }}</button>
+                <button type="button" class="creator-pill min-h-11" :aria-pressed="(scene?.camera ?? view) === '{{ $key }}'" @click="scene ? setPresentation('camera', '{{ $key }}') : (view = '{{ $key }}')">{{ $label }}</button>
             @endforeach
             <button type="button" class="creator-pill min-h-11" :aria-pressed="paused" @click="paused = !paused">Wstrzymaj ruch</button>
         </div>
+        @if ($extendedStage)
+            <div x-show="scene" x-cloak class="my-3 flex flex-wrap gap-3">
+                <label class="grid gap-1">
+                    Światło
+                    <select class="creator-pill min-h-11" :value="scene?.light" @change="setPresentation('light', $el.value)">
+                        <option value="auto">Cykl podglądu</option>
+                        <option value="day">Dzień</option>
+                        <option value="night">Noc</option>
+                    </select>
+                </label>
+                <label class="grid gap-1">
+                    Okres
+                    <select class="creator-pill min-h-11" :value="scene?.period" @change="setPresentation('period', $el.value)">
+                        <option value="today">Dziś</option>
+                        <option value="threeMonths">Za 3 miesiące</option>
+                        <option value="year">Za rok</option>
+                    </select>
+                </label>
+            </div>
+            <p x-show="scene && scene.period !== 'today'" x-cloak role="status">Wzrost w tym okresie — brak danych. Wielkość na podglądzie bez zmian.</p>
+        @endif
         <h3>Elementy sceny</h3>
-        <p x-show="cards.length === 0">Pusty zbiornik z piaskiem</p>
+        <p x-show="(scene?.objects.length ?? cards.length) === 0">Pusty zbiornik z piaskiem</p>
         <ul class="space-y-2">
-            <template x-for="item in cards" :key="item.area + item.id">
+            @if ($extendedStage)
+                <template x-for="(object, index) in scene?.objects ?? []" :key="object.instanceId">
+                    <li x-data="{ failedUrl: null }"
+                        :data-area="object.area === 'fauna' && sceneRecord(object)?.kind === 'Ryba' ? 'fish' : object.area"
+                        :data-zone="sceneRecord(object)?.zone ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
+                        <button type="button" class="creator-pill min-h-11" :aria-pressed="selectedId === object.instanceId"
+                            @click="selectedId = object.instanceId; $nextTick(() => $refs.anchorEditor?.querySelector('input')?.focus())"
+                            x-text="anchorLabel(object, index)"></button>
+                        <template x-if="scenePhoto(object.catalogId) && failedUrl !== scenePhoto(object.catalogId).url">
+                            <figure class="m-0">
+                                <div class="creator-card-media">
+                                    <img :src="scenePhoto(object.catalogId).url" alt="" loading="lazy" decoding="async" x-on:error="failedUrl = $el.getAttribute('src')">
+                                </div>
+                                <figcaption class="text-sm" x-show="scenePhoto(object.catalogId)?.attributionRequired">
+                                    <span x-text="[scenePhoto(object.catalogId)?.author, scenePhoto(object.catalogId)?.source].filter(Boolean).join(' · ')"></span>
+                                    <a x-show="scenePhoto(object.catalogId)?.licence === 'cc_by_4'" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+                                    · wycięto tło
+                                </figcaption>
+                            </figure>
+                        </template>
+                        <span x-show="!scenePhoto(object.catalogId) || failedUrl === scenePhoto(object.catalogId)?.url">Zdjęcie sceny — brak danych</span>
+                    </li>
+                </template>
+            @endif
+            <template x-for="item in scene ? [] : cards" :key="item.area + item.id">
                 <li :data-area="item.kind === 'Ryba' ? 'fish' : item.area" :data-zone="item.zone ?? ''">
                     <span x-text="(item.name ?? item.id) + ' · ' + item.qty + ' szt.'"></span>
                     <span x-show="item.area === 'fauna'" x-text="' · Strefa pływania — ' + (bundle?.dicts.zones[item.zone] ?? 'brak danych')"></span>
@@ -25,5 +70,25 @@
                 </li>
             </template>
         </ul>
+        @if ($extendedStage)
+            <template x-if="selectedAnchor">
+                <fieldset class="mt-4" x-ref="anchorEditor">
+                    <legend>Położenie wybranej sztuki</legend>
+                    <p>Współrzędne dna od 0 do 1. Na okrągłym dnie środek ma współrzędne 0,5 i 0,5.</p>
+                    <div class="flex flex-wrap gap-3">
+                        @foreach (['x' => 'Od lewej (X)', 'z' => 'Od przodu (Z)', 'rotationDeg' => 'Obrót na planie z góry (°)'] as $field => $label)
+                            <label class="grid min-w-0 gap-1">
+                                {{ $label }}
+                                <input type="number" min="0" max="{{ $field === 'rotationDeg' ? 360 : 1 }}" step="any"
+                                    class="creator-pill min-h-11 w-36"
+                                    x-effect="$el.value = selectedAnchor?.{{ $field }} ?? ''; $el.setCustomValidity(''); $el.removeAttribute('aria-invalid')"
+                                    @input="$el.setCustomValidity(''); $el.removeAttribute('aria-invalid')"
+                                    @change="setAnchor('{{ $field }}', $el)">
+                            </label>
+                        @endforeach
+                    </div>
+                </fieldset>
+            </template>
+        @endif
     </div>
 </section>

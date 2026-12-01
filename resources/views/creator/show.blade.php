@@ -29,6 +29,7 @@
         </section>
     @else
         <div class="creator-layout" x-data='aquariumCreator(@json($config, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP))'>
+            <p class="creator-notice mb-4" x-show="layoutUnsupported" x-cloak role="status">Układ sceny ma nieobsługiwaną wersję. Zapis planu jest zablokowany.</p>
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div role="status" aria-live="polite" class="min-w-0 flex-1">
                     <template x-if="draftStatusNote">

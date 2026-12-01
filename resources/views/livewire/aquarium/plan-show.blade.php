@@ -2,6 +2,7 @@
 <div>
     <p><a href="{{ route('plans.index') }}">&larr; Plany</a></p>
     <h1>{{ $plan->name }}</h1>
+    <p><a href="{{ route('creator.show', ['plan' => $plan->id]) }}">Otwórz w kreatorze akwarium</a></p>
     <p>{{ $plan->type->value }}, {{ $plan->size_band->label() }}@if ($plan->liters) ({{ $plan->liters }} l)@endif</p>
     @error('form')
         <x-alert type="error" role="alert">{{ $message }}</x-alert>

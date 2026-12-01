@@ -6,6 +6,7 @@ use App\Domain\Advisor\CreatorBundle;
 use App\Domain\Advisor\Engine\PhBand;
 use App\Domain\Advisor\Engine\TankBand;
 use App\Domain\Advisor\Engine\TemperatureBand;
+use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Actions\ConvertPlanToTank;
 use App\Domain\Aquarium\Actions\ListDraftPlans;
 use App\Domain\Aquarium\Actions\SaveCreatorPlan;
@@ -13,8 +14,11 @@ use App\Domain\Aquarium\Actions\SplitShoppingList;
 use App\Domain\Aquarium\Data\CreatorLine;
 use App\Domain\Aquarium\Data\LivestockData;
 use App\Domain\Aquarium\Data\PlanData;
+use App\Domain\Aquarium\Data\SceneLayout;
 use App\Domain\Aquarium\Data\ShoppingLocationGroup;
 use App\Domain\Aquarium\Data\ShoppingOfferLine;
+use App\Domain\Aquarium\Models\TankPlan;
+use App\Domain\Aquarium\Models\TankPlanItem;
 use App\Domain\Aquarium\Models\TankType;
 use App\Domain\IdentityAccess\Actions\AcceptConsents;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
@@ -34,6 +38,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** Publiczny kreator akwarium w przeglądarce oraz punkty końcowe Kroku 6 (oferty, zapis planu, koszyk, obserwacje, konwersja). */
@@ -46,10 +51,46 @@ class AquariumCreatorController
         ResolveAccess $access,
         AcceptConsents $consents,
         ListDraftPlans $draftPlans,
+        Access $aquarium,
     ): View|RedirectResponse {
         /** @var User|null $user */
         $user = $request->user();
         $action = $request->query('akcja') === 'zapisz' ? 'zapisz' : null;
+        $extended = $settings->get(SettingKey::CreatorExtended);
+        $stage3d = $settings->get(SettingKey::CreatorStage3d);
+        $initialPlan = null;
+        if ($request->query->has('plan')) {
+            $id = filter_var($request->query->all()['plan'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            abort_if($user === null || $id === false, 404);
+            if (! $consents->current($user)) {
+                return redirect()->guest(route('consents'));
+            }
+            $initialPlan = DB::transaction(function () use ($aquarium, $user, $id, $extended, $stage3d): array {
+                $plan = $aquarium->plan($user, $id);
+                $unsupported = SceneLayout::unsupported($plan->scene_layout);
+
+                return [
+                    'id' => $plan->id,
+                    'name' => $plan->name,
+                    'editable' => $plan->state === TankPlan::DRAFT,
+                    'unsupportedLayout' => $unsupported,
+                    'tank' => [
+                        'mode' => $plan->liters === null ? 'band' : 'liters',
+                        'type' => $plan->type->value,
+                        'sizeBand' => $plan->size_band->value,
+                        'liters' => $plan->liters,
+                        'tempBand' => $plan->temp_band?->value,
+                        'phBand' => $plan->ph_band?->value,
+                    ],
+                    'items' => $plan->items()->orderBy('id')->get()->map(fn (TankPlanItem $item): array => [
+                        'area' => $item->area->value,
+                        'id' => $item->catalog_id,
+                        'qty' => $item->quantity,
+                    ])->all(),
+                    'scene_layout' => $extended && $stage3d && ! $unsupported ? $plan->scene_layout : null,
+                ];
+            });
+        }
 
         if ($user !== null && $action === 'zapisz' && ! $consents->current($user)) {
             return redirect()->guest(route('consents'));
@@ -64,11 +105,16 @@ class AquariumCreatorController
             'bundleUrl' => $built['url'],
             'bundleVersion' => $built['version'],
             'hasCatalog' => $hasCatalog,
-            'stage3d' => $settings->get(SettingKey::CreatorStage3d),
+            'stage3d' => $stage3d,
+            'extendedStage' => $extended && $stage3d,
             'config' => [
                 'bundleUrl' => $built['url'],
                 'bundleVersion' => $built['version'],
                 'hasCatalog' => $hasCatalog,
+                'extended' => $extended,
+                'stage3d' => $stage3d,
+                'sceneAutoAnchors' => $extended && $stage3d ? $settings->get(SettingKey::CreatorSceneAutoAnchors) : null,
+                'initialPlan' => $initialPlan,
                 'csrfToken' => csrf_token(),
                 'isAuthenticated' => $user !== null,
                 'needsConsents' => $user !== null && ! $consents->current($user),
@@ -196,7 +242,7 @@ class AquariumCreatorController
         $lines = $this->toCreatorLines($validated['items'] ?? []);
 
         try {
-            $plan = $save->handle($user, $planData, $lines, $replacePlanId);
+            $plan = $save->handle($user, $planData, $lines, $replacePlanId, $request->input('scene_layout'));
         } catch (AuthorizationException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
@@ -209,6 +255,7 @@ class AquariumCreatorController
             'planId' => $plan->id,
             'planName' => $plan->name,
             'planUrl' => route('plans.show', $plan->id),
+            'creatorUrl' => route('creator.show', ['plan' => $plan->id]),
             'convertUrl' => route('creator.convert', ['plan' => $plan->id]),
             'message' => $replacePlanId !== null
                 ? 'Zastąpiono istniejący szkic planu.'

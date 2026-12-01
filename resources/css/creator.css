@@ -934,6 +934,7 @@
     background: transparent;
 }
 .creator-stage-ready .creator-card-media img { object-fit: contain; filter: brightness(var(--stage-brightness, 1)); }
+.creator-stage-ready [data-x] .creator-card-media img { transform: rotate(var(--stage-rotation, 0deg)); }
 .creator-stage-ready .creator-card-placeholder { background: white; color: #172c35; }
 .creator-stage-ready .creator-card-media:has(.creator-card-placeholder) {
     width: 7.5rem;

@@ -131,3 +131,11 @@ Import sprawdza cały manifest przed zapisem. Ponowny import tego samego ID i ro
 Ustawienie „Kreator: scena 3D (podgląd)” domyślnie jest wyłączone. Włącza dodatkowy kadr na stronie kreatora. Jedna karta reprezentuje jedną wybraną pozycję, a lista podaje liczbę sztuk. Bez wymiarów zbiornik ma podpisane proporcje poglądowe. Niedostępny WebGL pozostawia aktualną listę ze zdjęciami i wymiarami.
 
 Manifest przyjmuje również rodzaj `sand` dla fotografii powierzchni piasku w pliku WebP. Scena korzysta z pierwszego podłoża w kolejności pakietu z taką zatwierdzoną teksturą. Brak pliku pozostawia jednolity materiał.
+
+### Zapis układu
+
+Rozszerzoną aranżację udostępniają oba ustawienia `advisor.creator.extended` i `advisor.creator.stage3d`. Ustawienie `advisor.creator.scene_auto_anchors` ogranicza liczbę automatycznie rozmieszczanych sztuk. Ilości w planie i na liście zakupów pochodzą z `items`.
+
+Szkic przeglądarkowy i zapisany plan przyjmują opcjonalne `scene_layout` z `version: 1`. Pole `tankGeometry` przechowuje tryb i kształt dna oraz wejścia użyte do ustalenia litrażu. Wymiary są w centymetrach, a odjęcie w litrach. W trybie pasma brak wymiarów oznacza proporcje poglądowe. `camera`, `light` i `period` przechowują wybór prezentacji. Każdy wpis `objects` ma `instanceId`, `area`, `catalogId`, znormalizowane położenie `x, z` i `rotationDeg`. Scena pobiera zdjęcia z rejestru zasobów.
+
+Właściciel otwiera plan pod `/kreator-akwarium?plan=…`. Zmiany planu zastępują pozycje i układ w jednej transakcji. Starszy szkic bez układu otrzymuje kotwice poglądowe. Zapis planu z nieobsługiwaną wersją układu jest zablokowany. Przy wyłączonej aranżacji można zapisać zmiany zgodne z zachowanym układem.

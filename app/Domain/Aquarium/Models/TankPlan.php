@@ -24,8 +24,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property PhBand|null $ph_band
  * @property string $state
  * @property int|null $converted_tank_id
+ * @property array<string, mixed>|null $scene_layout
  */
-#[Fillable(['user_id', 'name', 'type', 'size_band', 'liters', 'temp_band', 'ph_band', 'state', 'converted_tank_id'])]
+#[Fillable(['user_id', 'name', 'type', 'size_band', 'liters', 'temp_band', 'ph_band', 'state', 'converted_tank_id', 'scene_layout'])]
 class TankPlan extends Model
 {
     public const DRAFT = 'draft';
@@ -39,6 +40,7 @@ class TankPlan extends Model
             'size_band' => TankBand::class,
             'temp_band' => TemperatureBand::class,
             'ph_band' => PhBand::class,
+            'scene_layout' => 'array',
         ];
     }
 

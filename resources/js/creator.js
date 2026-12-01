@@ -1,4 +1,5 @@
 import { dimensions } from './creator/stage3d/layout.js';
+import { insideFloor, reconcileScene, sceneGeometry, sceneTank, unsupportedScene } from './creator/scene-layout.js';
 import {
     calculateVolume,
     checkCompatibility,
@@ -87,7 +88,7 @@ function defaultTank() {
     };
 }
 
-function sanitizeDraft(raw) {
+export function sanitizeDraft(raw) {
     if (!raw || typeof raw !== 'object' || raw.schema !== 1) {
         return null;
     }
@@ -122,7 +123,7 @@ function sanitizeDraft(raw) {
             }
             const area = validAreas.has(entry.area) ? entry.area : null;
             const id = typeof entry.id === 'string' ? entry.id.trim() : '';
-            const qty = Math.floor(Number(entry.qty) || 0);
+            const qty = clamp(Math.floor(Number(entry.qty) || 0), 0, 9999);
             if (!area || id === '' || qty <= 0) {
                 continue;
             }
@@ -143,12 +144,17 @@ function sanitizeDraft(raw) {
         planName: typeof raw.planName === 'string' ? raw.planName : '',
         tank,
         items,
+        scene_layout: raw.scene_layout ?? null,
     };
 }
 
-function readStoredDraft() {
+function draftKey(planId) {
+    return planId == null ? STORAGE_KEY : STORAGE_KEY + '.plan.' + planId;
+}
+
+function readStoredDraft(planId) {
     try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
+        const raw = window.localStorage.getItem(draftKey(planId));
         if (!raw) {
             return null;
         }
@@ -159,23 +165,23 @@ function readStoredDraft() {
     }
 }
 
-function writeStoredDraft(payload) {
+function writeStoredDraft(planId, payload) {
     try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        window.localStorage.setItem(draftKey(planId), JSON.stringify(payload));
     } catch {
         // Pamięć lokalna może być niedostępna w trybie prywatnym.
     }
 }
 
-function removeStoredDraft() {
+function removeStoredDraft(planId) {
     try {
-        window.localStorage.removeItem(STORAGE_KEY);
+        window.localStorage.removeItem(draftKey(planId));
     } catch {
         // Ignorujemy brak dostępu do localStorage.
     }
 }
 
-function aquariumCreator(config = {}) {
+export function aquariumCreator(config = {}) {
     return {
         config,
         bundle: null,
@@ -185,6 +191,8 @@ function aquariumCreator(config = {}) {
         planName: '',
         tank: defaultTank(),
         items: [],
+        sceneLayout: null,
+        openedPlanId: config.initialPlan?.id ?? null,
         loadedDraftBatchId: null,
         draftStatusNote: null,
         clearConfirmOpen: false,
@@ -258,17 +266,31 @@ function aquariumCreator(config = {}) {
         floraDifficulties: [],
 
         async init() {
-            const draft = readStoredDraft();
+            const plan = this.config.initialPlan;
+            const local = plan?.editable === false || plan?.unsupportedLayout ? null : readStoredDraft(this.openedPlanId);
+            const saved = plan ? sanitizeDraft({
+                schema: 1,
+                planName: plan.name,
+                tank: { ...plan.tank, ...sceneTank(plan.scene_layout) },
+                items: plan.items,
+                scene_layout: plan.scene_layout,
+            }) : null;
+            const draft = local ?? saved;
             if (draft) {
                 this.step = draft.step;
                 this.planName = draft.planName;
                 this.tank = draft.tank;
                 this.items = draft.items;
+                this.sceneLayout = draft.scene_layout ?? saved?.scene_layout ?? null;
+                if (local && saved?.scene_layout && local.scene_layout === null && local.tank.mode === plan.tank.mode
+                    && local.tank.liters === plan.tank.liters) {
+                    this.tank = { ...local.tank, ...sceneTank(saved.scene_layout) };
+                }
                 this.loadedDraftBatchId = draft.batchId;
             }
 
             const urlParams = new URLSearchParams(window.location.search);
-            const returnAction = urlParams.get('akcja') || this.config.initialAction || null;
+            const returnAction = plan ? null : (urlParams.get('akcja') || this.config.initialAction);
             if (returnAction === 'zapisz') {
                 this.step = 6;
             }
@@ -402,6 +424,7 @@ function aquariumCreator(config = {}) {
                 this.bundle.rules,
             );
             this.volumeResult = vol;
+            this.syncScene();
 
             const activeSizeBand = this.tank.mode === 'band'
                 ? this.tank.sizeBand
@@ -464,7 +487,8 @@ function aquariumCreator(config = {}) {
         },
 
         persistNow() {
-            writeStoredDraft({
+            if (this.config.initialPlan?.editable === false || this.config.initialPlan?.unsupportedLayout || this.convertedTank) return;
+            writeStoredDraft(this.openedPlanId, {
                 schema: 1,
                 batchId: this.bundle?.batchId ?? this.loadedDraftBatchId ?? null,
                 step: this.step,
@@ -488,6 +512,7 @@ function aquariumCreator(config = {}) {
                     id: item.id,
                     qty: item.qty,
                 })),
+                scene_layout: this.sceneLayout,
                 updatedAt: new Date().toISOString(),
             });
         },
@@ -497,10 +522,15 @@ function aquariumCreator(config = {}) {
                 window.clearTimeout(this.saveTimer);
                 this.saveTimer = null;
             }
-            removeStoredDraft();
+            removeStoredDraft(this.openedPlanId);
+            if (this.openedPlanId !== null) {
+                window.location.reload();
+                return;
+            }
             this.planName = '';
             this.tank = defaultTank();
             this.items = [];
+            this.sceneLayout = null;
             this.loadedDraftBatchId = null;
             this.draftStatusNote = null;
             this.clearConfirmOpen = false;
@@ -525,6 +555,29 @@ function aquariumCreator(config = {}) {
             this.convertedTank = null;
             this.recompute();
             this.goToStep(1);
+        },
+
+        get extendedStage() {
+            return Boolean(this.config.extended && this.config.stage3d);
+        },
+
+        get layoutUnsupported() {
+            return Boolean(this.config.initialPlan?.unsupportedLayout || unsupportedScene(this.sceneLayout));
+        },
+
+        get planReadOnly() {
+            return this.layoutUnsupported || this.config.initialPlan?.editable === false || Boolean(this.convertedTank);
+        },
+
+        syncScene() {
+            if (!this.extendedStage || this.layoutUnsupported) return;
+            const tank = Object.fromEntries(Object.entries(this.tank).map(([field, value]) => [
+                field, ['liters', 'length', 'width', 'height', 'diameter', 'deduct'].includes(field) ? toNullableNumber(value) : value,
+            ]));
+            const geometry = sceneGeometry(tank);
+            this.sceneLayout = reconcileScene(this.sceneLayout, geometry, this.items, this.config.sceneAutoAnchors, line =>
+                ['fauna', 'flora', 'decorations'].includes(line.area)
+                && this.recordsByKey[line.area + ':' + line.id]?.kind !== 'Podłoża');
         },
 
         removeWithdrawnItems() {
@@ -1228,12 +1281,12 @@ function aquariumCreator(config = {}) {
             }
         },
 
-        async savePlan(replacePlanId = null) {
+        async savePlan(replacePlanId = this.openedPlanId) {
             this.saveError = null;
             this.saveCode = null;
             this.actionPromptNote = null;
 
-            if (!this.config.savePlanUrl) {
+            if (!this.config.savePlanUrl || this.planReadOnly || this.planSaving) {
                 return;
             }
 
@@ -1258,6 +1311,7 @@ function aquariumCreator(config = {}) {
                 ? this.tank.sizeBand
                 : (this.volumeResult.sizeBand ?? this.tank.sizeBand);
 
+            this.syncScene();
             this.planSaving = true;
             try {
                 const { ok, data } = await this.postJson(this.config.savePlanUrl, {
@@ -1268,6 +1322,7 @@ function aquariumCreator(config = {}) {
                     temp_band: this.tank.tempBand || null,
                     ph_band: this.tank.phBand || null,
                     replace_plan_id: replacePlanId,
+                    ...(this.extendedStage ? { scene_layout: this.sceneLayout } : {}),
                     items: this.items.map((item) => ({
                         area: item.area,
                         id: item.id,
@@ -1285,7 +1340,17 @@ function aquariumCreator(config = {}) {
                     return;
                 }
 
-                removeStoredDraft();
+                window.clearTimeout(this.saveTimer);
+                this.saveTimer = null;
+                if (this.extendedStage || this.sceneLayout === null) {
+                    removeStoredDraft(this.openedPlanId);
+                } else {
+                    this.persistNow();
+                }
+                if (data.creatorUrl) {
+                    this.openedPlanId = data.planId;
+                    window.history.replaceState({}, '', data.creatorUrl);
+                }
                 this.savedPlan = data;
                 this.convertedTank = null;
                 this.convertError = null;
@@ -1345,6 +1410,38 @@ function registerCreatorComponent() {
             failed: false,
             view: 'front',
             paused: false,
+            selectedId: '',
+            get scene() {
+                return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
+            },
+            get selectedAnchor() {
+                return this.scene?.objects.find(object => object.instanceId === this.selectedId) ?? null;
+            },
+            setPresentation(field, value) {
+                this.scene[field] = value;
+                this.persistNow();
+            },
+            setAnchor(field, input) {
+                const anchor = this.selectedAnchor;
+                const value = input.valueAsNumber;
+                const next = { ...anchor, [field]: value };
+                const valid = insideFloor(next.x, next.z, this.scene.tankGeometry.shape)
+                    && Number.isFinite(next.rotationDeg) && next.rotationDeg >= 0 && next.rotationDeg <= 360;
+                input.setCustomValidity(valid ? '' : 'Podaj liczbę w podanym zakresie i wybierz miejsce wewnątrz dna.');
+                input.setAttribute('aria-invalid', String(!valid));
+                if (!valid) {
+                    input.reportValidity();
+                    return;
+                }
+                anchor[field] = value;
+                this.persistNow();
+            },
+            anchorLabel(object, index) {
+                return (this.sceneRecord(object)?.name ?? object.catalogId) + ' · ' + (index + 1);
+            },
+            sceneRecord(object) {
+                return this.recordsByKey[object.area + ':' + object.catalogId];
+            },
             async init() {
                 try {
                     const { mount } = await import('./creator/stage3d/index.js');
@@ -1360,7 +1457,7 @@ function registerCreatorComponent() {
             },
             refresh() {
                 if (this.ready) {
-                    stage.update(this.tank, this.view, this.paused, this.sand?.url);
+                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.sand?.url, this.scene?.light ?? 'auto');
                 }
             },
             get dimensionLabel() {
@@ -1381,6 +1478,10 @@ function registerCreatorComponent() {
                     ...line,
                 }));
             },
+            scenePhoto(id) {
+                const alpha = this.bundle?.assets?.[id]?.alpha;
+                return alpha?.url.split('?')[0].endsWith('.webp') ? alpha : null;
+            },
             destroy() {
                 removed = true;
                 stage?.dispose();
@@ -1389,7 +1490,7 @@ function registerCreatorComponent() {
     });
 }
 
-if (window.Alpine) {
-    registerCreatorComponent();
+if (typeof window !== 'undefined') {
+    if (window.Alpine) registerCreatorComponent();
+    document.addEventListener('alpine:init', registerCreatorComponent);
 }
-document.addEventListener('alpine:init', registerCreatorComponent);

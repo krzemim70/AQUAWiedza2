@@ -394,6 +394,7 @@
                     <p class="m-0 text-sm font-semibold text-ink" x-text="savedPlan?.message"></p>
                     <div class="mt-3 flex flex-wrap items-center gap-2">
                         <a :href="savedPlan?.planUrl" class="creator-pill">Otwórz zapisany plan</a>
+                        <a :href="savedPlan?.creatorUrl" class="creator-pill">Otwórz w kreatorze</a>
                         <button
                             type="button"
                             class="creator-add-btn"
@@ -420,10 +421,10 @@
                     <button
                         type="button"
                         class="creator-add-btn"
-                        :disabled="planSaving"
+                        :disabled="planSaving || planReadOnly"
                         @click="savePlan()"
                     >
-                        <span x-text="planSaving ? 'Zapisywanie planu…' : 'Zapisz plan na koncie'"></span>
+                        <span x-text="planSaving ? 'Zapisywanie planu…' : (openedPlanId ? 'Zapisz zmiany w planie' : 'Zapisz plan na koncie')"></span>
                     </button>
                     <a :href="config.plansUrl" class="creator-pill">Moje plany</a>
                 </div>

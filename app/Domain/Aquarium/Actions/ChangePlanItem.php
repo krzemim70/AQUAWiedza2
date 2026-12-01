@@ -4,6 +4,7 @@ namespace App\Domain\Aquarium\Actions;
 
 use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Data\LivestockData;
+use App\Domain\Aquarium\Data\SceneLayout;
 use App\Domain\Aquarium\Models\TankPlan;
 use App\Domain\Aquarium\Models\TankPlanItem;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
@@ -24,6 +25,18 @@ class ChangePlanItem
             $plan->state === TankPlan::DRAFT || throw ValidationException::withMessages(['plan' => 'Ten plan został już zamieniony w zbiornik.']);
             $quantity >= 0 && $quantity <= LivestockData::MAX_QUANTITY
                 || throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 0–'.LivestockData::MAX_QUANTITY.'.']);
+            if (SceneLayout::unsupported($plan->scene_layout)) {
+                throw ValidationException::withMessages(['plan' => 'Plan ma układ w nieobsługiwanej wersji. Zapis tego planu jest zablokowany.']);
+            }
+            $placed = 0;
+            foreach ($plan->scene_layout['objects'] ?? [] as $object) {
+                if ($object['area'] === $area->value && $object['catalogId'] === $catalogId) {
+                    $placed++;
+                }
+            }
+            if ($quantity < $placed) {
+                throw ValidationException::withMessages(['plan' => 'Zmień liczbę rozmieszczonych sztuk w kreatorze akwarium.']);
+            }
             $key = ['plan_id' => $plan->id, 'area' => $area->value, 'catalog_id' => $catalogId];
 
             if ($quantity === 0) {
