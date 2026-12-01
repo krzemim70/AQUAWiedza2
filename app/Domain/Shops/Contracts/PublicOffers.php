@@ -11,6 +11,8 @@ use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\ShopRating;
 use App\Domain\Shops\EffectivePrice;
 use App\Domain\Shops\InStockEligibility;
+use App\Domain\Shops\LocalDelivery;
+use App\Domain\Shops\Models\DeliveryLocality;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
@@ -38,7 +40,7 @@ class PublicOffers
      * @param  list<string>  $legacyIds
      * @return array<string, list<PublicOffer>> po `legacy_id`; rekordy bez ofert są pominięte; najpierw oferty „Na stanie”, potem od najtańszej (wg ceny efektywnej)
      */
-    public function forRecords(Area $area, array $legacyIds): array
+    public function forRecords(Area $area, array $legacyIds, ?string $city = null): array
     {
         if ($legacyIds === []) {
             return [];
@@ -46,6 +48,17 @@ class PublicOffers
 
         $present = $this->catalog->labels($area, $legacyIds);
         $offers = $this->visible()->where('area', $area->value)->whereIn('legacy_id', array_keys($present))->get();
+
+        $cityKey = OfferAvailability::cityKey($city);
+        if ($cityKey !== null) {
+            $localities = OfferAvailability::localitiesForCityKey($cityKey);
+            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities))->values();
+        }
+
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
         $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
         $refs = $this->history->references($offers->filter(fn (Offer $o) => EffectivePrice::promoActive($o)));
         $activeCampaigns = $this->activeCampaignsFor($offers);
@@ -111,7 +124,8 @@ class PublicOffers
 
         $cityKey = OfferAvailability::cityKey($city);
         if ($cityKey !== null) {
-            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::cityKey($o->location->city) === $cityKey);
+            $localities = OfferAvailability::localitiesForCityKey($cityKey);
+            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities));
         }
 
         if ($offers->isEmpty()) {
@@ -283,6 +297,31 @@ class PublicOffers
             }
         }
 
+        $deliveryLocations = Location::query()
+            ->where('active', true)
+            ->where('delivery_enabled', true)
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->where('delivery_radius_km', '>', 0)
+            ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))
+            ->get();
+
+        if ($deliveryLocations->isNotEmpty()) {
+            foreach (DeliveryLocality::query()->orderBy('name')->get() as $locality) {
+                $trimmed = trim($locality->name);
+                $key = OfferAvailability::cityKey($trimmed);
+                if ($key === null || isset($byKey[$key])) {
+                    continue;
+                }
+                foreach ($deliveryLocations as $location) {
+                    if (LocalDelivery::canDeliverTo($location, $locality)) {
+                        $byKey[$key] = $trimmed;
+                        break;
+                    }
+                }
+            }
+        }
+
         ksort($byKey, SORT_STRING);
 
         return array_values($byKey);
@@ -358,6 +397,12 @@ class PublicOffers
             campaignSlug: $campaign?->slug,
             campaignBadge: $campaign?->badgeText,
             inStock: $inStock,
+            deliveryEnabled: $o->location->offersDelivery(),
+            deliveryRadiusKm: $o->location->offersDelivery() ? $o->location->delivery_radius_km : null,
+            deliveryFeeGrosze: $o->location->offersDelivery() ? $o->location->delivery_fee_grosze : 0,
+            deliveryFreeFromGrosze: $o->location->offersDelivery() ? $o->location->delivery_free_from_grosze : null,
+            locationLatitude: $o->location->latitude,
+            locationLongitude: $o->location->longitude,
         );
     }
 }

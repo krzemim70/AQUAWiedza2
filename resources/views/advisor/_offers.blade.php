@@ -6,6 +6,12 @@
         <li class="flex flex-wrap items-center justify-between gap-3 py-4">
             <div class="min-w-0 flex-1">
                 <strong>{{ $offer->shopName }}, {{ $offer->locationName }} ({{ $offer->locationCity }})</strong>
+                @if ($offer->locationAddress !== '')
+                    <span class="text-muted">· {{ $offer->locationAddress }}</span>
+                @endif
+                @if ($offer->offersDelivery())
+                    <span class="text-muted">· Dowóz do {{ $offer->deliveryRadiusKm }} km od {{ $offer->locationCity }}</span>
+                @endif
                 <x-shop-rating :average="$offer->shopRatingAvg" :count="$offer->shopRatingCount"
                     :shop-id="$offer->shopId" :shop-name="$offer->shopName" />
                 @if ($offer->variant !== '')<div>Wariant: {{ $offer->variant }}</div>@endif

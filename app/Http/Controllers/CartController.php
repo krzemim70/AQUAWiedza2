@@ -12,11 +12,18 @@ use App\Domain\Shops\Actions\SubmitCart;
 use App\Domain\Shops\Contracts\MerchantVerification;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Data\CartLine;
+use App\Domain\Shops\Data\DeliveryAddressData;
 use App\Domain\Shops\Data\OrderInvoiceData;
+use App\Domain\Shops\LocalDelivery;
+use App\Domain\Shops\Models\DeliveryLocality;
+use App\Domain\Shops\Models\FulfilmentMethod;
+use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\OfferAvailability;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -51,14 +58,55 @@ class CartController
             ? []
             : Shop::whereIn('id', $shopIds)->pluck('allows_at_pickup', 'id')->all();
 
-        /** @var array<int, array{mode: string, inStock: bool, mixed: bool, canOnline: bool, canAtPickup: bool, defaultPaymentMode: string}> $shopMeta */
+        /** @var list<int> $locationIds */
+        $locationIds = [];
+        foreach ($groups as $groupLines) {
+            $firstLine = $groupLines->first();
+            if ($firstLine !== null) {
+                $locationIds[] = $firstLine->locationId;
+            }
+        }
+        $locationIds = array_values(array_unique($locationIds));
+        /** @var array<int, Location> $locationsById */
+        $locationsById = $locationIds === []
+            ? []
+            : Location::whereIn('id', $locationIds)->get()->keyBy('id')->all();
+
+        /** @var array<int, array{
+         *     mode: string,
+         *     inStock: bool,
+         *     mixed: bool,
+         *     canOnline: bool,
+         *     canAtPickup: bool,
+         *     defaultPaymentMode: string,
+         *     offersDelivery: bool,
+         *     locationId: int,
+         *     locationCity: string,
+         *     locationLatitude: float|null,
+         *     locationLongitude: float|null,
+         *     deliveryRadiusKm: int|null,
+         *     deliveryFeeGrosze: int,
+         *     deliveryFreeFromGrosze: int|null,
+         *     effectiveDeliveryFeeGrosze: int,
+         *     itemsSubtotalGrosze: int,
+         * }> $shopMeta
+         */
         $shopMeta = [];
         $hasMixedGroup = false;
         $hasInStockGroups = false;
         $hasToConfirmGroups = false;
+        $anyOffersDelivery = false;
 
         foreach ($groups as $shopIdKey => $groupLines) {
             $shopId = (int) $shopIdKey;
+            $firstLine = $groupLines->first();
+            if ($firstLine === null) {
+                continue;
+            }
+            $location = $locationsById[$firstLine->locationId] ?? null;
+            $singleLocation = $groupLines->pluck('locationId')->unique()->count() === 1;
+            $itemsSubtotalGrosze = (int) $groupLines->sum(static fn (CartLine $l): int => $l->total());
+
             $hasInStockLine = false;
             $hasToConfirmLine = false;
             foreach ($groupLines as $line) {
@@ -79,6 +127,11 @@ class CartController
                 $hasToConfirmGroups = true;
             }
 
+            $offersDelivery = $singleLocation && $location !== null && $location->offersDelivery();
+            if ($offersDelivery) {
+                $anyOffersDelivery = true;
+            }
+
             $canOnline = $isInStock || (in_array(PaymentMode::Online->value, $allowedToConfirmModes, true) && ($verifiedMerchants[$shopId] ?? false));
             $canAtPickup = ! $isInStock
                 && in_array(PaymentMode::AtPickup->value, $allowedToConfirmModes, true)
@@ -94,8 +147,22 @@ class CartController
                 'canOnline' => $canOnline,
                 'canAtPickup' => $canAtPickup,
                 'defaultPaymentMode' => $defaultPaymentMode,
+                'offersDelivery' => $offersDelivery,
+                'locationId' => $firstLine->locationId,
+                'locationCity' => $location->city ?? '',
+                'locationLatitude' => $location?->latitude,
+                'locationLongitude' => $location?->longitude,
+                'deliveryRadiusKm' => $offersDelivery ? $location->delivery_radius_km : null,
+                'deliveryFeeGrosze' => $offersDelivery ? $location->delivery_fee_grosze : 0,
+                'deliveryFreeFromGrosze' => $offersDelivery ? $location->delivery_free_from_grosze : null,
+                'effectiveDeliveryFeeGrosze' => $offersDelivery ? $location->deliveryFeeFor($itemsSubtotalGrosze) : 0,
+                'itemsSubtotalGrosze' => $itemsSubtotalGrosze,
             ];
         }
+
+        $deliveryLocalities = $anyOffersDelivery
+            ? DeliveryLocality::query()->orderBy('name')->orderBy('voivodeship')->limit(500)->get()
+            : collect();
 
         $lineBlocked = collect($lines)->contains(static fn (CartLine $l): bool => $l->issue !== null && ! str_contains($l->issue, 'Zaakceptuj'));
 
@@ -104,6 +171,8 @@ class CartController
             'shopMeta' => $shopMeta,
             'hasInStockGroups' => $hasInStockGroups,
             'hasToConfirmGroups' => $hasToConfirmGroups,
+            'anyOffersDelivery' => $anyOffersDelivery,
+            'deliveryLocalities' => $deliveryLocalities,
             'checkoutPaymentMinutes' => $checkoutPaymentMinutes,
             'sellers' => $shops->sellersByIds($shopIds),
             'total' => array_sum(array_map(static fn (CartLine $l): int => $l->total(), $lines)),
@@ -113,6 +182,67 @@ class CartController
             'withdrawalNotice' => $withdrawalNotice,
             'key' => (string) Str::uuid(),
         ]);
+    }
+
+    public function localities(Request $request): JsonResponse
+    {
+        $q = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        $locationId = $request->integer('location_id');
+        $location = $locationId > 0
+            ? Location::query()->where('active', true)->find($locationId)
+            : null;
+
+        $query = DeliveryLocality::query()->orderBy('name')->orderBy('voivodeship');
+        if ($q !== '') {
+            $escaped = addcslashes($q, '%_\\');
+            $query->where('name', 'like', "%{$escaped}%");
+        }
+
+        $localities = $query->limit(50)->get();
+        if ($q !== '' && $localities->isEmpty()) {
+            $folded = OfferAvailability::cityKey($q);
+            if ($folded !== null) {
+                $localities = DeliveryLocality::query()
+                    ->orderBy('name')
+                    ->orderBy('voivodeship')
+                    ->get()
+                    ->filter(static fn (DeliveryLocality $l): bool => str_contains(OfferAvailability::cityKey($l->name) ?? '', $folded))
+                    ->take(50)
+                    ->values();
+            }
+        }
+
+        $items = [];
+        foreach ($localities as $locality) {
+            $distanceKm = null;
+            $withinRadius = null;
+            $message = null;
+
+            if ($location !== null && $location->offersDelivery() && $location->delivery_radius_km !== null) {
+                $distanceKm = LocalDelivery::distanceKm($location, $locality);
+                if ($distanceKm !== null) {
+                    $withinRadius = $distanceKm <= (float) $location->delivery_radius_km;
+                    if (! $withinRadius) {
+                        $message = LocalDelivery::outOfRangeMessage($location->delivery_radius_km, $distanceKm);
+                    }
+                }
+            }
+
+            $items[] = [
+                'id' => $locality->id,
+                'name' => $locality->name,
+                'commune' => $locality->commune,
+                'voivodeship' => $locality->voivodeship,
+                'label' => $locality->displayLabel(),
+                'latitude' => $locality->latitude,
+                'longitude' => $locality->longitude,
+                'distance_km' => $distanceKm,
+                'within_radius' => $withinRadius,
+                'message' => $message,
+            ];
+        }
+
+        return response()->json(['data' => $items]);
     }
 
     public function add(Request $request, ChangeCart $cart): RedirectResponse
@@ -155,6 +285,12 @@ class CartController
             'company_address' => ['nullable', 'string'],
             'payment_modes' => ['nullable', 'array'],
             'payment_modes.*' => ['string', 'in:online,at_pickup'],
+            'fulfilment_methods' => ['nullable', 'array'],
+            'fulfilment_methods.*' => ['string', 'in:pickup,delivery'],
+            'delivery_addresses' => ['nullable', 'array'],
+            'delivery_addresses.*.locality_id' => ['nullable', 'integer'],
+            'delivery_addresses.*.street' => ['nullable', 'string', 'max:255'],
+            'delivery_addresses.*.postal_code' => ['nullable', 'string', 'max:16'],
         ]);
 
         /** @var array<int, string> $paymentModes */
@@ -164,6 +300,35 @@ class CartController
                 if (is_numeric($shopId) && is_string($mode)) {
                     $paymentModes[(int) $shopId] = $mode;
                 }
+            }
+        }
+
+        /** @var array<int, string> $fulfilmentMethods */
+        $fulfilmentMethods = [];
+        if (isset($data['fulfilment_methods']) && is_array($data['fulfilment_methods'])) {
+            foreach ($data['fulfilment_methods'] as $shopId => $method) {
+                if (is_numeric($shopId) && is_string($method)) {
+                    $fulfilmentMethods[(int) $shopId] = $method;
+                }
+            }
+        }
+
+        /** @var array<int, DeliveryAddressData> $deliveryAddresses */
+        $deliveryAddresses = [];
+        if (isset($data['delivery_addresses']) && is_array($data['delivery_addresses'])) {
+            foreach ($data['delivery_addresses'] as $shopId => $rawAddress) {
+                if (! is_numeric($shopId) || ! is_array($rawAddress)) {
+                    continue;
+                }
+                $shopInt = (int) $shopId;
+                if (($fulfilmentMethods[$shopInt] ?? FulfilmentMethod::Pickup->value) !== FulfilmentMethod::Delivery->value) {
+                    continue;
+                }
+                $deliveryAddresses[$shopInt] = new DeliveryAddressData(
+                    localityId: (int) ($rawAddress['locality_id'] ?? 0),
+                    street: (string) ($rawAddress['street'] ?? ''),
+                    postalCode: (string) ($rawAddress['postal_code'] ?? ''),
+                );
             }
         }
 
@@ -182,6 +347,8 @@ class CartController
             $invoice,
             $request->boolean('living_notice'),
             $paymentModes,
+            $fulfilmentMethods,
+            $deliveryAddresses,
         );
 
         /** @var list<Order> $inStockOrders */

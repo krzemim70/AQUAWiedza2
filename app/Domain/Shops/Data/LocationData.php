@@ -11,5 +11,11 @@ final readonly class LocationData
         public ?string $phone = null,
         public ?string $openingHours = null,
         public bool $active = true,
+        public ?float $latitude = null,
+        public ?float $longitude = null,
+        public bool $deliveryEnabled = false,
+        public ?int $deliveryRadiusKm = null,
+        public int $deliveryFeeGrosze = 0,
+        public ?int $deliveryFreeFromGrosze = null,
     ) {}
 }

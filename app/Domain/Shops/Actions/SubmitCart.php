@@ -10,11 +10,16 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Data\CartLine;
+use App\Domain\Shops\Data\DeliveryAddressData;
 use App\Domain\Shops\Data\OrderInvoiceData;
 use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\InStockEligibility;
+use App\Domain\Shops\LocalDelivery;
 use App\Domain\Shops\Models\Checkout;
+use App\Domain\Shops\Models\DeliveryLocality;
+use App\Domain\Shops\Models\FulfilmentMethod;
 use App\Domain\Shops\Models\FulfilmentMode;
+use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
 use App\Domain\Shops\Models\Order;
@@ -56,6 +61,8 @@ class SubmitCart
 
     /**
      * @param  array<int, string>  $paymentModesByShop  opcjonalna mapa `shop_id => 'online'|'at_pickup'`
+     * @param  array<int, string>  $fulfilmentMethodsByShop  opcjonalna mapa `shop_id => 'pickup'|'delivery'`
+     * @param  array<int, DeliveryAddressData>  $deliveryAddressesByShop  opcjonalna mapa `shop_id => DeliveryAddressData`
      * @return list<Order>
      */
     public function handle(
@@ -65,6 +72,8 @@ class SubmitCart
         ?OrderInvoiceData $invoice = null,
         bool $livingNoticeAccepted = false,
         array $paymentModesByShop = [],
+        array $fulfilmentMethodsByShop = [],
+        array $deliveryAddressesByShop = [],
     ): array {
         $decision = $this->access->handle($user, Feature::ShopCart);
         $decision->allowed || throw new AuthorizationException($decision->message);
@@ -75,8 +84,9 @@ class SubmitCart
         ], ['phone.regex' => 'Podaj numer telefonu (cyfry, spacje, + i -).', 'phone.required' => 'Podaj numer telefonu.'], ['phone' => 'telefon'])->validate();
 
         $normalizedInvoice = $this->validateInvoice($invoice);
+        $normalizedDeliveryForHash = $this->normalizeDeliveryHashInput($fulfilmentMethodsByShop, $deliveryAddressesByShop);
 
-        return DB::transaction(function () use ($user, $idempotencyKey, $phone, $normalizedInvoice, $livingNoticeAccepted, $paymentModesByShop) {
+        return DB::transaction(function () use ($user, $idempotencyKey, $phone, $normalizedInvoice, $livingNoticeAccepted, $paymentModesByShop, $fulfilmentMethodsByShop, $deliveryAddressesByShop, $normalizedDeliveryForHash) {
             // 1. Blokada klienta serializuje wysyłki, zmiany koszyka i licznik dzienny
             $user = User::lockForUpdate()->findOrFail($user->id);
 
@@ -108,7 +118,7 @@ class SubmitCart
                         }
                     }
 
-                    $incomingHash = $this->cartHash($incomingItems, $phone, $normalizedInvoice);
+                    $incomingHash = $this->cartHash($incomingItems, $phone, $normalizedInvoice, $normalizedDeliveryForHash);
                     if (! hash_equals($done->cart_hash, $incomingHash)) {
                         throw ValidationException::withMessages([
                             'cart' => 'Zawartość koszyka zmieniła się względem wcześniejszej wysyłki o tym samym kluczu. Odśwież koszyk i wyślij ponownie.',
@@ -292,14 +302,96 @@ class SubmitCart
             $shopTermsVersion = ShopTermsVersion::currentAt()?->version;
             $sellers = ($this->publicShops ?? app(PublicShops::class))->sellersByIds($shopIds);
 
+            $locationIds = array_values(array_unique(array_map(static fn (array $group): int => $group[0]->locationId, $groups)));
+            /** @var array<int, Location> $locationsById */
+            $locationsById = Location::whereIn('id', $locationIds)->get()->keyBy('id')->all();
+
+            /** @var array<int, FulfilmentMethod> $resolvedFulfilmentMethods */
+            $resolvedFulfilmentMethods = [];
+            /** @var array<int, array{locality: DeliveryLocality, street: string, postal_code: string, distance_km: float}> $resolvedDeliveries */
+            $resolvedDeliveries = [];
+            $deliveryErrors = [];
+
+            foreach ($groups as $shopId => $group) {
+                $rawMethod = isset($fulfilmentMethodsByShop[$shopId]) ? (string) $fulfilmentMethodsByShop[$shopId] : FulfilmentMethod::Pickup->value;
+                $method = FulfilmentMethod::tryFrom($rawMethod);
+                if ($method === null) {
+                    $deliveryErrors["fulfilment_methods.{$shopId}"] = ["{$group[0]->shopName}: nieprawidłowa metoda realizacji zamówienia."];
+
+                    continue;
+                }
+
+                $resolvedFulfilmentMethods[$shopId] = $method;
+                if ($method !== FulfilmentMethod::Delivery) {
+                    continue;
+                }
+
+                $location = $locationsById[$group[0]->locationId] ?? null;
+                if ($location === null || ! $location->offersDelivery()) {
+                    $deliveryErrors["fulfilment_methods.{$shopId}"] = ["{$group[0]->shopName}: ta placówka nie oferuje dowozu lokalnego."];
+
+                    continue;
+                }
+
+                $address = $deliveryAddressesByShop[$shopId] ?? null;
+                if ($address === null) {
+                    $deliveryErrors["delivery_addresses.{$shopId}.locality_id"] = ['Podaj adres dostawy dla zamówienia z dowozem.'];
+
+                    continue;
+                }
+
+                $street = trim($address->street);
+                $postalCode = trim($address->postalCode);
+                $locality = $address->localityId > 0 ? DeliveryLocality::find($address->localityId) : null;
+
+                if ($locality === null) {
+                    $deliveryErrors["delivery_addresses.{$shopId}.locality_id"] = ['Wybierz miejscowość dostawy z listy.'];
+                }
+                if ($street === '' || mb_strlen($street) < 2 || mb_strlen($street) > 255) {
+                    $deliveryErrors["delivery_addresses.{$shopId}.street"] = ['Podaj ulicę i numer domu lub mieszkania (od 2 do 255 znaków).'];
+                }
+                if (! preg_match('/^\d{2}-\d{3}$/', $postalCode)) {
+                    $deliveryErrors["delivery_addresses.{$shopId}.postal_code"] = ['Podaj kod pocztowy w formacie 00-000.'];
+                }
+
+                if ($locality !== null) {
+                    $distanceKm = LocalDelivery::distanceKm($location, $locality);
+                    if ($distanceKm === null || $distanceKm > (float) $location->delivery_radius_km) {
+                        $deliveryErrors["delivery_addresses.{$shopId}.locality_id"] = [
+                            LocalDelivery::outOfRangeMessage((int) $location->delivery_radius_km, $distanceKm ?? 0.0),
+                        ];
+                    } elseif (! isset($deliveryErrors["delivery_addresses.{$shopId}.street"]) && ! isset($deliveryErrors["delivery_addresses.{$shopId}.postal_code"])) {
+                        $resolvedDeliveries[$shopId] = [
+                            'locality' => $locality,
+                            'street' => $street,
+                            'postal_code' => $postalCode,
+                            'distance_km' => $distanceKm,
+                        ];
+                    }
+                }
+            }
+
+            if ($deliveryErrors !== []) {
+                throw ValidationException::withMessages($deliveryErrors);
+            }
+
             /** @var array<int, PaymentMode> $resolvedPaymentModes */
             $resolvedPaymentModes = [];
             foreach ($groups as $shopId => $group) {
                 $requestedMode = isset($paymentModesByShop[$shopId]) ? (string) $paymentModesByShop[$shopId] : null;
+                $isDelivery = $resolvedFulfilmentMethods[$shopId] === FulfilmentMethod::Delivery;
+
                 if ($groupModes[$shopId] === FulfilmentMode::InStock) {
                     if ($requestedMode !== null && $requestedMode !== PaymentMode::Online->value) {
                         throw ValidationException::withMessages([
                             'payment_modes' => "{$group[0]->shopName}: oferty „Na stanie” wymagają płatności online („Kup i zapłać”).",
+                        ]);
+                    }
+                    $resolvedPaymentModes[$shopId] = PaymentMode::Online;
+                } elseif ($isDelivery) {
+                    if ($requestedMode !== null && $requestedMode !== PaymentMode::Online->value) {
+                        throw ValidationException::withMessages([
+                            'payment_modes' => "{$group[0]->shopName}: dowóz lokalny wymaga płatności online (bez płatności przy odbiorze).",
                         ]);
                     }
                     $resolvedPaymentModes[$shopId] = PaymentMode::Online;
@@ -329,6 +421,7 @@ class SubmitCart
                 ], $lines),
                 $phone,
                 $normalizedInvoice,
+                $normalizedDeliveryForHash,
             );
 
             $checkout = Checkout::create([
@@ -346,12 +439,18 @@ class SubmitCart
 
             foreach ($groups as $shopId => $group) {
                 $fulfilmentMode = $groupModes[$shopId];
+                $fulfilmentMethod = $resolvedFulfilmentMethods[$shopId];
+                $locationModel = $locationsById[$group[0]->locationId] ?? null;
                 $paymentMode = $resolvedPaymentModes[$shopId];
                 $commissionBps = ((bool) ($billing['pilot_free'] ?? true) || $paymentMode === PaymentMode::AtPickup || ! (bool) ($billing['online_commission_enabled'] ?? false))
                     ? 0
                     : (int) ($billing['online_commission_bps'] ?? 0);
-                $totalGrosze = array_sum(array_map(fn (CartLine $l) => $l->total(), $group));
-                $commissionGrosze = $commissionBps === 0 ? 0 : (int) round($totalGrosze * $commissionBps / 10000);
+                $itemsSubtotalGrosze = array_sum(array_map(fn (CartLine $l) => $l->total(), $group));
+                $deliveryFeeGrosze = ($fulfilmentMethod === FulfilmentMethod::Delivery && $locationModel !== null)
+                    ? $locationModel->deliveryFeeFor($itemsSubtotalGrosze)
+                    : 0;
+                $totalGrosze = $itemsSubtotalGrosze + $deliveryFeeGrosze;
+                $commissionGrosze = $commissionBps === 0 ? 0 : (int) round($itemsSubtotalGrosze * $commissionBps / 10000);
                 $orderHasNoticeArea = false;
                 foreach ($group as $l) {
                     if (in_array($l->area, $noticeAreas, true)) {
@@ -378,8 +477,10 @@ class SubmitCart
                     'state' => $isInStock ? OrderState::Confirmed : OrderState::New,
                     'version' => 1,
                     'total_grosze' => $totalGrosze,
+                    'delivery_fee_grosze' => $deliveryFeeGrosze,
                     'payment_mode' => $paymentMode,
                     'fulfilment_mode' => $fulfilmentMode,
+                    'fulfilment_method' => $fulfilmentMethod,
                     'decided_at' => $isInStock ? $now : null,
                     'decision_due_at' => $isInStock ? null : $decisionDueAt,
                     'payment_due_at' => $isInStock ? $now->copy()->addMinutes($checkoutPaymentMinutes) : null,
@@ -457,7 +558,24 @@ class SubmitCart
                     }
                 }
 
-                $order->contact()->create(['nick' => $user->name, 'email' => $user->email, 'phone' => $phone]);
+                $contactData = [
+                    'nick' => $user->name,
+                    'email' => $user->email,
+                    'phone' => $phone,
+                ];
+                if ($fulfilmentMethod === FulfilmentMethod::Delivery && isset($resolvedDeliveries[$shopId])) {
+                    $resolved = $resolvedDeliveries[$shopId];
+                    $contactData += [
+                        'delivery_locality_id' => $resolved['locality']->id,
+                        'delivery_street' => $resolved['street'],
+                        'delivery_postal_code' => $resolved['postal_code'],
+                        'delivery_locality_name' => $resolved['locality']->name,
+                        'delivery_commune' => $resolved['locality']->commune,
+                        'delivery_voivodeship' => $resolved['locality']->voivodeship,
+                        'delivery_distance_km' => $resolved['distance_km'],
+                    ];
+                }
+                $order->contact()->create($contactData);
                 if ($normalizedInvoice !== null) {
                     $order->invoice()->create([
                         'buyer_nip' => $normalizedInvoice['buyer_nip'],
@@ -528,10 +646,36 @@ class SubmitCart
     }
 
     /**
+     * @param  array<int, string>  $fulfilmentMethodsByShop
+     * @param  array<int, DeliveryAddressData>  $deliveryAddressesByShop
+     * @return array<int, array{method: string, locality_id: int|null, street: string, postal_code: string}>
+     */
+    private function normalizeDeliveryHashInput(array $fulfilmentMethodsByShop, array $deliveryAddressesByShop): array
+    {
+        $normalized = [];
+        foreach ($fulfilmentMethodsByShop as $shopId => $method) {
+            if ($method !== FulfilmentMethod::Delivery->value) {
+                continue;
+            }
+            $address = $deliveryAddressesByShop[$shopId] ?? null;
+            $normalized[$shopId] = [
+                'method' => FulfilmentMethod::Delivery->value,
+                'locality_id' => $address?->localityId,
+                'street' => $address !== null ? trim($address->street) : '',
+                'postal_code' => $address !== null ? trim($address->postalCode) : '',
+            ];
+        }
+        ksort($normalized);
+
+        return $normalized;
+    }
+
+    /**
      * @param  list<array{offer_id: int, qty: int, price_seen_grosze: int}>  $items
      * @param  array{buyer_nip: string, company_name: string, address: string}|null  $invoice
+     * @param  array<int, array{method: string, locality_id: int|null, street: string, postal_code: string}>  $delivery
      */
-    private function cartHash(array $items, string $phone, ?array $invoice): string
+    private function cartHash(array $items, string $phone, ?array $invoice, array $delivery = []): string
     {
         usort(
             $items,
@@ -543,6 +687,9 @@ class SubmitCart
             'phone' => preg_replace('/\s+/', ' ', trim($phone)) ?? trim($phone),
             'invoice' => $invoice,
         ];
+        if ($delivery !== []) {
+            $payload['delivery'] = $delivery;
+        }
 
         return hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }

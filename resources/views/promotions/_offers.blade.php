@@ -54,7 +54,10 @@
 
                         <p class="!mb-0 text-sm text-muted">
                             <strong class="font-semibold text-ink">{{ $card->offer->shopName }}</strong>
-                            · {{ $card->offer->locationName }} ({{ $card->offer->locationCity }})
+                            · {{ $card->offer->locationName }} ({{ $card->offer->locationCity }})@if ($card->offer->locationAddress !== ''), {{ $card->offer->locationAddress }}@endif
+                            @if ($card->offer->offersDelivery())
+                                · Dowóz do {{ $card->offer->deliveryRadiusKm }} km od {{ $card->offer->locationCity }}
+                            @endif
                         </p>
 
                         @if ($card->offer->shopRatingAvg !== null)

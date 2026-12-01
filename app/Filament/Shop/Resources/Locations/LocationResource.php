@@ -2,6 +2,8 @@
 
 namespace App\Filament\Shop\Resources\Locations;
 
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Actions\SaveLocation;
 use App\Domain\Shops\Data\LocationData;
@@ -18,6 +20,9 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -96,6 +101,18 @@ class LocationResource extends Resource
                 IconColumn::make('active')
                     ->label('Czynna')
                     ->boolean(),
+                TextColumn::make('delivery_summary')
+                    ->label('Dowóz')
+                    ->getStateUsing(fn (Location $r): string => $r->offersDelivery()
+                        ? "do {$r->delivery_radius_km} km"
+                        : 'Brak'),
+                TextColumn::make('delivery_fee_grosze')
+                    ->label('Opłata za dowóz')
+                    ->getStateUsing(fn (Location $r): ?string => $r->offersDelivery()
+                        ? ($r->delivery_fee_grosze > 0 ? Support::money($r->delivery_fee_grosze) : 'Darmowy')
+                        : null)
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('address')
                     ->label('Adres')
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -114,7 +131,22 @@ class LocationResource extends Resource
                     Action::make('edit')
                         ->label('Edytuj')
                         ->icon(Heroicon::OutlinedPencilSquare)
-                        ->fillForm(fn (Location $r): array => $r->only(['name', 'address', 'city', 'phone', 'opening_hours', 'active']))
+                        ->fillForm(fn (Location $r): array => [
+                            ...$r->only([
+                                'name',
+                                'address',
+                                'city',
+                                'phone',
+                                'opening_hours',
+                                'active',
+                                'latitude',
+                                'longitude',
+                                'delivery_enabled',
+                                'delivery_radius_km',
+                            ]),
+                            'delivery_fee' => $r->delivery_fee_grosze / 100,
+                            'delivery_free_from' => $r->delivery_free_from_grosze !== null ? $r->delivery_free_from_grosze / 100 : null,
+                        ])
                         ->schema(self::fields())
                         ->action(fn (Location $record, array $data, Action $action) => Support::run($action, fn () => app(SaveLocation::class)->handle(
                             Support::user(),
@@ -137,13 +169,99 @@ class LocationResource extends Resource
             TextInput::make('phone')->label('Telefon')->maxLength(32),
             Textarea::make('opening_hours')->label('Godziny otwarcia'),
             Toggle::make('active')->label('Czynna')->default(true),
+            Section::make('Dowóz lokalny z placówki')
+                ->description('Współrzędne geograficzne wpisz ręcznie w formacie dziesiętnym (np. z Map Google po kliknięciu prawym przyciskiem na punkt placówki: 52.406374, 16.925168). Dowóz działa tylko wtedy, gdy podasz współrzędne, włączysz dowóz i ustalisz promień.')
+                ->schema([
+                    Toggle::make('delivery_enabled')
+                        ->label('Placówka oferuje dowóz lokalny')
+                        ->default(false)
+                        ->live(),
+                    Grid::make(2)
+                        ->schema([
+                            TextInput::make('latitude')
+                                ->label('Szerokość geograficzna (N/S)')
+                                ->numeric()
+                                ->step('0.000001')
+                                ->minValue(-90)
+                                ->maxValue(90)
+                                ->placeholder('np. 52.406374')
+                                ->helperText('Stopnie dziesiętne (dla Polski ok. 49.0–54.9).')
+                                ->required(fn (Get $get): bool => (bool) $get('delivery_enabled')),
+                            TextInput::make('longitude')
+                                ->label('Długość geograficzna (E/W)')
+                                ->numeric()
+                                ->step('0.000001')
+                                ->minValue(-180)
+                                ->maxValue(180)
+                                ->placeholder('np. 16.925168')
+                                ->helperText('Stopnie dziesiętne (dla Polski ok. 14.1–24.2).')
+                                ->required(fn (Get $get): bool => (bool) $get('delivery_enabled')),
+                        ]),
+                    Grid::make(3)
+                        ->schema([
+                            TextInput::make('delivery_radius_km')
+                                ->label('Promień dowozu (km)')
+                                ->numeric()
+                                ->integer()
+                                ->minValue(1)
+                                ->maxValue(fn (): int => (int) (app(Settings::class)->get(SettingKey::ShopLocalDelivery)['max_radius_km'] ?? 100))
+                                ->placeholder('np. 15')
+                                ->helperText('Maksymalna odległość w linii prostej.')
+                                ->required(fn (Get $get): bool => (bool) $get('delivery_enabled')),
+                            TextInput::make('delivery_fee')
+                                ->label('Opłata za dowóz (zł)')
+                                ->numeric()
+                                ->minValue(0)
+                                ->step(0.01)
+                                ->default(0)
+                                ->helperText('0 zł oznacza zawsze darmowy dowóz.'),
+                            TextInput::make('delivery_free_from')
+                                ->label('Darmowy dowóz od (zł)')
+                                ->numeric()
+                                ->minValue(0.01)
+                                ->step(0.01)
+                                ->placeholder('np. 150.00')
+                                ->helperText('Opcjonalny próg kwoty zamówienia.'),
+                        ]),
+                ]),
         ];
     }
 
     /** @param array<string, mixed> $data */
     public static function data(array $data): LocationData
     {
-        return new LocationData($data['name'], $data['address'], $data['city'], $data['phone'] ?? null, $data['opening_hours'] ?? null, (bool) ($data['active'] ?? false));
+        return new LocationData(
+            name: (string) $data['name'],
+            address: (string) $data['address'],
+            city: (string) $data['city'],
+            phone: filled($data['phone'] ?? null) ? (string) $data['phone'] : null,
+            openingHours: filled($data['opening_hours'] ?? null) ? (string) $data['opening_hours'] : null,
+            active: (bool) ($data['active'] ?? false),
+            latitude: self::nullableFloat($data['latitude'] ?? null),
+            longitude: self::nullableFloat($data['longitude'] ?? null),
+            deliveryEnabled: (bool) ($data['delivery_enabled'] ?? false),
+            deliveryRadiusKm: filled($data['delivery_radius_km'] ?? null) ? (int) $data['delivery_radius_km'] : null,
+            deliveryFeeGrosze: self::moneyToGrosze($data['delivery_fee'] ?? null) ?? 0,
+            deliveryFreeFromGrosze: self::moneyToGrosze($data['delivery_free_from'] ?? null),
+        );
+    }
+
+    private static function nullableFloat(mixed $value): ?float
+    {
+        if (! filled($value)) {
+            return null;
+        }
+
+        return (float) str_replace(',', '.', (string) $value);
+    }
+
+    private static function moneyToGrosze(mixed $value): ?int
+    {
+        if (! filled($value)) {
+            return null;
+        }
+
+        return (int) round((float) str_replace(',', '.', (string) $value) * 100);
     }
 
     public static function getPages(): array

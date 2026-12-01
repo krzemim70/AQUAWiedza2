@@ -59,14 +59,15 @@ class AdvisorCardActions extends Component
             ? ($this->offers ?? $this->publicOffers->forRecords($this->area, [$this->id])[$this->id] ?? [])
             : [];
         $cityKey = OfferAvailability::cityKey($user?->city);
+        $cityLocalities = $cityKey !== null ? OfferAvailability::localitiesForCityKey($cityKey) : [];
         if ($this->nearbyOnly) {
             $offers = $cityKey === null ? [] : array_values(array_filter($offers,
-                fn (PublicOffer $offer) => OfferAvailability::cityKey($offer->locationCity) === $cityKey));
+                fn (PublicOffer $offer) => OfferAvailability::matchesOfferCity($offer, $cityKey, $cityLocalities)));
         }
         $availableOffer = OfferAvailability::firstIn($offers, null);
         $canWatch = $user !== null && $this->access->handle($user, Feature::RecordWatch)->allowed;
         $canStartWatch = ($canWatch || $user === null)
-            && OfferAvailability::firstIn($offers, $cityKey) === null;
+            && OfferAvailability::firstIn($offers, $cityKey, $cityLocalities) === null;
         $watchPending = $canWatch && $canStartWatch
             && $this->recordWatches->isPending($user->id, $this->area, $this->id);
         $shopCount = collect($offers)->unique('shopId')->count();

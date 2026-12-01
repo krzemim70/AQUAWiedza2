@@ -44,5 +44,20 @@ final readonly class PublicOffer
         public ?string $campaignSlug = null,
         public ?string $campaignBadge = null,
         public bool $inStock = false,
+        public bool $deliveryEnabled = false,
+        public ?int $deliveryRadiusKm = null,
+        public int $deliveryFeeGrosze = 0,
+        public ?int $deliveryFreeFromGrosze = null,
+        public ?float $locationLatitude = null,
+        public ?float $locationLongitude = null,
     ) {}
+
+    public function offersDelivery(): bool
+    {
+        return $this->deliveryEnabled
+            && $this->deliveryRadiusKm !== null
+            && $this->deliveryRadiusKm > 0
+            && $this->locationLatitude !== null
+            && $this->locationLongitude !== null;
+    }
 }

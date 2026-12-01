@@ -33,7 +33,10 @@
                                     <br><small>Decyzja sklepu do {{ $order->decision_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</small>
                                 @endif
                             </td>
-                            <td>{{ $order->payment_mode->label() }}</td>
+                            <td>
+                                {{ $order->payment_mode->label() }}
+                                <br><small>{{ $order->fulfilment_method->label() }}</small>
+                            </td>
                             <td>{{ $order->ean13 ?? '—' }}</td>
                             <td>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</td>
                             <td><a href="{{ route('orders.show', $order->id) }}" class="inline-flex min-h-11 items-center">Szczegóły</a></td>
