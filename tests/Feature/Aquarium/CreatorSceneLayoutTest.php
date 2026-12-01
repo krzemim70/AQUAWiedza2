@@ -75,7 +75,7 @@ it('requires both switches and preserves stored layouts while the extension is o
         ->assertJsonPath('sceneLayoutSaved', false)->json('planId');
     $plan = TankPlan::findOrFail($id);
     $open = route('creator.show', ['plan' => $id]);
-    $config = $this->get($open)->assertOk()->assertDontSee('Położenie wybranej sztuki')->viewData('config');
+    $config = $this->get($open)->assertOk()->assertDontSee('Historia edycji')->viewData('config');
     expect($plan->scene_layout)->toBeNull()->and($config['stage3d'])->toBeFalse()->and($config['extended'])->toBeTrue();
 
     shopSetting(SettingKey::CreatorStage3d, true);
@@ -84,6 +84,9 @@ it('requires both switches and preserves stored layouts while the extension is o
     ] + $payload)->assertOk()->assertJsonPath('sceneLayoutSaved', true);
     $stored = $plan->refresh()->scene_layout;
     $opened = $this->get($open)->assertOk()
+        ->assertSee('Historia edycji')
+        ->assertSee('Usuń wybraną sztukę')
+        ->assertSee('Ponów')
         ->assertSee('<li data-stage-card', false)
         ->assertSee('<li :data-stage-card="!scene"', false)
         ->viewData('config');
@@ -92,7 +95,7 @@ it('requires both switches and preserves stored layouts while the extension is o
     $this->travel(2)->seconds();
     shopSetting(SettingKey::CreatorExtended, false);
 
-    $config = $this->get($open)->assertOk()->assertDontSee('Położenie wybranej sztuki')->viewData('config');
+    $config = $this->get($open)->assertOk()->assertDontSee('Historia edycji')->viewData('config');
     expect($config['initialPlan']['scene_layout'])->toBeNull()
         ->and($config['initialPlan']['items'])->toBe($payload['items']);
     $payload['scene_layout']['objects'][0]['x'] = 0.3;

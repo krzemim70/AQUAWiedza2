@@ -561,6 +561,8 @@ export function aquariumCreator(config = {}) {
                 this.clearConfirmOpen = false;
                 return;
             }
+            this.historyPast = [];
+            this.historyFuture = [];
             removeStoredDraft(this.openedPlanId, this.storedDraftSnapshot);
             this.storedDraftSnapshot = null;
             this.unsupportedStoredLayout = false;
@@ -714,7 +716,25 @@ export function aquariumCreator(config = {}) {
             return found ? found.qty : 0;
         },
 
+        historyPast: [],
+        historyFuture: [],
+        rememberEdit() {
+            if (!this.extendedStage || !this.sceneLayout) return;
+            this.historyPast.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
+            this.historyFuture = [];
+        },
+        restoreEdit(from, to) {
+            if (!from.length) return;
+            to.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
+            const state = JSON.parse(from.pop());
+            if (JSON.stringify(this.items) !== JSON.stringify(state.items) && this.offersResult !== null) this.offersStale = true;
+            this.items = state.items;
+            this.sceneLayout = state.scene;
+            this.recompute();
+            this.persistNow();
+        },
         setQty(area, id, qty) {
+            if (Number(qty) !== this.qtyOf(area, id)) this.rememberEdit();
             const nextQty = Math.max(0, Math.min(9999, Math.floor(Number(qty) || 0)));
             const idx = this.items.findIndex((i) => i.area === area && i.id === id);
             if (nextQty === 0) {
@@ -1183,28 +1203,28 @@ export function aquariumCreator(config = {}) {
         },
 
         async fetchOffers() {
+            const requestId = this.offersRequestId = (this.offersRequestId ?? 0) + 1;
             this.offersError = null;
             if (!this.canViewOffers || !this.config.offersUrl) {
+                this.offersLoading = false;
                 return;
             }
             const city = String(this.offersCity ?? '').trim();
             if (!this.config.isAuthenticated && city === '') {
+                this.offersLoading = false;
                 this.offersError = 'Wybierz miasto, aby zobaczyć oferty sklepów w okolicy.';
                 this.offersResult = null;
 
                 return;
             }
 
+            const query = () => ({ city: String(this.offersCity ?? '').trim() || null, items: this.items.map(({ area, id, qty }) => ({ area, id, qty })) });
+            const payload = query();
+            const current = () => this.offersRequestId === requestId && JSON.stringify(query()) === JSON.stringify(payload);
             this.offersLoading = true;
             try {
-                const { ok, data } = await this.postJson(this.config.offersUrl, {
-                    city: city === '' ? null : city,
-                    items: this.items.map((item) => ({
-                        area: item.area,
-                        id: item.id,
-                        qty: item.qty,
-                    })),
-                });
+                const { ok, data } = await this.postJson(this.config.offersUrl, payload);
+                if (!current()) return;
 
                 if (!ok) {
                     this.offersError = this.extractErrorMessage(data, 'Nie udało się pobrać ofert sklepów.');
@@ -1464,6 +1484,7 @@ export function registerCreatorComponent() {
             paused: false,
             selectedId: '',
             anchorStatus: '',
+            assetStates: {},
             get scene() {
                 return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
             },
@@ -1486,8 +1507,23 @@ export function registerCreatorComponent() {
                     return;
                 }
                 this.anchorStatus = '';
+                if (anchor[field] !== value) this.rememberEdit();
                 anchor[field] = value;
                 this.persistNow();
+            },
+            removeAnchor() {
+                const object = this.selectedAnchor;
+                if (!object) return;
+                this.rememberEdit();
+                this.scene.objects = this.scene.objects.filter(entry => entry.instanceId !== object.instanceId);
+                delete this.assetStates[object.instanceId];
+                const item = this.items.find(entry => entry.area === object.area && entry.id === object.catalogId);
+                if (item && --item.qty === 0) this.items = this.items.filter(entry => entry !== item);
+                if (item && this.offersResult !== null) this.offersStale = true;
+                this.selectedId = '';
+                this.recompute();
+                this.persistNow();
+                this.$nextTick(() => (this.$refs.sceneList?.querySelector('button') ?? this.$refs.addFirst)?.focus());
             },
             anchorLabel(object, index) {
                 return (this.sceneRecord(object)?.name ?? object.catalogId) + ' · ' + (index + 1);
@@ -1502,6 +1538,14 @@ export function registerCreatorComponent() {
                     stage = mount(this.$refs.viewport, () => {
                         this.ready = false;
                         this.failed = true;
+                    }, (id, status) => { if (status === null) delete this.assetStates[id]; else this.assetStates = { ...this.assetStates, [id]: status }; }, (id, x, z, start) => {
+                        this.selectedId = id;
+                        const anchor = this.selectedAnchor;
+                        if (!anchor || x == null) return;
+                        if (start) this.rememberEdit();
+                        anchor.x = x;
+                        anchor.z = z;
+                        this.persistNow();
                     });
                     this.ready = true;
                 } catch {
@@ -1510,7 +1554,7 @@ export function registerCreatorComponent() {
             },
             refresh() {
                 if (this.ready) {
-                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.sand?.url, this.scene?.light ?? 'auto');
+                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.sand?.url, this.scene?.light ?? 'auto', this.scene?.objects ?? [], this.bundle?.assets ?? {});
                 }
             },
             get dimensionLabel() {

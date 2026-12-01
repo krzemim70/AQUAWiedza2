@@ -1,9 +1,13 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { insideFloor } from '../scene-layout.js';
 import { cardPosition, dimensions } from './layout.js';
 
 export const stageCardRows = root => root.querySelectorAll('li[data-stage-card]');
 
-export function mount(viewport, onFailure) {
+export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     viewport.append(renderer.domElement);
@@ -23,6 +27,133 @@ export function mount(viewport, onFailure) {
     const rim = new THREE.LineBasicMaterial({ color: 0xc6dee0, transparent: true, opacity: 0.65 });
     const tank = new THREE.Group();
     scene.add(tank);
+    const objects3d = new THREE.Group();
+    scene.add(objects3d);
+    const loader = new GLTFLoader();
+    const ktx = new KTX2Loader().setTranscoderPath('/creator-basis/').detectSupport(renderer);
+    loader.setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
+    const entries = new Map();
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let drag = null;
+
+    function release(mesh) {
+        const geometries = new Set(), materials = new Set(), textures = new Set();
+        mesh.traverse(child => {
+            if (child.geometry) geometries.add(child.geometry);
+            for (const material of (Array.isArray(child.material) ? child.material : [child.material])) {
+                if (!material) continue;
+                materials.add(material);
+                for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+            }
+        });
+        geometries.forEach(value => value.dispose());
+        materials.forEach(value => value.dispose());
+        textures.forEach(value => value.dispose());
+    }
+
+    function updateObjects(objects, assets, size) {
+        const ids = new Set(objects.map(object => object.instanceId));
+        for (const [id, entry] of entries) {
+            const object = objects.find(item => item.instanceId === id);
+            const asset = object && (object.area === 'decorations' ? assets[object.catalogId]?.glb : object.area === 'flora' ? assets[object.catalogId]?.alpha : null);
+            if (!ids.has(id) || entry.key !== JSON.stringify([asset, size])) {
+                entries.delete(id);
+                onAsset(id, null);
+                if (entry.group) { objects3d.remove(entry.group); release(entry.group); }
+            }
+        }
+        for (const object of objects) {
+            if (!['decorations', 'flora'].includes(object.area)) continue;
+            const asset = object.area === 'decorations' ? assets[object.catalogId]?.glb : assets[object.catalogId]?.alpha;
+            const key = JSON.stringify([asset, size]);
+            let entry = entries.get(object.instanceId);
+            if (!entry) {
+                entry = { key, object };
+                entries.set(object.instanceId, entry);
+                if (!asset?.url) { onAsset(object.instanceId, 'missing'); continue; }
+                const add = mesh => {
+                    if (disposed || entries.get(object.instanceId) !== entry) { release(mesh); return; }
+                    const bounds = new THREE.Box3().setFromObject(mesh);
+                    const extent = bounds.getSize(new THREE.Vector3());
+                    const longest = Math.max(extent.x, extent.y, extent.z);
+                    if (!longest) { release(mesh); onAsset(object.instanceId, 'failed'); return; }
+                    const scale = size.measured && asset.scaleCm ? asset.scaleCm / Math.max(size.width, size.height, size.depth) / longest : 0.2 / longest;
+                    const center = bounds.getCenter(new THREE.Vector3());
+                    mesh.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
+                    const scaled = new THREE.Group();
+                    scaled.add(mesh);
+                    scaled.scale.setScalar(scale);
+                    entry.group = new THREE.Group();
+                    entry.group.userData.instanceId = object.instanceId;
+                    entry.group.add(scaled);
+                    objects3d.add(entry.group);
+                    transform(entry);
+                    onAsset(object.instanceId, 'ready');
+                    schedule();
+                };
+                const fail = () => { if (!disposed && entries.get(object.instanceId) === entry) onAsset(object.instanceId, 'failed'); };
+                if (object.area === 'decorations') loader.load(asset.url, gltf => add(gltf.scene), undefined, fail);
+                else {
+                    const textureLoader = /\.ktx2(?:\?|$)/i.test(asset.url) ? ktx : new THREE.TextureLoader();
+                    textureLoader.load(asset.url, texture => {
+                        texture.colorSpace = THREE.SRGBColorSpace;
+                        const image = texture.image;
+                        const width = image?.width || 1, height = image?.height || 1;
+                        add(new THREE.Mesh(new THREE.PlaneGeometry(width / height, 1), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide })));
+                    }, undefined, fail);
+                }
+            }
+            entry.object = object;
+            transform(entry);
+        }
+    }
+    function transform(entry) {
+        const object = entry.object;
+        const { x, z, rotationDeg } = object;
+        if (!entry.group) return;
+        entry.group.position.set((x - 0.5) * tank.scale.x, -0.43 * tank.scale.y, (0.5 - z) * tank.scale.z);
+        entry.group.rotation.y = -THREE.MathUtils.degToRad(rotationDeg);
+    }
+    function ray(event) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
+        raycaster.setFromCamera(pointer, camera);
+    }
+    function down(event) {
+        if (drag) return;
+        ray(event);
+        const hit = raycaster.intersectObjects(objects3d.children, true)[0];
+        if (!hit) return;
+        let node = hit.object;
+        while (node.parent && node.parent !== objects3d) node = node.parent;
+        const entry = entries.get(node.userData.instanceId);
+        if (!entry) return;
+        floor.setFromNormalAndCoplanarPoint(view === 'front' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0), hit.point);
+        const point = raycaster.ray.intersectPlane(floor, new THREE.Vector3());
+        if (!point) return;
+        drag = { id: node.userData.instanceId, pointerId: event.pointerId, offsetX: entry.group.position.x - point.x, offsetZ: entry.group.position.z - point.z, moved: false };
+        renderer.domElement.setPointerCapture(event.pointerId);
+        onMove(drag.id, null, null, false);
+    }
+    function move(event) {
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        ray(event);
+        const point = raycaster.ray.intersectPlane(floor, new THREE.Vector3());
+        if (!point) return;
+        const x = (point.x + drag.offsetX) / tank.scale.x + 0.5, z = 0.5 - (point.z + drag.offsetZ) / tank.scale.z;
+        if (!insideFloor(x, z, cylinder ? 'cylinder' : 'cuboid')) return;
+        const entry = entries.get(drag.id);
+        if (!entry || (entry.object.x === x && entry.object.z === z)) return;
+        onMove(drag.id, x, z, !drag.moved);
+        drag.moved = true;
+    }
+    function up(event) { if (drag?.pointerId === event.pointerId) drag = null; }
+    renderer.domElement.addEventListener('pointerdown', down);
+    renderer.domElement.addEventListener('pointermove', move);
+    renderer.domElement.addEventListener('pointerup', up);
+    renderer.domElement.addEventListener('pointercancel', up);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const point = new THREE.Vector3();
     let cylinder;
@@ -141,6 +272,14 @@ export function mount(viewport, onFailure) {
         document.removeEventListener('visibilitychange', visibilityChanged);
         renderer.domElement.removeEventListener('webglcontextlost', lost);
         clearTank();
+        for (const entry of entries.values()) if (entry.group) release(entry.group);
+        entries.clear();
+        objects3d.clear();
+        ktx.dispose();
+        renderer.domElement.removeEventListener('pointerdown', down);
+        renderer.domElement.removeEventListener('pointermove', move);
+        renderer.domElement.removeEventListener('pointerup', up);
+        renderer.domElement.removeEventListener('pointercancel', up);
         sand.map?.dispose();
         for (const material of [sand, water, glass, rim]) material.dispose();
         renderer.dispose();
@@ -148,13 +287,14 @@ export function mount(viewport, onFailure) {
     }
 
     return {
-        update(input, nextView, nextPaused, url, nextLighting) {
+        update(input, nextView, nextPaused, url, nextLighting, objects, assets) {
             const next = dimensions(input);
             if (!tank.children.length || cylinder !== next.cylinder) {
                 cylinder = next.cylinder;
                 buildTank();
             }
             tank.scale.set(next.width, next.height, next.depth).divideScalar(Math.max(next.width, next.height, next.depth));
+            updateObjects(objects, assets, next);
             view = nextView;
             lighting = nextLighting;
             paused = nextPaused;

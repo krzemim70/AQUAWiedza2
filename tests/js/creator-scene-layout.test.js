@@ -301,3 +301,62 @@ test('po odrzuceniu punktu poza dnem zapis odpowiada wartości widocznej w edyto
     assert.equal(sent.scene_layout.objects[0].x, Number(input.value));
     assert.equal(creator.savedPlan.planId, 7);
 });
+
+
+test('historia i odswiezenie zachowuja sklad i kotwice', async () => {
+    const creator = await open();
+    const stage = stageFor(creator);
+    let focused = false;
+    stage.$refs = { addFirst: { focus: () => { focused = true; } }, sceneList: { querySelector: () => null } };
+    stage.$nextTick = callback => callback();
+    creator.setQty('decorations', 'DK0001', 1);
+    creator.syncScene();
+    creator.setQty('decorations', 'DK0001', 2);
+    creator.syncScene();
+    const [first, second] = creator.sceneLayout.objects;
+    assert.notEqual(first.instanceId, second.instanceId);
+    stage.selectedId = first.instanceId;
+    stage.setAnchor('rotationDeg', { valueAsNumber: 90 });
+    assert.equal(stage.sceneLayout.objects[0].rotationDeg, 90);
+    const before = structuredClone(stage.sceneLayout.objects);
+    stage.offersResult = {};
+    stage.selectedId = second.instanceId;
+    stage.removeAnchor();
+    assert.equal(stage.offersStale, true);
+    assert.equal(stage.items[0].qty, 1);
+    assert.equal(focused, true);
+    focused = false;
+    stage.offersStale = false;
+    stage.restoreEdit(stage.historyPast, stage.historyFuture);
+    assert.equal(stage.offersStale, true);
+    assert.deepEqual(stage.sceneLayout.objects, before);
+    assert.equal(stage.items[0].qty, 2);
+    stage.offersStale = false;
+    stage.restoreEdit(stage.historyFuture, stage.historyPast);
+    assert.equal(stage.offersStale, true);
+    assert.equal(stage.items[0].qty, 1);
+    assert.deepEqual(stage.sceneLayout.objects, [before[0]]);
+    const refreshed = await open();
+    assert.deepEqual(refreshed.sceneLayout.objects, stage.sceneLayout.objects);
+    assert.deepEqual(refreshed.items, stage.items);
+    stage.selectedId = first.instanceId;
+    stage.removeAnchor();
+    assert.equal(focused, true);
+    stage.clearDraft();
+    assert.equal(stage.historyPast.length, 0);
+    assert.equal(stage.historyFuture.length, 0);
+});
+
+
+test('spozniona odpowiedz ofert nie potwierdza zmienionego skladu', async () => {
+    storage.set(key, JSON.stringify(oldDraft));
+    const creator = await open({ offersUrl: '/oferty', isAuthenticated: true, canOffers: true });
+    let resolve;
+    creator.postJson = () => new Promise(done => { resolve = done; });
+    const pending = creator.fetchOffers();
+    creator.items[0].qty = 1;
+    resolve({ ok: true, data: { missing: [] } });
+    await pending;
+    assert.notDeepEqual(creator.offersResult, { missing: [] });
+    assert.equal(creator.offersLoading, false);
+});
