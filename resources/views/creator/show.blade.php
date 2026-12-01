@@ -61,6 +61,10 @@
                 <button type="button" class="creator-add-btn mt-2" @click="loadBundle()">Spróbuj ponownie</button>
             </div>
 
+            @if ($stage3d)
+                @include('creator._stage3d')
+            @endif
+
             @include('creator._stepper')
             <template x-if="clearConfirmOpen">
                 <div class="flex flex-wrap items-center gap-2 rounded-full border border-line bg-white px-3 py-1" role="region" aria-label="Potwierdzenie czyszczenia szkicu">

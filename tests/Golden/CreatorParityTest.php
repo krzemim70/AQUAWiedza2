@@ -390,3 +390,23 @@ it('computes equipment hints, care groups, flora filter and volume thresholds ac
     ]);
     expect(array_column($floraFiltered, 'id'))->toContain('FL0001');
 });
+
+it('keeps scene dimensions and swimming tied to recorded data without WebGL', function () {
+    $script = <<<'JS'
+import assert from 'node:assert/strict';
+import { dimensions, cardPosition } from './resources/js/creator/stage3d/layout.js';
+
+assert.deepEqual(dimensions({mode: 'dimensions', shape: 'cylinder', diameter: '40,5', height: 30}), {
+    width: 40.5, height: 30, depth: 40.5, measured: true, cylinder: true,
+});
+assert.equal(dimensions({mode: 'band', width: 10, height: 10, length: 10}).measured, false);
+assert.equal(dimensions({mode: 'dimensions', width: '', height: 10, length: 10}).measured, false);
+for (const [area, zone] of [['fish', null], ['fish', 3], ['fauna', 1], ['flora', 0]]) {
+    assert.deepEqual(cardPosition(0, 1, area, zone, 0), cardPosition(0, 1, area, zone, 2));
+}
+assert.notEqual(cardPosition(0, 1, 'fish', 0, 0).x, cardPosition(0, 1, 'fish', 0, 2).x);
+assert.ok(cardPosition(0, 1, 'fish', 0, 0).y < cardPosition(0, 1, 'fish', 2, 0).y);
+JS;
+    $result = Process::path(base_path())->run([creatorNodeBinary(), '--input-type=module', '-e', $script]);
+    expect($result->successful())->toBeTrue($result->errorOutput());
+});
