@@ -73,6 +73,12 @@ class Shop extends Model
         return $this->hasMany(Offer::class);
     }
 
+    /** @return HasMany<StockItem, $this> */
+    public function stockItems(): HasMany
+    {
+        return $this->hasMany(StockItem::class);
+    }
+
     /** @return HasMany<Review, $this> */
     public function reviews(): HasMany
     {

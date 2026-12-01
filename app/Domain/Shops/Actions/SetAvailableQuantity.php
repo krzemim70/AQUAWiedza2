@@ -7,6 +7,7 @@ use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\StockMovement;
+use App\Domain\Shops\Models\StockSource;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -14,6 +15,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Podaje NOWĄ dostępną ilość (nie przyrost). Blokada wiersza oferty, ilość zarezerwowana pozostaje bez zmian,
  * jeden wpis historii. Nieaktualna wersja oznacza, że ktoś zmienił ilość w międzyczasie.
+ * Dla ofert spiętych z magazynem (`stock_source = backoffice`) ręczna zmiana jest zablokowana.
  */
 class SetAvailableQuantity
 {
@@ -31,6 +33,11 @@ class SetAvailableQuantity
         return DB::transaction(function () use ($actor, $offer, $expectedVersion, $newQty, $reason, $max) {
             $offer = Offer::lockForUpdate()->findOrFail($offer->id);
 
+            if ($offer->isManagedByBackoffice()) {
+                throw ValidationException::withMessages([
+                    'qty' => 'Ta oferta jest powiązana z magazynem sklepu. Zmieniaj jej ilość wyłącznie przez ruch magazynowy.',
+                ]);
+            }
             if ($offer->version !== $expectedVersion) {
                 throw ValidationException::withMessages(['version' => "Ilość została w międzyczasie zmieniona (teraz: {$offer->free_qty}). Sprawdź i spróbuj ponownie."]);
             }
@@ -43,7 +50,12 @@ class SetAvailableQuantity
                 'delta_free' => $newQty - $offer->free_qty, 'free_after' => $newQty, 'reserved_after' => $offer->reserved_qty,
                 'actor_id' => $actor->id, 'reason' => $reason, 'occurred_at' => now(),
             ]);
-            $offer->forceFill(['free_qty' => $newQty, 'version' => $offer->version + 1])->save();
+            $offer->forceFill([
+                'free_qty' => $newQty,
+                'stock_source' => StockSource::Manual,
+                'stock_synced_at' => null,
+                'version' => $offer->version + 1,
+            ])->save();
 
             return $offer;
         });
