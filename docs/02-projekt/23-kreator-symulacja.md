@@ -132,6 +132,22 @@ Ustawienie „Kreator: scena 3D (podgląd)” domyślnie jest wyłączone. Włą
 
 Manifest przyjmuje również rodzaj `sand` dla fotografii powierzchni piasku w pliku WebP. Scena korzysta z pierwszego podłoża w kolejności pakietu z taką zatwierdzoną teksturą. Brak pliku pozostawia jednolity materiał.
 
+### Kontrakt faktów symulacji
+
+Ustawienie `advisor.creator.simulation` domyślnie jest wyłączone. Udostępnia redakcję „Fakty symulacji” w Bazie wiedzy i pole `simulationFacts` w pakiecie kreatora. Specjalista używa istniejącego uprawnienia redakcji specyfikacji. Zapis zmienionej treści tworzy szkic i cofa akceptację. Zatwierdzenie i wycofanie są audytowane. Zatwierdzony fakt należy do jednej opublikowanej partii i wymaga referencji oraz cytatu. Rewizja opublikowanej treści zmienia wersję pakietu. Odpowiedź z projekcją faktów ma `Cache-Control: no-store`, aby ponowne pobranie uwzględniało wycofanie.
+
+Reguła `SimulatePlan` i funkcja `simulatePlan` przyjmują plan, okres (`today`, `threeMonths` lub `year`) oraz projekcję `simulationFacts`. Plan zawiera `batchId`, `items` (obszar, ID i ilość), jawne `conditions`, aktualne pomiary `observations` dla dojrzewania, `initial` według podmiotu (`tank` albo `obszar:ID`) oraz opcjonalne `scene_layout.tankGeometry`. Warunki i stan początkowy używają kluczy pisanych małymi literami oraz wartości tekstowych, logicznych albo liczbowych. Ograniczenia faktu dopuszczają także domknięty przedział `min`–`max`. Sprawdzane są wyłącznie fakty partii planu dla wybranego punktu czasu. Pominięte pole projekcji wyłącza obliczenie. Pusta lista oznacza włączoną funkcję z brakiem danych.
+
+| Cecha | Wynik i wymagania |
+|---|---|
+| `maturation` | Etap zbiornika. Wymaga początkowego stadium `stage` oraz obserwacji `ammonia_mg_l` i `nitrite_mg_l` odpowiadających kryteriom źródła. |
+| `growth` | Udokumentowana wysokość flory w cm od miejsca osadzenia. Wymaga stadium `stage`, wysokości `size_cm` i wymiarów sceny. |
+| `population` | Udokumentowana liczebność fauny w sztukach. Wymaga jawnego stanu początkowego `count`. Ilość z planu służy wyłącznie do wyboru pozycji. |
+| `zone` | Opis strefy fauny lub flory ze źródła. |
+| `schooling` | Opis stadności fauny ze źródła. |
+
+Wynik dla każdej cechy zawiera jednostkę, wartość i dowód albo kod braku danych. Kody `noFact`, `initial`, `conditions`, `conflict` i `scale` rozróżniają brak faktu, stan początkowy, warunki, rozbieżność i skalę. Warunki `ph` i `temp_c` mają osobną kontrolę rozbieżności tabela–opis dla właściwego rekordu fauny. Różne wartości z kilku pasujących faktów wymagają uzgodnienia źródeł. Wynik podaje oba dowody. Reguła zwraca dane do prezentacji. Szkic i ilości zakupowe pozostają danymi wejściowymi.
+
 ### Zapis układu
 
 Rozszerzoną aranżację udostępniają oba ustawienia `advisor.creator.extended` i `advisor.creator.stage3d`. Ustawienie `advisor.creator.scene_auto_anchors` ogranicza liczbę automatycznie rozmieszczanych sztuk. Ilości w planie i na liście zakupów pochodzą z `items`.

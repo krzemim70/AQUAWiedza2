@@ -12,6 +12,7 @@ use App\Domain\Advisor\Engine\GuideArea;
 use App\Domain\Advisor\Engine\PhBand;
 use App\Domain\Advisor\Engine\Ranking;
 use App\Domain\Advisor\Engine\ScoredRecord;
+use App\Domain\Advisor\Engine\SimulatePlan;
 use App\Domain\Advisor\Engine\TankBand;
 use App\Domain\Advisor\Engine\TankEngine;
 use App\Domain\Advisor\Engine\TankProfile;
@@ -20,6 +21,12 @@ use App\Domain\Advisor\Engine\WaterHints\WaterHintsEngine;
 use App\Domain\Advisor\FaunaPool;
 use App\Domain\Aquarium\Actions\CalculateTankVolume;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
+use App\Domain\KnowledgeBase\Actions\ReviewSimulationFact;
+use App\Domain\KnowledgeBase\Actions\SaveSimulationFact;
+use App\Domain\KnowledgeBase\Contracts\Catalog;
+use App\Domain\KnowledgeBase\Models\Entry;
+use App\Domain\Settings\SettingKey;
+use App\Models\User;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 
@@ -409,4 +416,104 @@ assert.ok(cardPosition(0, 1, 'fish', 0, 0).y < cardPosition(0, 1, 'fish', 2, 0).
 JS;
     $result = Process::path(base_path())->run([creatorNodeBinary(), '--input-type=module', '-e', $script]);
     expect($result->successful())->toBeTrue($result->errorOutput());
+});
+
+it('matches the five simulation features and the independent reasons for missing data in PHP and JavaScript', function () {
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $batch = app(Catalog::class)->activeBatchId();
+    $admin = User::factory()->create(['is_admin' => true]);
+    $save = app(SaveSimulationFact::class);
+    $review = app(ReviewSimulationFact::class);
+
+    $publish = function (?string $subject, string $feature, array $overrides) use ($batch, $admin, $save, $review): void {
+        $entryId = $subject === null ? null : Entry::query()->inBatch($batch)
+            ->whereHas('record', fn ($query) => $query->where('legacy_id', $subject))->firstOrFail()->id;
+        $fact = $save->handle($admin, [
+            'batch_id' => $batch,
+            'entry_id' => $entryId,
+            'feature' => $feature,
+            'period' => 'threeMonths',
+            'conditions' => '{}',
+            'initial' => '{}',
+            'source_ref' => 'Źródło testowe: '.$subject.' '.$feature,
+            'evidence_quote' => 'Udokumentowana obserwacja na potrzeby testu.',
+            ...$overrides,
+        ]);
+        $review->handle($admin, $fact, true, $fact->revision);
+    };
+    $publish(null, 'maturation', [
+        'initial' => '{"stage":"start"}',
+        'conditions' => '{"ammonia_mg_l":{"min":0,"max":0.1},"nitrite_mg_l":0}',
+        'stage' => 'Etap pomiarowy',
+    ]);
+    $publish('FL0001', 'growth', [
+        'initial' => '{"size_cm":{"min":3,"max":5},"stage":"sadzonka"}',
+        'conditions' => '{"light_hours":{"min":7,"max":8}}',
+        'min' => 8, 'max' => 11,
+    ]);
+    $publish('FN0001', 'population', ['initial' => '{"count":4}', 'min' => 4]);
+    $publish('FN0001', 'zone', ['stage' => 'środek', 'conditions' => '{"ph":{"min":6,"max":8}}']);
+    $publish('FN0165', 'zone', ['stage' => 'dno', 'conditions' => '{"temp_c":{"min":15,"max":19}}']);
+    $publish('FN0001', 'schooling', ['stage' => 'zachowanie grupowe']);
+    $publish('FN0165', 'schooling', ['stage' => 'odmienna obserwacja', 'conditions' => '{"temp_c":35,"light_hours":20}']);
+    $publish('FL0001', 'zone', ['stage' => 'tło']);
+    $publish('FL0001', 'zone', ['stage' => 'przód', 'conditions' => '{"light_hours":8}']);
+
+    $plan = [
+        'batchId' => $batch,
+        'items' => [
+            ['area' => 'flora', 'id' => 'FL0001', 'qty' => 2],
+            ['area' => 'fauna', 'id' => 'FN0001', 'qty' => 4, 'temperament' => 'spokojny'],
+            ['area' => 'fauna', 'id' => 'FN0165', 'qty' => 6, 'temperament' => 'spokojny'],
+            ['area' => 'equipment', 'id' => 'SP0001', 'qty' => 1],
+        ],
+        'initial' => [
+            'tank' => ['stage' => 'start'],
+            'flora:FL0001' => ['stage' => 'sadzonka', 'size_cm' => 4],
+            'fauna:FN0001' => ['count' => 4],
+        ],
+        'conditions' => ['light_hours' => 7, 'ph' => 7, 'temp_c' => 17],
+        'observations' => ['ammonia_mg_l' => 0.1, 'nitrite_mg_l' => 0],
+        'scene_layout' => ['tankGeometry' => ['mode' => 'dimensions', 'shape' => 'cylinder', 'diameter' => 40, 'height' => 30]],
+    ];
+    $facts = app(ExportCreatorBundle::class)->handle()['simulationFacts'];
+    $run = function (array $input, string $period = 'threeMonths', bool $enabled = true) use ($facts): array {
+        $projection = $enabled ? $facts : null;
+        $php = (new SimulatePlan)->handle($input, $period, $projection);
+        $js = runCreatorEngineJs('simulatePlan', [$input, $period, $projection]);
+        expect($js)->toBe(json_decode(json_encode($php, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR));
+
+        return array_combine(array_map(fn ($row) => $row['subject'].':'.$row['feature'], $js), $js);
+    };
+
+    $rows = $run($plan);
+    expect($rows['tank:maturation']['value'])->toBe('Etap pomiarowy')
+        ->and($rows['flora:FL0001:growth']['value'])->toBe(['min' => 8, 'max' => 11])
+        ->and($rows['flora:FL0001:growth']['unit'])->toBe('cm')
+        ->and($rows['flora:FL0001:growth']['evidence'][0]['quote'])->toBe('Udokumentowana obserwacja na potrzeby testu.')
+        ->and($rows['flora:FL0001:zone']['value'])->toBe('tło')
+        ->and($rows['fauna:FN0001:population']['value'])->toBe(['min' => 4, 'max' => 4])
+        ->and($rows['fauna:FN0001:population']['unit'])->toBe('szt.')
+        ->and($rows['fauna:FN0001:schooling']['value'])->toBe('zachowanie grupowe')
+        ->and($rows['fauna:FN0001:zone']['reason'])->toBe('conflict')
+        ->and($rows['fauna:FN0001:zone']['evidence'][0])->toMatchArray(['source' => 'pH'])
+        ->and($rows['fauna:FN0165:zone']['reason'])->toBe('conflict')
+        ->and($rows['fauna:FN0165:zone']['evidence'][0])->toMatchArray(['source' => 'Temperatura'])
+        ->and($rows['fauna:FN0165:schooling']['reason'])->toBe('conditions')
+        ->and($rows['fauna:FN0165:population']['reason'])->toBe('noFact');
+
+    expect(array_unique(array_column($run($plan, 'year'), 'reason')))->toBe(['noFact'])
+        ->and(array_unique(array_column($run($plan, 'today'), 'reason')))->toBe(['noFact'])
+        ->and(array_unique(array_column($run([...$plan, 'batchId' => $batch + 1]), 'reason')))->toBe(['noFact'])
+        ->and($run([...$plan, 'scene_layout' => null])['flora:FL0001:growth']['reason'])->toBe('scale')
+        ->and($run([...$plan, 'initial' => []])['flora:FL0001:growth']['reason'])->toBe('initial')
+        ->and($run($plan, enabled: false))->toBe([]);
+
+    $badConditions = $run([...$plan, 'conditions' => ['light_hours' => 6, ...$plan['observations']], 'observations' => []]);
+    expect($badConditions['flora:FL0001:growth']['reason'])->toBe('conditions')
+        ->and($badConditions['tank:maturation']['reason'])->toBe('conditions');
+
+    $disagreement = $run([...$plan, 'conditions' => [...$plan['conditions'], 'light_hours' => 8]]);
+    expect($disagreement['flora:FL0001:zone']['reason'])->toBe('conflict')
+        ->and($disagreement['flora:FL0001:zone']['evidence'])->toHaveCount(2);
 });

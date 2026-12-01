@@ -1137,3 +1137,118 @@ export function recommendCare(bundle, selectedItems) {
         snailFoodNote,
     };
 }
+
+export function simulatePlan(plan, period, facts) {
+    if (facts == null) return [];
+
+    const subjects = new Map([['tank', {maturation: null}]]);
+    for (const item of plan.items ?? []) {
+        if (item.qty <= 0) continue;
+        const subject = item.area + ':' + item.id;
+        if (item.area === 'flora') {
+            subjects.set(subject, {growth: 'cm', zone: null});
+        } else if (item.area === 'fauna') {
+            subjects.set(subject, {population: 'szt.', zone: null, schooling: null});
+        }
+    }
+
+    const bySubject = new Map();
+    for (const fact of facts) {
+        if ((plan.batchId ?? null) !== fact.batchId || fact.period !== period) continue;
+        const key = fact.subject + ':' + fact.feature;
+        if (!bySubject.has(key)) bySubject.set(key, []);
+        bySubject.get(key).push(fact);
+    }
+
+    const rows = [];
+    for (const [subject, features] of subjects) {
+        for (const [feature, unit] of Object.entries(features)) {
+            rows.push({
+                subject, feature, unit,
+                ...evaluateSimulation(plan, subject, feature, bySubject.get(subject + ':' + feature) ?? []),
+            });
+        }
+    }
+    return rows;
+}
+
+function evaluateSimulation(plan, subject, feature, facts) {
+    if (facts.length === 0) return missingSimulation('noFact');
+
+    const initial = plan.initial?.[subject] ?? {};
+    const conditions = (feature === 'maturation' ? plan.observations : plan.conditions) ?? {};
+    if (['growth', 'maturation'].includes(feature) && (typeof initial.stage !== 'string' || initial.stage.trim() === '')) {
+        return missingSimulation('initial');
+    }
+    if (feature === 'growth' && (!Number.isFinite(initial.size_cm) || initial.size_cm <= 0)) {
+        return missingSimulation('initial');
+    }
+    if (feature === 'maturation' && ['ammonia_mg_l', 'nitrite_mg_l'].some(key => !Number.isFinite(conditions[key]) || conditions[key] < 0)) {
+        return missingSimulation('conditions');
+    }
+
+    const matching = [];
+    const conflicts = new Map();
+    let initialMatches = false;
+    for (const fact of facts) {
+        if (!matchesSimulationConstraints(initial, fact.initial)) continue;
+
+        initialMatches = true;
+        const expected = {...fact.conditions};
+        for (const conflict of fact.conflicts ?? []) {
+            delete expected[conflict.column === 'pH' ? 'ph' : 'temp_c'];
+        }
+        if (!matchesSimulationConstraints(conditions, expected)) continue;
+
+        if (fact.conflicts?.length) {
+            for (const conflict of fact.conflicts) {
+                conflicts.set(conflict.column, {
+                    source: conflict.column,
+                    quote: conflict.excerpt,
+                    bandRange: conflict.bandRange,
+                });
+            }
+            continue;
+        }
+        matching.push(fact);
+    }
+
+    if (conflicts.size) return missingSimulation('conflict', [...conflicts.values()]);
+    if (matching.length === 0) return missingSimulation(initialMatches ? 'conditions' : 'initial');
+
+    const value = matching[0].value;
+    const evidence = matching.map(fact => ({factId: fact.id, source: fact.source, quote: fact.quote}));
+    if (matching.some(fact => !sameSimulationValue(fact.value, value))) return missingSimulation('conflict', evidence);
+    if (feature === 'growth' && !hasSimulationScale(plan.scene_layout?.tankGeometry)) return missingSimulation('scale');
+
+    return {value, reason: null, evidence};
+}
+
+function matchesSimulationConstraints(actual, expected) {
+    return Object.entries(expected).every(([key, constraint]) => {
+        const value = Object.hasOwn(actual, key) ? actual[key] : undefined;
+        return typeof constraint === 'object'
+            ? Number.isFinite(value) && value >= constraint.min && value <= constraint.max
+            : value === constraint;
+    });
+}
+
+function sameSimulationValue(left, right) {
+    return typeof left === 'object' && typeof right === 'object'
+        ? left.min === right.min && left.max === right.max
+        : left === right;
+}
+
+function hasSimulationScale(geometry) {
+    if (geometry?.mode !== 'dimensions') return false;
+    const fields = {
+        cuboid: ['length', 'width', 'height'],
+        cylinder: ['diameter', 'height'],
+    };
+    return Object.hasOwn(fields, geometry.shape)
+        && fields[geometry.shape].every(key => Number.isFinite(geometry[key]) && geometry[key] > 0);
+}
+
+function missingSimulation(reason, evidence = []) {
+    return {value: null, reason, evidence};
+}
