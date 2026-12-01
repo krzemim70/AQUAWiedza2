@@ -18,6 +18,8 @@ enum Feature: string
     case PublicOffers = 'public_offers';
     case ShopCart = 'shop_cart';
     case ShopPanel = 'shop_panel';
+    case ShopBackofficeRead = 'shop_backoffice_read';
+    case ShopBackofficeWrite = 'shop_backoffice_write';
     case AdminPanel = 'admin_panel';
     case OwnData = 'own_data';
     case DeleteAccount = 'delete_account';
@@ -41,7 +43,7 @@ enum Feature: string
         return match ($this) {
             self::Login, self::PublicOffers, self::Calculators, self::PublicTogether => Tier::Drop,
             self::GuidedAdvisor, self::MeasurementHistory, self::ReminderSuggestions, self::MeasurementTrends => Tier::Fishroom,
-            self::DropSelection, self::ShopPanel, self::AdminPanel, self::CatalogSpecEdit => null,
+            self::DropSelection, self::ShopPanel, self::ShopBackofficeRead, self::ShopBackofficeWrite, self::AdminPanel, self::CatalogSpecEdit => null,
             default => Tier::Tank,
         };
     }

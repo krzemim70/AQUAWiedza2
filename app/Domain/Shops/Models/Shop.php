@@ -20,6 +20,13 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $shop_terms_accepted_at
  * @property ShopState $state
  * @property Carbon|null $activated_at
+ * @property string|null $billing_plan
+ * @property Carbon|null $plan_ends_at
+ * @property Carbon|null $in_stock_suspended_at
+ * @property string|null $in_stock_suspension_reason
+ * @property Carbon|null $in_stock_restored_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  */
 #[Fillable([
     'name',
@@ -42,6 +49,9 @@ class Shop extends Model
             'activated_at' => 'datetime',
             'prohibited_species_declared_at' => 'datetime',
             'shop_terms_accepted_at' => 'datetime',
+            'plan_ends_at' => 'datetime:Y-m-d H:i:s.u',
+            'in_stock_suspended_at' => 'datetime:Y-m-d H:i:s.u',
+            'in_stock_restored_at' => 'datetime:Y-m-d H:i:s.u',
         ];
     }
 
@@ -73,5 +83,11 @@ class Shop extends Model
     public function activationExceptions(): HasMany
     {
         return $this->hasMany(ActivationException::class);
+    }
+
+    /** @return HasMany<ShopDpaAcceptance, $this> */
+    public function dpaAcceptances(): HasMany
+    {
+        return $this->hasMany(ShopDpaAcceptance::class)->latest('accepted_at');
     }
 }
