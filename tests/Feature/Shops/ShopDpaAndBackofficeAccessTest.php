@@ -216,7 +216,7 @@ it('lets admin view and publish ShopDpaTerms versions in /admin', function () {
             'title' => 'Umowa powierzenia RODO — wersja 2.0',
             'summary' => 'Doprecyzowanie zakresu podpowierzenia.',
             'body' => str_repeat('Pełna treść umowy powierzenia danych RODO. ', 3),
-            'effective_from' => now(),
+            'effective_from' => now()->timezone(config('app.display_timezone'))->toDateTimeString(),
             'reason' => 'aktualizacja po weryfikacji prawnej',
         ])
         ->assertHasNoActionErrors();
@@ -229,7 +229,7 @@ it('lets admin view and publish ShopDpaTerms versions in /admin', function () {
             'title' => 'Duplikat',
             'summary' => 'Próba ponownego użycia tej samej wersji.',
             'body' => str_repeat('Pełna treść umowy powierzenia danych RODO. ', 3),
-            'effective_from' => now()->addHour(),
+            'effective_from' => now()->addHour()->timezone(config('app.display_timezone'))->toDateTimeString(),
             'reason' => 'duplikat',
         ]);
 
