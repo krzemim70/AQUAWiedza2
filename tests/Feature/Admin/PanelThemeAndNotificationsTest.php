@@ -54,7 +54,7 @@ it('configures brand palette, local Inter font, shortcuts, bell notifications an
     }
 
     expect($adminPanel->getWidgets())->not->toContain(FilamentInfoWidget::class)
-        ->and($shopPanel->getNavigationGroups())->toBe(['Sprzedaż', 'Analizy i opinie', 'Sklep']);
+        ->and($shopPanel->getNavigationGroups())->toBe(['Sprzedaż', 'Magazyn', 'Analizy i opinie', 'Sklep']);
 });
 
 it('maps domain enums to consistent status colors and heroicons', function () {

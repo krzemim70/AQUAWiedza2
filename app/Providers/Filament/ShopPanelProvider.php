@@ -29,6 +29,7 @@ class ShopPanelProvider extends PanelProvider
             ->brandName('Aikwarium — panel sklepu')
             ->navigationGroups([
                 'Sprzedaż',
+                'Magazyn',
                 'Analizy i opinie',
                 'Sklep',
             ])

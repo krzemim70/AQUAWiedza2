@@ -120,4 +120,10 @@ class Shop extends Model
     {
         return $this->hasMany(StockLoss::class)->latest('occurred_at');
     }
+
+    /** @return HasMany<CounterSale, $this> */
+    public function counterSales(): HasMany
+    {
+        return $this->hasMany(CounterSale::class)->latest('sold_at');
+    }
 }
