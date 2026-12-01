@@ -104,7 +104,7 @@ class OfferResource extends Resource
     /** @return Builder<Offer> */
     public static function getGlobalSearchEloquentQuery(): Builder
     {
-        return parent::getGlobalSearchEloquentQuery()->with('location');
+        return Offer::query()->with('location');
     }
 
     public static function getGlobalSearchResultTitle(Model $record): string

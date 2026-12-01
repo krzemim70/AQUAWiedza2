@@ -113,7 +113,7 @@ class OrderResource extends Resource
     /** @return Builder<Order> */
     public static function getGlobalSearchEloquentQuery(): Builder
     {
-        return parent::getGlobalSearchEloquentQuery()->with(['location', 'contact']);
+        return Order::query()->with(['location', 'contact']);
     }
 
     public static function getGlobalSearchResultTitle(Model $record): string
