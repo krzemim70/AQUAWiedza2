@@ -1,3 +1,4 @@
+import { dimensions } from './creator/stage3d/layout.js';
 import {
     calculateVolume,
     checkCompatibility,
@@ -1335,6 +1336,57 @@ function registerCreatorComponent() {
     }
     window.__aquariumCreatorRegistered = true;
     window.Alpine.data('aquariumCreator', aquariumCreator);
+    window.Alpine.data('creatorStage', () => {
+        let stage;
+        let removed = false;
+
+        return {
+            ready: false,
+            failed: false,
+            view: 'front',
+            paused: false,
+            async init() {
+                try {
+                    const { mount } = await import('./creator/stage3d/index.js');
+                    if (removed) return;
+                    stage = mount(this.$refs.viewport, () => {
+                        this.ready = false;
+                        this.failed = true;
+                    });
+                    this.ready = true;
+                } catch {
+                    this.failed = true;
+                }
+            },
+            refresh() {
+                if (this.ready) {
+                    stage.update(this.tank, this.view, this.paused, this.sand?.url);
+                }
+            },
+            get dimensionLabel() {
+                const size = dimensions(this.tank);
+                if (!size.measured) return 'Wymiary — brak danych. Proporcje poglądowe.';
+                if (size.cylinder) return 'Średnica ' + size.width + ' cm · wysokość wody ' + size.height + ' cm';
+                return 'Długość ' + size.width + ' cm · szerokość ' + size.depth + ' cm · wysokość wody ' + size.height + ' cm';
+            },
+            get sand() {
+                const id = this.bundle?.decorations?.find(entry =>
+                    entry.kind === 'Podłoża' && this.bundle.assets?.[entry.id]?.sand
+                )?.id;
+                return this.bundle?.assets?.[id]?.sand;
+            },
+            get cards() {
+                return this.items.filter(line => ['fauna', 'flora'].includes(line.area)).map(line => ({
+                    ...this.recordsByKey[line.area + ':' + line.id],
+                    ...line,
+                }));
+            },
+            destroy() {
+                removed = true;
+                stage?.dispose();
+            },
+        };
+    });
 }
 
 if (window.Alpine) {
