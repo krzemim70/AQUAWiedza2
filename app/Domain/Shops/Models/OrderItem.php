@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $terms_version
  * @property int $qty
  * @property int|null $qty_confirmed
+ * @property int $refunded_qty
  */
 #[Table('shop_order_items')]
 class OrderItem extends Model
@@ -30,8 +31,16 @@ class OrderItem extends Model
 
     protected $guarded = [];
 
+    protected $attributes = [
+        'refunded_qty' => 0,
+    ];
+
     protected function casts(): array
     {
-        return ['area' => Area::class, 'qty_confirmed' => 'integer'];
+        return [
+            'area' => Area::class,
+            'qty_confirmed' => 'integer',
+            'refunded_qty' => 'integer',
+        ];
     }
 }

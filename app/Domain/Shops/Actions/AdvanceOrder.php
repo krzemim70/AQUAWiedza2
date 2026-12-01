@@ -14,10 +14,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Kolejny krok realizacji zależnie od sposobu płatności. Powtórzenie osiągniętego kroku nie ma skutku.
+ * Kolejny krok realizacji zależnie od sposobu płatności i trybu realizacji. Powtórzenie osiągniętego kroku nie ma skutku.
  */
 class AdvanceOrder
 {
+    public const MAX_PICKUP_CODE_ATTEMPTS = 5;
+
     /** Stan docelowy => wymagany stan wyjściowy. */
     private const FROM = [
         'paid' => OrderState::Confirmed,
@@ -28,11 +30,13 @@ class AdvanceOrder
 
     public function __construct(private Access $access, private Orders $orders, private Settings $settings) {}
 
-    public function handle(User $actor, Order $order, OrderState $to): Order
+    public function handle(User $actor, Order $order, OrderState $to, ?string $pickupCode = null): Order
     {
         $from = self::FROM[$to->value] ?? throw ValidationException::withMessages(['order' => 'Nieobsługiwane przejście stanu.']);
 
-        return DB::transaction(function () use ($actor, $order, $to, $from) {
+        $pickupCodeError = null;
+
+        $result = DB::transaction(function () use ($actor, $order, $to, $from, $pickupCode, &$pickupCodeError): Order {
             $order = $this->orders->lock($order);
             $this->access->authorizeMember($actor, $order->shop_id);
 
@@ -43,11 +47,14 @@ class AdvanceOrder
             if ($atPickup && $to === OrderState::Paid) {
                 throw ValidationException::withMessages(['order' => 'W zamówieniu płatnym przy odbiorze zapłata następuje w sklepie przy wydaniu towaru.']);
             }
+            if ($order->isInStock() && $to === OrderState::Paid) {
+                throw ValidationException::withMessages(['order' => 'Zamówienie „Na stanie” jest oznaczane jako opłacone automatycznie po potwierdzeniu płatności online.']);
+            }
             $allowedFrom = $atPickup ? match ($to) {
                 OrderState::Preparing => [OrderState::Confirmed],
                 OrderState::Ready => [OrderState::Confirmed, OrderState::Preparing],
                 default => [$from],
-            } : [$from];
+            } : ($order->isInStock() && $to === OrderState::Ready ? [OrderState::Paid, OrderState::Preparing] : [$from]);
             in_array($order->state, $allowedFrom, true)
                 || throw ValidationException::withMessages(['order' => "Zamówienie jest w stanie „{$order->state->label()}”, więc nie można przejść do „{$to->label()}”."]);
 
@@ -57,7 +64,29 @@ class AdvanceOrder
                 ]);
             } elseif ($to === OrderState::Ready && $atPickup) {
                 $order->pickup_due_at = now()->addHours((int) $this->settings->get(SettingKey::ShopOrderDeadlines)['pickup_hours']);
+            } elseif ($to === OrderState::Ready && $order->isInStock()) {
+                /** @var array<string, mixed> $policy */
+                $policy = $this->settings->get(SettingKey::ShopInStockPolicy);
+                $order->pickup_due_at = now()->addHours((int) ($policy['paid_pickup_hours'] ?? 48));
+                $order->pickup_code_encrypted = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+                $order->pickup_code_attempts = 0;
             } elseif ($to === OrderState::PickedUp) {
+                if ($order->isInStock() && $order->pickup_code_encrypted !== null) {
+                    if ($order->pickup_code_attempts >= self::MAX_PICKUP_CODE_ATTEMPTS) {
+                        throw ValidationException::withMessages(['pickup_code' => 'Przekroczono limit błędnych prób kodu odbioru. Skontaktuj się z administratorem.']);
+                    }
+                    $provided = trim((string) $pickupCode);
+                    if ($provided === '' || ! hash_equals((string) $order->pickup_code_encrypted, $provided)) {
+                        $attempts = $order->pickup_code_attempts + 1;
+                        $order->forceFill(['pickup_code_attempts' => $attempts])->save();
+                        $remaining = max(0, self::MAX_PICKUP_CODE_ATTEMPTS - $attempts);
+                        $pickupCodeError = $remaining > 0
+                            ? "Podany kod odbioru jest nieprawidłowy. Pozostało prób: {$remaining}."
+                            : 'Podany kod odbioru jest nieprawidłowy. Weryfikacja kodu została zablokowana.';
+
+                        return $order;
+                    }
+                }
                 $this->orders->resolveReservations($order, 'consumed');
                 $order->pickup_due_at = null;
             }
@@ -66,5 +95,11 @@ class AdvanceOrder
 
             return $order;
         });
+
+        if ($pickupCodeError !== null) {
+            throw ValidationException::withMessages(['pickup_code' => $pickupCodeError]);
+        }
+
+        return $result;
     }
 }

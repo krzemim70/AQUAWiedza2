@@ -2,12 +2,17 @@
 
 namespace App\Filament\Resources\Shops;
 
+use App\Domain\Shops\Actions\EvaluateShopInStockStanding;
 use App\Domain\Shops\Actions\GrantActivationException;
+use App\Domain\Shops\Actions\RestoreShopInStockStanding;
 use App\Domain\Shops\Actions\ResumeShop;
 use App\Domain\Shops\Actions\SuspendShop;
+use App\Domain\Shops\Models\FulfilmentMode;
 use App\Domain\Shops\Models\MemberRole;
+use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\Models\StockLoss;
 use App\Filament\Resources\Shops\Pages\ListShops;
 use App\Filament\Resources\Shops\Pages\ViewShop;
 use App\Filament\Resources\Shops\RelationManagers\ActivationExceptionsRelationManager;
@@ -21,6 +26,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
@@ -29,6 +35,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -121,6 +128,17 @@ class ShopResource extends Resource
                     ->formatStateUsing(fn (ShopState $state): string => $state->label())
                     ->color(fn (ShopState $state): string => StatusBadges::color($state))
                     ->icon(fn (ShopState $state): ?Heroicon => StatusBadges::icon($state)),
+                TextColumn::make('in_stock_standing')->label('Oferty „Na stanie”')->badge()
+                    ->getStateUsing(fn (Shop $r): string => $r->in_stock_suspended_at !== null ? 'Zawieszone' : 'Aktywne')
+                    ->color(fn (Shop $r): string => $r->in_stock_suspended_at !== null ? 'danger' : 'success')
+                    ->description(function (Shop $r): ?string {
+                        if ($r->in_stock_suspended_at === null) {
+                            return null;
+                        }
+
+                        return $r->in_stock_suspension_reason;
+                    })
+                    ->wrap(),
                 TextColumn::make('live_offers_count')->label('Opublikowane oferty'),
                 TextColumn::make('activated_at')->label('Aktywowano')
                     ->dateTime()
@@ -130,6 +148,12 @@ class ShopResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('state')->label('Status')->options(collect(ShopState::cases())->mapWithKeys(fn (ShopState $s) => [$s->value => $s->label()])),
+                TernaryFilter::make('in_stock_suspended')
+                    ->label('Zawieszenie „Na stanie”')
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query->whereNotNull('in_stock_suspended_at'),
+                        false: fn (Builder $query): Builder => $query->whereNull('in_stock_suspended_at'),
+                    ),
             ])
             ->recordActions([
                 ViewAction::make()->label('Szczegóły')->authorize('manage-users'),
@@ -183,6 +207,83 @@ class ShopResource extends Resource
                                 ->timezone((string) config('app.display_timezone')),
                         ]),
                 ]),
+            Section::make('Oferty „Na stanie” i wskaźnik anulowań')
+                ->columnSpanFull()
+                ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
+                ->schema([
+                    TextEntry::make('in_stock_status')->label('Status „Na stanie”')->badge()
+                        ->state(fn (Shop $r): string => $r->in_stock_suspended_at !== null ? 'Zawieszone' : 'Aktywne')
+                        ->color(fn (Shop $r): string => $r->in_stock_suspended_at !== null ? 'danger' : 'success'),
+                    TextEntry::make('in_stock_rate')->label('Wskaźnik anulowań')
+                        ->state(function (Shop $r): string {
+                            $s = app(EvaluateShopInStockStanding::class)->inspect($r);
+                            $pct = number_format($s->ratePercent, 1, ',', ' ');
+                            $maxPct = number_format($s->maxBps / 100, 1, ',', ' ');
+
+                            return "{$s->cancelledInStockCount} / {$s->paidInStockCount} ({$pct}%) w {$s->windowDays} dni · próg {$maxPct}% (min. {$s->minOrders})";
+                        }),
+                    TextEntry::make('in_stock_suspended_at')->label('Zawieszono')
+                        ->dateTime()
+                        ->timezone((string) config('app.display_timezone'))
+                        ->placeholder('—'),
+                    TextEntry::make('in_stock_restored_at')->label('Ostatnie przywrócenie')
+                        ->dateTime()
+                        ->timezone((string) config('app.display_timezone'))
+                        ->placeholder('—'),
+                    TextEntry::make('in_stock_suspension_reason')->label('Powód zawieszenia')
+                        ->columnSpanFull()
+                        ->placeholder('—'),
+                    RepeatableEntry::make('recent_in_stock_cancellations')
+                        ->label('Ostatnie anulowania zamówień „Na stanie”')
+                        ->columnSpanFull()
+                        ->getStateUsing(fn (Shop $r) => Order::query()
+                            ->where('shop_id', $r->id)
+                            ->where('fulfilment_mode', FulfilmentMode::InStock->value)
+                            ->where('cancelled_by_shop', true)
+                            ->latest('cancelled_at')
+                            ->limit(10)
+                            ->get()
+                            ->map(fn (Order $o): array => [
+                                'order' => $o->ean13 ?? "#{$o->id}",
+                                'cancelled_at' => $o->cancelled_at?->copy()->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i') ?? '—',
+                                'reason' => $o->cancel_reason_code?->label() ?? '—',
+                                'note' => $o->note ?? '—',
+                            ])
+                            ->all())
+                        ->schema([
+                            TextEntry::make('order')->label('Zamówienie'),
+                            TextEntry::make('cancelled_at')->label('Data anulowania'),
+                            TextEntry::make('reason')->label('Powód'),
+                            TextEntry::make('note')->label('Szczegóły'),
+                        ])
+                        ->columns(['default' => 1, 'sm' => 2, 'lg' => 4]),
+                    RepeatableEntry::make('recent_order_losses')
+                        ->label('Powiązane straty magazynowe (RW)')
+                        ->columnSpanFull()
+                        ->getStateUsing(fn (Shop $r) => StockLoss::query()
+                            ->with('stockItem:id,name')
+                            ->where('shop_id', $r->id)
+                            ->whereNotNull('order_id')
+                            ->latest('occurred_at')
+                            ->limit(10)
+                            ->get()
+                            ->map(fn (StockLoss $loss): array => [
+                                'order' => "#{$loss->order_id}",
+                                'item' => $loss->stockItem->name,
+                                'qty' => "{$loss->qty} szt.",
+                                'reason' => $loss->reason_code->label(),
+                                'cost' => number_format($loss->total_cost_net_grosze / 100, 2, ',', ' ').' zł netto',
+                            ])
+                            ->all())
+                        ->schema([
+                            TextEntry::make('order')->label('Zamówienie'),
+                            TextEntry::make('item')->label('Pozycja'),
+                            TextEntry::make('qty')->label('Ilość'),
+                            TextEntry::make('reason')->label('Przyczyna'),
+                            TextEntry::make('cost')->label('Wartość netto'),
+                        ])
+                        ->columns(['default' => 1, 'sm' => 2, 'lg' => 5]),
+                ]),
         ]);
     }
 
@@ -190,6 +291,10 @@ class ShopResource extends Resource
     public static function shopActions(): array
     {
         return [
+            self::decide('restoreInStock', 'Przywróć status „Na stanie”', fn (Shop $r) => $r->in_stock_suspended_at !== null, [],
+                fn (Shop $r, array $d) => app(RestoreShopInStockStanding::class)->handle(Support::user(), $r, $d['reason']))
+                ->color('success')
+                ->icon(Heroicon::OutlinedArrowPath),
             self::decide('exception', 'Odstępstwo od progu', fn (Shop $r) => in_array($r->state, [ShopState::Preparation, ShopState::Active, ShopState::Suspended], true), [
                 DateTimePicker::make('from')->label('Od')->required()->default(now())->timezone((string) config('app.display_timezone')),
                 DateTimePicker::make('to')->label('Do')->required()->after('from')->timezone((string) config('app.display_timezone')),

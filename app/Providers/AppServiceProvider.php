@@ -20,7 +20,9 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\EvaluateShop;
 use App\Domain\Shops\Contracts\MerchantVerification;
+use App\Domain\Shops\Contracts\PaymentGateway;
 use App\Domain\Shops\DatabaseMerchantVerification;
+use App\Domain\Shops\Gateways\FakePaymentGateway;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
 use App\Filament\Notifications\FilamentPanelAlerts;
@@ -31,6 +33,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -41,6 +44,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(LowStockNotifier::class, NullLowStockNotifier::class);
         $this->app->bind(PanelAlerts::class, FilamentPanelAlerts::class);
         $this->app->bind(MerchantVerification::class, DatabaseMerchantVerification::class);
+        $this->app->singleton(FakePaymentGateway::class);
+        $this->app->bind(PaymentGateway::class, function ($app): PaymentGateway {
+            return match ((string) config('payments.driver', 'fake')) {
+                'fake' => $app->make(FakePaymentGateway::class),
+                default => throw new InvalidArgumentException('Nieobsługiwany sterownik operatora płatności: '.(string) config('payments.driver')),
+            };
+        });
     }
 
     public function boot(): void

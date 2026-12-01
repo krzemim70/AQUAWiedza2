@@ -22,7 +22,7 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
 
     public function isForShop(): bool
     {
-        return in_array($this->kind, ['submitted', 'adjustment_accepted'], true);
+        return in_array($this->kind, ['submitted', 'adjustment_accepted', 'paid_in_stock'], true);
     }
 
     public function shouldSend(User $notifiable, string $channel): bool
@@ -45,6 +45,23 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
             'submitted' => $mail->subject('Nowe zamówienie do rozpatrzenia')
                 ->line("W sklepie {$o->shop->name} czeka nowe zamówienie nr {$o->id}.")
                 ->action('Rozpatrz zamówienie', $this->shopOrderUrl()),
+            'paid_in_stock' => $mail->subject('Nowe opłacone zamówienie „Na stanie”')
+                ->line("W sklepie {$o->shop->name} zostało opłacone zamówienie „Na stanie” {$o->ean13} na kwotę {$amount}.")
+                ->line('Towar został automatycznie zarezerwowany w magazynie. Przygotuj zamówienie do odbioru osobistego.')
+                ->action('Przygotuj zamówienie', $this->shopOrderUrl()),
+            'paid' => $mail->subject('Płatność online potwierdzona')
+                ->line("Otrzymaliśmy płatność {$amount} za zamówienie {$o->ean13} w sklepie {$o->shop->name}.")
+                ->line('Sklep otrzymał informację o konieczności przygotowania towaru. Powiadomimy Cię, gdy zamówienie będzie gotowe do odbioru.')
+                ->action('Zobacz zamówienie', $orderUrl),
+            'cancelled_by_shop' => $mail->subject('Zamówienie „Na stanie” zostało anulowane — zlecono zwrot')
+                ->line("Sklep {$o->shop->name} anulował opłacone zamówienie {$o->ean13}.")
+                ->line('Powód: '.($o->note ?? ($o->cancel_reason_code?->label() ?? '—')))
+                ->line("Zlecono automatyczny zwrot 100% wpłaconej kwoty ({$amount}) tą samą metodą płatności.")
+                ->action('Zobacz zamówienie', $orderUrl),
+            'late_payment_refunded' => $mail->subject('Spóźniona wpłata — zlecono automatyczny zwrot')
+                ->line("Wpłata {$amount} za zamówienie {$o->ean13} w sklepie {$o->shop->name} dotarła po wygaśnięciu rezerwacji.")
+                ->line('Zamówienie pozostaje zamknięte, a cała wpłacona kwota została skierowana do automatycznego zwrotu.')
+                ->action('Zobacz zamówienie', $orderUrl),
             'adjustment_accepted' => $mail->subject('Korekta ilości zaakceptowana')
                 ->line("Zaakceptowano zaproponowaną zmianę ilości w zamówieniu {$o->ean13}.")
                 ->action('Zobacz zamówienie w panelu sklepu', $this->shopOrderUrl()),

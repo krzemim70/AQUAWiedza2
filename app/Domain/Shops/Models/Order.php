@@ -20,10 +20,14 @@ use Illuminate\Support\Carbon;
  * @property int|null $user_id
  * @property OrderState $state
  * @property PaymentMode $payment_mode
+ * @property FulfilmentMode $fulfilment_mode
  * @property int $version
  * @property int $total_grosze
  * @property int $commission_bps
  * @property int $commission_grosze
+ * @property int $paid_grosze
+ * @property int $refunded_grosze
+ * @property int $refunded_commission_grosze
  * @property string|null $customer_terms_version
  * @property string|null $shop_terms_version
  * @property string|null $withdrawal_notice_version
@@ -31,12 +35,18 @@ use Illuminate\Support\Carbon;
  * @property string|null $ean13
  * @property string|null $rejection_code
  * @property string|null $note
+ * @property string|null $pickup_code_encrypted
+ * @property int $pickup_code_attempts
+ * @property bool $cancelled_by_shop
+ * @property InStockCancelReason|null $cancel_reason_code
+ * @property Carbon|null $cancelled_at
  * @property string|null $adjustment_reason
  * @property Carbon|null $decision_due_at
  * @property Carbon|null $customer_due_at
  * @property Carbon|null $payment_due_at
  * @property Carbon|null $pickup_due_at
  * @property Carbon|null $decided_at
+ * @property Carbon|null $paid_at
  * @property Carbon|null $finished_at
  * @property Carbon|null $pseudonymize_at
  * @property Carbon|null $pseudonymized_at
@@ -55,20 +65,48 @@ class Order extends Model
 
     protected $attributes = [
         'payment_mode' => 'at_pickup',
+        'fulfilment_mode' => 'to_confirm',
         'commission_bps' => 0,
         'commission_grosze' => 0,
+        'paid_grosze' => 0,
+        'refunded_grosze' => 0,
+        'refunded_commission_grosze' => 0,
+        'pickup_code_attempts' => 0,
+        'cancelled_by_shop' => false,
     ];
 
     protected function casts(): array
     {
         return [
-            'state' => OrderState::class, 'decided_at' => 'datetime', 'finished_at' => 'datetime',
-            'pseudonymize_at' => 'datetime', 'pseudonymized_at' => 'datetime',
-            'payment_mode' => PaymentMode::class, 'decision_due_at' => 'datetime', 'customer_due_at' => 'datetime',
-            'payment_due_at' => 'datetime', 'pickup_due_at' => 'datetime',
-            'commission_bps' => 'integer', 'commission_grosze' => 'integer',
+            'state' => OrderState::class,
+            'decided_at' => 'datetime',
+            'paid_at' => 'datetime:Y-m-d H:i:s.u',
+            'finished_at' => 'datetime',
+            'pseudonymize_at' => 'datetime',
+            'pseudonymized_at' => 'datetime',
+            'payment_mode' => PaymentMode::class,
+            'fulfilment_mode' => FulfilmentMode::class,
+            'decision_due_at' => 'datetime',
+            'customer_due_at' => 'datetime',
+            'payment_due_at' => 'datetime',
+            'pickup_due_at' => 'datetime',
+            'commission_bps' => 'integer',
+            'commission_grosze' => 'integer',
+            'paid_grosze' => 'integer',
+            'refunded_grosze' => 'integer',
+            'refunded_commission_grosze' => 'integer',
+            'pickup_code_encrypted' => 'encrypted',
+            'pickup_code_attempts' => 'integer',
+            'cancelled_by_shop' => 'boolean',
+            'cancel_reason_code' => InStockCancelReason::class,
+            'cancelled_at' => 'datetime:Y-m-d H:i:s.u',
             'seller_snapshot' => SellerSnapshotCast::class,
         ];
+    }
+
+    public function isInStock(): bool
+    {
+        return $this->fulfilment_mode === FulfilmentMode::InStock;
     }
 
     /** Kontakt znika po terminie także wtedy, gdy zadanie pseudonimizacji jeszcze się nie wykonało. */
@@ -117,5 +155,23 @@ class Order extends Model
     public function invoice(): HasOne
     {
         return $this->hasOne(OrderInvoice::class);
+    }
+
+    /** @return HasMany<PaymentAllocation, $this> */
+    public function paymentAllocations(): HasMany
+    {
+        return $this->hasMany(PaymentAllocation::class, 'order_id')->orderBy('id');
+    }
+
+    /** @return HasMany<PaymentRefund, $this> */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(PaymentRefund::class, 'order_id')->orderBy('id');
+    }
+
+    /** @return HasMany<StockLoss, $this> */
+    public function stockLosses(): HasMany
+    {
+        return $this->hasMany(StockLoss::class, 'order_id')->orderBy('id');
     }
 }

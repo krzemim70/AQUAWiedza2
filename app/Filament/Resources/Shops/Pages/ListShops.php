@@ -25,10 +25,15 @@ class ListShops extends ListRecords
             ->all();
 
         $total = (int) array_sum($counts);
+        $inStockSuspendedCount = Shop::query()->whereNotNull('in_stock_suspended_at')->count();
 
         return [
             'all' => Tab::make('Wszystkie')
                 ->badge($total),
+            'in_stock_suspended' => Tab::make('Zawieszone „Na stanie”')
+                ->badge($inStockSuspendedCount)
+                ->badgeColor($inStockSuspendedCount > 0 ? 'danger' : 'gray')
+                ->modifyQueryUsing(fn (Builder $query) => $query->whereNotNull('in_stock_suspended_at')),
             'active' => Tab::make(ShopState::Active->label())
                 ->badge((int) ($counts[ShopState::Active->value] ?? 0))
                 ->badgeColor(StatusBadges::color(ShopState::Active))

@@ -28,6 +28,10 @@ class ProposeOrderAdjustment
             $order = $this->orders->lock($order);
             $this->access->authorizeMember($actor, $order->shop_id);
 
+            if ($order->isInStock()) {
+                throw ValidationException::withMessages(['order' => 'Zamówienie „Na stanie” jest wiążące i nie pozwala na korektę ilości.']);
+            }
+
             $items = $order->items()->get();
             if ($order->state === OrderState::AwaitingCustomer && count($confirmedQuantities) === $items->count()
                 && $items->every(fn (OrderItem $item) => $item->qty_confirmed === ($confirmedQuantities[$item->id] ?? null))) {

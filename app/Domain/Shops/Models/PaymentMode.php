@@ -11,7 +11,7 @@ enum PaymentMode: string
     {
         return match ($this) {
             self::AtPickup => 'W sklepie przy odbiorze',
-            self::Online => 'Przed odbiorem',
+            self::Online => 'Płatność online',
         };
     }
 }

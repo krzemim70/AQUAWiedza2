@@ -28,8 +28,11 @@ class DatabaseMerchantVerification implements MerchantVerification
             return $result;
         }
 
+        $provider = (string) config('payments.driver', 'fake');
+
         $verified = DB::table('shop_merchant_accounts')
             ->whereIn('shop_id', $ids)
+            ->where('provider', $provider)
             ->where('kyc_status', 'verified')
             ->distinct()
             ->pluck('shop_id')

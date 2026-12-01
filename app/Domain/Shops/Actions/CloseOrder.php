@@ -28,9 +28,13 @@ class CloseOrder
 
         return DB::transaction(function () use ($actor, $order, $reason, $settlement) {
             $order = $this->orders->lock($order);
+            $customerCanClose = $order->user_id === $actor->id && (
+                in_array($order->state, [OrderState::New, OrderState::AwaitingCustomer], true)
+                || ($order->isInStock() && $order->state === OrderState::Confirmed && $order->paid_grosze === 0)
+            );
             $allowed = $actor->is_admin
                 || $this->access->isMember($actor, $order->shop_id)
-                || ($order->user_id === $actor->id && in_array($order->state, [OrderState::New, OrderState::AwaitingCustomer], true));
+                || $customerCanClose;
             $allowed || throw new AuthorizationException('Nie możesz zamknąć tego zamówienia.');
 
             if ($order->state === OrderState::Closed) {
@@ -38,11 +42,20 @@ class CloseOrder
             }
             $order->state->isFinal() && throw ValidationException::withMessages(['order' => 'Zamówienie jest już zakończone.']);
 
+            if ($order->isInStock() && in_array($order->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true)) {
+                throw ValidationException::withMessages([
+                    'order' => 'Opłacone zamówienie „Na stanie” należy anulować dedykowaną akcją anulowania z podaniem powodu i automatycznym zwrotem.',
+                ]);
+            }
+
             $paid = $order->payment_mode === PaymentMode::Online && in_array($order->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true);
             $paid && trim((string) $settlement) === '' && throw ValidationException::withMessages(['settlement' => 'Wpływ został potwierdzony. Opisz rozliczenie poza platformą (np. zwrot przelewu).']);
 
             $order->state->holdsReservation() && $this->orders->resolveReservations($order, 'released');
             $order->note = $reason;
+            if ($order->isInStock() && $order->paid_grosze === 0) {
+                $order->cancelled_by_shop = false;
+            }
             $this->orders->move($order, OrderState::Closed, $actor, $reason.($paid ? ' | Rozliczenie: '.trim((string) $settlement) : ''));
 
             return $order;

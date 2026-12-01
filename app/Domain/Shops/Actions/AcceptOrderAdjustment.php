@@ -35,6 +35,9 @@ class AcceptOrderAdjustment
                 || throw ValidationException::withMessages(['order' => 'Upłynął termin akceptacji korekty.']);
 
             $order->total_grosze = $order->items()->get()->sum(fn (OrderItem $item) => $item->price_grosze * (int) $item->qty_confirmed);
+            $order->commission_grosze = $order->commission_bps === 0
+                ? 0
+                : (int) round($order->total_grosze * $order->commission_bps / 10000);
             $order->ean13 ??= $this->ean->next($order->location);
             $order->decided_at = now();
             $order->customer_due_at = null;

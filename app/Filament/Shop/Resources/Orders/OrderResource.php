@@ -4,15 +4,21 @@ namespace App\Filament\Shop\Resources\Orders;
 
 use App\Domain\Shops\Actions\AdvanceOrder;
 use App\Domain\Shops\Actions\ApproveOrder;
+use App\Domain\Shops\Actions\CancelInStockOrder;
 use App\Domain\Shops\Actions\CloseOrder;
 use App\Domain\Shops\Actions\ProposeOrderAdjustment;
 use App\Domain\Shops\Actions\RejectOrder;
+use App\Domain\Shops\Data\CancelInStockOrderData;
+use App\Domain\Shops\Models\FulfilmentMode;
+use App\Domain\Shops\Models\InStockCancelReason;
+use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderEvent;
 use App\Domain\Shops\Models\OrderItem;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\StockSource;
 use App\Filament\Shop\Resources\Orders\Pages\ListOrders;
 use App\Filament\Shop\Resources\Orders\Pages\ViewOrder;
 use App\Filament\Shop\Support;
@@ -42,7 +48,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
-/** Zamówienia sklepu: lista z zakładkami, grupowaniem, podsumowaniem, szczegółami 2/3 + 1/3 i czynnościami zależnymi od stanu. */
+/** Zamówienia sklepu: lista z zakładkami, grupowaniem, podsumowaniem oraz filtrami stanu i trybu, szczegóły 2/3 + 1/3 i czynności zależne od stanu. */
 class OrderResource extends Resource
 {
     protected static ?string $model = Order::class;
@@ -159,6 +165,12 @@ class OrderResource extends Resource
                     ->label('Nr')
                     ->prefix('#')
                     ->sortable(),
+                TextColumn::make('fulfilment_mode')
+                    ->label('Tryb')
+                    ->badge()
+                    ->formatStateUsing(fn (FulfilmentMode $state): string => $state->label())
+                    ->color(fn (FulfilmentMode $state): string => $state === FulfilmentMode::InStock ? 'success' : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('state')
                     ->label('Status')
                     ->badge()
@@ -201,6 +213,9 @@ class OrderResource extends Resource
                 SelectFilter::make('state')
                     ->label('Status')
                     ->options(collect(OrderState::cases())->mapWithKeys(fn (OrderState $s): array => [$s->value => $s->label()])->all()),
+                SelectFilter::make('fulfilment_mode')
+                    ->label('Tryb realizacji')
+                    ->options(collect(FulfilmentMode::cases())->mapWithKeys(fn (FulfilmentMode $m): array => [$m->value => $m->label()])->all()),
                 SelectFilter::make('payment_mode')
                     ->label('Płatność')
                     ->options(collect(PaymentMode::cases())->mapWithKeys(fn (PaymentMode $p): array => [$p->value => $p->label()])->all()),
@@ -230,10 +245,17 @@ class OrderResource extends Resource
                                 ->schema([
                                     TextEntry::make('id')->label('Nr zamówienia')->prefix('#'),
                                     TextEntry::make('ean13')->label('Numer EAN')->placeholder('—'),
+                                    TextEntry::make('fulfilment_mode')->label('Tryb oferty')->badge()
+                                        ->formatStateUsing(fn (FulfilmentMode $state): string => $state->label())
+                                        ->color(fn (FulfilmentMode $state): string => $state === FulfilmentMode::InStock ? 'success' : 'gray'),
                                     TextEntry::make('payment_mode')->label('Płatność')
                                         ->formatStateUsing(fn (PaymentMode $state): string => $state->label()),
                                     TextEntry::make('location.name')->label('Placówka odbioru')->placeholder('—')
                                         ->columnSpan(['default' => 1, 'sm' => 2]),
+                                    TextEntry::make('cancel_reason_code')->label('Powód anulowania „Na stanie”')
+                                        ->formatStateUsing(fn (Order $r): string => ($r->cancel_reason_code?->label() ?? '—').($r->note !== null ? " ({$r->note})" : ''))
+                                        ->columnSpanFull()
+                                        ->visible(fn (Order $r): bool => $r->cancel_reason_code !== null),
                                     TextEntry::make('rejection_code')->label('Powód odrzucenia')->placeholder('—')
                                         ->formatStateUsing(fn (Order $r): string => match (true) {
                                             $r->rejection_code === null => '—',
@@ -320,9 +342,19 @@ class OrderResource extends Resource
                                 ->icon(fn (OrderState $state): ?Heroicon => StatusBadges::icon($state)),
                             TextEntry::make('total_grosze')->label('Suma')
                                 ->formatStateUsing(fn (int $state): string => Support::money($state)),
+                            TextEntry::make('paid_grosze')->label('Wpłacono online')
+                                ->formatStateUsing(fn (int $state): string => Support::money($state))
+                                ->visible(fn (Order $r): bool => $r->paid_grosze > 0),
+                            TextEntry::make('refunded_grosze')->label('Zwrócono')
+                                ->formatStateUsing(fn (int $state): string => Support::money($state))
+                                ->visible(fn (Order $r): bool => $r->refunded_grosze > 0),
                             TextEntry::make('created_at')->label('Złożone')
                                 ->dateTime()
                                 ->timezone($tz),
+                            TextEntry::make('paid_at')->label('Opłacone online')
+                                ->dateTime()
+                                ->timezone($tz)
+                                ->visible(fn (Order $r): bool => $r->paid_at !== null),
                             TextEntry::make('decision_due_at')->label('Termin decyzji sklepu')
                                 ->dateTime()
                                 ->timezone($tz)
@@ -331,6 +363,10 @@ class OrderResource extends Resource
                                 ->dateTime()
                                 ->timezone($tz)
                                 ->visible(fn (Order $r): bool => $r->customer_due_at !== null),
+                            TextEntry::make('payment_due_at')->label('Termin płatności online')
+                                ->dateTime()
+                                ->timezone($tz)
+                                ->visible(fn (Order $r): bool => $r->payment_due_at !== null),
                             TextEntry::make('pickup_due_at')->label('Termin odbioru')
                                 ->dateTime()
                                 ->timezone($tz)
@@ -409,7 +445,7 @@ class OrderResource extends Resource
             $step(
                 'confirmPayment',
                 'Potwierdź wpływ',
-                fn (Order $r): bool => $r->payment_mode === PaymentMode::Online && $r->state === OrderState::Confirmed,
+                fn (Order $r): bool => ! $r->isInStock() && $r->payment_mode === PaymentMode::Online && $r->state === OrderState::Confirmed,
                 OrderState::Paid,
                 'Potwierdzono wpływ',
                 Heroicon::OutlinedBanknotes,
@@ -427,31 +463,112 @@ class OrderResource extends Resource
             $step(
                 'markReady',
                 'Gotowe do odbioru',
-                fn (Order $r): bool => $r->state === OrderState::Preparing || ($r->payment_mode === PaymentMode::AtPickup && $r->state === OrderState::Confirmed),
+                fn (Order $r): bool => $r->state === OrderState::Preparing
+                    || ($r->payment_mode === PaymentMode::AtPickup && $r->state === OrderState::Confirmed)
+                    || ($r->isInStock() && $r->state === OrderState::Paid),
                 OrderState::Ready,
                 'Zamówienie gotowe do odbioru',
                 Heroicon::OutlinedShoppingBag,
                 'success',
             ),
-            $step(
-                'markPickedUp',
-                fn (Order $r): string => $r->payment_mode === PaymentMode::AtPickup ? 'Wydano i opłacono w sklepie' : 'Wydano towar',
-                fn (Order $r): bool => $r->state === OrderState::Ready,
-                OrderState::PickedUp,
-                'Zapisano wydanie',
-                Heroicon::OutlinedCheckBadge,
-                'success',
-            ),
+            Action::make('markPickedUp')
+                ->label(fn (Order $r): string => $r->payment_mode === PaymentMode::AtPickup ? 'Wydano i opłacono w sklepie' : 'Wydano towar')
+                ->icon(Heroicon::OutlinedCheckBadge)
+                ->color('success')
+                ->visible(fn (Order $r): bool => $r->state === OrderState::Ready)
+                ->requiresConfirmation()
+                ->extraAttributes(['style' => 'min-height: 44px'])
+                ->schema(fn (Order $record): array => $record->isInStock() && $record->pickup_code_encrypted !== null ? [
+                    TextInput::make('pickup_code')
+                        ->label('6-cyfrowy kod odbioru od klienta')
+                        ->required()
+                        ->length(6)
+                        ->extraInputAttributes(['inputmode' => 'numeric', 'style' => 'min-height: 44px']),
+                ] : [])
+                ->action(fn (Order $record, array $data, Action $action) => Support::run($action, fn () => app(AdvanceOrder::class)->handle(
+                    Support::user(),
+                    $record,
+                    OrderState::PickedUp,
+                    isset($data['pickup_code']) ? (string) $data['pickup_code'] : null,
+                )))
+                ->successNotificationTitle('Zapisano wydanie'),
+            Action::make('cancelInStock')
+                ->label('Anuluj zamówienie „Na stanie”')
+                ->icon(Heroicon::OutlinedExclamationTriangle)
+                ->color('danger')
+                ->visible(fn (Order $r): bool => $r->isInStock() && in_array($r->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true))
+                ->extraAttributes(['style' => 'min-height: 44px'])
+                ->modalDescription('Anulowanie opłaconego zamówienia „Na stanie” zleca automatyczny zwrot 100% klientowi i wlicza się do wskaźnika anulowań sklepu. Dla strat z magazynu utracone sztuki trafiają do protokołu strat RW i nie wracają do sprzedaży.')
+                ->schema(function (Order $record): array {
+                    $record->loadMissing('items');
+                    $backofficeOfferIds = Offer::whereIn('id', $record->items->pluck('offer_id')->all())
+                        ->whereNotNull('stock_item_id')
+                        ->where('stock_source', StockSource::Backoffice->value)
+                        ->pluck('id')
+                        ->all();
+
+                    $lossInputs = [];
+                    foreach ($record->items as $item) {
+                        if (! in_array($item->offer_id, $backofficeOfferIds, true)) {
+                            continue;
+                        }
+                        $confirmed = (int) ($item->qty_confirmed ?? $item->qty);
+                        $lossInputs[] = TextInput::make("loss_qty_{$item->id}")
+                            ->label('Utracone sztuki (protokół strat RW): '.$item->name.($item->variant !== '' ? " ({$item->variant})" : ''))
+                            ->helperText("W zamówieniu: {$confirmed} szt. Używane przy śnięciu/chorobie lub uszkodzeniu/przeterminowaniu; pozostałe sztuki wrócą na salę sprzedaży.")
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue($confirmed)
+                            ->default($confirmed)
+                            ->extraInputAttributes(['style' => 'min-height: 44px']);
+                    }
+
+                    return [
+                        Select::make('reason')
+                            ->label('Powód anulowania')
+                            ->options(InStockCancelReason::options())
+                            ->required(),
+                        ...$lossInputs,
+                        Textarea::make('note')
+                            ->label('Opis powodu (obowiązkowy dla „Inna przyczyna”)')
+                            ->maxLength(255),
+                        Textarea::make('disposal_note')
+                            ->label('Notatka do protokołu strat RW (opcjonalnie)')
+                            ->maxLength(255),
+                    ];
+                })
+                ->action(function (Order $record, array $data, Action $action): void {
+                    $record->loadMissing('items');
+                    /** @var array<int, int> $lossQuantities */
+                    $lossQuantities = [];
+                    foreach ($record->items as $item) {
+                        $field = "loss_qty_{$item->id}";
+                        if (array_key_exists($field, $data) && $data[$field] !== null && $data[$field] !== '') {
+                            $lossQuantities[$item->id] = (int) $data[$field];
+                        }
+                    }
+
+                    $reason = InStockCancelReason::from((string) $data['reason']);
+                    $cancelData = new CancelInStockOrderData(
+                        reason: $reason,
+                        note: isset($data['note']) ? (string) $data['note'] : null,
+                        disposalNote: isset($data['disposal_note']) ? (string) $data['disposal_note'] : null,
+                        lossQuantities: $reason->recordsStockLoss() ? $lossQuantities : [],
+                    );
+
+                    Support::run($action, fn () => app(CancelInStockOrder::class)->handle(Support::user(), $record, $cancelData));
+                })
+                ->successNotificationTitle('Anulowano zamówienie „Na stanie” i zlecono zwrot'),
             Action::make('close')
                 ->label('Zamknij bez realizacji')
                 ->icon(Heroicon::OutlinedNoSymbol)
                 ->color('danger')
-                ->visible(fn (Order $r): bool => ! $r->state->isFinal())
+                ->visible(fn (Order $r): bool => ! $r->state->isFinal() && ! ($r->isInStock() && in_array($r->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true)))
                 ->modalDescription(fn (Order $r): ?string => $r->state->holdsReservation() ? 'Zarezerwowane ilości wrócą do dostępnych.' : null)
                 ->schema([
                     Textarea::make('reason')->label('Powód')->required()->maxLength(200),
                     Textarea::make('settlement')->label('Rozliczenie poza platformą')->required()->maxLength(200)
-                        ->visible(fn (Order $r): bool => $r->payment_mode === PaymentMode::Online && in_array($r->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true)),
+                        ->visible(fn (Order $r): bool => ! $r->isInStock() && $r->payment_mode === PaymentMode::Online && in_array($r->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true)),
                 ])
                 ->action(fn (Order $record, array $data, Action $action) => Support::run($action, fn () => app(CloseOrder::class)->handle(Support::user(), $record, $data['reason'], $data['settlement'] ?? null)))
                 ->successNotificationTitle('Zamówienie zamknięte'),
