@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { insideFloor } from '../scene-layout.js';
 import { cardPosition, dimensions } from './layout.js';
 
@@ -30,6 +31,7 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
     scene.add(objects3d);
     const loader = new GLTFLoader();
     const ktx = new KTX2Loader().setTranscoderPath('/creator-basis/').detectSupport(renderer);
+    loader.setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
     const entries = new Map();
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -58,6 +60,7 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
             const asset = object && (object.area === 'decorations' ? assets[object.catalogId]?.glb : object.area === 'flora' ? assets[object.catalogId]?.alpha : null);
             if (!ids.has(id) || entry.key !== JSON.stringify([asset, size])) {
                 entries.delete(id);
+                onAsset(id, null);
                 if (entry.group) { objects3d.remove(entry.group); release(entry.group); }
             }
         }
@@ -107,10 +110,11 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
         }
     }
     function transform(entry) {
-        if (!entry.group) return;
         const object = entry.object;
-        entry.group.position.set((object.x - 0.5) * tank.scale.x, -0.43 * tank.scale.y, (0.5 - object.z) * tank.scale.z);
-        entry.group.rotation.y = -THREE.MathUtils.degToRad(object.rotationDeg);
+        const { x, z, rotationDeg } = object;
+        if (!entry.group) return;
+        entry.group.position.set((x - 0.5) * tank.scale.x, -0.43 * tank.scale.y, (0.5 - z) * tank.scale.z);
+        entry.group.rotation.y = -THREE.MathUtils.degToRad(rotationDeg);
     }
     function ray(event) {
         const rect = renderer.domElement.getBoundingClientRect();
@@ -118,29 +122,34 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
         raycaster.setFromCamera(pointer, camera);
     }
     function down(event) {
+        if (drag) return;
         ray(event);
         const hit = raycaster.intersectObjects(objects3d.children, true)[0];
         if (!hit) return;
         let node = hit.object;
         while (node.parent && node.parent !== objects3d) node = node.parent;
-        drag = { id: node.userData.instanceId, moved: false };
+        const entry = entries.get(node.userData.instanceId);
+        if (!entry) return;
+        floor.setFromNormalAndCoplanarPoint(view === 'front' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0), hit.point);
+        const point = raycaster.ray.intersectPlane(floor, new THREE.Vector3());
+        if (!point) return;
+        drag = { id: node.userData.instanceId, pointerId: event.pointerId, offsetX: entry.group.position.x - point.x, offsetZ: entry.group.position.z - point.z, moved: false };
         renderer.domElement.setPointerCapture(event.pointerId);
         onMove(drag.id, null, null, false);
     }
     function move(event) {
-        if (!drag) return;
+        if (!drag || drag.pointerId !== event.pointerId) return;
         ray(event);
-        floor.constant = 0.43 * tank.scale.y;
         const point = raycaster.ray.intersectPlane(floor, new THREE.Vector3());
         if (!point) return;
-        const x = point.x / tank.scale.x + 0.5, z = 0.5 - point.z / tank.scale.z;
+        const x = (point.x + drag.offsetX) / tank.scale.x + 0.5, z = 0.5 - (point.z + drag.offsetZ) / tank.scale.z;
         if (!insideFloor(x, z, cylinder ? 'cylinder' : 'cuboid')) return;
         const entry = entries.get(drag.id);
         if (!entry || (entry.object.x === x && entry.object.z === z)) return;
         onMove(drag.id, x, z, !drag.moved);
         drag.moved = true;
     }
-    function up() { drag = null; }
+    function up(event) { if (drag?.pointerId === event.pointerId) drag = null; }
     renderer.domElement.addEventListener('pointerdown', down);
     renderer.domElement.addEventListener('pointermove', move);
     renderer.domElement.addEventListener('pointerup', up);

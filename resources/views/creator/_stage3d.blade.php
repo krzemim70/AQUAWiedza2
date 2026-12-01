@@ -50,7 +50,7 @@
                     <li data-stage-card x-data="{ failedUrl: null }"
                         :data-area="object.area === 'fauna' && sceneRecord(object)?.kind === 'Ryba' ? 'fish' : object.area"
                         :data-zone="sceneRecord(object)?.zone ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
-                        <span class="text-sm" x-show="['missing', 'failed'].includes(assetStates[object.instanceId])">Zas&oacute;b sceny &mdash; brak danych lub nie uda&#322;o si&#281; go pobra&#263;.</span>
+                        <span class="text-sm" x-show="['decorations', 'flora'].includes(object.area) && ['missing', 'failed'].includes(assetStates[object.instanceId])">Zas&oacute;b sceny &mdash; brak danych lub nie uda&#322;o si&#281; go pobra&#263;.</span>
                         <template x-if="bundle?.assets?.[object.catalogId]?.glb">
                             <p class="text-sm">
                                 <span x-show="!bundle.assets[object.catalogId].glb.scaleCm">Skala elementu &mdash; brak danych.</span>

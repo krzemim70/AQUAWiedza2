@@ -317,20 +317,25 @@ test('historia i odswiezenie zachowuja sklad i kotwice', async () => {
     assert.notEqual(first.instanceId, second.instanceId);
     stage.selectedId = first.instanceId;
     stage.setAnchor('rotationDeg', { valueAsNumber: 90 });
+    assert.equal(stage.sceneLayout.objects[0].rotationDeg, 90);
     const before = structuredClone(stage.sceneLayout.objects);
     stage.offersResult = {};
     stage.selectedId = second.instanceId;
     stage.removeAnchor();
     assert.equal(stage.offersStale, true);
     assert.equal(stage.items[0].qty, 1);
+    assert.equal(focused, true);
+    focused = false;
     stage.offersStale = false;
     stage.restoreEdit(stage.historyPast, stage.historyFuture);
     assert.equal(stage.offersStale, true);
     assert.deepEqual(stage.sceneLayout.objects, before);
+    assert.equal(stage.items[0].qty, 2);
     stage.offersStale = false;
     stage.restoreEdit(stage.historyFuture, stage.historyPast);
     assert.equal(stage.offersStale, true);
     assert.equal(stage.items[0].qty, 1);
+    assert.deepEqual(stage.sceneLayout.objects, [before[0]]);
     const refreshed = await open();
     assert.deepEqual(refreshed.sceneLayout.objects, stage.sceneLayout.objects);
     assert.deepEqual(refreshed.items, stage.items);
@@ -340,4 +345,18 @@ test('historia i odswiezenie zachowuja sklad i kotwice', async () => {
     stage.clearDraft();
     assert.equal(stage.historyPast.length, 0);
     assert.equal(stage.historyFuture.length, 0);
+});
+
+
+test('spozniona odpowiedz ofert nie potwierdza zmienionego skladu', async () => {
+    storage.set(key, JSON.stringify(oldDraft));
+    const creator = await open({ offersUrl: '/oferty', isAuthenticated: true, canOffers: true });
+    let resolve;
+    creator.postJson = () => new Promise(done => { resolve = done; });
+    const pending = creator.fetchOffers();
+    creator.items[0].qty = 1;
+    resolve({ ok: true, data: { missing: [] } });
+    await pending;
+    assert.notDeepEqual(creator.offersResult, { missing: [] });
+    assert.equal(creator.offersLoading, false);
 });

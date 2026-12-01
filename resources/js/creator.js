@@ -1203,28 +1203,28 @@ export function aquariumCreator(config = {}) {
         },
 
         async fetchOffers() {
+            const requestId = this.offersRequestId = (this.offersRequestId ?? 0) + 1;
             this.offersError = null;
             if (!this.canViewOffers || !this.config.offersUrl) {
+                this.offersLoading = false;
                 return;
             }
             const city = String(this.offersCity ?? '').trim();
             if (!this.config.isAuthenticated && city === '') {
+                this.offersLoading = false;
                 this.offersError = 'Wybierz miasto, aby zobaczyć oferty sklepów w okolicy.';
                 this.offersResult = null;
 
                 return;
             }
 
+            const query = () => ({ city: String(this.offersCity ?? '').trim() || null, items: this.items.map(({ area, id, qty }) => ({ area, id, qty })) });
+            const payload = query();
+            const current = () => this.offersRequestId === requestId && JSON.stringify(query()) === JSON.stringify(payload);
             this.offersLoading = true;
             try {
-                const { ok, data } = await this.postJson(this.config.offersUrl, {
-                    city: city === '' ? null : city,
-                    items: this.items.map((item) => ({
-                        area: item.area,
-                        id: item.id,
-                        qty: item.qty,
-                    })),
-                });
+                const { ok, data } = await this.postJson(this.config.offersUrl, payload);
+                if (!current()) return;
 
                 if (!ok) {
                     this.offersError = this.extractErrorMessage(data, 'Nie udało się pobrać ofert sklepów.');
@@ -1516,6 +1516,7 @@ export function registerCreatorComponent() {
                 if (!object) return;
                 this.rememberEdit();
                 this.scene.objects = this.scene.objects.filter(entry => entry.instanceId !== object.instanceId);
+                delete this.assetStates[object.instanceId];
                 const item = this.items.find(entry => entry.area === object.area && entry.id === object.catalogId);
                 if (item && --item.qty === 0) this.items = this.items.filter(entry => entry !== item);
                 if (item && this.offersResult !== null) this.offersStale = true;
@@ -1537,7 +1538,7 @@ export function registerCreatorComponent() {
                     stage = mount(this.$refs.viewport, () => {
                         this.ready = false;
                         this.failed = true;
-                    }, (id, status) => { this.assetStates = { ...this.assetStates, [id]: status }; }, (id, x, z, start) => {
+                    }, (id, status) => { if (status === null) delete this.assetStates[id]; else this.assetStates = { ...this.assetStates, [id]: status }; }, (id, x, z, start) => {
                         this.selectedId = id;
                         const anchor = this.selectedAnchor;
                         if (!anchor || x == null) return;
