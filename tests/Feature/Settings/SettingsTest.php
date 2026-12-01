@@ -60,8 +60,47 @@ describe('Settings::get', function () {
         'catalog_sources' => [SettingKey::CatalogSpecSources, ['catalog_quote', 'manufacturer_label', 'literature']],
         'shop_order_deadlines' => [SettingKey::ShopOrderDeadlines, ['decision_hours' => 24, 'customer_adjustment_hours' => 12, 'pickup_hours' => 48, 'payment_hours' => 24]],
         'shop_payment_modes' => [SettingKey::ShopPaymentModes, ['allowed_modes' => ['at_pickup'], 'default_mode' => 'at_pickup', 'online_timing' => 'after_confirm']],
-        'shop_billing' => [SettingKey::ShopBilling, ['pilot_free' => true, 'subscription_enabled' => false, 'subscription_monthly_grosze' => 0, 'subscription_period_days' => 30, 'online_commission_enabled' => false, 'online_commission_bps' => 0]],
+        'shop_billing' => [SettingKey::ShopBilling, [
+            'pilot_free' => true,
+            'subscription_enabled' => false,
+            'subscription_monthly_grosze' => 0,
+            'subscription_period_days' => 30,
+            'online_commission_enabled' => false,
+            'online_commission_bps' => 0,
+            'trial_days' => 60,
+            'grace_days' => 14,
+            'export_only_days' => 90,
+            'plans' => [
+                [
+                    'code' => 'showcase',
+                    'name' => 'Wizytówka i Rezerwacje',
+                    'monthly_grosze' => 2900,
+                    'offer_limit' => 500,
+                    'online_commission_bps' => 400,
+                    'backoffice_enabled' => false,
+                ],
+                [
+                    'code' => 'backoffice',
+                    'name' => 'Sklep i Magazyn',
+                    'monthly_grosze' => 5900,
+                    'offer_limit' => 2000,
+                    'online_commission_bps' => 250,
+                    'backoffice_enabled' => true,
+                ],
+            ],
+        ]],
         'shop_terms_notice_days' => [SettingKey::ShopTermsNoticeDays, 15],
+        'shop_in_stock_policy' => [SettingKey::ShopInStockPolicy, [
+            'integration_freshness_minutes' => 15,
+            'checkout_payment_minutes' => 15,
+            'paid_pickup_hours' => 48,
+            'auto_expire_paid_ready' => false,
+            'payout_hold_until_pickup' => false,
+            'allow_shop_disable_at_pickup' => true,
+            'cancel_rate_window_days' => 30,
+            'cancel_rate_max_bps' => 500,
+            'cancel_rate_min_orders' => 10,
+        ]],
     ]);
 });
 
@@ -139,6 +178,60 @@ describe('ChangeSetting', function () {
                     SettingKey::ShopPaymentModes,
                 ))->toThrow(ValidationException::class)
                 ->and(fn () => change(14, SettingKey::ShopTermsNoticeDays))->toThrow(ValidationException::class);
+        });
+
+        it('validates and versions ShopBilling, ShopInStockPolicy and ShopDpaTerms over time', function () {
+            Carbon::setTestNow('2026-06-01 12:00:00');
+            $settings = app(Settings::class);
+
+            expect($settings->get(SettingKey::ShopDpaTerms)['version'])->toBe('1.0')
+                ->and($settings->get(SettingKey::ShopDpaTerms)['body'])->toContain('projekt do weryfikacji prawnika');
+
+            $billingV2 = [
+                ...SettingKey::ShopBilling->default(),
+                'pilot_free' => false,
+                'trial_days' => 30,
+                'grace_days' => 7,
+                'export_only_days' => 60,
+            ];
+            change($billingV2, SettingKey::ShopBilling, now()->addDays(5), 'koniec pilota');
+
+            $policyV2 = [
+                ...SettingKey::ShopInStockPolicy->default(),
+                'integration_freshness_minutes' => 30,
+                'cancel_rate_max_bps' => 300,
+            ];
+            change($policyV2, SettingKey::ShopInStockPolicy, now()->addDays(5), 'zaostrzenie progu');
+
+            $dpaV2 = [
+                'version' => '2.0',
+                'title' => 'Umowa powierzenia przetwarzania danych osobowych (art. 28 RODO)',
+                'summary' => 'Aktualizacja listy podmiotów przetwarzających.',
+                'body' => str_repeat('Treść zaktualizowanej umowy powierzenia danych. ', 3),
+            ];
+            change($dpaV2, SettingKey::ShopDpaTerms, now()->addDays(15), 'nowa wersja RODO');
+
+            expect($settings->get(SettingKey::ShopBilling, now()->addDay())['pilot_free'])->toBeTrue()
+                ->and($settings->get(SettingKey::ShopBilling, now()->addDays(6))['pilot_free'])->toBeFalse()
+                ->and($settings->get(SettingKey::ShopBilling, now()->addDays(6))['trial_days'])->toBe(30)
+                ->and($settings->get(SettingKey::ShopInStockPolicy, now()->addDay())['integration_freshness_minutes'])->toBe(15)
+                ->and($settings->get(SettingKey::ShopInStockPolicy, now()->addDays(6))['integration_freshness_minutes'])->toBe(30)
+                ->and($settings->get(SettingKey::ShopDpaTerms, now()->addDays(6))['version'])->toBe('1.0')
+                ->and($settings->get(SettingKey::ShopDpaTerms, now()->addDays(16))['version'])->toBe('2.0');
+
+            $badPlans = SettingKey::ShopBilling->default();
+            $badPlans['plans'][1]['code'] = $badPlans['plans'][0]['code'];
+            expect(fn () => change($badPlans, SettingKey::ShopBilling))->toThrow(ValidationException::class);
+
+            $badPolicy = SettingKey::ShopInStockPolicy->default();
+            $badPolicy['checkout_payment_minutes'] = 1;
+            expect(fn () => change($badPolicy, SettingKey::ShopInStockPolicy))->toThrow(ValidationException::class);
+
+            $badDpa = $dpaV2;
+            $badDpa['version'] = 'bad version!';
+            expect(fn () => change($badDpa, SettingKey::ShopDpaTerms))->toThrow(ValidationException::class);
+
+            Carbon::setTestNow();
         });
     });
 });
