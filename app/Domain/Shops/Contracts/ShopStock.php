@@ -5,6 +5,8 @@ namespace App\Domain\Shops\Contracts;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\Data\CounterSaleItemSummary;
+use App\Domain\Shops\Data\CounterSaleSummary;
 use App\Domain\Shops\Data\DeliverySummary;
 use App\Domain\Shops\Data\InStockDecision;
 use App\Domain\Shops\Data\StockBatchSummary;
@@ -12,6 +14,8 @@ use App\Domain\Shops\Data\StockItemSummary;
 use App\Domain\Shops\Data\StockLossSummary;
 use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\InStockEligibility;
+use App\Domain\Shops\Models\CounterSale;
+use App\Domain\Shops\Models\CounterSaleItem;
 use App\Domain\Shops\Models\Delivery;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\Shop;
@@ -245,6 +249,103 @@ class ShopStock
             ))
             ->values()
             ->all();
+    }
+
+    /**
+     * Aktywne pozycje kartoteki ze stanem poniżej progu minimalnego (`min_qty > 0 && sellable_qty < min_qty`).
+     *
+     * @return list<StockItemSummary>
+     */
+    public function lowStockItemsForShop(User $actor, int $shopId, ?int $locationId = null): array
+    {
+        $this->authorizeRead($actor, $shopId);
+
+        $query = StockItem::query()
+            ->with('offer:id,stock_item_id')
+            ->where('shop_id', $shopId)
+            ->where('active', true)
+            ->where('min_qty', '>', 0)
+            ->whereColumn('sellable_qty', '<', 'min_qty');
+
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+
+        return $query->orderBy('sellable_qty')->orderBy('id')->get()
+            ->map(fn (StockItem $item): StockItemSummary => $this->toSummary($item))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Ostatnie sprzedaże z lady sklepu dla innych modułów i raportów.
+     *
+     * @return list<CounterSaleSummary>
+     */
+    public function counterSalesForShop(User $actor, int $shopId, ?int $locationId = null, int $limit = 50): array
+    {
+        $this->authorizeRead($actor, $shopId);
+
+        $query = CounterSale::query()
+            ->with('items')
+            ->where('shop_id', $shopId);
+
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+
+        return $query
+            ->orderByDesc('sold_at')
+            ->orderByDesc('id')
+            ->limit(max(1, min($limit, 200)))
+            ->get()
+            ->map(fn (CounterSale $sale): CounterSaleSummary => $this->toCounterSaleSummary($sale))
+            ->values()
+            ->all();
+    }
+
+    public function findCounterSaleForShop(User $actor, int $shopId, int $counterSaleId): ?CounterSaleSummary
+    {
+        $this->authorizeRead($actor, $shopId);
+
+        $sale = CounterSale::query()
+            ->with('items')
+            ->where('shop_id', $shopId)
+            ->whereKey($counterSaleId)
+            ->first();
+
+        return $sale === null ? null : $this->toCounterSaleSummary($sale);
+    }
+
+    private function toCounterSaleSummary(CounterSale $sale): CounterSaleSummary
+    {
+        return new CounterSaleSummary(
+            id: $sale->id,
+            shopId: $sale->shop_id,
+            locationId: $sale->location_id,
+            saleNo: $sale->sale_no,
+            paymentMethod: $sale->payment_method,
+            totalGrossGrosze: $sale->total_gross_grosze,
+            vatSummary: $sale->vat_summary,
+            costNetGrosze: $sale->cost_net_grosze,
+            costGrossGrosze: $sale->cost_gross_grosze,
+            soldAt: CarbonImmutable::instance($sale->sold_at),
+            voidedAt: $sale->voided_at !== null ? CarbonImmutable::instance($sale->voided_at) : null,
+            voidReason: $sale->void_reason,
+            items: $sale->items->map(static fn (CounterSaleItem $item): CounterSaleItemSummary => new CounterSaleItemSummary(
+                id: $item->id,
+                stockItemId: $item->stock_item_id,
+                nameSnapshot: $item->name_snapshot,
+                variantSnapshot: $item->variant_snapshot,
+                unitSnapshot: $item->unit_snapshot,
+                qty: $item->qty,
+                unitPriceGrossGrosze: $item->unit_price_gross_grosze,
+                lineTotalGrossGrosze: $item->line_total_gross_grosze,
+                vatRate: $item->vat_rate,
+                costNetGrosze: $item->cost_net_grosze,
+                costGrossGrosze: $item->cost_gross_grosze,
+            ))->values()->all(),
+        );
     }
 
     private function toBatchSummary(StockBatch $batch): StockBatchSummary
