@@ -16,6 +16,9 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $shop_id
  * @property int $location_id
+ * @property int|null $stock_item_id
+ * @property StockSource $stock_source
+ * @property Carbon|null $stock_synced_at
  * @property Area $area
  * @property string $legacy_id
  * @property string $variant
@@ -32,15 +35,36 @@ use Illuminate\Support\Carbon;
  * @property int $reserved_qty
  * @property int $version
  * @property int $terms_version
+ * @property-read Shop $shop
+ * @property-read Location $location
+ * @property-read StockItem|null $stockItem
  */
 #[Table('shop_offers')]
 class Offer extends Model
 {
     protected $guarded = [];
 
+    protected $attributes = [
+        'stock_source' => 'manual',
+    ];
+
     protected function casts(): array
     {
-        return ['area' => Area::class, 'state' => OfferState::class, 'valid_from' => 'datetime', 'valid_to' => 'datetime', 'promo_from' => 'datetime', 'promo_to' => 'datetime'];
+        return [
+            'area' => Area::class,
+            'state' => OfferState::class,
+            'stock_source' => StockSource::class,
+            'stock_synced_at' => 'datetime:Y-m-d H:i:s.u',
+            'valid_from' => 'datetime',
+            'valid_to' => 'datetime',
+            'promo_from' => 'datetime',
+            'promo_to' => 'datetime',
+        ];
+    }
+
+    public function isManagedByBackoffice(): bool
+    {
+        return $this->stock_source === StockSource::Backoffice || $this->stock_item_id !== null;
     }
 
     /**
@@ -63,6 +87,12 @@ class Offer extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /** @return BelongsTo<StockItem, $this> */
+    public function stockItem(): BelongsTo
+    {
+        return $this->belongsTo(StockItem::class, 'stock_item_id');
     }
 
     /** @return HasMany<StockMovement, $this> */

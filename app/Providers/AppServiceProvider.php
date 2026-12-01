@@ -19,6 +19,8 @@ use App\Domain\Settings\SettingChanged;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\EvaluateShop;
+use App\Domain\Shops\Contracts\MerchantVerification;
+use App\Domain\Shops\DatabaseMerchantVerification;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
 use App\Filament\Notifications\FilamentPanelAlerts;
@@ -38,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PushTransport::class, WebPushTransport::class);
         $this->app->bind(LowStockNotifier::class, NullLowStockNotifier::class);
         $this->app->bind(PanelAlerts::class, FilamentPanelAlerts::class);
+        $this->app->bind(MerchantVerification::class, DatabaseMerchantVerification::class);
     }
 
     public function boot(): void

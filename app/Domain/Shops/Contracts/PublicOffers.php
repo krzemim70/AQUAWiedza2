@@ -10,6 +10,7 @@ use App\Domain\Shops\Data\PromotedOfferCard;
 use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\ShopRating;
 use App\Domain\Shops\EffectivePrice;
+use App\Domain\Shops\InStockEligibility;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
@@ -30,11 +31,12 @@ class PublicOffers
         private ShopRatings $ratings,
         private PriceHistory $history,
         private ?Campaigns $campaigns = null,
+        private ?InStockEligibility $inStock = null,
     ) {}
 
     /**
      * @param  list<string>  $legacyIds
-     * @return array<string, list<PublicOffer>> po `legacy_id`; rekordy bez ofert są pominięte; oferty od najtańszej (wg ceny efektywnej)
+     * @return array<string, list<PublicOffer>> po `legacy_id`; rekordy bez ofert są pominięte; najpierw oferty „Na stanie”, potem od najtańszej (wg ceny efektywnej)
      */
     public function forRecords(Area $area, array $legacyIds): array
     {
@@ -47,13 +49,14 @@ class PublicOffers
         $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
         $refs = $this->history->references($offers->filter(fn (Offer $o) => EffectivePrice::promoActive($o)));
         $activeCampaigns = $this->activeCampaignsFor($offers);
+        $inStock = $this->inStockEligibility()->forOffers($offers, assumeCatalogActive: true);
 
         $result = [];
         foreach ($offers as $o) {
-            $result[$o->legacy_id][] = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns);
+            $result[$o->legacy_id][] = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns, $inStock[$o->id] ?? false);
         }
         foreach ($result as &$list) {
-            usort($list, fn (PublicOffer $a, PublicOffer $b) => [$a->priceGrosze, $a->id] <=> [$b->priceGrosze, $b->id]);
+            usort($list, fn (PublicOffer $a, PublicOffer $b) => [! $a->inStock, $a->priceGrosze, $a->id] <=> [! $b->inStock, $b->priceGrosze, $b->id]);
         }
 
         return $result;
@@ -77,8 +80,9 @@ class PublicOffers
         $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
         $refs = $this->history->references($offers->filter(fn (Offer $o) => EffectivePrice::promoActive($o)));
         $activeCampaigns = $this->activeCampaignsFor($offers);
+        $inStock = $this->inStockEligibility()->forOffers($offers, assumeCatalogActive: true);
 
-        return $offers->mapWithKeys(fn (Offer $o) => [$o->id => $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns)])->all();
+        return $offers->mapWithKeys(fn (Offer $o) => [$o->id => $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns, $inStock[$o->id] ?? false)])->all();
     }
 
     /**
@@ -132,17 +136,18 @@ class PublicOffers
 
         $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
         $activeCampaigns = $this->activeCampaignsFor($offers);
+        $inStock = $this->inStockEligibility()->forOffers($offers, assumeCatalogActive: true);
 
         $cards = [];
         foreach ($offers as $o) {
             $cards[] = new PromotedOfferCard(
-                offer: $this->dto($o, $ratings[$o->shop_id], $refs[$o->id], $activeCampaigns),
+                offer: $this->dto($o, $ratings[$o->shop_id], $refs[$o->id], $activeCampaigns, $inStock[$o->id] ?? false),
                 recordName: $present[$o->area->value][$o->legacy_id],
                 area: $o->area,
             );
         }
 
-        usort($cards, fn (PromotedOfferCard $a, PromotedOfferCard $b): int => [$a->offer->priceGrosze, $a->offer->id] <=> [$b->offer->priceGrosze, $b->offer->id]);
+        usort($cards, fn (PromotedOfferCard $a, PromotedOfferCard $b): int => [! $a->offer->inStock, $a->offer->priceGrosze, $a->offer->id] <=> [! $b->offer->inStock, $b->offer->priceGrosze, $b->offer->id]);
 
         return $cards;
     }
@@ -316,11 +321,16 @@ class PublicOffers
         return $this->campaigns ?? app(Campaigns::class);
     }
 
+    private function inStockEligibility(): InStockEligibility
+    {
+        return $this->inStock ?? app(InStockEligibility::class);
+    }
+
     /**
      * @param  array{price: int, sinceStart: bool, days: int}|null  $ref
      * @param  array<int, CampaignSummary>  $activeCampaigns
      */
-    private function dto(Offer $o, ShopRating $rating, ?array $ref, array $activeCampaigns = []): PublicOffer
+    private function dto(Offer $o, ShopRating $rating, ?array $ref, array $activeCampaigns = [], bool $inStock = false): PublicOffer
     {
         // bez wyznaczalnej ceny odniesienia promocji nie oznaczamy: pokazujemy tylko cenę
         $labelled = $ref !== null && EffectivePrice::promoActive($o);
@@ -347,6 +357,7 @@ class PublicOffers
             campaignId: $campaign?->id,
             campaignSlug: $campaign?->slug,
             campaignBadge: $campaign?->badgeText,
+            inStock: $inStock,
         );
     }
 }

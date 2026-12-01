@@ -43,5 +43,6 @@ final readonly class PublicOffer
         public ?int $campaignId = null,
         public ?string $campaignSlug = null,
         public ?string $campaignBadge = null,
+        public bool $inStock = false,
     ) {}
 }
