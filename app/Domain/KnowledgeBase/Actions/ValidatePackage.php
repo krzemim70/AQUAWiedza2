@@ -67,6 +67,9 @@ class ValidatePackage
     private function tsv(string $path, Area $area): array
     {
         $name = $area->file();
+        if ($area === Area::Decorations && ! file_exists($path.DIRECTORY_SEPARATOR.$name)) {
+            return [];
+        }
         $content = $this->read($path, $name);
         if ($content === null) {
             return [];
@@ -104,6 +107,9 @@ class ValidatePackage
                 $this->fail($name, "wiersz $line: pusty identyfikator");
             } elseif (! str_starts_with($id, $area->prefix())) {
                 $this->fail($name, "wiersz $line: identyfikator $id bez prefiksu {$area->prefix()}");
+            } elseif ($area === Area::Decorations && (! preg_match('/^DK[0-9]{1,62}$/D', $id)
+                || $row['produkt'] === '' || mb_strlen($row['produkt']) > 255 || ! in_array($row['rodzaj'], Area::DECORATION_KINDS, true))) {
+                $this->fail($name, "wiersz $line: niepoprawne ID, nazwa lub rodzaj dekoracji");
             } elseif (isset($seen[$id])) {
                 $this->fail($name, "wiersz $line: zduplikowany identyfikator $id");
             } else {
@@ -113,7 +119,7 @@ class ValidatePackage
         }
         fclose($stream);
 
-        if ($rows === []) {
+        if ($rows === [] && $area !== Area::Decorations) {
             $this->fail($name, 'brak rekordów');
         }
         $this->files[$name]['rows'] = count($rows);
@@ -215,7 +221,7 @@ class ValidatePackage
         }
 
         // sprzęt i pielęgnacja nie mają rejestru w plikach: klucze z TSV rejestrujemy przy zapisie
-        foreach ([Area::Equipment, Area::Care] as $area) {
+        foreach ([Area::Equipment, Area::Care, Area::Decorations] as $area) {
             foreach ($rows[$area->value] as $row) {
                 $registry[$row['id']] = ['area' => $area->value, 'id' => $row['id'], 'status' => RegistryEntry::ACTIVE, 'source_status' => 'tsv', 'name' => null];
             }

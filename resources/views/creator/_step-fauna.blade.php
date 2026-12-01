@@ -111,34 +111,36 @@
                 Wyczyść filtry
             </button>
         </div>
-
-        <div class="creator-filter-block">
-            <span class="creator-filter-label">Strefa pływania</span>
-            <div class="creator-pill-group" role="group" aria-label="Filtr strefy pływania">
-                <button type="button" class="creator-pill" :aria-pressed="faunaFilters.zone === null" @click="faunaFilters.zone = null">Wszystkie</button>
-                <button type="button" class="creator-pill" :aria-pressed="faunaFilters.zone === 2" @click="faunaFilters.zone = faunaFilters.zone === 2 ? null : 2">Górna</button>
-                <button type="button" class="creator-pill" :aria-pressed="faunaFilters.zone === 1" @click="faunaFilters.zone = faunaFilters.zone === 1 ? null : 1">Środkowa</button>
-                <button type="button" class="creator-pill" :aria-pressed="faunaFilters.zone === 0" @click="faunaFilters.zone = faunaFilters.zone === 0 ? null : 0">Dolna</button>
+        <details>
+            <summary>Filtry</summary>
+            <div class="creator-filter-block">
+                <span class="creator-filter-label">Strefa pływania</span>
+                <div class="creator-pill-group" role="group" aria-label="Filtr strefy pływania">
+                    <button type="button" class="creator-pill" :aria-pressed="faunaFilters.zone === null" @click="faunaFilters.zone = null">Wszystkie</button>
+                    <button type="button" class="creator-pill" :aria-pressed="faunaFilters.zone === 2" @click="faunaFilters.zone = faunaFilters.zone === 2 ? null : 2">Górna</button>
+                    <button type="button" class="creator-pill" :aria-pressed="faunaFilters.zone === 1" @click="faunaFilters.zone = faunaFilters.zone === 1 ? null : 1">Środkowa</button>
+                    <button type="button" class="creator-pill" :aria-pressed="faunaFilters.zone === 0" @click="faunaFilters.zone = faunaFilters.zone === 0 ? null : 0">Dolna</button>
+                </div>
             </div>
-        </div>
 
-        <div class="creator-filter-block">
-            <span class="creator-filter-label">Rodzaj</span>
-            <div class="creator-pill-group" role="group" aria-label="Filtr rodzaju fauny">
-                <button type="button" class="creator-pill" :aria-pressed="faunaFilters.kind === null" @click="faunaFilters.kind = null">Wszystkie</button>
-                <button type="button" class="creator-pill" :aria-pressed="faunaFilters.kind === 'Ryba'" @click="faunaFilters.kind = faunaFilters.kind === 'Ryba' ? null : 'Ryba'">Ryba</button>
-                <button type="button" class="creator-pill" :aria-pressed="faunaFilters.kind === 'Skorupiak'" @click="faunaFilters.kind = faunaFilters.kind === 'Skorupiak' ? null : 'Skorupiak'">Skorupiak</button>
-                <button type="button" class="creator-pill" :aria-pressed="faunaFilters.kind === 'Ślimak'" @click="faunaFilters.kind = faunaFilters.kind === 'Ślimak' ? null : 'Ślimak'">Ślimak</button>
+            <div class="creator-filter-block">
+                <span class="creator-filter-label">Rodzaj</span>
+                <div class="creator-pill-group" role="group" aria-label="Filtr rodzaju fauny">
+                    <button type="button" class="creator-pill" :aria-pressed="faunaFilters.kind === null" @click="faunaFilters.kind = null">Wszystkie</button>
+                    <button type="button" class="creator-pill" :aria-pressed="faunaFilters.kind === 'Ryba'" @click="faunaFilters.kind = faunaFilters.kind === 'Ryba' ? null : 'Ryba'">Ryba</button>
+                    <button type="button" class="creator-pill" :aria-pressed="faunaFilters.kind === 'Skorupiak'" @click="faunaFilters.kind = faunaFilters.kind === 'Skorupiak' ? null : 'Skorupiak'">Skorupiak</button>
+                    <button type="button" class="creator-pill" :aria-pressed="faunaFilters.kind === 'Ślimak'" @click="faunaFilters.kind = faunaFilters.kind === 'Ślimak' ? null : 'Ślimak'">Ślimak</button>
+                </div>
             </div>
-        </div>
 
-        <div class="creator-filter-block">
-            <span class="creator-filter-label">Zgodność z wybraną obsadą</span>
-            <div class="creator-pill-group" role="group" aria-label="Filtr zgodności z obsadą">
-                <button type="button" class="creator-pill" :aria-pressed="!faunaFilters.compatOnly" @click="faunaFilters.compatOnly = false">Pokaż wszystkie</button>
-                <button type="button" class="creator-pill" :aria-pressed="faunaFilters.compatOnly" @click="faunaFilters.compatOnly = !faunaFilters.compatOnly">Tylko bez uwag katalogowych</button>
+            <div class="creator-filter-block">
+                <span class="creator-filter-label">Zgodność z wybraną obsadą</span>
+                <div class="creator-pill-group" role="group" aria-label="Filtr zgodności z obsadą">
+                    <button type="button" class="creator-pill" :aria-pressed="!faunaFilters.compatOnly" @click="faunaFilters.compatOnly = false">Pokaż wszystkie</button>
+                    <button type="button" class="creator-pill" :aria-pressed="faunaFilters.compatOnly" @click="faunaFilters.compatOnly = !faunaFilters.compatOnly">Tylko bez uwag katalogowych</button>
+                </div>
             </div>
-        </div>
+        </details>
     </div>
 
     <p class="mb-4 text-sm text-muted tabular-nums" x-show="bundle">
@@ -153,18 +155,7 @@
     <ul class="creator-cards-grid" aria-label="Lista fauny z bazy wiedzy">
         <template x-for="item in filteredFauna" :key="item.id">
             <li class="creator-card" :class="{ 'creator-card-selected': qtyOf('fauna', item.id) > 0 }">
-                <div class="creator-card-media">
-                    <template x-if="item.thumb">
-                        <img :src="item.thumb" :alt="item.name" loading="lazy" decoding="async">
-                    </template>
-                    <template x-if="!item.thumb">
-                        <div class="creator-card-placeholder" aria-hidden="true">
-                            <x-heroicon-o-photo />
-                        </div>
-                    </template>
-                </div>
-                <p class="m-0 text-xs text-muted" x-show="item.thumb && item.thumbIsTest" x-cloak>Zdjęcie poglądowe</p>
-                <p class="m-0 text-xs text-muted" x-show="item.thumb && item.thumbShopName" x-text="'Zdjęcie: ' + item.thumbShopName" x-cloak></p>
+                @include('creator._card-photo')
 
                 <div class="creator-card-top">
                     <div class="min-w-0">
@@ -211,29 +202,7 @@
                     </div>
                 </template>
 
-                <div class="creator-card-actions">
-                    <template x-if="qtyOf('fauna', item.id) === 0">
-                        <button type="button" class="creator-add-btn" @click="setQty('fauna', item.id, 1)">+ Dodaj</button>
-                    </template>
-                    <template x-if="qtyOf('fauna', item.id) > 0">
-                        <div class="creator-qty-stepper">
-                            <button
-                                type="button"
-                                class="creator-qty-btn"
-                                :aria-label="'Zmniejsz ilość: ' + item.name"
-                                @click="stepQty('fauna', item.id, -1)"
-                            >−</button>
-                            <span class="creator-qty-value tabular-nums" x-text="qtyOf('fauna', item.id) + ' szt.'"></span>
-                            <button
-                                type="button"
-                                class="creator-qty-btn"
-                                :aria-label="'Zwiększ ilość: ' + item.name"
-                                @click="stepQty('fauna', item.id, 1)"
-                            >+</button>
-                        </div>
-                    </template>
-                    <a class="text-sm" :href="catalogUrl('fauna', item.id)" target="_blank" rel="noopener">Szczegóły</a>
-                </div>
+                @include('creator._card-actions', ['area' => 'fauna'])
             </li>
         </template>
     </ul>

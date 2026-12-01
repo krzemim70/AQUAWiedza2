@@ -24,6 +24,7 @@
             Area::Fauna => ['Wielkość' => 'Wielkość', 'Strefa' => 'Strefa', 'Temperament' => 'Temperament', 'pH' => 'pH'],
             Area::Flora => ['Wielkość' => 'Wielkość', 'Strefa' => 'Strefa', 'CO2' => 'CO₂', 'Trudność' => 'Trudność'],
             Area::Equipment => ['kategoria_glowna' => 'Kategoria', 'rodzaj' => 'Rodzaj', 'Marka' => 'Marka', 'producent' => 'Producent'],
+            Area::Decorations => ['rodzaj' => 'Rodzaj'],
             Area::Care => ['kategoria_zadania' => 'Kategoria', 'rodzaj_zadania' => 'Działanie', 'obszar' => 'Zastosowanie', 'producent' => 'Producent'],
         };
     }

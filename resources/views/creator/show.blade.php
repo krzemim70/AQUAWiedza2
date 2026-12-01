@@ -12,8 +12,6 @@
 @endpush
 
 @section('content')
-    <div class="hero-glow" aria-hidden="true"></div>
-
     <header class="creator-header">
         <div class="creator-header-copy">
             <p class="eyebrow">Kreator akwarium</p>
@@ -21,9 +19,6 @@
             <p class="lead">Ułóż zestaw w sześciu krokach na podstawie danych katalogu Aikwarium. Szkic zapisuje się automatycznie w przeglądarce.</p>
         </div>
 
-        @if ($hasCatalog)
-            <div class="creator-header-actions" x-data data-bundle-version="{{ $bundleVersion }}"></div>
-        @endif
     </header>
 
     @if (! $hasCatalog)
@@ -49,20 +44,6 @@
                     </template>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <template x-if="!clearConfirmOpen">
-                        <button type="button" class="creator-pill" @click="clearConfirmOpen = true">
-                            <x-heroicon-o-trash class="icon" aria-hidden="true" /> Wyczyść szkic
-                        </button>
-                    </template>
-                    <template x-if="clearConfirmOpen">
-                        <div class="flex flex-wrap items-center gap-2 rounded-full border border-line bg-white px-3 py-1" role="region" aria-label="Potwierdzenie czyszczenia szkicu">
-                            <span class="text-sm font-semibold text-ink">Wyczyścić szkic?</span>
-                            <button type="button" class="creator-add-btn" @click="clearDraft()">Tak, wyczyść</button>
-                            <button type="button" class="creator-pill" @click="clearConfirmOpen = false">Anuluj</button>
-                        </div>
-                    </template>
-                </div>
             </div>
 
             <noscript>
@@ -72,7 +53,7 @@
             </noscript>
 
             <div x-show="loading" class="creator-notice" role="status" aria-live="polite">
-                <p>Ładowanie katalogu gatunków, roślin, sprzętu i pielęgnacji…</p>
+                <p>Ładowanie katalogu gatunków, roślin, sprzętu, dekoracji i pielęgnacji…</p>
             </div>
 
             <div x-show="loadError" x-cloak class="creator-notice creator-notice-warn" role="alert">
@@ -81,6 +62,13 @@
             </div>
 
             @include('creator._stepper')
+            <template x-if="clearConfirmOpen">
+                <div class="flex flex-wrap items-center gap-2 rounded-full border border-line bg-white px-3 py-1" role="region" aria-label="Potwierdzenie czyszczenia szkicu">
+                    <span class="text-sm font-semibold text-ink">Wyczyścić szkic?</span>
+                    <button type="button" class="creator-add-btn" @click="clearDraft()">Tak, wyczyść</button>
+                    <button type="button" class="creator-pill" @click="clearConfirmOpen = false">Anuluj</button>
+                </div>
+            </template>
 
             <div class="creator-workspace">
                 <div class="creator-main-col">

@@ -33,7 +33,7 @@ it('imports the reference package: 200/194/108/110 active records with descripti
 
     expect($result->status)->toBe(ImportResult::IMPORTED)
         ->and($result->batch->state)->toBe(Batch::ACTIVE)
-        ->and($result->batch->counts)->toEqual(['fauna' => 200, 'flora' => 194, 'equipment' => 108, 'care' => 110]);
+        ->and($result->batch->counts)->toEqual(['fauna' => 200, 'flora' => 194, 'equipment' => 108, 'care' => 110, 'decorations' => 0]);
 
     $active = Batch::query()->active()->sole();
     expect($active->id)->toBe($result->batch->id)

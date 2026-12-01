@@ -212,7 +212,7 @@ class RecordSpecValidator
             Area::Care => self::validateCareAttributes($attributes),
             Area::Fauna => self::validateFaunaAttributes($attributes),
             Area::Equipment => self::validateEquipmentAttributes($attributes, $ean),
-            Area::Flora => self::validateFloraAttributes($attributes),
+            Area::Decorations, Area::Flora => self::validateEmptyAttributes($attributes),
         };
     }
 
@@ -502,7 +502,7 @@ class RecordSpecValidator
      * @param  array<string, mixed>  $attributes
      * @return array{attributes: array<string, mixed>, errors: array<string, list<string>>}
      */
-    private static function validateFloraAttributes(array $attributes): array
+    private static function validateEmptyAttributes(array $attributes): array
     {
         $errors = self::rejectUnknownKeys($attributes, []);
 

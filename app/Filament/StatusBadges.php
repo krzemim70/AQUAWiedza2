@@ -53,6 +53,7 @@ final class StatusBadges
                 Area::Fauna => 'info',
                 Area::Flora => 'success',
                 Area::Equipment => 'primary',
+                Area::Decorations => 'gray',
                 Area::Care => 'warning',
             },
             $state instanceof Tier => match ($state) {
@@ -105,6 +106,7 @@ final class StatusBadges
                 Area::Fauna => Heroicon::OutlinedHeart,
                 Area::Flora => Heroicon::OutlinedSparkles,
                 Area::Equipment => Heroicon::OutlinedWrenchScrewdriver,
+                Area::Decorations => Heroicon::OutlinedCube,
                 Area::Care => Heroicon::OutlinedBeaker,
             },
             $state instanceof Tier => match ($state) {

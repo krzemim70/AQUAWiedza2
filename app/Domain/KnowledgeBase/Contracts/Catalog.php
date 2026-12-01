@@ -12,6 +12,7 @@ use App\Domain\Settings\Settings;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Odczyt aktywnego katalogu dla innych modułów. Bez aktywnej partii zwraca puste wyniki. */
@@ -45,13 +46,16 @@ class Catalog
         $photoCount = (clone $photos)->count();
         $maxPhotoUpdatedAt = (clone $photos)->max('updated_at');
 
+        $assets = DB::table('asset_provenance')->where('verified', true)->orderBy('id')->pluck('revision');
+
         return sprintf(
-            '%d:%d:%d:%d:%s',
+            '%d:%d:%d:%d:%s:%s',
             $batch->id,
             $batch->activated_at?->getTimestamp() ?? 0,
             $showTest ? 1 : 0,
             $photoCount,
             is_scalar($maxPhotoUpdatedAt) ? (string) $maxPhotoUpdatedAt : '',
+            hash('sha256', $assets->implode('|')),
         );
     }
 
@@ -68,6 +72,29 @@ class Catalog
             ->when($withDescriptions, fn ($q) => $q->with('description'))
             ->orderBy('position')->get()
             ->map(fn (Entry $e) => $this->dto($e, withDescription: $withDescriptions))->all();
+    }
+
+    /** @return array<string, array<string, array<string, mixed>>> Zatwierdzone pliki według ID i rodzaju. */
+    public function visualAssets(int $batch): array
+    {
+        $rows = DB::table('asset_provenance as a')
+            ->join('catalog_records as r', 'r.id', '=', 'a.record_id')
+            ->join('catalog_entries as e', 'e.record_id', '=', 'r.id')
+            ->where('a.verified', true)->where('e.batch_id', $batch)
+            ->orderBy('a.id')->get(['a.*', 'r.legacy_id']);
+        $assets = [];
+        foreach ($rows as $row) {
+            $assets[$row->legacy_id][$row->kind] = [
+                'url' => '/storage/'.$row->path.'?v='.$row->revision,
+                'scaleCm' => $row->scale_cm === null ? null : (float) $row->scale_cm,
+                'licence' => $row->licence,
+                'attributionRequired' => (bool) $row->attribution_required,
+                'author' => $row->author,
+                'source' => $row->source,
+            ];
+        }
+
+        return $assets;
     }
 
     /** Liczba rekordów obszaru w aktywnej partii. */
