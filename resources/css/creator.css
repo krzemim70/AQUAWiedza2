@@ -426,13 +426,10 @@
     color: var(--color-muted);
 }
 
-@media (max-width: 359px) {
-    .creator-cards-grid { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (min-width: 360px) and (max-width: 640px) {
+@media (max-width: 640px) {
     .creator-step-panel, .creator-card { padding: 0.55rem; }
-    .creator-cards-grid { gap: 0.5rem; }
+    .creator-cards-grid { gap: 0.5rem; overflow-wrap: anywhere; }
+    .creator-card .creator-fit-badge, .creator-card .creator-tag { max-width: 100%; }
     .creator-card-top, .creator-qty-stepper { flex-wrap: wrap; }
     .creator-card .creator-qty-btn { min-width: 2rem; }
     .creator-card .creator-qty-value { min-width: 2rem; }
@@ -904,8 +901,7 @@
     .creator-card,
     .creator-choice-card,
     .creator-pill,
-    .creator-step-btn,
-    .creator-tank-svg * {
+    .creator-step-btn {
         animation: none !important;
         transition: none !important;
     }

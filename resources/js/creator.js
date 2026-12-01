@@ -928,6 +928,8 @@ function aquariumCreator(config = {}) {
                 return [rec.category, rec.brand || rec.producer].filter(Boolean).join(' · ');
             }
 
+            if (area === 'decorations') return rec.kind;
+
             return [rec.domain, rec.brand || rec.producer].filter(Boolean).join(' · ');
         },
 

@@ -106,7 +106,7 @@
         </div>
 
         <template x-if="items.length === 0">
-            <p class="text-sm text-dark-muted">Nie dodano jeszcze żadnych pozycji do zestawu.</p>
+            <p class="text-sm text-dark-muted">Pusty zbiornik z piaskiem.</p>
         </template>
 
         <template x-if="items.length > 0">
