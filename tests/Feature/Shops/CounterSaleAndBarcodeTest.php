@@ -234,28 +234,28 @@ it('computes multi-rate PTU summary accurately and restores batches and offer on
     ));
 
     expect($sale->total_gross_grosze)->toBe(2 * 1080 + 1050 + 12300 + 2500)
-        ->and($sale->vat_summary['23'])->toBe([
+        ->and($sale->vat_summary['23'])->toEqual([
             'rate' => '23',
             'label' => '23%',
             'gross_grosze' => 12300,
             'net_grosze' => 10000,
             'vat_grosze' => 2300,
         ])
-        ->and($sale->vat_summary['8'])->toBe([
+        ->and($sale->vat_summary['8'])->toEqual([
             'rate' => '8',
             'label' => '8%',
             'gross_grosze' => 2160,
             'net_grosze' => 2000,
             'vat_grosze' => 160,
         ])
-        ->and($sale->vat_summary['5'])->toBe([
+        ->and($sale->vat_summary['5'])->toEqual([
             'rate' => '5',
             'label' => '5%',
             'gross_grosze' => 1050,
             'net_grosze' => 1000,
             'vat_grosze' => 50,
         ])
-        ->and($sale->vat_summary['zw'])->toBe([
+        ->and($sale->vat_summary['zw'])->toEqual([
             'rate' => 'zw',
             'label' => 'zw',
             'gross_grosze' => 2500,

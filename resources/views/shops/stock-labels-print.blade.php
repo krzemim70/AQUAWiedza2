@@ -167,7 +167,7 @@
                 <button type="submit" class="btn btn-secondary">Zastosuj</button>
             </form>
             <button type="button" class="btn" onclick="window.print()">Drukuj / Zapisz PDF</button>
-            <a class="btn btn-secondary" href="{{ \App\Filament\Shop\Resources\StockItems\StockItemResource::getUrl('index', tenant: $shop) }}">Wróć do kartoteki</a>
+            <a class="btn btn-secondary" href="{{ \App\Filament\Shop\Resources\StockItems\StockItemResource::getUrl('index', panel: 'shop', tenant: $shop) }}">Wróć do kartoteki</a>
         </div>
     </header>
 

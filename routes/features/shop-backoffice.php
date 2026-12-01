@@ -3,7 +3,7 @@
 use App\Http\Controllers\ShopBackofficePrintController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('/panel-sklepu/{shop}/magazyn')
+Route::prefix('/panel-sklepu/{shop}/wydruki-magazynu')
     ->whereNumber('shop')
     ->middleware(['auth', 'access:shop_panel'])
     ->group(function (): void {

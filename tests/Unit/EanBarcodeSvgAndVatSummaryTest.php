@@ -40,7 +40,7 @@ it('summarizes multi-rate PTU totals accurately in integer grosze', function () 
         ['vat_rate' => VatRate::Rate8, 'gross_grosze' => 540],
     ]);
 
-    expect(array_keys($summary))->toBe(['23', '8', '5', 'zw'])
+    expect(array_map('strval', array_keys($summary)))->toBe(['23', '8', '5', 'zw'])
         ->and($summary['23'])->toBe([
             'rate' => '23',
             'label' => '23%',

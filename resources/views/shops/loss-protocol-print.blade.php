@@ -150,7 +150,7 @@
         <div class="toolbar-actions">
             <button type="button" class="btn" onclick="window.print()">Drukuj / Zapisz PDF</button>
             <a class="btn btn-secondary" href="{{ route('shop.backoffice.loss-protocol', ['shop' => $shop, 'protocol' => $protocolNo, 'format' => 'csv']) }}">Pobierz CSV</a>
-            <a class="btn btn-secondary" href="{{ \App\Filament\Shop\Resources\StockLosses\StockLossResource::getUrl('index', tenant: $shop) }}">Wróć do rejestru strat</a>
+            <a class="btn btn-secondary" href="{{ \App\Filament\Shop\Resources\StockLosses\StockLossResource::getUrl('index', panel: 'shop', tenant: $shop) }}">Wróć do rejestru strat</a>
         </div>
     </header>
 
