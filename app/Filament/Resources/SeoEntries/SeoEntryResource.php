@@ -23,6 +23,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -59,6 +60,8 @@ class SeoEntryResource extends Resource
 
     protected static ?int $navigationSort = 3;
 
+    protected static ?string $recordTitleAttribute = 'path';
+
     public static function canViewAny(): bool
     {
         return Gate::allows('manage-settings');
@@ -79,6 +82,26 @@ class SeoEntryResource extends Resource
         return false;
     }
 
+    /** @return array<string> */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['path', 'title'];
+    }
+
+    /** @return array<string, string> */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof SeoEntry) {
+            return [];
+        }
+
+        return [
+            'Tytuł' => Str::limit($record->title, 60),
+            'Typ' => $record->kind === SeoEntry::KIND_CATALOG ? 'Karta katalogu' : 'Strona publiczna',
+            'Wersja' => 'v'.$record->version,
+        ];
+    }
+
     /** @return Builder<SeoEntry> */
     public static function getEloquentQuery(): Builder
     {
@@ -88,125 +111,163 @@ class SeoEntryResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Zakres wpisu')
-                ->columns(2)
+            Grid::make(['default' => 1, 'lg' => 3])
                 ->columnSpanFull()
                 ->schema([
-                    Radio::make('kind')
-                        ->label('Typ adresu')
-                        ->options([
-                            SeoEntry::KIND_PAGE => 'Strona publiczna',
-                            SeoEntry::KIND_CATALOG => 'Karta katalogu',
-                        ])
-                        ->default(SeoEntry::KIND_PAGE)
-                        ->inline()
-                        ->required()
-                        ->live()
-                        ->disabled(fn (?SeoEntry $record): bool => $record !== null)
-                        ->dehydrated()
-                        ->afterStateUpdated(function (Set $set, ?SeoEntry $record): void {
-                            if ($record !== null) {
-                                return;
-                            }
-                            $set('path', null);
-                            $set('catalog_key', null);
-                        })
-                        ->columnSpanFull(),
+                    Grid::make(1)
+                        ->columnSpan(['default' => 1, 'lg' => 2])
+                        ->schema([
+                            Section::make('Zakres wpisu')
+                                ->columns(['default' => 1, 'sm' => 2])
+                                ->schema([
+                                    Radio::make('kind')
+                                        ->label('Typ adresu')
+                                        ->options([
+                                            SeoEntry::KIND_PAGE => 'Strona publiczna',
+                                            SeoEntry::KIND_CATALOG => 'Karta katalogu',
+                                        ])
+                                        ->default(SeoEntry::KIND_PAGE)
+                                        ->inline()
+                                        ->required()
+                                        ->live()
+                                        ->disabled(fn (?SeoEntry $record): bool => $record !== null)
+                                        ->dehydrated()
+                                        ->afterStateUpdated(function (Set $set, ?SeoEntry $record): void {
+                                            if ($record !== null) {
+                                                return;
+                                            }
+                                            $set('path', null);
+                                            $set('catalog_key', null);
+                                        })
+                                        ->columnSpanFull(),
 
-                    Select::make('path')
-                        ->label('Strona publiczna')
-                        ->options(SeoPageRegistry::options())
-                        ->searchable()
-                        ->live()
-                        ->required(fn (Get $get): bool => $get('kind') === SeoEntry::KIND_PAGE)
-                        ->visible(fn (Get $get): bool => $get('kind') === SeoEntry::KIND_PAGE)
-                        ->disabled(fn (?SeoEntry $record): bool => $record !== null)
-                        ->dehydrated()
-                        ->afterStateUpdated(function (?string $state, Get $get, Set $set, ?SeoEntry $record): void {
-                            if ($record !== null || $state === null) {
-                                return;
-                            }
-                            $defaults = SeoPageRegistry::get($state);
-                            if ($defaults === null) {
-                                return;
-                            }
-                            if (blank($get('title'))) {
-                                $set('title', $defaults['title']);
-                            }
-                            if (blank($get('description'))) {
-                                $set('description', $defaults['description']);
-                            }
-                        })
-                        ->columnSpanFull(),
+                                    Select::make('path')
+                                        ->label('Strona publiczna')
+                                        ->options(SeoPageRegistry::options())
+                                        ->searchable()
+                                        ->live()
+                                        ->required(fn (Get $get): bool => $get('kind') === SeoEntry::KIND_PAGE)
+                                        ->visible(fn (Get $get): bool => $get('kind') === SeoEntry::KIND_PAGE)
+                                        ->disabled(fn (?SeoEntry $record): bool => $record !== null)
+                                        ->dehydrated()
+                                        ->afterStateUpdated(function (?string $state, Get $get, Set $set, ?SeoEntry $record): void {
+                                            if ($record !== null || $state === null) {
+                                                return;
+                                            }
+                                            $defaults = SeoPageRegistry::get($state);
+                                            if ($defaults === null) {
+                                                return;
+                                            }
+                                            if (blank($get('title'))) {
+                                                $set('title', $defaults['title']);
+                                            }
+                                            if (blank($get('description'))) {
+                                                $set('description', $defaults['description']);
+                                            }
+                                        })
+                                        ->columnSpanFull(),
 
-                    Select::make('catalog_key')
-                        ->label('Karta katalogu')
-                        ->searchable()
-                        ->live()
-                        ->required(fn (Get $get): bool => $get('kind') === SeoEntry::KIND_CATALOG)
-                        ->visible(fn (Get $get): bool => $get('kind') === SeoEntry::KIND_CATALOG)
-                        ->disabled(fn (?SeoEntry $record): bool => $record !== null)
-                        ->dehydrated()
-                        ->helperText('Wpisz co najmniej 3 znaki nazwy lub pełne ID rekordu (np. FN0001).')
-                        ->getSearchResultsUsing(fn (string $search): array => self::searchCatalog($search))
-                        ->getOptionLabelUsing(fn (mixed $value): ?string => self::catalogLabel($value))
-                        ->afterStateUpdated(function (?string $state, Get $get, Set $set, ?SeoEntry $record): void {
-                            if ($record !== null || $state === null) {
-                                return;
-                            }
-                            $defaults = self::defaultCatalogMetadata($state);
-                            if ($defaults === null) {
-                                return;
-                            }
-                            if (blank($get('title'))) {
-                                $set('title', $defaults['title']);
-                            }
-                            if (blank($get('description'))) {
-                                $set('description', $defaults['description']);
-                            }
-                        })
-                        ->columnSpanFull(),
+                                    Select::make('catalog_key')
+                                        ->label('Karta katalogu')
+                                        ->searchable()
+                                        ->live()
+                                        ->required(fn (Get $get): bool => $get('kind') === SeoEntry::KIND_CATALOG)
+                                        ->visible(fn (Get $get): bool => $get('kind') === SeoEntry::KIND_CATALOG)
+                                        ->disabled(fn (?SeoEntry $record): bool => $record !== null)
+                                        ->dehydrated()
+                                        ->helperText('Wpisz co najmniej 3 znaki nazwy lub pełne ID rekordu (np. FN0001).')
+                                        ->getSearchResultsUsing(fn (string $search): array => self::searchCatalog($search))
+                                        ->getOptionLabelUsing(fn (mixed $value): ?string => self::catalogLabel($value))
+                                        ->afterStateUpdated(function (?string $state, Get $get, Set $set, ?SeoEntry $record): void {
+                                            if ($record !== null || $state === null) {
+                                                return;
+                                            }
+                                            $defaults = self::defaultCatalogMetadata($state);
+                                            if ($defaults === null) {
+                                                return;
+                                            }
+                                            if (blank($get('title'))) {
+                                                $set('title', $defaults['title']);
+                                            }
+                                            if (blank($get('description'))) {
+                                                $set('description', $defaults['description']);
+                                            }
+                                        })
+                                        ->columnSpanFull(),
 
-                    TextEntry::make('default_metadata_preview')
-                        ->label('Domyślny tytuł i opis z kodu lub katalogu')
-                        ->state(function (Get $get, ?SeoEntry $record): string {
-                            $defaults = self::resolveDefaults($get, $record);
+                                    TextEntry::make('default_metadata_preview')
+                                        ->label('Domyślny tytuł i opis z kodu lub katalogu')
+                                        ->state(function (Get $get, ?SeoEntry $record): string {
+                                            $defaults = self::resolveDefaults($get, $record);
 
-                            return $defaults === null
-                                ? 'Wybierz stronę lub rekord katalogu, aby zobaczyć domyślne metadane.'
-                                : "Tytuł: {$defaults['title']}\nOpis: {$defaults['description']}";
-                        })
-                        ->columnSpanFull(),
-                ]),
+                                            return $defaults === null
+                                                ? 'Wybierz stronę lub rekord katalogu, aby zobaczyć domyślne metadane.'
+                                                : "Tytuł: {$defaults['title']}\nOpis: {$defaults['description']}";
+                                        })
+                                        ->columnSpanFull(),
+                                ]),
 
-            Section::make('Metadane SEO')
-                ->columns(1)
-                ->columnSpanFull()
-                ->schema([
-                    TextInput::make('title')
-                        ->label('Tytuł (<title> i og:title)')
-                        ->required()
-                        ->maxLength(160)
-                        ->live(onBlur: true)
-                        ->helperText('Maksymalnie 160 znaków; wyszukiwarki zwykle ucinają tytuł powyżej 60 znaków.'),
+                            Section::make('Metadane SEO')
+                                ->columns(1)
+                                ->schema([
+                                    TextInput::make('title')
+                                        ->label('Tytuł (<title> i og:title)')
+                                        ->required()
+                                        ->maxLength(160)
+                                        ->live(onBlur: true)
+                                        ->helperText('Maksymalnie 160 znaków; wyszukiwarki zwykle ucinają tytuł powyżej 60 znaków.'),
 
-                    Textarea::make('description')
-                        ->label('Opis (<meta name="description"> i og:description)')
-                        ->required()
-                        ->rows(3)
-                        ->maxLength(320)
-                        ->live(onBlur: true)
-                        ->helperText('Maksymalnie 320 znaków; wyszukiwarki zwykle ucinają opis powyżej 160 znaków.'),
+                                    Textarea::make('description')
+                                        ->label('Opis (<meta name="description"> i og:description)')
+                                        ->required()
+                                        ->rows(3)
+                                        ->maxLength(320)
+                                        ->live(onBlur: true)
+                                        ->helperText('Maksymalnie 320 znaków; wyszukiwarki zwykle ucinają opis powyżej 160 znaków.'),
 
-                    TextInput::make('reason')
-                        ->label('Powód zmiany')
-                        ->required()
-                        ->maxLength(255)
-                        ->helperText('Każda zmiana zapisuje nową wersję w historii i trafia do dziennika audytu.'),
+                                    TextInput::make('reason')
+                                        ->label('Powód zmiany')
+                                        ->required()
+                                        ->maxLength(255)
+                                        ->helperText('Każda zmiana zapisuje nową wersję w historii i trafia do dziennika audytu.'),
 
-                    SchemaView::make('filament.seo.serp-preview')
-                        ->viewData(fn (Get $get, ?SeoEntry $record): array => self::serpPreviewData($get, $record))
-                        ->columnSpanFull(),
+                                    SchemaView::make('filament.seo.serp-preview')
+                                        ->viewData(fn (Get $get, ?SeoEntry $record): array => self::serpPreviewData($get, $record))
+                                        ->columnSpanFull(),
+                                ]),
+                        ]),
+
+                    Section::make('Wersja i metadane')
+                        ->columnSpan(['default' => 1, 'lg' => 1])
+                        ->schema([
+                            TextEntry::make('kind_badge')
+                                ->label('Typ wpisu')
+                                ->badge()
+                                ->state(fn (Get $get, ?SeoEntry $record): string => ($record->kind ?? $get('kind')) === SeoEntry::KIND_CATALOG ? 'Karta katalogu' : 'Strona publiczna')
+                                ->color(fn (Get $get, ?SeoEntry $record): string => ($record->kind ?? $get('kind')) === SeoEntry::KIND_CATALOG ? 'primary' : 'info'),
+
+                            TextEntry::make('version_badge')
+                                ->label('Wersja')
+                                ->badge()
+                                ->color('gray')
+                                ->state(fn (?SeoEntry $record): string => $record !== null ? 'v'.$record->version : 'Nowy wpis'),
+
+                            TextEntry::make('canonical_url_preview')
+                                ->label('Adres kanoniczny')
+                                ->state(fn (Get $get, ?SeoEntry $record): string => (string) self::serpPreviewData($get, $record)['canonicalUrl']),
+
+                            TextEntry::make('updater_name')
+                                ->label('Ostatnio zmienił')
+                                ->state(fn (?SeoEntry $record): string => $record->updater->name ?? '—')
+                                ->visible(fn (?SeoEntry $record): bool => $record !== null),
+
+                            TextEntry::make('updated_at_display')
+                                ->label('Ostatnia zmiana')
+                                ->state(fn (?SeoEntry $record): string => $record !== null
+                                    ? $record->updated_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i')
+                                    : '—')
+                                ->visible(fn (?SeoEntry $record): bool => $record !== null),
+                        ]),
                 ]),
         ]);
     }
@@ -223,7 +284,8 @@ class SeoEntryResource extends Resource
                 TextColumn::make('kind')
                     ->label('Typ')
                     ->badge()
-                    ->formatStateUsing(fn (string $state): string => $state === SeoEntry::KIND_CATALOG ? 'Karta katalogu' : 'Strona publiczna'),
+                    ->formatStateUsing(fn (string $state): string => $state === SeoEntry::KIND_CATALOG ? 'Karta katalogu' : 'Strona publiczna')
+                    ->color(fn (string $state): string => $state === SeoEntry::KIND_CATALOG ? 'primary' : 'info'),
                 TextColumn::make('title')
                     ->label('Tytuł')
                     ->limit(60)
@@ -232,7 +294,7 @@ class SeoEntryResource extends Resource
                     ->label('Opis')
                     ->limit(80)
                     ->wrap()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('version')
                     ->label('Wersja')
                     ->badge()
@@ -240,13 +302,13 @@ class SeoEntryResource extends Resource
                 TextColumn::make('updater.name')
                     ->label('Zmienił')
                     ->placeholder('—')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
                     ->label('Zmieniono')
                     ->dateTime()
                     ->timezone((string) config('app.display_timezone'))
                     ->sortable()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('kind')

@@ -4,14 +4,18 @@ namespace App\Filament\Resources\Photos;
 
 use App\Domain\KnowledgeBase\Actions\ApprovePhotos;
 use App\Domain\KnowledgeBase\Actions\RemoveCatalogPhoto;
+use App\Domain\KnowledgeBase\Actions\SavePhoto;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\ShopPhotoStatus;
 use App\Filament\Resources\Photos\Pages\ListPhotos;
 use App\Filament\Support;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
@@ -19,6 +23,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -42,6 +47,8 @@ class PhotoResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
+    protected static string|Htmlable|null $navigationBadgeTooltip = 'Niezatwierdzone zdjęcia katalogu';
+
     public static function canViewAny(): bool
     {
         return Gate::allows('manage-knowledge');
@@ -60,6 +67,19 @@ class PhotoResource extends Resource
     public static function canDelete(Model $record): bool
     {
         return false;
+    }
+
+    public static function getNavigationBadge(): ?string
+    {
+        $count = Photo::query()->where('verified', false)->count();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    /** @return string|array<string>|null */
+    public static function getNavigationBadgeColor(): string|array|null
+    {
+        return 'warning';
     }
 
     /** @return Builder<Photo> */
@@ -82,14 +102,6 @@ class PhotoResource extends Resource
                     ->extraImgAttributes(['loading' => 'lazy', 'referrerpolicy' => 'no-referrer']),
                 TextColumn::make('record.legacy_id')->label('ID rekordu')->searchable(),
                 TextColumn::make('name')->label('Nazwa')->state(fn (Photo $record): ?string => $record->record->activeEntry?->label())->placeholder('—'),
-                TextColumn::make('source_label')
-                    ->label('Źródło')
-                    ->state(fn (Photo $record): string => $record->isFromShop()
-                        ? 'Sklep: '.($record->shop_name ?? (string) $record->shop_id)
-                        : ($record->is_test ? 'Testowe' : 'Redakcja'))
-                    ->wrap(),
-                TextColumn::make('author')->label('Autor')->placeholder('—')->wrap(),
-                TextColumn::make('licence')->label('Licencja')->placeholder('—')->wrap(),
                 TextColumn::make('status_label')->label('Status')->badge()
                     ->state(fn (Photo $record): string => self::statusLabel($record))
                     ->color(fn (string $state): string => match ($state) {
@@ -99,11 +111,22 @@ class PhotoResource extends Resource
                         'Odrzucone' => 'danger',
                         default => 'gray',
                     }),
+                TextColumn::make('source_label')
+                    ->label('Źródło')
+                    ->state(fn (Photo $record): string => $record->isFromShop()
+                        ? 'Sklep: '.($record->shop_name ?? (string) $record->shop_id)
+                        : ($record->is_test ? 'Testowe' : 'Redakcja'))
+                    ->wrap()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('author')->label('Autor')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('licence')->label('Licencja')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('source_url')->label('Adres źródła')->limit(40)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('reports_count')
                     ->label('Zgłoszenia')
                     ->badge()
                     ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 TernaryFilter::make('verified')->label('Status zdjęcia')->placeholder('Wszystkie')
@@ -124,44 +147,81 @@ class PhotoResource extends Resource
                     ->query(fn (Builder $query) => $query->has('reports')),
             ])
             ->recordActions([
-                Action::make('approve')
-                    ->label('Zatwierdź')
-                    ->color('success')
-                    ->authorize('manage-knowledge')
-                    ->visible(fn (Photo $record): bool => ! $record->verified && $record->shop_status !== ShopPhotoStatus::Rejected)
-                    ->requiresConfirmation()
-                    ->action(fn (Photo $record, Action $action) => Support::run(
-                        $action,
-                        fn () => app(ApprovePhotos::class)->handle(Support::user(), [$record->id]),
-                    ))
-                    ->successNotificationTitle('Zatwierdzono zdjęcie'),
-                Action::make('remove')
-                    ->label('Usuń')
-                    ->color('danger')
-                    ->authorize('manage-knowledge')
-                    ->visible(fn (Photo $record): bool => $record->shop_status !== ShopPhotoStatus::Rejected)
-                    ->requiresConfirmation()
-                    ->schema([
-                        Textarea::make('reason')
-                            ->label('Powód usunięcia')
-                            ->required()
-                            ->minLength(2)
-                            ->maxLength(500),
-                    ])
-                    ->action(fn (Photo $record, array $data, Action $action) => Support::run(
-                        $action,
-                        fn () => app(RemoveCatalogPhoto::class)->handle(Support::user(), $record, (string) ($data['reason'] ?? '')),
-                    ))
-                    ->successNotificationTitle('Usunięto zdjęcie'),
-                Action::make('reports')
-                    ->label('Zgłoszenia')
-                    ->icon(Heroicon::OutlinedFlag)
-                    ->color('warning')
-                    ->visible(fn (Photo $record): bool => ($record->reports_count ?? 0) > 0)
-                    ->modalHeading(fn (Photo $record): string => 'Zgłoszenia zdjęcia #'.$record->id)
-                    ->modalContent(fn (Photo $record): HtmlString => self::reportsModalContent($record))
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel('Zamknij'),
+                ActionGroup::make([
+                    Action::make('edit')
+                        ->label('Edytuj metadane')
+                        ->icon(Heroicon::OutlinedPencilSquare)
+                        ->authorize('manage-knowledge')
+                        ->fillForm(fn (Photo $record): array => [
+                            'author' => $record->author,
+                            'licence' => $record->licence,
+                            'source_url' => $record->source_url,
+                            'verified' => $record->verified,
+                        ])
+                        ->schema([
+                            TextInput::make('author')->label('Autor')->maxLength(255),
+                            TextInput::make('licence')->label('Licencja')->maxLength(255),
+                            TextInput::make('source_url')->label('Adres źródła')->maxLength(512),
+                            Toggle::make('verified')->label('Zatwierdzone'),
+                        ])
+                        ->action(fn (Photo $record, array $data, Action $action) => Support::run(
+                            $action,
+                            fn () => app(SavePhoto::class)->handle(
+                                Support::user(),
+                                $record->record,
+                                [
+                                    'url' => $record->url,
+                                    'file_path' => $record->file_path,
+                                    'source_url' => $data['source_url'] ?? null,
+                                    'author' => $data['author'] ?? null,
+                                    'licence' => $data['licence'] ?? null,
+                                    'verified' => (bool) ($data['verified'] ?? false),
+                                ],
+                                $record,
+                            ),
+                        ))
+                        ->successNotificationTitle('Zapisano metadane zdjęcia'),
+                    Action::make('approve')
+                        ->label('Zatwierdź')
+                        ->icon(Heroicon::OutlinedCheckCircle)
+                        ->color('success')
+                        ->authorize('manage-knowledge')
+                        ->visible(fn (Photo $record): bool => ! $record->verified && $record->shop_status !== ShopPhotoStatus::Rejected)
+                        ->requiresConfirmation()
+                        ->action(fn (Photo $record, Action $action) => Support::run(
+                            $action,
+                            fn () => app(ApprovePhotos::class)->handle(Support::user(), [$record->id]),
+                        ))
+                        ->successNotificationTitle('Zatwierdzono zdjęcie'),
+                    Action::make('remove')
+                        ->label('Usuń')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->color('danger')
+                        ->authorize('manage-knowledge')
+                        ->visible(fn (Photo $record): bool => $record->shop_status !== ShopPhotoStatus::Rejected)
+                        ->requiresConfirmation()
+                        ->schema([
+                            Textarea::make('reason')
+                                ->label('Powód usunięcia')
+                                ->required()
+                                ->minLength(2)
+                                ->maxLength(500),
+                        ])
+                        ->action(fn (Photo $record, array $data, Action $action) => Support::run(
+                            $action,
+                            fn () => app(RemoveCatalogPhoto::class)->handle(Support::user(), $record, (string) ($data['reason'] ?? '')),
+                        ))
+                        ->successNotificationTitle('Usunięto zdjęcie'),
+                    Action::make('reports')
+                        ->label('Zgłoszenia')
+                        ->icon(Heroicon::OutlinedFlag)
+                        ->color('warning')
+                        ->visible(fn (Photo $record): bool => ($record->reports_count ?? 0) > 0)
+                        ->modalHeading(fn (Photo $record): string => 'Zgłoszenia zdjęcia #'.$record->id)
+                        ->modalContent(fn (Photo $record): HtmlString => self::reportsModalContent($record))
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel('Zamknij'),
+                ])->label('Akcje'),
             ])
             ->toolbarActions([
                 BulkAction::make('approve')
