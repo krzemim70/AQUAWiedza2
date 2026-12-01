@@ -140,13 +140,13 @@ Reguła `SimulatePlan` i funkcja `simulatePlan` przyjmują plan, okres (`today`,
 
 | Cecha | Wynik i wymagania |
 |---|---|
-| `maturation` | Etap zbiornika. Wymaga początkowego stadium `stage` oraz obserwacji `ammonia_mg_l` i `nitrite_mg_l` odpowiadających kryteriom źródła. |
+| `maturation` | Etap zbiornika. Wymaga początkowego stadium `stage` oraz pomiarów `ammonia_mg_l` i `nitrite_mg_l` z `observations`. Pozostałe warunki, w tym temperaturę, odczytuje z `conditions`. |
 | `growth` | Udokumentowana wysokość flory w cm od miejsca osadzenia. Wymaga stadium `stage`, wysokości `size_cm` i wymiarów sceny. |
-| `population` | Udokumentowana liczebność fauny w sztukach. Wymaga jawnego stanu początkowego `count`. Ilość z planu służy wyłącznie do wyboru pozycji. |
+| `population` | Udokumentowana liczebność fauny w sztukach. Wymaga jawnego stanu początkowego `count` jako nieujemnej liczby całkowitej. Ilość z planu służy wyłącznie do wyboru pozycji. |
 | `zone` | Opis strefy fauny lub flory ze źródła. |
 | `schooling` | Opis stadności fauny ze źródła. |
 
-Wynik dla każdej cechy zawiera jednostkę, wartość i dowód albo kod braku danych. Kody `noFact`, `initial`, `conditions`, `conflict` i `scale` rozróżniają brak faktu, stan początkowy, warunki, rozbieżność i skalę. Warunki `ph` i `temp_c` mają osobną kontrolę rozbieżności tabela–opis dla właściwego rekordu fauny. Różne wartości z kilku pasujących faktów wymagają uzgodnienia źródeł. Wynik podaje oba dowody. Reguła zwraca dane do prezentacji. Szkic i ilości zakupowe pozostają danymi wejściowymi.
+Wynik dla każdej cechy zawiera jednostkę, wartość i dowód albo kod braku danych. Kody `noFact`, `initial`, `conditions`, `conflict` i `scale` rozróżniają brak faktu, stan początkowy, warunki, rozbieżność i skalę. Rozbieżność tabela–opis dla `ph` lub `temp_c` w `conditions` albo `initial` blokuje wynik cechy, gdy plan spełnia wszystkie wymagania danego faktu fauny. Różne wartości z kilku pasujących faktów wymagają uzgodnienia źródeł. Wynik podaje oba dowody. Reguła zwraca dane do prezentacji. Szkic i ilości zakupowe pozostają danymi wejściowymi.
 
 ### Zapis układu
 

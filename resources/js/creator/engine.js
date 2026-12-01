@@ -1176,15 +1176,22 @@ function evaluateSimulation(plan, subject, feature, facts) {
     if (facts.length === 0) return missingSimulation('noFact');
 
     const initial = plan.initial?.[subject] ?? {};
-    const conditions = (feature === 'maturation' ? plan.observations : plan.conditions) ?? {};
+    const conditions = {...plan.conditions};
     if (['growth', 'maturation'].includes(feature) && (typeof initial.stage !== 'string' || initial.stage.trim() === '')) {
         return missingSimulation('initial');
     }
     if (feature === 'growth' && (!Number.isFinite(initial.size_cm) || initial.size_cm <= 0)) {
         return missingSimulation('initial');
     }
-    if (feature === 'maturation' && ['ammonia_mg_l', 'nitrite_mg_l'].some(key => !Number.isFinite(conditions[key]) || conditions[key] < 0)) {
-        return missingSimulation('conditions');
+    if (feature === 'population' && (!Number.isSafeInteger(initial.count) || initial.count < 0)) {
+        return missingSimulation('initial');
+    }
+    if (feature === 'maturation') {
+        for (const key of ['ammonia_mg_l', 'nitrite_mg_l']) {
+            const measurement = plan.observations?.[key];
+            if (!Number.isFinite(measurement) || measurement < 0) return missingSimulation('conditions');
+            conditions[key] = measurement;
+        }
     }
 
     const matching = [];
@@ -1194,11 +1201,7 @@ function evaluateSimulation(plan, subject, feature, facts) {
         if (!matchesSimulationConstraints(initial, fact.initial)) continue;
 
         initialMatches = true;
-        const expected = {...fact.conditions};
-        for (const conflict of fact.conflicts ?? []) {
-            delete expected[conflict.column === 'pH' ? 'ph' : 'temp_c'];
-        }
-        if (!matchesSimulationConstraints(conditions, expected)) continue;
+        if (!matchesSimulationConstraints(conditions, fact.conditions)) continue;
 
         if (fact.conflicts?.length) {
             for (const conflict of fact.conflicts) {

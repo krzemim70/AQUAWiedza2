@@ -441,9 +441,16 @@ it('matches the five simulation features and the independent reasons for missing
         ]);
         $review->handle($admin, $fact, true, $fact->revision);
     };
+
+    $publish('FN0001', 'schooling', ['stage' => 'zachowanie grupowe', 'initial' => '{"ph":7}']);
+    $publish('FN0165', 'population', ['initial' => '{"count":6,"temp_c":17}', 'min' => 6]);
+    $initialOnlyFacts = array_column(app(ExportCreatorBundle::class)->handle()['simulationFacts'], 'conflicts', 'subject');
+    expect(array_column($initialOnlyFacts['fauna:FN0001'], 'column'))->toBe(['pH'])
+        ->and(array_column($initialOnlyFacts['fauna:FN0165'], 'column'))->toBe(['Temperatura']);
+
     $publish(null, 'maturation', [
         'initial' => '{"stage":"start"}',
-        'conditions' => '{"ammonia_mg_l":{"min":0,"max":0.1},"nitrite_mg_l":0}',
+        'conditions' => '{"ammonia_mg_l":{"min":0,"max":0.1},"nitrite_mg_l":0,"temp_c":17}',
         'stage' => 'Etap pomiarowy',
     ]);
     $publish('FL0001', 'growth', [
@@ -451,10 +458,10 @@ it('matches the five simulation features and the independent reasons for missing
         'conditions' => '{"light_hours":{"min":7,"max":8}}',
         'min' => 8, 'max' => 11,
     ]);
-    $publish('FN0001', 'population', ['initial' => '{"count":4}', 'min' => 4]);
+    $publish('FN0001', 'population', ['initial' => '{"count":{"min":3,"max":5}}', 'min' => 4]);
     $publish('FN0001', 'zone', ['stage' => 'środek', 'conditions' => '{"ph":{"min":6,"max":8}}']);
+    $publish('FN0001', 'zone', ['stage' => 'powierzchnia', 'conditions' => '{"light_hours":7}']);
     $publish('FN0165', 'zone', ['stage' => 'dno', 'conditions' => '{"temp_c":{"min":15,"max":19}}']);
-    $publish('FN0001', 'schooling', ['stage' => 'zachowanie grupowe']);
     $publish('FN0165', 'schooling', ['stage' => 'odmienna obserwacja', 'conditions' => '{"temp_c":35,"light_hours":20}']);
     $publish('FL0001', 'zone', ['stage' => 'tło']);
     $publish('FL0001', 'zone', ['stage' => 'przód', 'conditions' => '{"light_hours":8}']);
@@ -470,7 +477,8 @@ it('matches the five simulation features and the independent reasons for missing
         'initial' => [
             'tank' => ['stage' => 'start'],
             'flora:FL0001' => ['stage' => 'sadzonka', 'size_cm' => 4],
-            'fauna:FN0001' => ['count' => 4],
+            'fauna:FN0001' => ['count' => 4, 'ph' => 7],
+            'fauna:FN0165' => ['count' => 6, 'temp_c' => 17],
         ],
         'conditions' => ['light_hours' => 7, 'ph' => 7, 'temp_c' => 17],
         'observations' => ['ammonia_mg_l' => 0.1, 'nitrite_mg_l' => 0],
@@ -494,13 +502,26 @@ it('matches the five simulation features and the independent reasons for missing
         ->and($rows['flora:FL0001:zone']['value'])->toBe('tło')
         ->and($rows['fauna:FN0001:population']['value'])->toBe(['min' => 4, 'max' => 4])
         ->and($rows['fauna:FN0001:population']['unit'])->toBe('szt.')
-        ->and($rows['fauna:FN0001:schooling']['value'])->toBe('zachowanie grupowe')
         ->and($rows['fauna:FN0001:zone']['reason'])->toBe('conflict')
         ->and($rows['fauna:FN0001:zone']['evidence'][0])->toMatchArray(['source' => 'pH'])
         ->and($rows['fauna:FN0165:zone']['reason'])->toBe('conflict')
         ->and($rows['fauna:FN0165:zone']['evidence'][0])->toMatchArray(['source' => 'Temperatura'])
-        ->and($rows['fauna:FN0165:schooling']['reason'])->toBe('conditions')
-        ->and($rows['fauna:FN0165:population']['reason'])->toBe('noFact');
+        ->and($rows['fauna:FN0165:schooling']['reason'])->toBe('conditions');
+
+    foreach (['fauna:FN0001:schooling' => 'pH', 'fauna:FN0165:population' => 'Temperatura'] as $key => $source) {
+        expect($rows[$key]['value'])->toBeNull()
+            ->and($rows[$key]['reason'])->toBe('conflict')
+            ->and($rows[$key]['evidence'][0]['source'])->toBe($source);
+    }
+
+    $changedWater = $run([...$plan, 'conditions' => [...$plan['conditions'], 'ph' => 9, 'temp_c' => 20]]);
+    expect($changedWater['fauna:FN0001:zone']['value'])->toBe('powierzchnia')
+        ->and($changedWater['fauna:FN0001:zone']['evidence'])->toHaveCount(1)
+        ->and($changedWater['fauna:FN0165:zone']['reason'])->toBe('conditions')
+        ->and($changedWater['tank:maturation']['reason'])->toBe('conditions');
+
+    $fractionalCount = $run([...$plan, 'initial' => [...$plan['initial'], 'fauna:FN0001' => ['count' => 3.5]]]);
+    expect($fractionalCount['fauna:FN0001:population'])->toMatchArray(['value' => null, 'reason' => 'initial', 'evidence' => []]);
 
     expect(array_unique(array_column($run($plan, 'year'), 'reason')))->toBe(['noFact'])
         ->and(array_unique(array_column($run($plan, 'today'), 'reason')))->toBe(['noFact'])

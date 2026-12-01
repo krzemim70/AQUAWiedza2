@@ -84,7 +84,8 @@ class ExportCreatorBundle
         $facts = $this->catalog->simulationFacts($batchId);
         $ids = [];
         foreach ($facts as $fact) {
-            if (str_starts_with($fact->subject, 'fauna:') && array_intersect(['ph', 'temp_c'], array_keys($fact->conditions)) !== []) {
+            if (str_starts_with($fact->subject, 'fauna:')
+                && array_intersect_key($fact->conditions + $fact->initial, ['ph' => true, 'temp_c' => true]) !== []) {
                 $ids[] = substr($fact->subject, strlen('fauna:'));
             }
         }
@@ -101,7 +102,7 @@ class ExportCreatorBundle
 
         return array_map(static fn (SimulationFactData $fact): array => [
             ...get_object_vars($fact),
-            'conflicts' => array_values(array_intersect_key($conflicts[$fact->subject] ?? [], $fact->conditions)),
+            'conflicts' => array_values(array_intersect_key($conflicts[$fact->subject] ?? [], $fact->conditions + $fact->initial)),
         ], $facts);
     }
 

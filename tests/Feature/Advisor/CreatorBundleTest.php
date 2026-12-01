@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Advisor\Actions\ExportCreatorBundle;
 use App\Domain\Advisor\CreatorBundle;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
 use App\Domain\KnowledgeBase\Models\Area;
@@ -89,6 +90,35 @@ it('serves an empty bundle when no active catalog batch exists', function () {
         ->assertJsonPath('flora', [])
         ->assertJsonPath('equipment', [])
         ->assertJsonPath('care', []);
+});
+
+it('redirects when publication removes the selected bundle just before reading it', function () {
+    $original = app(CreatorBundle::class);
+    $oldVersion = $original->ensureBuilt()['version'];
+    $admin = User::factory()->create(['is_admin' => true]);
+    $bundle = Mockery::mock(CreatorBundle::class, [app(ExportCreatorBundle::class)])->makePartial();
+    $this->instance(CreatorBundle::class, $bundle);
+    $bundle->shouldReceive('contents')->with($oldVersion)->once()->andReturnUsing(function () use ($admin, $oldVersion, $original): ?string {
+        app(ChangeSetting::class)->handle(new ChangeSettingData(
+            $admin,
+            SettingKey::CreatorSimulation,
+            true,
+            'Włączenie projekcji w teście publikacji',
+        ));
+
+        return $original->contents($oldVersion);
+    });
+
+    $redirect = $this->get(route('creator.bundle', ['version' => $oldVersion]));
+    $newVersion = $bundle->currentVersion();
+    expect($newVersion)->not->toBe($oldVersion);
+    $redirect->assertRedirect(route('creator.bundle', ['version' => $newVersion]));
+    expect((string) $redirect->headers->get('Cache-Control'))->toContain('no-store');
+
+    $this->get(route('creator.bundle', ['version' => $newVersion]))
+        ->assertOk()
+        ->assertJsonPath('version', $newVersion)
+        ->assertJsonPath('simulationFacts', []);
 });
 
 it('updates content signature and includes thumbnail when a photo is verified', function () {

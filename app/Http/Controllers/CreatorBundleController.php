@@ -14,13 +14,21 @@ class CreatorBundleController
     public function __invoke(string $version, CreatorBundle $bundle, Settings $settings): Response|RedirectResponse
     {
         $current = $bundle->ensureBuilt()['version'];
+        $contents = null;
+        if ($version === $current) {
+            $contents = $bundle->contents($version);
+            if ($contents === null) {
+                $current = $bundle->ensureBuilt()['version'];
+            }
+        }
+
         if ($version !== $current) {
             return redirect()
                 ->route('creator.bundle', ['version' => $current])
                 ->header('Cache-Control', 'no-store');
         }
 
-        $contents = $bundle->contents($version);
+        $contents ??= $bundle->contents($version);
         abort_if($contents === null, 503);
 
         return response($contents, 200, [

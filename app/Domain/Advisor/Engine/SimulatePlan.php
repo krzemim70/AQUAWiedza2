@@ -61,7 +61,7 @@ final class SimulatePlan
         }
 
         $initial = $plan['initial'][$subject] ?? [];
-        $conditions = $feature === 'maturation' ? ($plan['observations'] ?? []) : ($plan['conditions'] ?? []);
+        $conditions = $plan['conditions'] ?? [];
         if (in_array($feature, ['growth', 'maturation'], true)
             && (! is_string($initial['stage'] ?? null) || trim($initial['stage']) === '')) {
             return $this->missing('initial');
@@ -70,11 +70,21 @@ final class SimulatePlan
             return $this->missing('initial');
         }
 
-        if ($feature === 'maturation' && (
-            ! $this->number($conditions['ammonia_mg_l'] ?? null) || $conditions['ammonia_mg_l'] < 0
-            || ! $this->number($conditions['nitrite_mg_l'] ?? null) || $conditions['nitrite_mg_l'] < 0
-        )) {
-            return $this->missing('conditions');
+        if ($feature === 'population') {
+            $count = $initial['count'] ?? null;
+            if (! $this->number($count) || $count < 0 || $count >= 2 ** 53 || floor($count) !== (float) $count) {
+                return $this->missing('initial');
+            }
+        }
+
+        if ($feature === 'maturation') {
+            foreach (['ammonia_mg_l', 'nitrite_mg_l'] as $key) {
+                $measurement = $plan['observations'][$key] ?? null;
+                if (! $this->number($measurement) || $measurement < 0) {
+                    return $this->missing('conditions');
+                }
+                $conditions[$key] = $measurement;
+            }
         }
 
         $matching = [];
@@ -86,11 +96,7 @@ final class SimulatePlan
             }
 
             $initialMatches = true;
-            $expected = $fact['conditions'];
-            foreach ($fact['conflicts'] ?? [] as $conflict) {
-                unset($expected[$conflict['column'] === 'pH' ? 'ph' : 'temp_c']);
-            }
-            if (! $this->matches($conditions, $expected)) {
+            if (! $this->matches($conditions, $fact['conditions'])) {
                 continue;
             }
 
