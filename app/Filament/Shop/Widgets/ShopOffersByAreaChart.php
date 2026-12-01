@@ -56,7 +56,7 @@ class ShopOffersByAreaChart extends ChartWidget
                 [
                     'label' => 'Oferty',
                     'data' => $values,
-                    'backgroundColor' => ['#0284c7', '#10b981', '#176b68', '#f59e0b'],
+                    'backgroundColor' => ['#0284c7', '#10b981', '#176b68', '#f59e0b', '#8b5cf6'],
                 ],
             ],
         ];

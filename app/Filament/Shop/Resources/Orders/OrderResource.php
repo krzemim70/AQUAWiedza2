@@ -169,7 +169,8 @@ class OrderResource extends Resource
                     ->label('Tryb')
                     ->badge()
                     ->formatStateUsing(fn (FulfilmentMode $state): string => $state->label())
-                    ->color(fn (FulfilmentMode $state): string => $state === FulfilmentMode::InStock ? 'success' : 'gray'),
+                    ->color(fn (FulfilmentMode $state): string => $state === FulfilmentMode::InStock ? 'success' : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('state')
                     ->label('Status')
                     ->badge()

@@ -208,7 +208,7 @@ it('renders dashboard stat cards with 3-review threshold, charts and new orders 
     // Wykres ofert wg obszarów liczy wyłącznie opublikowane oferty bieżącego sklepu (1 Fauna dla A; szkic Flora nie wlicza się do opublikowanych; oferta B pominięta)
     $areasChart = Livewire::test(ShopOffersByAreaChart::class)->assertOk();
     $areasData = (fn (): array => $this->getCachedData())->call($areasChart->instance());
-    expect($areasData['datasets'][0]['data'])->toBe([1, 0, 0, 0]);
+    expect($areasData['datasets'][0]['data'])->toBe([1, 0, 0, 0, 0]);
 
     // Tabela nowych zamówień pokazuje wyłącznie nowe zamówienia bieżącego sklepu
     $newOrdersWidget = Livewire::test(ShopNewOrdersWidget::class)

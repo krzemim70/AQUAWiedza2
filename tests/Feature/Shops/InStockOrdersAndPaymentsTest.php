@@ -346,7 +346,7 @@ it('cancels paid in-stock orders with livestock mortality loss without returning
     app(ReceiveDelivery::class)->handle($owner, $shop, new DeliveryData(
         locationId: $location->id,
         docNumber: 'PZ/2026/001',
-        issuedOn: '2026-06-01',
+        issuedOn: Carbon::parse('2026-06-01'),
         lines: [
             new DeliveryLineData(
                 stockItemId: $stockItem->id,
@@ -391,7 +391,7 @@ it('cancels paid in-stock orders with livestock mortality loss without returning
         ->and($result->order->cancelled_by_shop)->toBeTrue()
         ->and($result->order->cancel_reason_code)->toBe(InStockCancelReason::LivestockMortalityOrIllness)
         ->and($result->order->refunded_grosze)->toBe(12000)
-        ->and($result->refund?->status)->toBe(PaymentRefund::STATUS_SUCCEEDED)
+        ->and($result->refund?->fresh()?->status)->toBe(PaymentRefund::STATUS_SUCCEEDED)
         ->and($result->refund?->amount_grosze)->toBe(12000)
         ->and($loss->source_pool)->toBe(StockLossPool::Reserved)
         ->and($loss->qty)->toBe(3)

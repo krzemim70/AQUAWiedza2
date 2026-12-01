@@ -182,6 +182,7 @@ class HandlePaymentWebhook
                         'requested_at' => $now,
                     ]);
 
+                    $order->increment('version');
                     $this->orders->event($order, $order->state, null, 'Spóźniona wpłata po wygaśnięciu — zlecono automatyczny zwrot 100%');
                     $refundId = $refund->id;
                     DB::afterCommit(static fn () => ProcessPaymentRefundJob::dispatch($refundId));
