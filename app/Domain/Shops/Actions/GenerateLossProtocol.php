@@ -105,7 +105,7 @@ class GenerateLossProtocol
             $now = now();
             if ($alreadyGenerated) {
                 $protocolNo = (string) $existingProtocols[0];
-                $firstGeneratedAt = $losses->first()?->protocol_generated_at;
+                $firstGeneratedAt = $losses->first()->protocol_generated_at;
                 $generatedAt = CarbonImmutable::instance($firstGeneratedAt ?? $now);
             } else {
                 $protocolNo = $this->nextProtocolNumber($lockedShop->id, $now);
@@ -158,8 +158,8 @@ class GenerateLossProtocol
                     unitCostNetGrosze: $loss->unit_cost_net_grosze,
                     totalCostNetGrosze: $loss->total_cost_net_grosze,
                     batchId: $loss->batch_id,
-                    batchCode: $batch?->batch_code ?? ($allocations[0]['batch_code'] ?? null),
-                    originDocRef: $batch?->origin_doc_ref ?? ($allocations[0]['origin_doc_ref'] ?? null),
+                    batchCode: $batch->batch_code ?? ($allocations[0]['batch_code'] ?? null),
+                    originDocRef: $batch->origin_doc_ref ?? ($allocations[0]['origin_doc_ref'] ?? null),
                     orderId: $loss->order_id,
                     note: $loss->note,
                     disposalNote: $loss->disposal_note,
