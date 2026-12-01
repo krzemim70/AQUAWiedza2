@@ -77,7 +77,9 @@ it('requires both switches and preserves stored layouts while the extension is o
     expect($plan->scene_layout)->toBeNull()->and($config['stage3d'])->toBeFalse()->and($config['extended'])->toBeTrue();
 
     shopSetting(SettingKey::CreatorStage3d, true);
-    $this->postJson(route('creator.save-plan'), ['replace_plan_id' => $id] + $payload)->assertOk();
+    $this->postJson(route('creator.save-plan'), [
+        'replace_plan_id' => $id, 'replace_plan_revision' => $config['initialPlan']['revision'],
+    ] + $payload)->assertOk();
     $stored = $plan->refresh()->scene_layout;
     $this->travel(2)->seconds();
     shopSetting(SettingKey::CreatorExtended, false);
@@ -85,23 +87,55 @@ it('requires both switches and preserves stored layouts while the extension is o
     $config = $this->get($open)->assertOk()->assertDontSee('Położenie wybranej sztuki')->viewData('config');
     expect($config['initialPlan']['scene_layout'])->toBeNull()
         ->and($config['initialPlan']['items'])->toBe($payload['items']);
-    $this->postJson(route('creator.save-plan'), [
-        'replace_plan_id' => $id, 'name' => 'Nowa nazwa', 'scene_layout' => [],
+    $renamed = $this->postJson(route('creator.save-plan'), [
+        'replace_plan_id' => $id, 'replace_plan_revision' => $config['initialPlan']['revision'],
+        'name' => 'Nowa nazwa', 'scene_layout' => [],
     ] + $payload)->assertOk();
     expect($plan->refresh()->scene_layout)->toBe($stored)->and($plan->name)->toBe('Nowa nazwa');
 
     $this->postJson(route('creator.save-plan'), [
-        'replace_plan_id' => $id, 'items' => [],
+        'replace_plan_id' => $id, 'replace_plan_revision' => $renamed->json('planRevision'), 'items' => [],
     ] + $payload)->assertUnprocessable()->assertJsonValidationErrors('scene_layout');
     expect($plan->items()->value('quantity'))->toBe(2);
+});
+
+it('rejects a stale replacement after another session moves a rock', function () {
+    enableCreatorScene();
+    $this->freezeTime();
+    $user = aquarist();
+    $payload = creatorScenePayload();
+    $saveUrl = route('creator.save-plan');
+    $created = $this->actingAs($user)->postJson($saveUrl, $payload)->assertOk();
+    $open = $created->json('creatorUrl');
+    $first = $this->get($open)->assertOk()->viewData('config')['initialPlan'];
+    $this->app['auth']->forgetGuards();
+    $this->flushSession();
+    $second = $this->actingAs($user)->get($open)->assertOk()->viewData('config')['initialPlan'];
+    expect($first['revision'])->toBe($created->json('planRevision'))->toBe($second['revision']);
+
+    $replacement = ['replace_plan_id' => $first['id'], 'replace_plan_revision' => $second['revision']];
+    $moved = $payload;
+    $moved['scene_layout']['objects'][0]['x'] = 0.3;
+    $saved = $this->postJson($saveUrl, $replacement + $moved)->assertOk();
+    expect($saved->json('planRevision'))->not->toBe($first['revision']);
+
+    $this->postJson($saveUrl, $replacement + ['name' => 'Nazwa ze starszej sesji'] + $payload)
+        ->assertConflict()->assertJsonPath('code', 'plan_conflict');
+    $this->postJson($saveUrl, ['replace_plan_id' => $first['id']] + $payload)
+        ->assertConflict()->assertJsonPath('code', 'plan_conflict');
+    $current = $this->get($open)->assertOk()->viewData('config')['initialPlan'];
+    expect($current['name'])->toBe($payload['name'])
+        ->and($current['scene_layout'])->toEqual($moved['scene_layout'])
+        ->and($current['revision'])->toBe($saved->json('planRevision'));
 });
 
 it('rejects invalid scene input without modifying the saved items or layout', function (string $path, mixed $value, string $error) {
     enableCreatorScene();
     $this->actingAs(aquarist());
     $payload = creatorScenePayload();
-    $id = $this->postJson(route('creator.save-plan'), $payload)->assertOk()->json('planId');
-    $invalid = ['replace_plan_id' => $id, 'name' => 'Nadpisanie'] + $payload;
+    $created = $this->postJson(route('creator.save-plan'), $payload)->assertOk();
+    $id = $created->json('planId');
+    $invalid = ['replace_plan_id' => $id, 'replace_plan_revision' => $created->json('planRevision'), 'name' => 'Nadpisanie'] + $payload;
     data_set($invalid, $path, $value);
     $this->postJson(route('creator.save-plan'), $invalid)->assertUnprocessable()->assertJsonValidationErrors($error);
     $plan = TankPlan::findOrFail($id);
@@ -125,10 +159,11 @@ it('checks round floor and protects future layouts even with the feature disable
     $payload = creatorScenePayload();
     $payload['liters'] = 79;
     $payload['scene_layout']['tankGeometry'] = ['mode' => 'dimensions', 'shape' => 'cylinder', 'diameter' => 50, 'height' => 40, 'deduct' => null];
-    $id = $this->postJson(route('creator.save-plan'), $payload)->assertOk()->json('planId');
+    $created = $this->postJson(route('creator.save-plan'), $payload)->assertOk();
+    $id = $created->json('planId');
     $payload['scene_layout']['objects'][0]['x'] = 0;
     $payload['scene_layout']['objects'][0]['z'] = 0;
-    $this->postJson(route('creator.save-plan'), ['replace_plan_id' => $id] + $payload)
+    $this->postJson(route('creator.save-plan'), ['replace_plan_id' => $id, 'replace_plan_revision' => $created->json('planRevision')] + $payload)
         ->assertUnprocessable()->assertJsonValidationErrors('scene_layout.objects.0');
 
     $future = ['version' => 2, 'other' => ['dane']];

@@ -17,6 +17,7 @@ use App\Domain\Aquarium\Data\PlanData;
 use App\Domain\Aquarium\Data\SceneLayout;
 use App\Domain\Aquarium\Data\ShoppingLocationGroup;
 use App\Domain\Aquarium\Data\ShoppingOfferLine;
+use App\Domain\Aquarium\Exceptions\CreatorPlanConflict;
 use App\Domain\Aquarium\Models\TankPlan;
 use App\Domain\Aquarium\Models\TankPlanItem;
 use App\Domain\Aquarium\Models\TankType;
@@ -66,11 +67,12 @@ class AquariumCreatorController
                 return redirect()->guest(route('consents'));
             }
             $initialPlan = DB::transaction(function () use ($aquarium, $user, $id, $extended, $stage3d): array {
-                $plan = $aquarium->plan($user, $id);
+                $plan = $aquarium->plan($user, $id)->load('items');
                 $unsupported = SceneLayout::unsupported($plan->scene_layout);
 
                 return [
                     'id' => $plan->id,
+                    'revision' => $plan->creatorRevision(),
                     'name' => $plan->name,
                     'editable' => $plan->state === TankPlan::DRAFT,
                     'unsupportedLayout' => $unsupported,
@@ -82,7 +84,7 @@ class AquariumCreatorController
                         'tempBand' => $plan->temp_band?->value,
                         'phBand' => $plan->ph_band?->value,
                     ],
-                    'items' => $plan->items()->orderBy('id')->get()->map(fn (TankPlanItem $item): array => [
+                    'items' => $plan->items->sortBy('id')->values()->map(fn (TankPlanItem $item): array => [
                         'area' => $item->area->value,
                         'id' => $item->catalog_id,
                         'qty' => $item->quantity,
@@ -220,6 +222,7 @@ class AquariumCreatorController
             'temp_band' => ['nullable', Rule::enum(TemperatureBand::class)],
             'ph_band' => ['nullable', Rule::enum(PhBand::class)],
             'replace_plan_id' => ['nullable', 'integer', 'min:1'],
+            'replace_plan_revision' => ['nullable', 'string', 'size:64'],
             'items' => ['present', 'array', 'max:500'],
             'items.*.area' => ['required', Rule::enum(Area::class)],
             'items.*.id' => ['required', 'string', 'max:64'],
@@ -242,7 +245,12 @@ class AquariumCreatorController
         $lines = $this->toCreatorLines($validated['items'] ?? []);
 
         try {
-            $plan = $save->handle($user, $planData, $lines, $replacePlanId, $request->input('scene_layout'));
+            $plan = $save->handle($user, $planData, $lines, $replacePlanId, $request->input('scene_layout'), $validated['replace_plan_revision'] ?? '');
+        } catch (CreatorPlanConflict) {
+            return response()->json([
+                'message' => 'Plan zmienił się od chwili otwarcia. Otwórz aktualny plan przed ponownym zapisem.',
+                'code' => 'plan_conflict',
+            ], 409);
         } catch (AuthorizationException $e) {
             return response()->json([
                 'message' => $e->getMessage(),
@@ -254,6 +262,7 @@ class AquariumCreatorController
         return response()->json([
             'planId' => $plan->id,
             'planName' => $plan->name,
+            'planRevision' => $plan->creatorRevision(),
             'planUrl' => route('plans.show', $plan->id),
             'creatorUrl' => route('creator.show', ['plan' => $plan->id]),
             'convertUrl' => route('creator.convert', ['plan' => $plan->id]),

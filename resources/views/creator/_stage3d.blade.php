@@ -36,7 +36,7 @@
             <p x-show="scene && scene.period !== 'today'" x-cloak role="status">Wzrost w tym okresie — brak danych. Wielkość na podglądzie bez zmian.</p>
         @endif
         <h3>Elementy sceny</h3>
-        <p x-show="(scene?.objects.length ?? cards.length) === 0">Pusty zbiornik z piaskiem</p>
+        <p x-show="!(scene?.objects.length || cards.length)">Pusty zbiornik z piaskiem</p>
         <ul class="space-y-2">
             @if ($extendedStage)
                 <template x-for="(object, index) in scene?.objects ?? []" :key="object.instanceId">
@@ -44,7 +44,7 @@
                         :data-area="object.area === 'fauna' && sceneRecord(object)?.kind === 'Ryba' ? 'fish' : object.area"
                         :data-zone="sceneRecord(object)?.zone ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
                         <button type="button" class="creator-pill min-h-11" :aria-pressed="selectedId === object.instanceId"
-                            @click="selectedId = object.instanceId; $nextTick(() => $refs.anchorEditor?.querySelector('input')?.focus())"
+                            @click="selectedId = object.instanceId; anchorStatus = ''; $nextTick(() => $refs.anchorEditor?.querySelector('input')?.focus())"
                             x-text="anchorLabel(object, index)"></button>
                         <template x-if="scenePhoto(object.catalogId) && failedUrl !== scenePhoto(object.catalogId).url">
                             <figure class="m-0">
@@ -62,9 +62,10 @@
                     </li>
                 </template>
             @endif
-            <template x-for="item in scene ? [] : cards" :key="item.area + item.id">
+            <template x-for="item in cards" :key="item.area + ':' + item.id">
                 <li :data-area="item.kind === 'Ryba' ? 'fish' : item.area" :data-zone="item.zone ?? ''">
                     <span x-text="(item.name ?? item.id) + ' · ' + item.qty + ' szt.'"></span>
+                    <span x-show="scene"> · Nierozmieszczone</span>
                     <span x-show="item.area === 'fauna'" x-text="' · Strefa pływania — ' + (bundle?.dicts.zones[item.zone] ?? 'brak danych')"></span>
                     @include('creator._card-photo')
                 </li>
@@ -81,12 +82,12 @@
                                 {{ $label }}
                                 <input type="number" min="0" max="{{ $field === 'rotationDeg' ? 360 : 1 }}" step="any"
                                     class="creator-pill min-h-11 w-36"
-                                    x-effect="$el.value = selectedAnchor?.{{ $field }} ?? ''; $el.setCustomValidity(''); $el.removeAttribute('aria-invalid')"
-                                    @input="$el.setCustomValidity(''); $el.removeAttribute('aria-invalid')"
+                                    x-effect="$el.value = selectedAnchor?.{{ $field }} ?? ''"
                                     @change="setAnchor('{{ $field }}', $el)">
                             </label>
                         @endforeach
                     </div>
+                    <p role="status" x-text="anchorStatus"></p>
                 </fieldset>
             </template>
         @endif

@@ -381,7 +381,7 @@
                                 type="button"
                                 class="creator-add-btn"
                                 :disabled="planSaving"
-                                @click="savePlan(draft.id)"
+                                @click="savePlan(draft.id, draft.revision)"
                             >
                                 <span x-text="'Zastąp obecny szkic «' + draft.name + '»'"></span>
                             </button>

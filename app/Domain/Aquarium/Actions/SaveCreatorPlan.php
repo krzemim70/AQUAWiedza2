@@ -8,6 +8,7 @@ use App\Domain\Aquarium\Data\CreatorLine;
 use App\Domain\Aquarium\Data\LivestockData;
 use App\Domain\Aquarium\Data\PlanData;
 use App\Domain\Aquarium\Data\SceneLayout;
+use App\Domain\Aquarium\Exceptions\CreatorPlanConflict;
 use App\Domain\Aquarium\Models\TankPlan;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
@@ -36,7 +37,7 @@ class SaveCreatorPlan
     /**
      * @param  list<CreatorLine>  $lines
      */
-    public function handle(User $actor, PlanData $data, array $lines, ?int $replaceDraftPlanId = null, mixed $sceneLayout = null): TankPlan
+    public function handle(User $actor, PlanData $data, array $lines, ?int $replaceDraftPlanId = null, mixed $sceneLayout = null, ?string $expectedRevision = null): TankPlan
     {
         $this->access->authorize($actor, Feature::TankPlan);
         $attributes = $data->attributes();
@@ -69,12 +70,15 @@ class SaveCreatorPlan
 
         $canEditLayout = $this->settings->get(SettingKey::CreatorExtended) && $this->settings->get(SettingKey::CreatorStage3d);
 
-        return DB::transaction(function () use ($actor, $attributes, $lines, $quantities, $replaceDraftPlanId, $sceneLayout, $canEditLayout) {
+        return DB::transaction(function () use ($actor, $attributes, $lines, $quantities, $replaceDraftPlanId, $sceneLayout, $canEditLayout, $expectedRevision) {
             User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
 
             $plan = $replaceDraftPlanId === null ? null : $this->access->plan($actor, $replaceDraftPlanId, forUpdate: true);
             if (SceneLayout::unsupported($plan?->scene_layout)) {
                 throw ValidationException::withMessages(['scene_layout' => 'Plan ma układ w nieobsługiwanej wersji. Zapis tego planu jest zablokowany.']);
+            }
+            if ($plan !== null && $expectedRevision !== null && $plan->creatorRevision() !== $expectedRevision) {
+                throw new CreatorPlanConflict;
             }
             if ($canEditLayout && $sceneLayout !== null) {
                 $attributes['scene_layout'] = SceneLayout::validate($sceneLayout, $attributes['liters'], $quantities, $this->limits);
@@ -106,7 +110,7 @@ class SaveCreatorPlan
                 ]);
             }
 
-            return $plan;
+            return $plan->refresh()->load('items');
         }, attempts: 3);
     }
 }

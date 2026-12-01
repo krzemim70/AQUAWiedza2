@@ -140,6 +140,7 @@ export function sanitizeDraft(raw) {
 
     return {
         batchId: typeof raw.batchId === 'number' && Number.isFinite(raw.batchId) ? raw.batchId : null,
+        planRevision: typeof raw.planRevision === 'string' ? raw.planRevision : null,
         step: clamp(rawStep, 1, 6),
         planName: typeof raw.planName === 'string' ? raw.planName : '',
         tank,
@@ -165,17 +166,21 @@ function readStoredDraft(planId) {
     }
 }
 
-function writeStoredDraft(planId, payload) {
+function writeStoredDraft(planId, snapshot) {
     try {
-        window.localStorage.setItem(draftKey(planId), JSON.stringify(payload));
+        window.localStorage.setItem(draftKey(planId), snapshot);
+        return true;
     } catch {
-        // Pamięć lokalna może być niedostępna w trybie prywatnym.
+        return false;
     }
 }
 
-function removeStoredDraft(planId) {
+function removeStoredDraft(planId, ...snapshots) {
     try {
-        window.localStorage.removeItem(draftKey(planId));
+        const key = draftKey(planId);
+        if (snapshots.length === 0 || snapshots.includes(window.localStorage.getItem(key))) {
+            window.localStorage.removeItem(key);
+        }
     } catch {
         // Ignorujemy brak dostępu do localStorage.
     }
@@ -193,6 +198,8 @@ export function aquariumCreator(config = {}) {
         items: [],
         sceneLayout: null,
         openedPlanId: config.initialPlan?.id ?? null,
+        planRevision: config.initialPlan?.revision ?? null,
+        draftConflict: false,
         loadedDraftBatchId: null,
         draftStatusNote: null,
         clearConfirmOpen: false,
@@ -267,7 +274,9 @@ export function aquariumCreator(config = {}) {
 
         async init() {
             const plan = this.config.initialPlan;
-            const local = plan?.editable === false || plan?.unsupportedLayout ? null : readStoredDraft(this.openedPlanId);
+            const stored = plan?.editable === false || plan?.unsupportedLayout ? null : readStoredDraft(this.openedPlanId);
+            this.draftConflict = Boolean(plan && stored && (stored.planRevision === null || stored.planRevision !== this.planRevision));
+            const local = this.draftConflict ? null : stored;
             const saved = plan ? sanitizeDraft({
                 schema: 1,
                 planName: plan.name,
@@ -482,14 +491,20 @@ export function aquariumCreator(config = {}) {
                 window.clearTimeout(this.saveTimer);
             }
             this.saveTimer = window.setTimeout(() => {
+                this.saveTimer = null;
                 this.persistNow();
             }, SAVE_DEBOUNCE_MS);
         },
 
         persistNow() {
             if (this.config.initialPlan?.editable === false || this.config.initialPlan?.unsupportedLayout || this.convertedTank) return;
-            writeStoredDraft(this.openedPlanId, {
+            writeStoredDraft(this.openedPlanId, this.draftSnapshot());
+        },
+
+        draftSnapshot() {
+            return JSON.stringify({
                 schema: 1,
+                planRevision: this.planRevision,
                 batchId: this.bundle?.batchId ?? this.loadedDraftBatchId ?? null,
                 step: this.step,
                 planName: this.planName,
@@ -513,7 +528,6 @@ export function aquariumCreator(config = {}) {
                     qty: item.qty,
                 })),
                 scene_layout: this.sceneLayout,
-                updatedAt: new Date().toISOString(),
             });
         },
 
@@ -1281,7 +1295,7 @@ export function aquariumCreator(config = {}) {
             }
         },
 
-        async savePlan(replacePlanId = this.openedPlanId) {
+        async savePlan(replacePlanId = this.openedPlanId, replaceRevision = this.planRevision) {
             this.saveError = null;
             this.saveCode = null;
             this.actionPromptNote = null;
@@ -1312,6 +1326,9 @@ export function aquariumCreator(config = {}) {
                 : (this.volumeResult.sizeBand ?? this.tank.sizeBand);
 
             this.syncScene();
+            const draftPlanId = this.openedPlanId;
+            const sentDraft = this.draftSnapshot();
+            writeStoredDraft(draftPlanId, sentDraft);
             this.planSaving = true;
             try {
                 const { ok, data } = await this.postJson(this.config.savePlanUrl, {
@@ -1322,6 +1339,7 @@ export function aquariumCreator(config = {}) {
                     temp_band: this.tank.tempBand || null,
                     ph_band: this.tank.phBand || null,
                     replace_plan_id: replacePlanId,
+                    replace_plan_revision: replaceRevision,
                     ...(this.extendedStage ? { scene_layout: this.sceneLayout } : {}),
                     items: this.items.map((item) => ({
                         area: item.area,
@@ -1340,22 +1358,23 @@ export function aquariumCreator(config = {}) {
                     return;
                 }
 
+                const currentDraft = this.draftSnapshot();
+                const keepDraft = currentDraft !== sentDraft || (!this.extendedStage && this.sceneLayout !== null);
+                this.openedPlanId = data.planId;
+                this.planRevision = data.planRevision;
+                const stored = keepDraft && writeStoredDraft(this.openedPlanId, this.draftSnapshot());
+                if (!keepDraft || (stored && draftPlanId !== this.openedPlanId)) {
+                    removeStoredDraft(draftPlanId, sentDraft, currentDraft);
+                }
                 window.clearTimeout(this.saveTimer);
                 this.saveTimer = null;
-                if (this.extendedStage || this.sceneLayout === null) {
-                    removeStoredDraft(this.openedPlanId);
-                } else {
-                    this.persistNow();
-                }
-                if (data.creatorUrl) {
-                    this.openedPlanId = data.planId;
-                    window.history.replaceState({}, '', data.creatorUrl);
-                }
+                window.history.replaceState({}, '', data.creatorUrl);
+                this.draftConflict = false;
                 this.savedPlan = data;
                 this.convertedTank = null;
                 this.convertError = null;
 
-                const entry = { id: data.planId, name: data.planName ?? trimmedName };
+                const entry = { id: data.planId, name: data.planName ?? trimmedName, revision: data.planRevision };
                 const idx = this.draftPlans.findIndex((p) => p.id === entry.id);
                 if (idx !== -1) {
                     this.draftPlans.splice(idx, 1, entry);
@@ -1395,7 +1414,7 @@ export function aquariumCreator(config = {}) {
     };
 }
 
-function registerCreatorComponent() {
+export function registerCreatorComponent() {
     if (!window.Alpine || window.__aquariumCreatorRegistered) {
         return;
     }
@@ -1411,6 +1430,7 @@ function registerCreatorComponent() {
             view: 'front',
             paused: false,
             selectedId: '',
+            anchorStatus: '',
             get scene() {
                 return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
             },
@@ -1427,12 +1447,12 @@ function registerCreatorComponent() {
                 const next = { ...anchor, [field]: value };
                 const valid = insideFloor(next.x, next.z, this.scene.tankGeometry.shape)
                     && Number.isFinite(next.rotationDeg) && next.rotationDeg >= 0 && next.rotationDeg <= 360;
-                input.setCustomValidity(valid ? '' : 'Podaj liczbę w podanym zakresie i wybierz miejsce wewnątrz dna.');
-                input.setAttribute('aria-invalid', String(!valid));
                 if (!valid) {
-                    input.reportValidity();
+                    input.value = anchor[field];
+                    this.anchorStatus = 'Przywrócono poprzednią wartość. Podaj liczbę w podanym zakresie i wybierz miejsce wewnątrz dna.';
                     return;
                 }
+                this.anchorStatus = '';
                 anchor[field] = value;
                 this.persistNow();
             },
@@ -1473,10 +1493,17 @@ function registerCreatorComponent() {
                 return this.bundle?.assets?.[id]?.sand;
             },
             get cards() {
-                return this.items.filter(line => ['fauna', 'flora'].includes(line.area)).map(line => ({
+                const placed = new Map();
+                for (const object of this.scene?.objects ?? []) {
+                    const key = object.area + ':' + object.catalogId;
+                    placed.set(key, (placed.get(key) ?? 0) + 1);
+                }
+                const areas = this.scene ? ['fauna', 'flora', 'decorations'] : ['fauna', 'flora'];
+                return this.items.filter(line => areas.includes(line.area)).map(line => ({
                     ...this.recordsByKey[line.area + ':' + line.id],
                     ...line,
-                }));
+                    qty: line.qty - (placed.get(line.area + ':' + line.id) ?? 0),
+                })).filter(item => item.qty > 0);
             },
             scenePhoto(id) {
                 const alpha = this.bundle?.assets?.[id]?.alpha;

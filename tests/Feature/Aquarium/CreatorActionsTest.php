@@ -169,13 +169,15 @@ describe('guest to login, consents and saving plan', function () {
             ->assertForbidden()
             ->assertJsonPath('code', 'plan_limit')
             ->assertJsonPath('existingDraftPlans.0.id', $planId)
-            ->assertJsonPath('existingDraftPlans.0.name', 'Plan główny');
+            ->assertJsonPath('existingDraftPlans.0.name', 'Plan główny')
+            ->assertJsonPath('existingDraftPlans.0.revision', $first->json('planRevision'));
 
         $this->postJson(route('creator.save-plan'), [
             'name' => 'Plan zastąpiony',
             'type' => 'Ogólne / Towarzyskie',
             'size_band' => 'small',
             'replace_plan_id' => $planId,
+            'replace_plan_revision' => $first->json('planRevision'),
             'items' => [
                 ['area' => 'fauna', 'id' => 'FN0002', 'qty' => 6],
                 ['area' => 'care', 'id' => 'CH0007', 'qty' => 2],
