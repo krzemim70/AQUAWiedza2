@@ -136,6 +136,8 @@ Manifest przyjmuje również rodzaj `sand` dla fotografii powierzchni piasku w p
 
 Ustawienie `advisor.creator.simulation` domyślnie jest wyłączone. Udostępnia redakcję „Fakty symulacji” w Bazie wiedzy i pole `simulationFacts` w pakiecie kreatora. Specjalista używa istniejącego uprawnienia redakcji specyfikacji. Zapis zmienionej treści tworzy szkic i cofa akceptację. Zatwierdzenie i wycofanie są audytowane. Zatwierdzony fakt należy do jednej opublikowanej partii i wymaga referencji oraz cytatu. Rewizja opublikowanej treści zmienia wersję pakietu. Odpowiedź z projekcją faktów ma `Cache-Control: no-store`, aby ponowne pobranie uwzględniało wycofanie.
 
+Publikacja zapisuje pełny JSON do pliku tymczasowego w katalogu pakietu, a następnie atomowo przenosi go pod nazwę docelową. Gdy wybrany plik zniknie przed odczytem, serwer odświeża ustawienia i ponownie wybiera bieżącą wersję.
+
 Reguła `SimulatePlan` i funkcja `simulatePlan` przyjmują plan, okres (`today`, `threeMonths` lub `year`) oraz projekcję `simulationFacts`. Plan zawiera `batchId`, `items` (obszar, ID i ilość), jawne `conditions`, aktualne pomiary `observations` dla dojrzewania, `initial` według podmiotu (`tank` albo `obszar:ID`) oraz opcjonalne `scene_layout.tankGeometry`. Warunki i stan początkowy używają kluczy pisanych małymi literami oraz wartości tekstowych, logicznych albo liczbowych. Ograniczenia faktu dopuszczają także domknięty przedział `min`–`max`. Sprawdzane są wyłącznie fakty partii planu dla wybranego punktu czasu. Pominięte pole projekcji wyłącza obliczenie. Pusta lista oznacza włączoną funkcję z brakiem danych.
 
 | Cecha | Wynik i wymagania |

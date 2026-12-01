@@ -27,4 +27,9 @@ class Settings
     {
         unset($this->versions[$key->value]);
     }
+
+    public function refresh(): void
+    {
+        $this->versions = [];
+    }
 }

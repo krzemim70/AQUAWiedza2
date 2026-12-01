@@ -8,8 +8,11 @@ use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\Settings\ChangeSetting;
 use App\Domain\Settings\ChangeSettingData;
 use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
+use App\Http\Controllers\CreatorBundleController;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
     Storage::fake('local');
@@ -92,33 +95,40 @@ it('serves an empty bundle when no active catalog batch exists', function () {
         ->assertJsonPath('care', []);
 });
 
-it('redirects when publication removes the selected bundle just before reading it', function () {
-    $original = app(CreatorBundle::class);
-    $oldVersion = $original->ensureBuilt()['version'];
+it('redirects to the bundle without simulation facts when another request disables simulation before the read', function () {
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $publisher = app(CreatorBundle::class);
+    $oldVersion = $publisher->ensureBuilt()['version'];
+    expect($oldVersion)->toBe('empty-simulation');
+
     $admin = User::factory()->create(['is_admin' => true]);
-    $bundle = Mockery::mock(CreatorBundle::class, [app(ExportCreatorBundle::class)])->makePartial();
-    $this->instance(CreatorBundle::class, $bundle);
-    $bundle->shouldReceive('contents')->with($oldVersion)->once()->andReturnUsing(function () use ($admin, $oldVersion, $original): ?string {
+    $readerSettings = new Settings;
+    $exporter = app()->makeWith(ExportCreatorBundle::class, ['settings' => $readerSettings]);
+    $reader = Mockery::mock(CreatorBundle::class, [$exporter])->makePartial();
+    $disableSimulation = function () use ($admin, $oldVersion, $publisher, $readerSettings): ?string {
         app(ChangeSetting::class)->handle(new ChangeSettingData(
             $admin,
             SettingKey::CreatorSimulation,
-            true,
-            'Włączenie projekcji w teście publikacji',
+            false,
+            'Wyłączenie projekcji w teście publikacji',
         ));
 
-        return $original->contents($oldVersion);
-    });
+        expect($readerSettings->get(SettingKey::CreatorSimulation))->toBeTrue();
 
-    $redirect = $this->get(route('creator.bundle', ['version' => $oldVersion]));
-    $newVersion = $bundle->currentVersion();
-    expect($newVersion)->not->toBe($oldVersion);
-    $redirect->assertRedirect(route('creator.bundle', ['version' => $newVersion]));
+        return $publisher->contents($oldVersion);
+    };
+    $reader->shouldReceive('contents')->with($oldVersion)
+        ->andReturnUsing($disableSimulation, fn () => $publisher->contents($oldVersion));
+
+    $redirect = (new CreatorBundleController)($oldVersion, $reader, $readerSettings);
+    $newUrl = route('creator.bundle', ['version' => 'empty']);
+    TestResponse::fromBaseResponse($redirect)->assertRedirect($newUrl);
     expect((string) $redirect->headers->get('Cache-Control'))->toContain('no-store');
 
-    $this->get(route('creator.bundle', ['version' => $newVersion]))
+    $this->get($newUrl)
         ->assertOk()
-        ->assertJsonPath('version', $newVersion)
-        ->assertJsonPath('simulationFacts', []);
+        ->assertJsonPath('version', 'empty')
+        ->assertJsonMissingPath('simulationFacts');
 });
 
 it('updates content signature and includes thumbnail when a photo is verified', function () {

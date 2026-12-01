@@ -4,6 +4,7 @@ namespace App\Domain\Advisor;
 
 use App\Domain\Advisor\Actions\ExportCreatorBundle;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 /** Zarządza wersjonowanym plikiem JSON pakietu katalogu dla kreatora akwarium. */
 class CreatorBundle
@@ -59,7 +60,14 @@ class CreatorBundle
             $data,
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
         );
-        $disk->put($path, $payload);
+        $temporary = $path.'.'.bin2hex(random_bytes(8)).'.tmp';
+        try {
+            if (! $disk->put($temporary, $payload) || ! $disk->move($temporary, $path)) {
+                throw new RuntimeException('Nie udało się opublikować pakietu kreatora.');
+            }
+        } finally {
+            $disk->delete($temporary);
+        }
 
         foreach ($disk->files(self::DIRECTORY) as $file) {
             $name = basename($file);

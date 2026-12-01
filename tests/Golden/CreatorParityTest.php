@@ -425,7 +425,7 @@ it('matches the five simulation features and the independent reasons for missing
     $save = app(SaveSimulationFact::class);
     $review = app(ReviewSimulationFact::class);
 
-    $publish = function (?string $subject, string $feature, array $overrides) use ($batch, $admin, $save, $review): void {
+    $publish = function (?string $subject, string $feature, array $overrides) use ($batch, $admin, $save, $review): int {
         $entryId = $subject === null ? null : Entry::query()->inBatch($batch)
             ->whereHas('record', fn ($query) => $query->where('legacy_id', $subject))->firstOrFail()->id;
         $fact = $save->handle($admin, [
@@ -440,6 +440,8 @@ it('matches the five simulation features and the independent reasons for missing
             ...$overrides,
         ]);
         $review->handle($admin, $fact, true, $fact->revision);
+
+        return $fact->id;
     };
 
     $publish('FN0001', 'schooling', ['stage' => 'zachowanie grupowe', 'initial' => '{"ph":7}']);
@@ -463,6 +465,12 @@ it('matches the five simulation features and the independent reasons for missing
     $publish('FN0001', 'zone', ['stage' => 'powierzchnia', 'conditions' => '{"light_hours":7}']);
     $publish('FN0165', 'zone', ['stage' => 'dno', 'conditions' => '{"temp_c":{"min":15,"max":19}}']);
     $publish('FN0165', 'schooling', ['stage' => 'odmienna obserwacja', 'conditions' => '{"temp_c":35,"light_hours":20}']);
+    $schoolingId = $publish('FN0165', 'schooling', [
+        'stage' => 'pływanie w grupie',
+        'conditions' => '{"light_hours":7}',
+        'source_ref' => 'Źródło testowe: obserwacja stadności',
+        'evidence_quote' => 'Osobniki pływały w grupie.',
+    ]);
     $publish('FL0001', 'zone', ['stage' => 'tło']);
     $publish('FL0001', 'zone', ['stage' => 'przód', 'conditions' => '{"light_hours":8}']);
 
@@ -506,7 +514,15 @@ it('matches the five simulation features and the independent reasons for missing
         ->and($rows['fauna:FN0001:zone']['evidence'][0])->toMatchArray(['source' => 'pH'])
         ->and($rows['fauna:FN0165:zone']['reason'])->toBe('conflict')
         ->and($rows['fauna:FN0165:zone']['evidence'][0])->toMatchArray(['source' => 'Temperatura'])
-        ->and($rows['fauna:FN0165:schooling']['reason'])->toBe('conditions');
+        ->and($rows['fauna:FN0165:schooling'])->toMatchArray([
+            'value' => 'pływanie w grupie',
+            'reason' => null,
+            'evidence' => [[
+                'factId' => $schoolingId,
+                'source' => 'Źródło testowe: obserwacja stadności',
+                'quote' => 'Osobniki pływały w grupie.',
+            ]],
+        ]);
 
     foreach (['fauna:FN0001:schooling' => 'pH', 'fauna:FN0165:population' => 'Temperatura'] as $key => $source) {
         expect($rows[$key]['value'])->toBeNull()
@@ -532,7 +548,8 @@ it('matches the five simulation features and the independent reasons for missing
 
     $badConditions = $run([...$plan, 'conditions' => ['light_hours' => 6, ...$plan['observations']], 'observations' => []]);
     expect($badConditions['flora:FL0001:growth']['reason'])->toBe('conditions')
-        ->and($badConditions['tank:maturation']['reason'])->toBe('conditions');
+        ->and($badConditions['tank:maturation']['reason'])->toBe('conditions')
+        ->and($badConditions['fauna:FN0165:schooling']['reason'])->toBe('conditions');
 
     $disagreement = $run([...$plan, 'conditions' => [...$plan['conditions'], 'light_hours' => 8]]);
     expect($disagreement['flora:FL0001:zone']['reason'])->toBe('conflict')

@@ -18,6 +18,7 @@ class CreatorBundleController
         if ($version === $current) {
             $contents = $bundle->contents($version);
             if ($contents === null) {
+                $settings->refresh();
                 $current = $bundle->ensureBuilt()['version'];
             }
         }
