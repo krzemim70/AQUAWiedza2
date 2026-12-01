@@ -2,6 +2,7 @@
 
 namespace App\Domain\Shops\Notifications;
 
+use App\Domain\Shops\LocalDelivery;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\PaymentMode;
 use App\Models\User;
@@ -37,21 +38,30 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
     public function toMail(object $notifiable): MailMessage
     {
         $o = $this->order;
+        $o->loadMissing(['shop', 'location', 'contact']);
         $mail = new MailMessage;
         $orderUrl = route('orders.show', $o->id);
         $amount = number_format($o->total_grosze / 100, 2, ',', ' ').' zł';
+        $deliveryLines = $this->deliveryLines($o);
 
         return match ($this->kind) {
             'submitted' => $mail->subject('Nowe zamówienie do rozpatrzenia')
                 ->line("W sklepie {$o->shop->name} czeka nowe zamówienie nr {$o->id}.")
+                ->lines($deliveryLines)
                 ->action('Rozpatrz zamówienie', $this->shopOrderUrl()),
             'paid_in_stock' => $mail->subject('Nowe opłacone zamówienie „Na stanie”')
                 ->line("W sklepie {$o->shop->name} zostało opłacone zamówienie „Na stanie” {$o->ean13} na kwotę {$amount}.")
-                ->line('Towar został automatycznie zarezerwowany w magazynie. Przygotuj zamówienie do odbioru osobistego.')
+                ->line($o->isDelivery()
+                    ? 'Towar został automatycznie zarezerwowany w magazynie. Przygotuj zamówienie do dowozu lokalnego.'
+                    : 'Towar został automatycznie zarezerwowany w magazynie. Przygotuj zamówienie do odbioru osobistego.')
+                ->lines($deliveryLines)
                 ->action('Przygotuj zamówienie', $this->shopOrderUrl()),
             'paid' => $mail->subject('Płatność online potwierdzona')
                 ->line("Otrzymaliśmy płatność {$amount} za zamówienie {$o->ean13} w sklepie {$o->shop->name}.")
-                ->line('Sklep otrzymał informację o konieczności przygotowania towaru. Powiadomimy Cię, gdy zamówienie będzie gotowe do odbioru.')
+                ->line($o->isDelivery()
+                    ? 'Sklep otrzymał informację o konieczności przygotowania towaru do dowozu lokalnego.'
+                    : 'Sklep otrzymał informację o konieczności przygotowania towaru. Powiadomimy Cię, gdy zamówienie będzie gotowe do odbioru.')
+                ->lines($deliveryLines)
                 ->action('Zobacz zamówienie', $orderUrl),
             'cancelled_by_shop' => $mail->subject('Zamówienie „Na stanie” zostało anulowane — zlecono zwrot')
                 ->line("Sklep {$o->shop->name} anulował opłacone zamówienie {$o->ean13}.")
@@ -64,6 +74,7 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
                 ->action('Zobacz zamówienie', $orderUrl),
             'adjustment_accepted' => $mail->subject('Korekta ilości zaakceptowana')
                 ->line("Zaakceptowano zaproponowaną zmianę ilości w zamówieniu {$o->ean13}.")
+                ->lines($deliveryLines)
                 ->action('Zobacz zamówienie w panelu sklepu', $this->shopOrderUrl()),
             'confirmed' => $mail->subject('Zamówienie potwierdzone')
                 ->line("Sklep {$o->shop->name} potwierdził Twoje zamówienie.")
@@ -74,6 +85,7 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
                     "Kwota do zapłaty: {$amount}.",
                     "Wpisz {$o->ean13} w tytule przelewu. Dane do wpłaty znajdziesz w zamówieniu.",
                 ])
+                ->lines($deliveryLines)
                 ->action('Zobacz zamówienie', $orderUrl),
             'adjusted' => $mail->subject('Sklep proponuje zmianę ilości')
                 ->line("Sklep {$o->shop->name} proponuje zmianę ilości w Twoim zamówieniu.")
@@ -84,18 +96,44 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
                 ->line("Sklep {$o->shop->name} odrzucił Twoje zamówienie (numer sprawy {$o->ean13}).")
                 ->line('Powód: '.($o->rejection_code === 'inne' ? $o->note : (Order::REJECTION_CODES[$o->rejection_code] ?? '—')))
                 ->action('Zobacz zamówienie', $orderUrl),
-            'ready' => $mail->subject('Zamówienie gotowe do odbioru')
-                ->line("Twoje zamówienie {$o->ean13} jest gotowe do odbioru.")
-                ->line("Miejsce odbioru: {$o->location->name}, {$o->location->address}, {$o->location->city}.")
-                ->line('Godziny otwarcia: '.($o->location->opening_hours ?: 'brak danych'))
-                ->lines($o->pickup_due_at === null ? [] : ['Termin odbioru: '.$this->formatDeadline($o->pickup_due_at).'.'])
-                ->action('Zobacz zamówienie', $orderUrl),
+            'ready' => $o->isDelivery()
+                ? $mail->subject('Zamówienie gotowe do dowozu')
+                    ->line("Twoje zamówienie {$o->ean13} jest gotowe do dowozu lokalnego.")
+                    ->lines($deliveryLines)
+                    ->action('Zobacz zamówienie', $orderUrl)
+                : $mail->subject('Zamówienie gotowe do odbioru')
+                    ->line("Twoje zamówienie {$o->ean13} jest gotowe do odbioru.")
+                    ->line("Miejsce odbioru: {$o->location->name}, {$o->location->address}, {$o->location->city}.")
+                    ->line('Godziny otwarcia: '.($o->location->opening_hours ?: 'brak danych'))
+                    ->lines($o->pickup_due_at === null ? [] : ['Termin odbioru: '.$this->formatDeadline($o->pickup_due_at).'.'])
+                    ->action('Zobacz zamówienie', $orderUrl),
             'expired' => $mail->subject('Zamówienie wygasło')
                 ->line("Zamówienie nr {$o->id} wygasło i zostało zamknięte.")
                 ->line($o->note ?? 'Upłynął termin realizacji zamówienia.')
                 ->action('Zobacz zamówienie', $orderUrl),
             default => throw new InvalidArgumentException('Nieznany rodzaj powiadomienia o zamówieniu.'),
         };
+    }
+
+    /** @return list<string> */
+    private function deliveryLines(Order $order): array
+    {
+        if (! $order->isDelivery()) {
+            return [];
+        }
+
+        $lines = ['Metoda realizacji: Dowóz lokalny.'];
+        if ($order->contactVisible() && $order->contact !== null) {
+            $address = $order->contact->formattedDeliveryAddress();
+            if ($address !== null) {
+                $distanceSuffix = $order->contact->delivery_distance_km !== null
+                    ? ' (odległość: '.LocalDelivery::formatKm($order->contact->delivery_distance_km).' km)'
+                    : '';
+                $lines[] = "Adres dostawy: {$address}{$distanceSuffix}.";
+            }
+        }
+
+        return $lines;
     }
 
     private function shopOrderUrl(): string

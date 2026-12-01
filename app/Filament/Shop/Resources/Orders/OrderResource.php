@@ -9,6 +9,8 @@ use App\Domain\Shops\Actions\CloseOrder;
 use App\Domain\Shops\Actions\ProposeOrderAdjustment;
 use App\Domain\Shops\Actions\RejectOrder;
 use App\Domain\Shops\Data\CancelInStockOrderData;
+use App\Domain\Shops\LocalDelivery;
+use App\Domain\Shops\Models\FulfilmentMethod;
 use App\Domain\Shops\Models\FulfilmentMode;
 use App\Domain\Shops\Models\InStockCancelReason;
 use App\Domain\Shops\Models\Offer;
@@ -171,6 +173,12 @@ class OrderResource extends Resource
                     ->formatStateUsing(fn (FulfilmentMode $state): string => $state->label())
                     ->color(fn (FulfilmentMode $state): string => $state === FulfilmentMode::InStock ? 'success' : 'gray')
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('fulfilment_method')
+                    ->label('Realizacja')
+                    ->badge()
+                    ->formatStateUsing(fn (FulfilmentMethod $state): string => $state->label())
+                    ->color(fn (FulfilmentMethod $state): string => $state === FulfilmentMethod::Delivery ? 'info' : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('state')
                     ->label('Status')
                     ->badge()
@@ -216,6 +224,9 @@ class OrderResource extends Resource
                 SelectFilter::make('fulfilment_mode')
                     ->label('Tryb realizacji')
                     ->options(collect(FulfilmentMode::cases())->mapWithKeys(fn (FulfilmentMode $m): array => [$m->value => $m->label()])->all()),
+                SelectFilter::make('fulfilment_method')
+                    ->label('Metoda realizacji')
+                    ->options(collect(FulfilmentMethod::cases())->mapWithKeys(fn (FulfilmentMethod $m): array => [$m->value => $m->label()])->all()),
                 SelectFilter::make('payment_mode')
                     ->label('Płatność')
                     ->options(collect(PaymentMode::cases())->mapWithKeys(fn (PaymentMode $p): array => [$p->value => $p->label()])->all()),
@@ -248,10 +259,14 @@ class OrderResource extends Resource
                                     TextEntry::make('fulfilment_mode')->label('Tryb oferty')->badge()
                                         ->formatStateUsing(fn (FulfilmentMode $state): string => $state->label())
                                         ->color(fn (FulfilmentMode $state): string => $state === FulfilmentMode::InStock ? 'success' : 'gray'),
+                                    TextEntry::make('fulfilment_method')->label('Metoda realizacji')->badge()
+                                        ->formatStateUsing(fn (FulfilmentMethod $state): string => $state->label())
+                                        ->color(fn (FulfilmentMethod $state): string => $state === FulfilmentMethod::Delivery ? 'info' : 'gray'),
                                     TextEntry::make('payment_mode')->label('Płatność')
                                         ->formatStateUsing(fn (PaymentMode $state): string => $state->label()),
-                                    TextEntry::make('location.name')->label('Placówka odbioru')->placeholder('—')
-                                        ->columnSpan(['default' => 1, 'sm' => 2]),
+                                    TextEntry::make('location.name')
+                                        ->label(fn (Order $r): string => $r->isDelivery() ? 'Placówka realizująca dowóz' : 'Placówka odbioru')
+                                        ->placeholder('—'),
                                     TextEntry::make('cancel_reason_code')->label('Powód anulowania „Na stanie”')
                                         ->formatStateUsing(fn (Order $r): string => ($r->cancel_reason_code?->label() ?? '—').($r->note !== null ? " ({$r->note})" : ''))
                                         ->columnSpanFull()
@@ -278,6 +293,22 @@ class OrderResource extends Resource
                                         ->placeholder('—'),
                                     TextEntry::make('phone')->label('Telefon')
                                         ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->contact?->phone : null)
+                                        ->placeholder('—'),
+                                ]),
+                            Section::make('Adres dostawy')
+                                ->columns(['default' => 1, 'sm' => 3])
+                                ->visible(fn (Order $r): bool => $r->isDelivery())
+                                ->schema([
+                                    TextEntry::make('delivery_address')
+                                        ->label('Adres dostawy')
+                                        ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->contact?->formattedDeliveryAddress() : null)
+                                        ->placeholder('Dane usunięte po okresie przechowywania')
+                                        ->columnSpan(['default' => 1, 'sm' => 2]),
+                                    TextEntry::make('delivery_distance')
+                                        ->label('Odległość od placówki')
+                                        ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() && $r->contact?->delivery_distance_km !== null
+                                            ? LocalDelivery::formatKm($r->contact->delivery_distance_km).' km'
+                                            : null)
                                         ->placeholder('—'),
                                 ]),
                             Section::make('Faktura na firmę (nabij NIP na paragonie)')
@@ -342,6 +373,9 @@ class OrderResource extends Resource
                                 ->icon(fn (OrderState $state): ?Heroicon => StatusBadges::icon($state)),
                             TextEntry::make('total_grosze')->label('Suma')
                                 ->formatStateUsing(fn (int $state): string => Support::money($state)),
+                            TextEntry::make('delivery_fee_grosze')->label('Opłata za dowóz')
+                                ->formatStateUsing(fn (int $state): string => $state > 0 ? Support::money($state) : 'Darmowy dowóz')
+                                ->visible(fn (Order $r): bool => $r->isDelivery()),
                             TextEntry::make('paid_grosze')->label('Wpłacono online')
                                 ->formatStateUsing(fn (int $state): string => Support::money($state))
                                 ->visible(fn (Order $r): bool => $r->paid_grosze > 0),
@@ -462,17 +496,19 @@ class OrderResource extends Resource
             ),
             $step(
                 'markReady',
-                'Gotowe do odbioru',
+                fn (Order $r): string => $r->isDelivery() ? 'Gotowe do dowozu' : 'Gotowe do odbioru',
                 fn (Order $r): bool => $r->state === OrderState::Preparing
                     || ($r->payment_mode === PaymentMode::AtPickup && $r->state === OrderState::Confirmed)
                     || ($r->isInStock() && $r->state === OrderState::Paid),
                 OrderState::Ready,
-                'Zamówienie gotowe do odbioru',
+                'Zamówienie gotowe',
                 Heroicon::OutlinedShoppingBag,
                 'success',
             ),
             Action::make('markPickedUp')
-                ->label(fn (Order $r): string => $r->payment_mode === PaymentMode::AtPickup ? 'Wydano i opłacono w sklepie' : 'Wydano towar')
+                ->label(fn (Order $r): string => $r->isDelivery()
+                    ? 'Dostarczono zamówienie'
+                    : ($r->payment_mode === PaymentMode::AtPickup ? 'Wydano i opłacono w sklepie' : 'Wydano towar'))
                 ->icon(Heroicon::OutlinedCheckBadge)
                 ->color('success')
                 ->visible(fn (Order $r): bool => $r->state === OrderState::Ready)

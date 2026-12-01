@@ -6,6 +6,7 @@
     @php
         $tz = config('app.display_timezone');
         $isAtPickup = $order->payment_mode === \App\Domain\Shops\Models\PaymentMode::AtPickup;
+        $isDelivery = $order->isDelivery();
         $snapshot = is_array($order->seller_snapshot) ? $order->seller_snapshot : null;
         $sellerName = $snapshot !== null ? ($snapshot['name'] ?? $order->shop->name) : $order->shop->name;
         $sellerNip = $snapshot !== null ? ($snapshot['nip'] ?? '') : $order->shop->nip;
@@ -13,6 +14,8 @@
         $sellerEmail = $snapshot !== null ? ($snapshot['email'] ?? null) : $order->shop->contact_email;
         $sellerPhone = $snapshot !== null ? ($snapshot['phone'] ?? null) : $order->shop->contact_phone;
         $hasAdjustedItems = $order->items->contains(fn ($item) => $item->qty_confirmed !== null && $item->qty_confirmed !== $item->qty);
+        $deliveryAddress = $order->contactVisible() ? $order->contact?->formattedDeliveryAddress() : null;
+        $deliveryDistanceKm = $order->contactVisible() ? $order->contact?->delivery_distance_km : null;
     @endphp
 
     <p><a href="{{ route('orders.index') }}" class="inline-flex min-h-11 items-center">Wszystkie zamówienia</a></p>
@@ -28,6 +31,12 @@
     <x-card class="mb-6">
         <h2>{{ $order->state->label() }}</h2>
         <p><strong>Tryb oferty:</strong> {{ $order->fulfilment_mode->label() }}.</p>
+        <p><strong>Metoda realizacji:</strong> {{ $order->fulfilment_method->label() }}.</p>
+        @if ($isDelivery && $deliveryAddress !== null)
+            <p>
+                <strong>Adres dostawy:</strong> {{ $deliveryAddress }}@if ($deliveryDistanceKm !== null) ({{ \App\Domain\Shops\LocalDelivery::formatKm($deliveryDistanceKm) }} km od placówki)@endif.
+            </p>
+        @endif
         @if ($isAtPickup)
             <p><strong>Płatność w sklepie przy odbiorze osobistym</strong> (gotówką lub kartą przy wydaniu towaru).</p>
         @else
@@ -63,22 +72,40 @@
                     </form>
                 </div>
             @else
-                <p>Zamówienie potwierdzone. Zapłać przelewem poza platformą i odbierz towar osobiście.</p>
+                <p>
+                    @if ($isDelivery)
+                        Zamówienie potwierdzone. Opłać zamówienie online, aby sklep przygotował je do dowozu lokalnego.
+                    @else
+                        Zamówienie potwierdzone. Zapłać przelewem poza platformą i odbierz towar osobiście.
+                    @endif
+                </p>
+                @if ($canPayOnline ?? false)
+                    <div class="my-4">
+                        <form method="POST" action="{{ route('orders.pay', $order->id) }}">
+                            @csrf
+                            <x-button type="submit">Opłać zamówienie online</x-button>
+                        </form>
+                    </div>
+                @endif
             @endif
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Paid)
-            <p>Zamówienie zostało opłacone online ({{ number_format($order->paid_grosze / 100, 2, ',', ' ') }} zł). Sklep przygotuje towar do odbioru osobistego.</p>
+            <p>Zamówienie zostało opłacone online ({{ number_format($order->paid_grosze / 100, 2, ',', ' ') }} zł). Sklep przygotuje towar {{ $isDelivery ? 'do dowozu lokalnego' : 'do odbioru osobistego' }}.</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Preparing)
-            <p>Sklep przygotowuje Twoje zamówienie do odbioru osobistego.</p>
+            <p>Sklep przygotowuje Twoje zamówienie {{ $isDelivery ? 'do dowozu lokalnego' : 'do odbioru osobistego' }}.</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Ready)
-            <p>Odbiór osobisty: {{ $order->location->name }}, {{ $order->location->address }}, {{ $order->location->city }}@if ($order->location->opening_hours) ({{ $order->location->opening_hours }})@endif.</p>
-            @if ($order->pickup_due_at)
-                <p>Termin odbioru: <strong>{{ $order->pickup_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong>.</p>
+            @if ($isDelivery)
+                <p>Zamówienie jest gotowe do dowozu lokalnego na adres: {{ $deliveryAddress ?? '—' }}.</p>
+            @else
+                <p>Odbiór osobisty: {{ $order->location->name }}, {{ $order->location->address }}, {{ $order->location->city }}@if ($order->location->opening_hours) ({{ $order->location->opening_hours }})@endif.</p>
+                @if ($order->pickup_due_at)
+                    <p>Termin odbioru: <strong>{{ $order->pickup_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong>.</p>
+                @endif
             @endif
             @if (! $isAtPickup && $order->pickup_code_encrypted !== null)
-                <p>Twój 6-cyfrowy kod odbioru (podaj sprzedawcy przy ladzie): <strong id="pickup-code">{{ $order->pickup_code_encrypted }}</strong></p>
+                <p>Twój 6-cyfrowy kod odbioru (podaj {{ $isDelivery ? 'przy odbiorze przesyłki' : 'sprzedawcy przy ladzie' }}): <strong id="pickup-code">{{ $order->pickup_code_encrypted }}</strong></p>
             @endif
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::PickedUp)
-            <p>Zamówienie zostało odebrane w sklepie.</p>
+            <p>{{ $isDelivery ? 'Zamówienie zostało dostarczone.' : 'Zamówienie zostało odebrane w sklepie.' }}</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Closed)
             @if ($order->note)
                 <p>Powód zamknięcia: {{ $order->note }}</p>
@@ -107,7 +134,7 @@
     </x-card>
 
     @if ($order->state === \App\Domain\Shops\Models\OrderState::AwaitingCustomer)
-        @php($proposedTotal = $order->items->sum(fn ($item) => $item->price_grosze * (int) ($item->qty_confirmed ?? 0)))
+        @php($proposedTotal = $order->items->sum(fn ($item) => $item->price_grosze * (int) ($item->qty_confirmed ?? 0)) + $order->delivery_fee_grosze)
         <x-card class="mb-6 border-aqua bg-aqua-50/50" role="region" aria-labelledby="adjustment-heading">
             <h2 id="adjustment-heading">Propozycja korekty ilości</h2>
             @if ($order->adjustment_reason)
@@ -232,7 +259,13 @@
                 </tbody>
             </table>
         </div>
-        <p class="mt-4 mb-0"><strong>Suma: {{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong></p>
+        @if ($isDelivery)
+            <p class="mt-4 mb-1">
+                Opłata za dowóz:
+                <strong>{{ $order->delivery_fee_grosze > 0 ? number_format($order->delivery_fee_grosze / 100, 2, ',', ' ').' zł' : 'Darmowy dowóz (0,00 zł)' }}</strong>
+            </p>
+        @endif
+        <p class="{{ $isDelivery ? 'mt-1' : 'mt-4' }} mb-0"><strong>Suma: {{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong></p>
     </x-card>
 
     <x-card class="mb-6">

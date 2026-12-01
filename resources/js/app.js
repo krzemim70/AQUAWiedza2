@@ -176,3 +176,159 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
         }
     });
 });
+
+// Dowóz lokalny w koszyku: filtrowanie miejscowości, wyliczenie odległości (haversine), wymuszenie płatności online i podgląd sumy.
+(() => {
+    const shopBlocks = Array.from(document.querySelectorAll('[data-cart-shop][data-offers-delivery="1"]'));
+    if (shopBlocks.length === 0) {
+        return;
+    }
+
+    const totalEl = document.querySelector('[data-checkout-total]');
+    const baseTotal = totalEl ? parseInt(totalEl.dataset.baseTotal || '0', 10) : 0;
+
+    const haversineKm = (lat1, lon1, lat2, lon2) => {
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2
+            + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+
+        return Math.round(6371.0088 * c * 10) / 10;
+    };
+
+    const formatKm = (km) => km.toFixed(1).replace('.', ',').replace(/,0$/, '');
+    const formatMoney = (grosze) => `${(grosze / 100).toFixed(2).replace('.', ',')} zł`;
+
+    const refreshTotal = () => {
+        if (!totalEl) {
+            return;
+        }
+        let deliverySum = 0;
+        shopBlocks.forEach((block) => {
+            const deliveryRadio = block.querySelector('[data-fulfilment-radio][value="delivery"]');
+            if (deliveryRadio && deliveryRadio.checked) {
+                deliverySum += parseInt(block.dataset.deliveryFee || '0', 10);
+            }
+        });
+        totalEl.textContent = `Łącznie z wybranym dowozem: ${formatMoney(baseTotal + deliverySum)}`;
+    };
+
+    shopBlocks.forEach((block) => {
+        const radios = block.querySelectorAll('[data-fulfilment-radio]');
+        const fields = block.querySelector('[data-delivery-fields]');
+        const searchInput = block.querySelector('[data-locality-search]');
+        const select = block.querySelector('[data-locality-select]');
+        const statusEl = block.querySelector('[data-delivery-status]');
+        const requiredInputs = block.querySelectorAll('[data-delivery-required]');
+        const onlineRadio = block.querySelector('[data-payment-online]');
+        const pickupRadio = block.querySelector('[data-payment-pickup]');
+        const pickupLabel = block.querySelector('[data-pickup-only-payment]');
+        const deliveryOnlyLabel = block.querySelector('[data-delivery-only-payment]');
+
+        const locLat = parseFloat(block.dataset.locationLat || '');
+        const locLon = parseFloat(block.dataset.locationLon || '');
+        const radiusKm = parseFloat(block.dataset.deliveryRadius || '');
+        const deliveryFee = parseInt(block.dataset.deliveryFee || '0', 10);
+
+        const allOptions = select ? Array.from(select.options).map((opt) => ({
+            value: opt.value,
+            text: opt.textContent || '',
+            lat: opt.dataset.lat || '',
+            lon: opt.dataset.lon || '',
+            name: (opt.dataset.name || '').toLowerCase(),
+        })) : [];
+
+        const updateDistanceStatus = () => {
+            if (!select || !statusEl) {
+                return;
+            }
+            const opt = select.options[select.selectedIndex];
+            if (!opt || !opt.value) {
+                statusEl.textContent = '';
+                statusEl.removeAttribute('data-error');
+                return;
+            }
+            const lat = parseFloat(opt.dataset.lat || '');
+            const lon = parseFloat(opt.dataset.lon || '');
+            if (Number.isNaN(locLat) || Number.isNaN(locLon) || Number.isNaN(lat) || Number.isNaN(lon) || Number.isNaN(radiusKm)) {
+                statusEl.textContent = '';
+                return;
+            }
+            const dist = haversineKm(locLat, locLon, lat, lon);
+            if (dist > radiusKm) {
+                statusEl.textContent = `Ta placówka dowozi do ${formatKm(radiusKm)} km — Twoja miejscowość jest w odległości ${formatKm(dist)} km.`;
+                statusEl.className = 'mt-1 mb-0 text-sm font-semibold text-red-700';
+            } else {
+                const feeNote = deliveryFee === 0 ? 'darmowy dowóz' : `opłata za dowóz: ${formatMoney(deliveryFee)}`;
+                statusEl.textContent = `Odległość: ${formatKm(dist)} km (w zasięgu dowozu do ${formatKm(radiusKm)} km, ${feeNote}).`;
+                statusEl.className = 'mt-1 mb-0 text-sm text-text-2';
+            }
+        };
+
+        const syncVisibility = () => {
+            const deliveryRadio = block.querySelector('[data-fulfilment-radio][value="delivery"]');
+            const isDelivery = Boolean(deliveryRadio && deliveryRadio.checked);
+
+            if (fields) {
+                fields.hidden = !isDelivery;
+            }
+            if (select) {
+                select.required = isDelivery;
+            }
+            requiredInputs.forEach((input) => {
+                input.required = isDelivery;
+            });
+            if (pickupLabel && pickupRadio) {
+                pickupLabel.hidden = isDelivery;
+                pickupRadio.disabled = isDelivery;
+            }
+            if (deliveryOnlyLabel && onlineRadio) {
+                deliveryOnlyLabel.hidden = !isDelivery;
+                onlineRadio.disabled = !isDelivery;
+            }
+            if (isDelivery && onlineRadio) {
+                onlineRadio.disabled = false;
+                onlineRadio.checked = true;
+            } else if (!isDelivery && pickupRadio && (!onlineRadio || onlineRadio.disabled)) {
+                pickupRadio.disabled = false;
+                pickupRadio.checked = true;
+            }
+
+            if (isDelivery) {
+                updateDistanceStatus();
+            }
+            refreshTotal();
+        };
+
+        radios.forEach((radio) => radio.addEventListener('change', syncVisibility));
+
+        if (select) {
+            select.addEventListener('change', updateDistanceStatus);
+        }
+
+        if (searchInput && select) {
+            searchInput.addEventListener('input', () => {
+                const needle = searchInput.value.trim().toLowerCase();
+                const currentValue = select.value;
+                select.innerHTML = '';
+                allOptions.forEach((item) => {
+                    if (item.value === '' || needle === '' || item.text.toLowerCase().includes(needle) || item.name.includes(needle)) {
+                        const opt = document.createElement('option');
+                        opt.value = item.value;
+                        opt.textContent = item.text;
+                        if (item.lat) opt.dataset.lat = item.lat;
+                        if (item.lon) opt.dataset.lon = item.lon;
+                        if (item.name) opt.dataset.name = item.name;
+                        if (item.value === currentValue) opt.selected = true;
+                        select.appendChild(opt);
+                    }
+                });
+                updateDistanceStatus();
+            });
+        }
+
+        syncVisibility();
+    });
+})();

@@ -6,8 +6,10 @@ use App\Domain\Shops\Actions\AcceptOrderAdjustment;
 use App\Domain\Shops\Actions\CloseOrder;
 use App\Domain\Shops\Actions\CreatePaymentIntent;
 use App\Domain\Shops\Actions\ReorderOrder;
+use App\Domain\Shops\Contracts\MerchantVerification;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
+use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Policies\ReviewPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,15 +26,21 @@ class CustomerOrderController
         ]);
     }
 
-    public function show(Request $request, ReviewPolicy $reviews, int $order): View
+    public function show(Request $request, ReviewPolicy $reviews, MerchantVerification $merchants, int $order): View
     {
-        $order = Order::with(['shop', 'location', 'items', 'events', 'invoice', 'refunds'])
+        $order = Order::with(['shop', 'location', 'contact', 'items', 'events', 'invoice', 'refunds'])
             ->where('user_id', $request->user()->id)
             ->findOrFail($order);
+
+        $canPayOnline = $order->payment_mode === PaymentMode::Online
+            && $order->state === OrderState::Confirmed
+            && $order->paid_grosze === 0
+            && ($merchants->verifiedByShopIds([$order->shop_id])[$order->shop_id] ?? false);
 
         return view('orders.show', [
             'order' => $order,
             'canReview' => $reviews->submit($request->user(), $order)->allowed(),
+            'canPayOnline' => $canPayOnline,
         ]);
     }
 

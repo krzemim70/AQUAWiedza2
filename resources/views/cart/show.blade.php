@@ -54,7 +54,21 @@
                     <x-shop-rating :average="$rating->average" :count="$rating->count"
                         :shop-id="$first->shopId" :shop-name="$first->shopName" />
                 @endif
-                <p>Odbiór osobisty w sklepie (brak dowozu): <strong>{{ $first->locationName }}</strong>, {{ $first->locationAddress }}</p>
+                @if ($meta['offersDelivery'] ?? false)
+                    <p>
+                        Odbiór osobisty: <strong>{{ $first->locationName }}</strong>, {{ $first->locationAddress }}
+                        · <strong>Dowóz do {{ $meta['deliveryRadiusKm'] }} km od {{ $meta['locationCity'] }}</strong>
+                        @if ($meta['deliveryFeeGrosze'] === 0)
+                            (darmowy dowóz)
+                        @elseif ($meta['effectiveDeliveryFeeGrosze'] === 0 && $meta['deliveryFreeFromGrosze'] !== null)
+                            (darmowy dowóz od {{ number_format($meta['deliveryFreeFromGrosze'] / 100, 2, ',', ' ') }} zł)
+                        @else
+                            (opłata: {{ number_format($meta['deliveryFeeGrosze'] / 100, 2, ',', ' ') }} zł@if ($meta['deliveryFreeFromGrosze'] !== null), darmowy od {{ number_format($meta['deliveryFreeFromGrosze'] / 100, 2, ',', ' ') }} zł@endif)
+                        @endif
+                    </p>
+                @else
+                    <p>Odbiór osobisty w sklepie (brak dowozu): <strong>{{ $first->locationName }}</strong>, {{ $first->locationAddress }}</p>
+                @endif
                 @if ($meta['mixed'])
                     <x-alert type="error" role="alert">
                         W tym sklepie masz jednocześnie oferty „Na stanie” oraz „Do potwierdzenia”. Złóż je jako osobne zamówienia (usuń chwilowo pozycje jednego rodzaju).
@@ -125,7 +139,7 @@
                 <p>Rezerwacja online z odbiorem osobistym — płacisz gotówką lub kartą bezpośrednio w sklepie przy odbiorze towaru (po potwierdzeniu dostępności przez sklep).</p>
                 <p>Powstanie {{ $groups->count() }} {{ $groups->count() === 1 ? 'zamówienie' : 'zamówień' }} (po jednym w każdym sklepie). Każdy sklep zdecyduje o swoim zamówieniu i zarezerwuje dostępne sztuki.</p>
             @endif
-            <p>Każdy sklep zobaczy Twój nick ({{ auth()->user()->name }}), adres e-mail ({{ auth()->user()->email }}) i telefon podany poniżej. Nie przekazujemy imienia, nazwiska ani adresu (chyba że podasz dane firmy do faktury).</p>
+            <p>Każdy sklep zobaczy Twój nick ({{ auth()->user()->name }}), adres e-mail ({{ auth()->user()->email }}) i telefon podany poniżej. Adres dostawy przekazujemy wyłącznie przy wyborze dowozu lokalnego (a dane firmy wyłącznie, gdy poprosisz o fakturę).</p>
 
             <form method="POST" action="{{ route('cart.submit') }}">
                 @csrf
@@ -134,38 +148,171 @@
                 @foreach ($groups as $lines)
                     @php($first = $lines->first())
                     @php($meta = $shopMeta[$first->shopId])
-                    @php($selectedMode = (string) old("payment_modes.{$first->shopId}", $meta['defaultPaymentMode']))
-                    <fieldset class="my-4 rounded-xl border border-line bg-tint/40 p-4">
-                        <legend class="px-1 text-sm font-bold text-ink">
-                            Sposób płatności — {{ $first->shopName }}
-                        </legend>
-
-                        @if ($meta['inStock'])
-                            <div class="space-y-2 pt-2">
-                                <label for="payment-online-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3">
-                                    <input
-                                        id="payment-online-{{ $first->shopId }}"
-                                        type="radio"
-                                        name="payment_modes[{{ $first->shopId }}]"
-                                        value="online"
-                                        class="mt-1 shrink-0"
-                                        @checked($selectedMode === 'online')
-                                        required
-                                    >
-                                    <span>
-                                        <strong class="block text-sm text-ink">Płatność online (BLIK, szybki przelew, karta)</strong>
-                                        <span class="block text-sm text-text-2">
-                                            Oferta „Na stanie” — towar jest rezerwowany natychmiast. Masz {{ $checkoutPaymentMinutes }} min na opłacenie online. Odbiór osobisty w sklepie po podaniu 6-cyfrowego kodu odbioru. Bez dodatkowych opłat za wybór metody płatności.
+                    @php($selectedFulfilment = (string) old("fulfilment_methods.{$first->shopId}", 'pickup'))
+                    @php($selectedMode = (string) old("payment_modes.{$first->shopId}", $selectedFulfilment === 'delivery' ? 'online' : $meta['defaultPaymentMode']))
+                    @php($selectedLocalityId = (string) old("delivery_addresses.{$first->shopId}.locality_id", ''))
+                    <div
+                        class="my-4 space-y-4"
+                        data-cart-shop="{{ $first->shopId }}"
+                        data-offers-delivery="{{ ($meta['offersDelivery'] ?? false) ? '1' : '0' }}"
+                        data-location-id="{{ $meta['locationId'] ?? $first->locationId }}"
+                        data-location-lat="{{ $meta['locationLatitude'] ?? '' }}"
+                        data-location-lon="{{ $meta['locationLongitude'] ?? '' }}"
+                        data-delivery-radius="{{ $meta['deliveryRadiusKm'] ?? '' }}"
+                        data-delivery-fee="{{ $meta['effectiveDeliveryFeeGrosze'] ?? 0 }}"
+                        data-localities-url="{{ route('cart.localities') }}"
+                    >
+                        @if (($meta['offersDelivery'] ?? false) && ! $meta['mixed'])
+                            <fieldset class="rounded-xl border border-line bg-tint/40 p-4">
+                                <legend class="px-1 text-sm font-bold text-ink">
+                                    Sposób realizacji — {{ $first->shopName }}
+                                </legend>
+                                <div class="space-y-2 pt-2">
+                                    <label for="fulfilment-pickup-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3">
+                                        <input
+                                            id="fulfilment-pickup-{{ $first->shopId }}"
+                                            type="radio"
+                                            name="fulfilment_methods[{{ $first->shopId }}]"
+                                            value="pickup"
+                                            class="mt-1 shrink-0"
+                                            data-fulfilment-radio
+                                            @checked($selectedFulfilment !== 'delivery')
+                                            required
+                                        >
+                                        <span>
+                                            <strong class="block text-sm text-ink">Odbiór osobisty (0,00 zł)</strong>
+                                            <span class="block text-sm text-text-2">
+                                                {{ $first->locationName }}, {{ $first->locationAddress }}
+                                            </span>
                                         </span>
-                                    </span>
-                                </label>
-                                <p class="mb-0 text-xs text-text-2">
-                                    Oferty „Na stanie” są wiążące i wymagają płatności online. Płatność przy odbiorze w sklepie dotyczy ofert „Do potwierdzenia”.
-                                </p>
-                            </div>
-                        @elseif (! $meta['mixed'])
-                            <div class="space-y-2 pt-2">
-                                @if ($meta['canOnline'])
+                                    </label>
+
+                                    <label for="fulfilment-delivery-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3">
+                                        <input
+                                            id="fulfilment-delivery-{{ $first->shopId }}"
+                                            type="radio"
+                                            name="fulfilment_methods[{{ $first->shopId }}]"
+                                            value="delivery"
+                                            class="mt-1 shrink-0"
+                                            data-fulfilment-radio
+                                            @checked($selectedFulfilment === 'delivery')
+                                            required
+                                        >
+                                        <span>
+                                            <strong class="block text-sm text-ink">
+                                                Dowóz lokalny do {{ $meta['deliveryRadiusKm'] }} km od {{ $meta['locationCity'] }}
+                                                —
+                                                @if ($meta['effectiveDeliveryFeeGrosze'] === 0)
+                                                    darmowy
+                                                @else
+                                                    {{ number_format($meta['effectiveDeliveryFeeGrosze'] / 100, 2, ',', ' ') }} zł
+                                                @endif
+                                            </strong>
+                                            <span class="block text-sm text-text-2">
+                                                @if ($meta['deliveryFeeGrosze'] === 0)
+                                                    Bez opłaty za dowóz.
+                                                @elseif ($meta['effectiveDeliveryFeeGrosze'] === 0 && $meta['deliveryFreeFromGrosze'] !== null)
+                                                    Twoje zamówienie przekracza próg darmowego dowozu ({{ number_format($meta['deliveryFreeFromGrosze'] / 100, 2, ',', ' ') }} zł).
+                                                @else
+                                                    Opłata za dowóz: {{ number_format($meta['deliveryFeeGrosze'] / 100, 2, ',', ' ') }} zł.@if ($meta['deliveryFreeFromGrosze'] !== null) Darmowy dowóz od {{ number_format($meta['deliveryFreeFromGrosze'] / 100, 2, ',', ' ') }} zł.@endif
+                                                @endif
+                                                Dowóz lokalny wymaga płatności online (bez płatności przy odbiorze).
+                                            </span>
+                                        </span>
+                                    </label>
+                                </div>
+
+                                @error("fulfilment_methods.{$first->shopId}")
+                                    <p role="alert" class="mt-2">{{ $message }}</p>
+                                @enderror
+
+                                <div class="mt-4 space-y-3 rounded-lg border border-line bg-white p-4" data-delivery-fields>
+                                    <p class="!mt-0 !mb-1 text-sm font-semibold text-ink">Adres dostawy — {{ $first->shopName }}</p>
+
+                                    <div class="field !m-0">
+                                        <label for="delivery-locality-search-{{ $first->shopId }}">Wyszukaj miejscowość po nazwie</label>
+                                        <input
+                                            id="delivery-locality-search-{{ $first->shopId }}"
+                                            type="search"
+                                            placeholder="Wpisz nazwę miejscowości…"
+                                            autocomplete="off"
+                                            data-locality-search
+                                        >
+                                    </div>
+
+                                    <div class="field !m-0">
+                                        <label for="delivery-locality-{{ $first->shopId }}">Miejscowość dostawy</label>
+                                        <select
+                                            id="delivery-locality-{{ $first->shopId }}"
+                                            name="delivery_addresses[{{ $first->shopId }}][locality_id]"
+                                            class="min-h-11"
+                                            data-locality-select
+                                            @error("delivery_addresses.{$first->shopId}.locality_id") aria-invalid="true" aria-describedby="delivery-locality-error-{{ $first->shopId }}" @enderror
+                                        >
+                                            <option value="">— Wybierz miejscowość z listy —</option>
+                                            @foreach ($deliveryLocalities as $locality)
+                                                <option
+                                                    value="{{ $locality->id }}"
+                                                    data-lat="{{ $locality->latitude }}"
+                                                    data-lon="{{ $locality->longitude }}"
+                                                    data-name="{{ mb_strtolower($locality->name) }}"
+                                                    @selected($selectedLocalityId === (string) $locality->id)
+                                                >{{ $locality->displayLabel() }}</option>
+                                            @endforeach
+                                        </select>
+                                        <p class="mt-1 mb-0 text-sm text-text-2" role="status" aria-live="polite" data-delivery-status></p>
+                                        @error("delivery_addresses.{$first->shopId}.locality_id")
+                                            <p id="delivery-locality-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+
+                                    <div class="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                                        <div class="field !m-0">
+                                            <label for="delivery-street-{{ $first->shopId }}">Ulica i numer budynku/mieszkania</label>
+                                            <input
+                                                id="delivery-street-{{ $first->shopId }}"
+                                                type="text"
+                                                name="delivery_addresses[{{ $first->shopId }}][street]"
+                                                value="{{ old("delivery_addresses.{$first->shopId}.street") }}"
+                                                maxlength="255"
+                                                autocomplete="street-address"
+                                                data-delivery-required
+                                                @error("delivery_addresses.{$first->shopId}.street") aria-invalid="true" aria-describedby="delivery-street-error-{{ $first->shopId }}" @enderror
+                                            >
+                                            @error("delivery_addresses.{$first->shopId}.street")
+                                                <p id="delivery-street-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+
+                                        <div class="field !m-0">
+                                            <label for="delivery-postal-{{ $first->shopId }}">Kod pocztowy</label>
+                                            <input
+                                                id="delivery-postal-{{ $first->shopId }}"
+                                                type="text"
+                                                name="delivery_addresses[{{ $first->shopId }}][postal_code]"
+                                                value="{{ old("delivery_addresses.{$first->shopId}.postal_code") }}"
+                                                placeholder="00-000"
+                                                maxlength="16"
+                                                autocomplete="postal-code"
+                                                data-delivery-required
+                                                @error("delivery_addresses.{$first->shopId}.postal_code") aria-invalid="true" aria-describedby="delivery-postal-error-{{ $first->shopId }}" @enderror
+                                            >
+                                            @error("delivery_addresses.{$first->shopId}.postal_code")
+                                                <p id="delivery-postal-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+                                    </div>
+                                </div>
+                            </fieldset>
+                        @endif
+
+                        <fieldset class="rounded-xl border border-line bg-tint/40 p-4">
+                            <legend class="px-1 text-sm font-bold text-ink">
+                                Sposób płatności — {{ $first->shopName }}
+                            </legend>
+
+                            @if ($meta['inStock'])
+                                <div class="space-y-2 pt-2">
                                     <label for="payment-online-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3">
                                         <input
                                             id="payment-online-{{ $first->shopId }}"
@@ -173,36 +320,76 @@
                                             name="payment_modes[{{ $first->shopId }}]"
                                             value="online"
                                             class="mt-1 shrink-0"
+                                            data-payment-online
                                             @checked($selectedMode === 'online')
                                             required
                                         >
                                         <span>
                                             <strong class="block text-sm text-ink">Płatność online (BLIK, szybki przelew, karta)</strong>
-                                            <span class="block text-sm text-text-2">Zapłacisz online po potwierdzeniu dostępności towaru przez sklep. Odbiór osobisty w sklepie.</span>
+                                            <span class="block text-sm text-text-2">
+                                                Oferta „Na stanie” — towar jest rezerwowany natychmiast. Masz {{ $checkoutPaymentMinutes }} min na opłacenie online. Bez dodatkowych opłat za wybór metody płatności.
+                                            </span>
                                         </span>
                                     </label>
-                                @endif
-                                @if ($meta['canAtPickup'])
-                                    <label for="payment-pickup-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3">
-                                        <input
-                                            id="payment-pickup-{{ $first->shopId }}"
-                                            type="radio"
-                                            name="payment_modes[{{ $first->shopId }}]"
-                                            value="at_pickup"
-                                            class="mt-1 shrink-0"
-                                            @checked($selectedMode === 'at_pickup')
-                                            required
-                                        >
-                                        <span>
-                                            <strong class="block text-sm text-ink">Płatność w sklepie przy odbiorze (gotówką lub kartą)</strong>
-                                            <span class="block text-sm text-text-2">Płacisz bezpośrednio przy ladzie po potwierdzeniu dostępności przez sklep.</span>
-                                        </span>
-                                    </label>
-                                @endif
-                            </div>
-                        @endif
-                    </fieldset>
+                                    <p class="mb-0 text-xs text-text-2">
+                                        Oferty „Na stanie” są wiążące i wymagają płatności online. Płatność przy odbiorze w sklepie dotyczy ofert „Do potwierdzenia” z odbiorem osobistym.
+                                    </p>
+                                </div>
+                            @elseif (! $meta['mixed'])
+                                <div class="space-y-2 pt-2">
+                                    @if ($meta['canOnline'] || ($meta['offersDelivery'] ?? false))
+                                        <label for="payment-online-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3" @if (! $meta['canOnline'] && ($meta['offersDelivery'] ?? false)) data-delivery-only-payment @endif>
+                                            <input
+                                                id="payment-online-{{ $first->shopId }}"
+                                                type="radio"
+                                                name="payment_modes[{{ $first->shopId }}]"
+                                                value="online"
+                                                class="mt-1 shrink-0"
+                                                data-payment-online
+                                                @checked($selectedMode === 'online')
+                                                required
+                                            >
+                                            <span>
+                                                <strong class="block text-sm text-ink">Płatność online (BLIK, szybki przelew, karta)</strong>
+                                                <span class="block text-sm text-text-2">
+                                                    @if (! $meta['canOnline'] && ($meta['offersDelivery'] ?? false))
+                                                        Wymagana przy wyborze dowozu lokalnego (po potwierdzeniu dostępności przez sklep).
+                                                    @else
+                                                        Zapłacisz online po potwierdzeniu dostępności towaru przez sklep.
+                                                    @endif
+                                                </span>
+                                            </span>
+                                        </label>
+                                    @endif
+                                    @if ($meta['canAtPickup'])
+                                        <label for="payment-pickup-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3" data-pickup-only-payment>
+                                            <input
+                                                id="payment-pickup-{{ $first->shopId }}"
+                                                type="radio"
+                                                name="payment_modes[{{ $first->shopId }}]"
+                                                value="at_pickup"
+                                                class="mt-1 shrink-0"
+                                                data-payment-pickup
+                                                @checked($selectedMode === 'at_pickup')
+                                                required
+                                            >
+                                            <span>
+                                                <strong class="block text-sm text-ink">Płatność w sklepie przy odbiorze (gotówką lub kartą)</strong>
+                                                <span class="block text-sm text-text-2">Płacisz bezpośrednio przy ladzie po potwierdzeniu dostępności przez sklep (wyłącznie przy odbiorze osobistym).</span>
+                                            </span>
+                                        </label>
+                                    @endif
+                                </div>
+                            @endif
+                        </fieldset>
+                    </div>
                 @endforeach
+
+                @if ($anyOffersDelivery ?? false)
+                    <p class="my-4 text-base font-semibold text-ink" role="status" aria-live="polite" data-checkout-total data-base-total="{{ $total }}">
+                        Łącznie z wybranym dowozem: {{ number_format($total / 100, 2, ',', ' ') }} zł
+                    </p>
+                @endif
 
                 <div class="field">
                     <label for="phone">Telefon kontaktowy</label>

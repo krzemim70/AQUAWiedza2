@@ -102,6 +102,7 @@ enum SettingKey: string
     case ShopTermsNoticeDays = 'shops.terms.min_notice_days';
     case ShopInStockPolicy = 'shops.in_stock.policy';
     case ShopDpaTerms = 'shops.dpa.terms';
+    case ShopLocalDelivery = 'shops.local_delivery';
 
     public function default(): mixed
     {
@@ -607,6 +608,19 @@ TEXT,
                     'body' => ['required', 'string', 'min:20'],
                 ]),
                 'Umowa powierzenia RODO (moduł Sklep i Magazyn): wersja, tytuł, podsumowanie i treść', $shops,
+            ],
+            self::ShopLocalDelivery => [
+                [
+                    'max_radius_km' => 100,
+                    'max_fee_grosze' => 50000,
+                    'max_free_from_grosze' => 1000000,
+                ],
+                self::obj([
+                    'max_radius_km' => self::int(1, 500),
+                    'max_fee_grosze' => self::int(0, 100000000),
+                    'max_free_from_grosze' => self::int(1, 100000000),
+                ]),
+                'Dowóz lokalny placówek: maks. promień (km), maks. opłata i maks. próg darmowego dowozu (grosze)', $shops,
             ],
         };
     }

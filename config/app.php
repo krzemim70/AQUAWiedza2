@@ -69,6 +69,7 @@ return [
 
     'dev_admin_email' => env('DEV_ADMIN_EMAIL'),
     'dev_admin_password' => env('DEV_ADMIN_PASSWORD'),
+    'dev_test_password' => env('DEV_TEST_PASSWORD') ?: env('DEV_ADMIN_PASSWORD'),
 
     'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'Europe/Warsaw'),
 

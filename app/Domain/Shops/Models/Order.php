@@ -21,8 +21,10 @@ use Illuminate\Support\Carbon;
  * @property OrderState $state
  * @property PaymentMode $payment_mode
  * @property FulfilmentMode $fulfilment_mode
+ * @property FulfilmentMethod $fulfilment_method
  * @property int $version
  * @property int $total_grosze
+ * @property int $delivery_fee_grosze
  * @property int $commission_bps
  * @property int $commission_grosze
  * @property int $paid_grosze
@@ -66,6 +68,8 @@ class Order extends Model
     protected $attributes = [
         'payment_mode' => 'at_pickup',
         'fulfilment_mode' => 'to_confirm',
+        'fulfilment_method' => 'pickup',
+        'delivery_fee_grosze' => 0,
         'commission_bps' => 0,
         'commission_grosze' => 0,
         'paid_grosze' => 0,
@@ -86,6 +90,8 @@ class Order extends Model
             'pseudonymized_at' => 'datetime',
             'payment_mode' => PaymentMode::class,
             'fulfilment_mode' => FulfilmentMode::class,
+            'fulfilment_method' => FulfilmentMethod::class,
+            'delivery_fee_grosze' => 'integer',
             'decision_due_at' => 'datetime',
             'customer_due_at' => 'datetime',
             'payment_due_at' => 'datetime',
@@ -107,6 +113,11 @@ class Order extends Model
     public function isInStock(): bool
     {
         return $this->fulfilment_mode === FulfilmentMode::InStock;
+    }
+
+    public function isDelivery(): bool
+    {
+        return $this->fulfilment_method === FulfilmentMethod::Delivery;
     }
 
     /** Kontakt znika po terminie także wtedy, gdy zadanie pseudonimizacji jeszcze się nie wykonało. */
