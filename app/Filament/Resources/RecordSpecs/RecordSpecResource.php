@@ -278,8 +278,8 @@ class RecordSpecResource extends Resource
                                 ->label('Stan')
                                 ->badge()
                                 ->state(fn (?RecordSpec $record): string => $record?->status->label() ?? RecordSpecStatus::Draft->label())
-                                ->color(fn (?RecordSpec $record): string => StatusBadges::color($record?->status ?? RecordSpecStatus::Draft))
-                                ->icon(fn (?RecordSpec $record): ?Heroicon => StatusBadges::icon($record?->status ?? RecordSpecStatus::Draft)),
+                                ->color(fn (?RecordSpec $record): string => StatusBadges::color($record->status ?? RecordSpecStatus::Draft))
+                                ->icon(fn (?RecordSpec $record): ?Heroicon => StatusBadges::icon($record->status ?? RecordSpecStatus::Draft)),
                             TextEntry::make('verified_info')
                                 ->label('Weryfikacja')
                                 ->state(fn (?RecordSpec $record): string => $record?->verified_at !== null
