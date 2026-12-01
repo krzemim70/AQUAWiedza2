@@ -941,5 +941,7 @@
     aspect-ratio: auto;
 }
 
-.creator-stage-ready [data-x] .creator-card-media { position: static; width: 7rem; transform: none; pointer-events: auto; }
-.creator-stage-ready [data-x] .creator-card-media img { transform: none; filter: none; }
+.creator-stage-ready [data-x]:not([data-area="fish"]):not([data-area="fauna"]) .creator-card-media { position: static; width: 7rem; transform: none; pointer-events: auto; }
+.creator-stage-ready [data-x]:not([data-area="fish"]):not([data-area="fauna"]) .creator-card-media img { transform: none; filter: none; }
+
+.creator-stage-viewport canvas { touch-action: none; }

@@ -57,6 +57,9 @@
                                 <span x-show="bundle.assets[object.catalogId].glb.attributionRequired" x-text="[bundle.assets[object.catalogId].glb.author, bundle.assets[object.catalogId].glb.source, bundle.assets[object.catalogId].glb.licence].filter(Boolean).join(' / ')"></span>
                             </p>
                         </template>
+                        <template x-if="object.area === 'flora' && bundle?.assets?.[object.catalogId]?.alpha?.attributionRequired">
+                            <p class="text-sm" x-text="[bundle.assets[object.catalogId].alpha.author, bundle.assets[object.catalogId].alpha.source, bundle.assets[object.catalogId].alpha.licence].filter(Boolean).join(' / ')"></p>
+                        </template>
                         <button type="button" class="creator-pill min-h-11" :aria-pressed="selectedId === object.instanceId"
                             @click="selectedId = object.instanceId; anchorStatus = ''; $nextTick(() => $refs.anchorEditor?.querySelector('input')?.focus())"
                             x-text="anchorLabel(object, index)"></button>

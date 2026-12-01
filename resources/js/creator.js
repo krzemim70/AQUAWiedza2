@@ -561,6 +561,8 @@ export function aquariumCreator(config = {}) {
                 this.clearConfirmOpen = false;
                 return;
             }
+            this.historyPast = [];
+            this.historyFuture = [];
             removeStoredDraft(this.openedPlanId, this.storedDraftSnapshot);
             this.storedDraftSnapshot = null;
             this.unsupportedStoredLayout = false;
@@ -725,6 +727,7 @@ export function aquariumCreator(config = {}) {
             if (!from.length) return;
             to.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
             const state = JSON.parse(from.pop());
+            if (JSON.stringify(this.items) !== JSON.stringify(state.items) && this.offersResult !== null) this.offersStale = true;
             this.items = state.items;
             this.sceneLayout = state.scene;
             this.recompute();
@@ -1515,6 +1518,7 @@ export function registerCreatorComponent() {
                 this.scene.objects = this.scene.objects.filter(entry => entry.instanceId !== object.instanceId);
                 const item = this.items.find(entry => entry.area === object.area && entry.id === object.catalogId);
                 if (item && --item.qty === 0) this.items = this.items.filter(entry => entry !== item);
+                if (item && this.offersResult !== null) this.offersStale = true;
                 this.selectedId = '';
                 this.recompute();
                 this.persistNow();
@@ -1533,7 +1537,15 @@ export function registerCreatorComponent() {
                     stage = mount(this.$refs.viewport, () => {
                         this.ready = false;
                         this.failed = true;
-                    }, (id, status) => { this.assetStates = { ...this.assetStates, [id]: status }; });
+                    }, (id, status) => { this.assetStates = { ...this.assetStates, [id]: status }; }, (id, x, z, start) => {
+                        this.selectedId = id;
+                        const anchor = this.selectedAnchor;
+                        if (!anchor || x == null) return;
+                        if (start) this.rememberEdit();
+                        anchor.x = x;
+                        anchor.z = z;
+                        this.persistNow();
+                    });
                     this.ready = true;
                 } catch {
                     this.failed = true;

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { insideFloor } from '../scene-layout.js';
 import { cardPosition, dimensions } from './layout.js';
 
 export const stageCardRows = root => root.querySelectorAll('li[data-stage-card]');
 
-export function mount(viewport, onFailure, onAsset = () => {}) {
+export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     viewport.append(renderer.domElement);
@@ -27,40 +29,122 @@ export function mount(viewport, onFailure, onAsset = () => {}) {
     const objects3d = new THREE.Group();
     scene.add(objects3d);
     const loader = new GLTFLoader();
-    let objectSignature = '';
-    let generation = 0;
+    const ktx = new KTX2Loader().setTranscoderPath('/creator-basis/').detectSupport(renderer);
+    const entries = new Map();
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let drag = null;
+
+    function release(mesh) {
+        const geometries = new Set(), materials = new Set(), textures = new Set();
+        mesh.traverse(child => {
+            if (child.geometry) geometries.add(child.geometry);
+            for (const material of (Array.isArray(child.material) ? child.material : [child.material])) {
+                if (!material) continue;
+                materials.add(material);
+                for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+            }
+        });
+        geometries.forEach(value => value.dispose());
+        materials.forEach(value => value.dispose());
+        textures.forEach(value => value.dispose());
+    }
 
     function updateObjects(objects, assets, size) {
-        const signature = JSON.stringify([objects, assets, size]);
-        if (signature === objectSignature) return;
-        objectSignature = signature;
-        const current = ++generation;
-        objects3d.clear();
+        const ids = new Set(objects.map(object => object.instanceId));
+        for (const [id, entry] of entries) {
+            const object = objects.find(item => item.instanceId === id);
+            const asset = object && (object.area === 'decorations' ? assets[object.catalogId]?.glb : object.area === 'flora' ? assets[object.catalogId]?.alpha : null);
+            if (!ids.has(id) || entry.key !== JSON.stringify([asset, size])) {
+                entries.delete(id);
+                if (entry.group) { objects3d.remove(entry.group); release(entry.group); }
+            }
+        }
         for (const object of objects) {
-            const asset = object.area === 'decorations' ? assets[object.catalogId]?.glb : object.area === 'flora' ? assets[object.catalogId]?.alpha : null;
-            if (!asset?.url) { onAsset(object.instanceId, 'missing'); continue; }
-            const add = mesh => {
-                if (disposed || generation !== current) return;
-                const bounds = new THREE.Box3().setFromObject(mesh);
-                const extent = bounds.getSize(new THREE.Vector3());
-                const longest = Math.max(extent.x, extent.y, extent.z);
-                if (!longest) return;
-                const scale = size.measured && asset.scaleCm ? asset.scaleCm / Math.max(size.width, size.height, size.depth) / longest : 0.2 / longest;
-                mesh.scale.setScalar(scale);
-                const center = bounds.getCenter(new THREE.Vector3()).multiplyScalar(scale);
-                mesh.position.set((object.x - 0.5) * tank.scale.x - center.x, -0.43 * tank.scale.y - bounds.min.y * scale, (0.5 - object.z) * tank.scale.z - center.z);
-                mesh.rotation.y = -THREE.MathUtils.degToRad(object.rotationDeg);
-                objects3d.add(mesh);
-                onAsset(object.instanceId, 'ready');
-                schedule();
-            };
-            if (object.area === 'decorations') loader.load(asset.url, gltf => add(gltf.scene), undefined, () => onAsset(object.instanceId, 'failed'));
-            else if (asset.url.split('?')[0].endsWith('.webp')) new THREE.TextureLoader().load(asset.url, texture => {
-                texture.colorSpace = THREE.SRGBColorSpace;
-                add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide })));
-            }, undefined, () => onAsset(object.instanceId, 'failed'));
+            if (!['decorations', 'flora'].includes(object.area)) continue;
+            const asset = object.area === 'decorations' ? assets[object.catalogId]?.glb : assets[object.catalogId]?.alpha;
+            const key = JSON.stringify([asset, size]);
+            let entry = entries.get(object.instanceId);
+            if (!entry) {
+                entry = { key, object };
+                entries.set(object.instanceId, entry);
+                if (!asset?.url) { onAsset(object.instanceId, 'missing'); continue; }
+                const add = mesh => {
+                    if (disposed || entries.get(object.instanceId) !== entry) { release(mesh); return; }
+                    const bounds = new THREE.Box3().setFromObject(mesh);
+                    const extent = bounds.getSize(new THREE.Vector3());
+                    const longest = Math.max(extent.x, extent.y, extent.z);
+                    if (!longest) { release(mesh); onAsset(object.instanceId, 'failed'); return; }
+                    const scale = size.measured && asset.scaleCm ? asset.scaleCm / Math.max(size.width, size.height, size.depth) / longest : 0.2 / longest;
+                    const center = bounds.getCenter(new THREE.Vector3());
+                    mesh.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
+                    const scaled = new THREE.Group();
+                    scaled.add(mesh);
+                    scaled.scale.setScalar(scale);
+                    entry.group = new THREE.Group();
+                    entry.group.userData.instanceId = object.instanceId;
+                    entry.group.add(scaled);
+                    objects3d.add(entry.group);
+                    transform(entry);
+                    onAsset(object.instanceId, 'ready');
+                    schedule();
+                };
+                const fail = () => { if (!disposed && entries.get(object.instanceId) === entry) onAsset(object.instanceId, 'failed'); };
+                if (object.area === 'decorations') loader.load(asset.url, gltf => add(gltf.scene), undefined, fail);
+                else {
+                    const textureLoader = /\.ktx2(?:\?|$)/i.test(asset.url) ? ktx : new THREE.TextureLoader();
+                    textureLoader.load(asset.url, texture => {
+                        texture.colorSpace = THREE.SRGBColorSpace;
+                        const image = texture.image;
+                        const width = image?.width || 1, height = image?.height || 1;
+                        add(new THREE.Mesh(new THREE.PlaneGeometry(width / height, 1), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide })));
+                    }, undefined, fail);
+                }
+            }
+            entry.object = object;
+            transform(entry);
         }
     }
+    function transform(entry) {
+        if (!entry.group) return;
+        const object = entry.object;
+        entry.group.position.set((object.x - 0.5) * tank.scale.x, -0.43 * tank.scale.y, (0.5 - object.z) * tank.scale.z);
+        entry.group.rotation.y = -THREE.MathUtils.degToRad(object.rotationDeg);
+    }
+    function ray(event) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
+        raycaster.setFromCamera(pointer, camera);
+    }
+    function down(event) {
+        ray(event);
+        const hit = raycaster.intersectObjects(objects3d.children, true)[0];
+        if (!hit) return;
+        let node = hit.object;
+        while (node.parent && node.parent !== objects3d) node = node.parent;
+        drag = { id: node.userData.instanceId, moved: false };
+        renderer.domElement.setPointerCapture(event.pointerId);
+        onMove(drag.id, null, null, false);
+    }
+    function move(event) {
+        if (!drag) return;
+        ray(event);
+        floor.constant = 0.43 * tank.scale.y;
+        const point = raycaster.ray.intersectPlane(floor, new THREE.Vector3());
+        if (!point) return;
+        const x = point.x / tank.scale.x + 0.5, z = 0.5 - point.z / tank.scale.z;
+        if (!insideFloor(x, z, cylinder ? 'cylinder' : 'cuboid')) return;
+        const entry = entries.get(drag.id);
+        if (!entry || (entry.object.x === x && entry.object.z === z)) return;
+        onMove(drag.id, x, z, !drag.moved);
+        drag.moved = true;
+    }
+    function up() { drag = null; }
+    renderer.domElement.addEventListener('pointerdown', down);
+    renderer.domElement.addEventListener('pointermove', move);
+    renderer.domElement.addEventListener('pointerup', up);
+    renderer.domElement.addEventListener('pointercancel', up);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const point = new THREE.Vector3();
     let cylinder;
@@ -179,8 +263,14 @@ export function mount(viewport, onFailure, onAsset = () => {}) {
         document.removeEventListener('visibilitychange', visibilityChanged);
         renderer.domElement.removeEventListener('webglcontextlost', lost);
         clearTank();
-        generation++;
+        for (const entry of entries.values()) if (entry.group) release(entry.group);
+        entries.clear();
         objects3d.clear();
+        ktx.dispose();
+        renderer.domElement.removeEventListener('pointerdown', down);
+        renderer.domElement.removeEventListener('pointermove', move);
+        renderer.domElement.removeEventListener('pointerup', up);
+        renderer.domElement.removeEventListener('pointercancel', up);
         sand.map?.dispose();
         for (const material of [sand, water, glass, rim]) material.dispose();
         renderer.dispose();
