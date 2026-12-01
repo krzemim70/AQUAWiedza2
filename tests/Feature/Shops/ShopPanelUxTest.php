@@ -284,7 +284,9 @@ it('provides tabs, action group, toggleable columns, summarizers, 2/3+1/3 view a
         ->assertCanNotSeeTableRecords([$newA, $readyA, $pickedA]);
 
     // Układ 2/3 + 1/3 w ViewOrder i izolacja tenanta
-    $schema = OrderResource::infolist(Schema::make());
+    /** @var ViewOrder $viewOrder */
+    $viewOrder = Livewire::test(ViewOrder::class, ['record' => $newA->getKey()])->instance();
+    $schema = OrderResource::infolist(Schema::make($viewOrder));
     /** @var Grid $rootGrid */
     $rootGrid = $schema->getComponents()[0];
     expect($rootGrid->getColumns())->toMatchArray(['default' => 1, 'lg' => 3]);
