@@ -259,7 +259,7 @@ class CounterSalePage extends Page
         $this->submitError = null;
 
         if (! Support::canWriteBackoffice()) {
-            $this->submitError = Support::backofficeDecision(true)?->message ?? 'Brak prawa zapisu w module magazynu.';
+            $this->submitError = Support::backofficeDecision(true)->message ?? 'Brak prawa zapisu w module magazynu.';
 
             return;
         }
@@ -389,7 +389,7 @@ class CounterSalePage extends Page
             'ptuSummary' => $ptuSummary,
             'totalGross' => $totalGross,
             'paymentMethods' => CounterSalePaymentMethod::cases(),
-            'canWrite' => $writeDecision?->allowed ?? false,
+            'canWrite' => $writeDecision->allowed ?? false,
             'writeDecision' => $writeDecision,
             'lastSaleUrl' => $this->lastSaleId !== null ? CounterSaleResource::getUrl('view', ['record' => $this->lastSaleId], tenant: $shop) : null,
             'dpaUrl' => ShopDpa::getUrl(tenant: $shop),

@@ -30,12 +30,12 @@ final class Support
 
     public static function canReadBackoffice(): bool
     {
-        return self::backofficeDecision(false)?->allowed ?? false;
+        return self::backofficeDecision(false)->allowed ?? false;
     }
 
     public static function canWriteBackoffice(): bool
     {
-        return self::backofficeDecision(true)?->allowed ?? false;
+        return self::backofficeDecision(true)->allowed ?? false;
     }
 
     public static function backofficeDecision(bool $write = true): ?AccessDecision

@@ -81,7 +81,7 @@ class ExpiringBatchesWidget extends TableWidget
                             ->minValue(0.01)
                             ->step(0.01)
                             ->required()
-                            ->helperText('Cena regularna: '.Support::money($record->stockItem->offer?->price_grosze ?? 0).' · okres odniesienia '.app(Settings::class)->get(SettingKey::ShopPromo)['lookback_days'].' dni.'),
+                            ->helperText('Cena regularna: '.Support::money($record->stockItem->offer->price_grosze ?? 0).' · okres odniesienia '.app(Settings::class)->get(SettingKey::ShopPromo)['lookback_days'].' dni.'),
                         DateTimePicker::make('promo_from')
                             ->label('Od')
                             ->default(now())

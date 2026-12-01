@@ -136,8 +136,8 @@ class ShopBackofficePrintController
         return view('shops.loss-protocol-print', [
             'shop' => $shop,
             'protocolNo' => $protocolNo,
-            'location' => $first?->location,
-            'generatedAt' => $first?->protocol_generated_at ?? $first?->occurred_at,
+            'location' => $first->location,
+            'generatedAt' => $first->protocol_generated_at ?? $first->occurred_at,
             'losses' => $losses,
             'totalQty' => (int) $losses->sum('qty'),
             'totalNetGrosze' => (int) $losses->sum('total_cost_net_grosze'),

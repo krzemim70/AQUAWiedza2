@@ -91,8 +91,9 @@ class VoidCounterSale
             $batchIds = [];
             foreach ($saleItems as $saleItem) {
                 foreach ($saleItem->batch_allocations ?? [] as $alloc) {
-                    if (isset($alloc['batch_id']) && is_int($alloc['batch_id'])) {
-                        $batchIds[] = $alloc['batch_id'];
+                    $batchId = $alloc['batch_id'] ?? null;
+                    if ($batchId !== null) {
+                        $batchIds[] = $batchId;
                     }
                 }
             }
@@ -144,7 +145,7 @@ class VoidCounterSale
             foreach ($saleItems as $saleItem) {
                 foreach ($saleItem->batch_allocations ?? [] as $alloc) {
                     $batchId = $alloc['batch_id'] ?? null;
-                    $allocQty = (int) ($alloc['qty'] ?? 0);
+                    $allocQty = $alloc['qty'];
                     if ($batchId === null || $allocQty <= 0) {
                         continue;
                     }
