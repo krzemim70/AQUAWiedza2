@@ -3,6 +3,9 @@
 use App\Domain\Advisor\Actions\ExportCreatorBundle;
 use App\Domain\Advisor\CreatorBundle;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
+use App\Domain\KnowledgeBase\Actions\ReviewSimulationFact;
+use App\Domain\KnowledgeBase\Actions\SaveSimulationFact;
+use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\Settings\ChangeSetting;
@@ -149,6 +152,47 @@ it('refreshes settings under the publication lock before rebuilding with a stale
     expect($readerSettings->get(SettingKey::CreatorSimulation))->toBeTrue()
         ->and($reader->rebuild()['version'])->toBe('empty')
         ->and($reader->contents('empty-simulation'))->toBeNull();
+});
+
+it('redirects when a fact is withdrawn after reading the bundle with simulation still enabled', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $admin = User::factory()->create(['is_admin' => true]);
+    $review = app(ReviewSimulationFact::class);
+    $fact = app(SaveSimulationFact::class)->handle($admin, [
+        'batch_id' => app(Catalog::class)->activeBatchId(),
+        'feature' => 'maturation',
+        'period' => 'threeMonths',
+        'stage' => 'Etap pomiarowy',
+        'conditions' => '{"ammonia_mg_l":0,"nitrite_mg_l":0}',
+        'initial' => '{"stage":"start"}',
+        'source_ref' => 'Publikacja testowa',
+        'evidence_quote' => 'Cytat potwierdzający etap pomiarowy.',
+    ]);
+    $fact = $review->handle($admin, $fact, true, $fact->revision);
+
+    $publisher = app(CreatorBundle::class);
+    $old = $publisher->ensureBuilt();
+
+    $reader = Mockery::mock(CreatorBundle::class, [app(ExportCreatorBundle::class), app(Settings::class)])->makePartial();
+    $reader->shouldReceive('contents')->once()->with($old['version'])
+        ->andReturnUsing(function () use ($review, $admin, $fact, $publisher, $old): ?string {
+            $contents = $publisher->contents($old['version']);
+            expect($contents)->toContain('Cytat potwierdzający etap pomiarowy.');
+            $review->handle($admin, $fact, false, $fact->revision);
+
+            return $contents;
+        });
+    app()->instance(CreatorBundle::class, $reader);
+
+    $response = $this->get($old['url']);
+    $newVersion = $publisher->currentVersion();
+    expect($newVersion)->not->toBe($old['version']);
+    $newUrl = route('creator.bundle', ['version' => $newVersion]);
+    $response->assertRedirect($newUrl)->assertHeader('Cache-Control', 'no-store, private');
+
+    app()->instance(CreatorBundle::class, $publisher);
+    $this->get($newUrl)->assertOk()->assertJsonPath('simulationFacts', []);
 });
 
 it('updates content signature and includes thumbnail when a photo is verified', function () {

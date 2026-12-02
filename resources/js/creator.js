@@ -1,6 +1,6 @@
 import { dimensions, plantHeightScale, swimmingZone } from './creator/stage3d/layout.js';
 import { insideFloor, reconcileScene, sceneGeometry, sceneTank, unsupportedScene } from './creator/scene-layout.js';
-import { periodLabels, simulationConstraints, simulationFields, simulationReason, simulationValue } from './creator/simulation.js';
+import { ambiguousSimulationConditions, periodLabels, simulationConstraints, simulationFields, simulationReason, simulationValue } from './creator/simulation.js';
 import {
     calculateVolume,
     checkCompatibility,
@@ -1027,18 +1027,22 @@ export function aquariumCreator(config = {}) {
         simulationStatus: '',
         simulationValue,
         simulationConstraints,
+        get batchSimulationFacts() {
+            return (this.bundle?.simulationFacts ?? []).filter(fact => fact.batchId === this.bundle.batchId);
+        },
         get activeSimulationFacts() {
             const subjects = new Set(['tank', ...this.items.filter(item => item.qty > 0).map(item => item.area + ':' + item.id)]);
-            return (this.bundle?.simulationFacts ?? []).filter(fact =>
-                fact.batchId === this.bundle.batchId && fact.period === this.scene?.period && subjects.has(fact.subject));
+            return this.batchSimulationFacts.filter(fact => fact.period === this.scene?.period && subjects.has(fact.subject));
         },
         get simulationFields() {
-            return simulationFields(this.activeSimulationFacts);
+            return simulationFields(this.activeSimulationFacts, ambiguousSimulationConditions(this.batchSimulationFacts));
         },
         updateSimulation() {
             const facts = this.activeSimulationFacts;
+            const conditions = { ...this.simulationConditions };
+            for (const key of ambiguousSimulationConditions(this.batchSimulationFacts)) delete conditions[key];
             const plan = { batchId: this.bundle?.batchId, items: this.items, initial: this.simulationInitial,
-                conditions: this.simulationConditions, observations: this.simulationObservations, scene_layout: this.scene };
+                conditions, observations: this.simulationObservations, scene_layout: this.scene };
             const byId = new Map(facts.map(fact => [fact.id, fact]));
             const byFeature = new Map();
             for (const fact of facts) {

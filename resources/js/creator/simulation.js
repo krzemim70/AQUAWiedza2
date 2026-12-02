@@ -12,10 +12,25 @@ function conditionGroup(fact, key) {
     return fact.feature === 'maturation' && ['ammonia_mg_l', 'nitrite_mg_l'].includes(key) ? 'observations' : 'conditions';
 }
 
-export function simulationFields(facts) {
+export function ambiguousSimulationConditions(facts) {
+    const labels = new Map();
+    const ambiguous = new Set();
+    for (const fact of facts) {
+        for (const key of Object.keys(fact.conditions)) {
+            if (conditionGroup(fact, key) !== 'conditions') continue;
+            const label = fieldLabel(key, fact.labels ?? {});
+            if (labels.has(key) && labels.get(key) !== label) ambiguous.add(key);
+            labels.set(key, label);
+        }
+    }
+    return ambiguous;
+}
+
+export function simulationFields(facts, ambiguousConditions) {
     const groups = new Map();
     for (const fact of facts) {
         const add = (group, key, constraint) => {
+            if (group === 'conditions' && ambiguousConditions.has(key)) return;
             const type = typeof constraint === 'object' ? 'number' : typeof constraint;
             const label = fieldLabel(key, fact.labels ?? {});
             const id = key + ':' + type + ':' + label;

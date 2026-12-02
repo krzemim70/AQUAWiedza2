@@ -181,8 +181,9 @@ test('brak potwierdzenia po wyłączeniu aranżacji zachowuje przesunięcie pod 
     assert.equal(refreshed.sceneLayout.objects[0].x, 0.3);
 });
 
-test('logowanie i rejestracja wymagają zapisu szkicu z bieżącej karty', async () => {
+test('logowanie, rejestracja i zgody wymagają zapisu szkicu z bieżącej karty', async () => {
     const config = { shopping: true, shoppingLoginUrl: '/zaloguj', shoppingRegisterUrl: '/rejestracja' };
+    const saveDestinations = ['/kreator-akwarium/zaloguj', '/kreator-akwarium/zaloguj?cel=rejestracja', '/kreator-akwarium/zaloguj'];
     storage.set(key, JSON.stringify(oldDraft));
     const first = await open(config);
     const second = await open(config);
@@ -196,12 +197,13 @@ test('logowanie i rejestracja wymagają zapisu szkicu z bieżącej karty', async
     assert.equal(second.persistNow(), true);
     const newerDraft = storage.get(key);
     first.items[0].qty = 3;
-    for (const url of [config.shoppingLoginUrl, config.shoppingRegisterUrl]) {
+    const authDestinations = [config.shoppingLoginUrl, config.shoppingRegisterUrl, ...saveDestinations];
+    for (const url of authDestinations) {
         first.continueToAuth(url);
         assert.match(first.authDraftError, /Szkic zmienił się w innej karcie/);
         assert.equal(storage.get(key), newerDraft);
     }
-    assert.equal(focusCount, 2);
+    assert.equal(focusCount, authDestinations.length);
     assert.deepEqual(destinations, []);
 
     const setItem = window.localStorage.setItem;
@@ -212,10 +214,16 @@ test('logowanie i rejestracja wymagają zapisu szkicu z bieżącej karty', async
     assert.deepEqual(destinations, []);
     window.localStorage.setItem = setItem;
 
-    second.continueToAuth(config.shoppingRegisterUrl);
-    assert.equal(second.authDraftError, null);
-    assert.deepEqual(destinations, ['/rejestracja']);
-    assert.equal(JSON.parse(storage.get(key)).items[0].qty, 6);
+    window.location.assign = url => {
+        assert.equal(JSON.parse(storage.get(key)).items[0].qty, second.items[0].qty);
+        destinations.push(url);
+    };
+    for (const [index, url] of authDestinations.entries()) {
+        second.items[0].qty = index + 7;
+        second.continueToAuth(url);
+        assert.equal(second.authDraftError, null);
+    }
+    assert.deepEqual(destinations, authDestinations);
 });
 
 test('wyłączenie rozszerzenia zachowuje układ w szkicu i pomija go w żądaniu zapisu', async () => {
@@ -777,4 +785,37 @@ test('wspólny klucz ma etykietę podmiotu w formularzu i etykietę faktu w dowo
     assert.deepEqual(evidence.map(fact => creator.simulationConstraints(fact.initial, fact.labels)), [
         'Wysokość = 5', 'Szerokość = 5',
     ]);
+});
+
+test('warunek o dwóch znaczeniach nie korzysta ze wspólnej wartości', async () => {
+    const creator = await open({ simulation: true });
+    creator.items = ['FL0001', 'FL0002'].map(id => ({ area: 'flora', id, qty: 1 }));
+    creator.syncScene();
+    creator.scene.period = 'threeMonths';
+    const fact = { batchId: 7, period: 'threeMonths', feature: 'zone', value: 'tło', initial: {},
+        conditions: { size: 5 }, source: 'Źródło testowe', quote: 'Cytat testowy' };
+    creator.bundle = { batchId: 7, simulationFacts: [
+        { ...fact, id: 1, subject: 'flora:FL0001', labels: { size: 'Wysokość' } },
+    ] };
+    const [height] = creator.simulationFields[0].fields;
+    creator.simulationInput(height, '5');
+    creator.updateSimulation();
+    assert.equal(creator.simulationResults['flora:FL0001'].zone, 'tło');
+
+    creator.bundle.simulationFacts.push(
+        { ...fact, id: 2, subject: 'flora:FL0002', labels: { size: 'Szerokość' } },
+    );
+    creator.updateSimulation();
+    assert.deepEqual(creator.simulationFields, []);
+    assert.deepEqual(creator.simulationRows.filter(row => row.feature === 'zone').map(row => [row.value, row.explanation]), [
+        [null, 'Warunki lub pomiary — brak pasujących danych (Wysokość)'],
+        [null, 'Warunki lub pomiary — brak pasujących danych (Szerokość)'],
+    ]);
+
+    creator.bundle.simulationFacts[1].period = 'year';
+    creator.updateSimulation();
+    assert.equal(creator.simulationResults['flora:FL0001'].zone, null);
+    creator.scene.period = 'year';
+    creator.updateSimulation();
+    assert.equal(creator.simulationResults['flora:FL0002'].zone, null);
 });

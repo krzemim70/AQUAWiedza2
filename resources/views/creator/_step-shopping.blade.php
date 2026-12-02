@@ -422,8 +422,8 @@
                     Po zalogowaniu przeniesiemy Twój obecny szkic z przeglądarki na konto, aby zapisać go jako plan i utworzyć z niego zbiornik.
                 </p>
                 <div class="mt-4 flex flex-wrap gap-2">
-                    <a :href="config.loginUrl" class="creator-add-btn no-underline">Zaloguj się, aby zapisać plan</a>
-                    <a :href="config.registerUrl" class="creator-pill no-underline">Załóż bezpłatne konto</a>
+                    <button type="button" @click="continueToAuth(config.loginUrl)" class="creator-add-btn">Zaloguj się, aby zapisać plan</button>
+                    <button type="button" @click="continueToAuth(config.registerUrl)" class="creator-pill">Załóż bezpłatne konto</button>
                 </div>
             </div>
         </template>
@@ -435,7 +435,7 @@
                     Przed zapisaniem planu na koncie potwierdź aktualny regulamin i politykę prywatności. Szkic w przeglądarce zostanie zachowany.
                 </p>
                 <div class="mt-4">
-                    <a :href="config.consentsUrl" class="creator-add-btn">Przejdź do zgód i wróć do zapisu</a>
+                    <button type="button" @click="continueToAuth(config.consentsUrl)" class="creator-add-btn">Przejdź do zgód i wróć do zapisu</button>
                 </div>
             </div>
         </template>
