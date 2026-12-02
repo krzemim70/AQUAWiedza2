@@ -3,10 +3,13 @@
 namespace App\Domain\KnowledgeBase\Contracts;
 
 use App\Domain\KnowledgeBase\Data\CatalogEntry;
+use App\Domain\KnowledgeBase\Data\SimulationFactData;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Batch;
 use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\Photo;
+use App\Domain\KnowledgeBase\Models\RecordSpecStatus;
+use App\Domain\KnowledgeBase\Models\SimulationFact;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use Carbon\CarbonInterface;
@@ -95,6 +98,42 @@ class Catalog
         }
 
         return $assets;
+    }
+
+    /** @return list<SimulationFactData> */
+    public function simulationFacts(int $batch): array
+    {
+        if ($this->settings->get(SettingKey::CreatorSimulation) !== true) {
+            return [];
+        }
+
+        return SimulationFact::query()
+            ->where('batch_id', $batch)
+            ->whereIn('batch_id', Batch::query()->whereIn('state', [Batch::ACTIVE, Batch::SUPERSEDED])->select('id'))
+            ->where('status', RecordSpecStatus::Verified)
+            ->whereNotNull('verified_at')
+            ->with('entry.record')
+            ->orderBy('id')
+            ->get()
+            ->map(static function (SimulationFact $fact): SimulationFactData {
+                $record = $fact->entry?->record;
+                $value = $fact->details['value'];
+
+                return new SimulationFactData(
+                    $fact->id,
+                    $fact->batch_id,
+                    $record === null ? 'tank' : $record->area->value.':'.$record->legacy_id,
+                    $fact->feature->value,
+                    $fact->period,
+                    $fact->feature->unit(),
+                    is_array($value) ? ['min' => $value['min'], 'max' => $value['max']] : $value,
+                    $fact->details['conditions'],
+                    $fact->details['initial'],
+                    $fact->source_ref,
+                    $fact->evidence_quote,
+                    $fact->revision,
+                );
+            })->all();
     }
 
     /** Liczba rekordów obszaru w aktywnej partii. */

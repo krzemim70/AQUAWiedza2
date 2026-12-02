@@ -10,8 +10,10 @@ use App\Domain\IdentityAccess\LegacyAwareHasher;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\RecordSpec;
+use App\Domain\KnowledgeBase\Models\SimulationFact;
 use App\Domain\KnowledgeBase\Policies\PhotoPolicy;
 use App\Domain\KnowledgeBase\Policies\RecordSpecPolicy;
+use App\Domain\KnowledgeBase\Policies\SimulationFactPolicy;
 use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Notifications\Contracts\PushTransport;
 use App\Domain\Notifications\WebPushTransport;
@@ -67,6 +69,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-knowledge', $admin);
         Gate::policy(Photo::class, PhotoPolicy::class);
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
+        Gate::policy(SimulationFact::class, SimulationFactPolicy::class);
 
         $bundleKeys = [
             SettingKey::CompatSeverity->value => SettingKey::CompatSeverity,
@@ -74,6 +77,7 @@ class AppServiceProvider extends ServiceProvider
             SettingKey::FitThresholds->value => SettingKey::FitThresholds,
             SettingKey::SearchMinChars->value => SettingKey::SearchMinChars,
             SettingKey::ShowTestPhotos->value => SettingKey::ShowTestPhotos,
+            SettingKey::CreatorSimulation->value => SettingKey::CreatorSimulation,
         ];
 
         // zmiana progu lub limitu uruchamia ponowną ocenę sklepów w przygotowaniu oraz odświeżenie pakietu kreatora

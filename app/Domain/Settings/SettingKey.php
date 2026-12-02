@@ -89,6 +89,7 @@ enum SettingKey: string
     case MeasurementTrends = 'aquarium.measurements.trends';
     case TogetherSpeciesLimits = 'advisor.together.species_limits';
     case CreatorStage3d = 'advisor.creator.stage3d';
+    case CreatorSimulation = 'advisor.creator.simulation';
     case CreatorExtended = 'advisor.creator.extended';
     case CreatorSceneAutoAnchors = 'advisor.creator.scene_auto_anchors';
     case CreatorGuestOffers = 'advisor.creator.guest_offers';
@@ -428,6 +429,7 @@ enum SettingKey: string
                 'Publiczne „Czy razem?”: minimalna i maksymalna liczba gatunków', $advisor,
             ],
             self::CreatorStage3d => [false, $bool, 'Kreator: scena 3D (podgląd)', $advisor],
+            self::CreatorSimulation => [false, $bool, 'Kreator: fakty symulacji', $advisor],
             self::CreatorExtended => [false, $bool, 'Kreator: rozszerzona aranżacja', $advisor],
             self::CreatorSceneAutoAnchors => [100, ['value' => self::int(1, 500)], 'Kreator: limit automatycznie rozmieszczanych sztuk', $advisor],
             self::CreatorGuestOffers => [true, $bool, 'Kreator nowego akwarium: oferty sklepów widoczne dla gościa po wyborze miasta', $advisor],

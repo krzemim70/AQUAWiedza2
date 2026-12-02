@@ -18,6 +18,7 @@ use App\Domain\Advisor\FaunaPool;
 use App\Domain\Advisor\FloraPool;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Data\CatalogEntry;
+use App\Domain\KnowledgeBase\Data\SimulationFactData;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
@@ -65,17 +66,63 @@ class ExportCreatorBundle
     {
         $activeBatchId = $this->catalog->activeBatchId();
         $resolvedBatchId = $batchId ?? $activeBatchId;
-        if ($resolvedBatchId === null) {
-            return 'empty';
+
+        return $this->versionFor($resolvedBatchId, $activeBatchId, $this->simulationFacts($resolvedBatchId));
+    }
+
+    /** @return list<array<string, mixed>>|null */
+    private function simulationFacts(?int $batchId): ?array
+    {
+        if ($this->settings->get(SettingKey::CreatorSimulation) !== true) {
+            return null;
         }
 
-        $signature = ($batchId === null || $batchId === $activeBatchId)
-            ? ($this->catalog->contentSignature() ?? (string) $resolvedBatchId)
-            : (string) $resolvedBatchId;
+        if ($batchId === null) {
+            return [];
+        }
+
+        $facts = $this->catalog->simulationFacts($batchId);
+        $ids = [];
+        foreach ($facts as $fact) {
+            if (str_starts_with($fact->subject, 'fauna:')
+                && array_intersect_key($fact->conditions + $fact->initial, ['ph' => true, 'temp_c' => true]) !== []) {
+                $ids[] = substr($fact->subject, strlen('fauna:'));
+            }
+        }
+
+        $conflicts = [];
+        if ($ids !== []) {
+            foreach ($this->fauna->records($batchId, array_values(array_unique($ids)), withDescriptions: true) as $record) {
+                foreach ($this->faunaDiscrepancies($record) as $discrepancy) {
+                    $key = $discrepancy['column'] === 'pH' ? 'ph' : 'temp_c';
+                    $conflicts['fauna:'.$record->id][$key] = $discrepancy;
+                }
+            }
+        }
+
+        return array_map(static fn (SimulationFactData $fact): array => [
+            ...get_object_vars($fact),
+            'conflicts' => array_values(array_intersect_key($conflicts[$fact->subject] ?? [], $fact->conditions + $fact->initial)),
+        ], $facts);
+    }
+
+    /** @param list<array<string, mixed>>|null $facts */
+    private function versionFor(?int $batchId, ?int $activeBatchId, ?array $facts): string
+    {
+        if ($batchId === null) {
+            return $facts === null ? 'empty' : 'empty-simulation';
+        }
+
+        $signature = $batchId === $activeBatchId
+            ? ($this->catalog->contentSignature() ?? (string) $batchId)
+            : (string) $batchId;
+        if ($facts !== null) {
+            $signature .= ':simulation:'.hash('sha256', json_encode($facts, JSON_THROW_ON_ERROR));
+        }
 
         $settingsJson = json_encode($this->relevantSettings(), JSON_THROW_ON_ERROR);
 
-        return $resolvedBatchId.'-'.substr(hash('sha256', $signature.$settingsJson), 0, 12);
+        return $batchId.'-'.substr(hash('sha256', $signature.$settingsJson), 0, 12);
     }
 
     /** @return array<string, mixed> */
@@ -83,7 +130,8 @@ class ExportCreatorBundle
     {
         $activeBatchId = $this->catalog->activeBatchId();
         $resolvedBatchId = $batchId ?? $activeBatchId;
-        $version = $this->version($batchId);
+        $facts = $this->simulationFacts($resolvedBatchId);
+        $version = $this->versionFor($resolvedBatchId, $activeBatchId, $facts);
 
         $faunaRecords = $resolvedBatchId === null
             ? []
@@ -114,6 +162,7 @@ class ExportCreatorBundle
         return [
             'version' => $version,
             'batchId' => $resolvedBatchId,
+            ...($facts === null ? [] : ['simulationFacts' => $facts]),
             'assets' => (object) ($resolvedBatchId === null ? [] : $this->catalog->visualAssets($resolvedBatchId)),
             'decorations' => array_map(
                 fn (CatalogEntry $entry) => $this->withThumb([

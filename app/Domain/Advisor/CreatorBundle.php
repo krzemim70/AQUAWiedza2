@@ -4,6 +4,7 @@ namespace App\Domain\Advisor;
 
 use App\Domain\Advisor\Actions\ExportCreatorBundle;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 /** Zarządza wersjonowanym plikiem JSON pakietu katalogu dla kreatora akwarium. */
 class CreatorBundle
@@ -23,7 +24,7 @@ class CreatorBundle
         $version = $this->currentVersion();
         $disk = Storage::disk('local');
         if (! $disk->exists($this->path($version))) {
-            return $this->write($version);
+            return $this->write();
         }
 
         return [
@@ -35,14 +36,12 @@ class CreatorBundle
     /** @return array{version: string, url: string} */
     public function rebuild(): array
     {
-        return $this->write($this->currentVersion());
+        return $this->write();
     }
 
-    public function contents(): string
+    public function contents(string $version): ?string
     {
-        $built = $this->ensureBuilt();
-
-        return Storage::disk('local')->get($this->path($built['version'])) ?? '{}';
+        return Storage::disk('local')->get($this->path($version));
     }
 
     public function path(string $version): string
@@ -51,15 +50,24 @@ class CreatorBundle
     }
 
     /** @return array{version: string, url: string} */
-    private function write(string $version): array
+    private function write(): array
     {
         $disk = Storage::disk('local');
+        $data = $this->exporter->handle();
+        $version = $data['version'];
         $path = $this->path($version);
         $payload = json_encode(
-            $this->exporter->handle(),
+            $data,
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
         );
-        $disk->put($path, $payload);
+        $temporary = $path.'.'.bin2hex(random_bytes(8)).'.tmp';
+        try {
+            if (! $disk->put($temporary, $payload) || ! $disk->move($temporary, $path)) {
+                throw new RuntimeException('Nie udało się opublikować pakietu kreatora.');
+            }
+        } finally {
+            $disk->delete($temporary);
+        }
 
         foreach ($disk->files(self::DIRECTORY) as $file) {
             $name = basename($file);

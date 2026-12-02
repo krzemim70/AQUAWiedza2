@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Advisor\Actions\ExportCreatorBundle;
 use App\Domain\Advisor\CreatorBundle;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
 use App\Domain\KnowledgeBase\Models\Area;
@@ -7,8 +8,11 @@ use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\Settings\ChangeSetting;
 use App\Domain\Settings\ChangeSettingData;
 use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
+use App\Http\Controllers\CreatorBundleController;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
     Storage::fake('local');
@@ -89,6 +93,42 @@ it('serves an empty bundle when no active catalog batch exists', function () {
         ->assertJsonPath('flora', [])
         ->assertJsonPath('equipment', [])
         ->assertJsonPath('care', []);
+});
+
+it('redirects to the bundle without simulation facts when another request disables simulation before the read', function () {
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $publisher = app(CreatorBundle::class);
+    $oldVersion = $publisher->ensureBuilt()['version'];
+    expect($oldVersion)->toBe('empty-simulation');
+
+    $admin = User::factory()->create(['is_admin' => true]);
+    $readerSettings = new Settings;
+    $exporter = app()->makeWith(ExportCreatorBundle::class, ['settings' => $readerSettings]);
+    $reader = Mockery::mock(CreatorBundle::class, [$exporter])->makePartial();
+    $disableSimulation = function () use ($admin, $oldVersion, $publisher, $readerSettings): ?string {
+        app(ChangeSetting::class)->handle(new ChangeSettingData(
+            $admin,
+            SettingKey::CreatorSimulation,
+            false,
+            'Wyłączenie projekcji w teście publikacji',
+        ));
+
+        expect($readerSettings->get(SettingKey::CreatorSimulation))->toBeTrue();
+
+        return $publisher->contents($oldVersion);
+    };
+    $reader->shouldReceive('contents')->with($oldVersion)
+        ->andReturnUsing($disableSimulation, fn () => $publisher->contents($oldVersion));
+
+    $redirect = (new CreatorBundleController)($oldVersion, $reader, $readerSettings);
+    $newUrl = route('creator.bundle', ['version' => 'empty']);
+    TestResponse::fromBaseResponse($redirect)->assertRedirect($newUrl);
+    expect((string) $redirect->headers->get('Cache-Control'))->toContain('no-store');
+
+    $this->get($newUrl)
+        ->assertOk()
+        ->assertJsonPath('version', 'empty')
+        ->assertJsonMissingPath('simulationFacts');
 });
 
 it('updates content signature and includes thumbnail when a photo is verified', function () {
