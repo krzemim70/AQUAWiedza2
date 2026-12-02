@@ -79,3 +79,12 @@ it('renders all 6 steps, dialog, aria-live region, reduced-motion styles and hon
     expect($css)->toContain('prefers-reduced-motion');
     expect($html)->not->toMatch('/potrzebn|obowi[aą]zkow/iu');
 });
+
+it('shows simulation inputs only when the simulation setting is enabled', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+    shopSetting(SettingKey::CreatorStage3d, true);
+    shopSetting(SettingKey::CreatorExtended, true);
+    $this->get(route('creator.show'))->assertOk()->assertDontSee('Stan początkowy i warunki');
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $this->get(route('creator.show'))->assertOk()->assertSee('Stan początkowy i warunki');
+});

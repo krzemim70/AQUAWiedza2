@@ -7,6 +7,7 @@ import {
     rankFauna,
     recommendCare,
     recommendEquipment,
+    simulatePlan,
 } from './creator/engine.js';
 
 const STORAGE_KEY = 'aikwarium.creator.v1';
@@ -1485,6 +1486,32 @@ export function registerCreatorComponent() {
             selectedId: '',
             anchorStatus: '',
             assetStates: {},
+            simulationInitial: { tank: {} },
+            simulationConditions: {},
+            simulationObservations: {},
+            get simulationRows() {
+                return simulatePlan({ batchId: this.bundle?.batchId, items: this.items, initial: this.simulationInitial,
+                    conditions: this.simulationConditions, observations: this.simulationObservations,
+                    scene_layout: this.scene }, this.scene?.period ?? 'today', this.bundle?.simulationFacts);
+            },
+            simulationValue(value) {
+                if (value === null) return 'brak danych';
+                return typeof value === 'object' ? value.min + '–' + value.max : String(value);
+            },
+            simulationName(subject) {
+                return subject === 'tank' ? 'Zbiornik' : (this.recordsByKey[subject]?.name ?? subject);
+            },
+            simulationReason(reason) {
+                return ({ noFact: 'brak faktu dla tego okresu', initial: 'brak lub niedopasowany stan początkowy',
+                    conditions: 'brak lub niedopasowane warunki i pomiary', conflict: 'rozbieżne źródła', scale: 'brak wymiarów sceny' })[reason] ?? '';
+            },
+            simulationInput(target, key, value, numeric = false) {
+                if (value === '') { delete target[key]; return; }
+                target[key] = numeric ? Number(value) : value;
+            },
+            simulationSubject(subject) {
+                return this.simulationInitial[subject] ?? (this.simulationInitial[subject] = {});
+            },
             get scene() {
                 return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
             },
@@ -1493,7 +1520,7 @@ export function registerCreatorComponent() {
             },
             setPresentation(field, value) {
                 this.scene[field] = value;
-                this.persistNow();
+                if (field === 'camera') this.persistNow();
             },
             setAnchor(field, input) {
                 const anchor = this.selectedAnchor;

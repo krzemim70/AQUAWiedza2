@@ -33,7 +33,42 @@
                     </select>
                 </label>
             </div>
-            <p x-show="scene && scene.period !== 'today'" x-cloak role="status">Wzrost w tym okresie — brak danych. Wielkość na podglądzie bez zmian.</p>
+            @if ($simulation)
+                <section x-show="scene" x-cloak aria-label="Podgląd zmian w czasie">
+                    <h3>Stan początkowy i warunki</h3>
+                    <p>Puste pole oznacza brak danych.</p>
+                    <label class="grid gap-1">Stadium zbiornika <input class="creator-pill min-h-11" type="text" @input="simulationInput(simulationSubject('tank'), 'stage', $el.value)"></label>
+                    <label class="grid gap-1">Amoniak (mg/l) <input class="creator-pill min-h-11" type="number" min="0" step="any" @input="simulationInput(simulationObservations, 'ammonia_mg_l', $el.value, true)"></label>
+                    <label class="grid gap-1">Azotyny (mg/l) <input class="creator-pill min-h-11" type="number" min="0" step="any" @input="simulationInput(simulationObservations, 'nitrite_mg_l', $el.value, true)"></label>
+                    <template x-for="item in items.filter(item => ['flora', 'fauna'].includes(item.area))" :key="item.area + ':' + item.id">
+                        <fieldset class="my-2">
+                            <legend x-text="simulationName(item.area + ':' + item.id)"></legend>
+                            <template x-if="item.area === 'flora'"><div>
+                                <label class="grid gap-1">Stadium początkowe <input class="creator-pill min-h-11" type="text" @input="simulationInput(simulationSubject(item.area + ':' + item.id), 'stage', $el.value)"></label>
+                                <label class="grid gap-1">Wysokość początkowa (cm) <input class="creator-pill min-h-11" type="number" min="0" step="any" @input="simulationInput(simulationSubject(item.area + ':' + item.id), 'size_cm', $el.value, true)"></label>
+                            </div></template>
+                            <template x-if="item.area === 'fauna'"><label class="grid gap-1">Liczebność początkowa <input class="creator-pill min-h-11" type="number" min="0" step="1" @input="simulationInput(simulationSubject(item.area + ':' + item.id), 'count', $el.value, true)"></label></template>
+                        </fieldset>
+                    </template>
+                    <template x-for="key in [...new Set((bundle?.simulationFacts ?? []).flatMap(fact => Object.keys(fact.conditions ?? {})))].filter(key => !['ammonia_mg_l', 'nitrite_mg_l'].includes(key))" :key="key">
+                        <label class="grid gap-1"><span x-text="'Warunek: ' + key"></span><input class="creator-pill min-h-11" type="text" @input="simulationInput(simulationConditions, key, $el.value, $el.value !== '' && !Number.isNaN(Number($el.value)))"></label>
+                    </template>
+                    <h3>Wyniki dla wybranego okresu</h3>
+                    <p>Wielkość na scenie pozostaje bez zmian: brak potwierdzonej skali wysokości zasobu.</p>
+                    <p x-text="'Pokrycie: ' + simulationRows.filter(row => row.value !== null).length + ' z ' + simulationRows.length + ' cech'"></p>
+                    <ul>
+                        <template x-for="row in simulationRows" :key="row.subject + ':' + row.feature">
+                            <li>
+                                <span x-text="simulationName(row.subject) + ' · ' + ({maturation: 'Dojrzewanie', growth: 'Wzrost', population: 'Liczebność prognozowana', zone: 'Strefa', schooling: 'Grupowanie'})[row.feature] + ': ' + simulationValue(row.value) + (row.value !== null && row.unit ? ' ' + row.unit : '')"></span>
+                                <span x-show="row.reason" x-text="' · ' + simulationReason(row.reason)"></span>
+                                <details><summary>Dlaczego?</summary><p x-show="!row.evidence.length">Brak danych źródłowych dla wyniku.</p><template x-for="(evidence, index) in row.evidence" :key="index"><p x-text="[evidence.source, evidence.quote].filter(Boolean).join(' · ')"></p></template></details>
+                            </li>
+                        </template>
+                    </ul>
+                </section>
+            @else
+                <p x-show="scene && scene.period !== 'today'" x-cloak role="status">Wzrost w tym okresie — brak danych. Wielkość na podglądzie bez zmian.</p>
+            @endif
         @endif
         <h3>Elementy sceny</h3>
         @if ($extendedStage)

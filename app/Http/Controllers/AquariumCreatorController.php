@@ -109,6 +109,7 @@ class AquariumCreatorController
             'hasCatalog' => $hasCatalog,
             'stage3d' => $stage3d,
             'extendedStage' => $extended && $stage3d,
+            'simulation' => $extended && $stage3d && $settings->get(SettingKey::CreatorSimulation) === true,
             'config' => [
                 'bundleUrl' => $built['url'],
                 'bundleVersion' => $built['version'],

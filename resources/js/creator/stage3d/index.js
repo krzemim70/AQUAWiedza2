@@ -225,6 +225,7 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
             if (row.dataset.x !== undefined) {
                 pos.x = Number(row.dataset.x) - 0.5;
                 pos.z = 0.5 - Number(row.dataset.z);
+                pos.y = row.dataset.area === 'flora' ? -0.32 : 0;
                 if (row.dataset.area === 'decorations') pos.y = -0.43;
                 row.style.setProperty('--stage-rotation', (view === 'top' ? Number(row.dataset.rotation) : 0) + 'deg');
             }

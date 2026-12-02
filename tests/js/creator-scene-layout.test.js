@@ -360,3 +360,17 @@ test('spozniona odpowiedz ofert nie potwierdza zmienionego skladu', async () => 
     assert.notDeepEqual(creator.offersResult, { missing: [] });
     assert.equal(creator.offersLoading, false);
 });
+
+
+test('zmiana okresu i powrót nie zmieniają składu ani geometrii', async () => {
+    const creator = await open();
+    creator.items = structuredClone(items);
+    creator.syncScene();
+    const stage = stageComponent();
+    Object.assign(stage, creator);
+    const before = JSON.stringify({ items: stage.items, geometry: stage.scene.tankGeometry, objects: stage.scene.objects });
+    stage.setPresentation('period', 'threeMonths');
+    stage.setPresentation('period', 'year');
+    stage.setPresentation('period', 'today');
+    assert.equal(JSON.stringify({ items: stage.items, geometry: stage.scene.tankGeometry, objects: stage.scene.objects }), before);
+});
