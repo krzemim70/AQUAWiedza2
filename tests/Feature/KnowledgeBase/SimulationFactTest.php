@@ -82,6 +82,9 @@ it('publishes the matching batch only and versions approval, edits and withdrawa
     $review = app(ReviewSimulationFact::class);
     $export = app(ExportCreatorBundle::class);
     $data = simulationFactForm();
+    $data['conditions'] = '{"light_hours":{"min":7,"max":8},"water_change":true,"filter_type":"gąbkowy"}';
+    expect(fn () => $save->handle($admin, $data))->toThrow(ValidationException::class, 'Podaj polskie etykiety pól: filter_type.');
+    $data['labels'] = '{"filter_type":"Rodzaj filtra"}';
     $empty = $export->version();
 
     $draft = $save->handle($admin, $data);
@@ -99,6 +102,7 @@ it('publishes the matching batch only and versions approval, edits and withdrawa
         ->assertJsonPath('simulationFacts.0.subject', 'flora:FL0001')
         ->assertJsonPath('simulationFacts.0.batchId', $data['batch_id'])
         ->assertJsonPath('simulationFacts.0.unit', 'cm')
+        ->assertJsonPath('simulationFacts.0.labels.filter_type', 'Rodzaj filtra')
         ->assertJsonPath('simulationFacts.0.quote', $data['evidence_quote'])
         ->assertJsonMissingPath('simulationFacts.0.verified_by');
 

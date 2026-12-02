@@ -7,8 +7,8 @@ import { anchoredCardPosition, cardPosition, dimensions, plantHeightScale } from
 
 export const stageCardRows = root => root.querySelectorAll('li[data-stage-card]');
 
-export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove = () => {}) {
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
+export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove = () => {},
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' })) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     viewport.append(renderer.domElement);
     const root = viewport.parentElement;

@@ -84,6 +84,9 @@ class SimulationFactResource extends Resource
             Textarea::make('initial')->label('Wymagany stan początkowy (JSON)')->required()->default('{}')->maxLength(4000)
                 ->helperText('Dojrzewanie i wzrost wymagają stadium (stage). Wzrost wymaga też wysokości początkowej od miejsca osadzenia (size_cm). Liczebność wymaga liczby początkowej (count). Pusty obiekt {} oznacza brak dodatkowych wymagań.')
                 ->columnSpanFull(),
+            Textarea::make('labels')->label('Polskie etykiety dodatkowych pól (JSON)')->default('{}')->maxLength(4000)
+                ->helperText('Dla własnych kluczy warunków lub stanu początkowego podaj ich polskie nazwy, np. {"filter_type": "Rodzaj filtra"}.')
+                ->columnSpanFull(),
             TextInput::make('source_ref')->label('Źródło i miejsce w źródle')->required()->maxLength(500)->columnSpanFull(),
             Textarea::make('evidence_quote')->label('Cytat potwierdzający fakt')->required()->maxLength(2000)->columnSpanFull(),
         ]);
@@ -126,6 +129,7 @@ class SimulationFactResource extends Resource
                             'max' => is_array($value) ? $value['max'] : null,
                             'conditions' => self::formatConstraints($record, 'conditions'),
                             'initial' => self::formatConstraints($record, 'initial'),
+                            'labels' => self::formatConstraints($record, 'labels'),
                         ];
                     })
                     ->using(fn (array $data, SimulationFact $record): SimulationFact => app(SaveSimulationFact::class)->handle(self::actor(), $data, $record)),
@@ -158,6 +162,7 @@ class SimulationFactResource extends Resource
                 }),
                 TextEntry::make('conditions')->label('Warunki')->state(fn (SimulationFact $record): string => self::formatConstraints($record, 'conditions')),
                 TextEntry::make('initial')->label('Stan początkowy')->state(fn (SimulationFact $record): string => self::formatConstraints($record, 'initial')),
+                TextEntry::make('labels')->label('Polskie etykiety')->state(fn (SimulationFact $record): string => self::formatConstraints($record, 'labels')),
             ])
             ->fillForm(fn (SimulationFact $record): array => ['revision' => $record->revision])
             ->action(function (array $data, SimulationFact $record) use ($approve): void {
@@ -165,10 +170,10 @@ class SimulationFactResource extends Resource
             });
     }
 
-    /** @param 'initial'|'conditions' $key */
+    /** @param 'initial'|'conditions'|'labels' $key */
     private static function formatConstraints(SimulationFact $record, string $key): string
     {
-        return json_encode((object) $record->details[$key], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        return json_encode((object) ($record->details[$key] ?? []), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
     private static function actor(): User

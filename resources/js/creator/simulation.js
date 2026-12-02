@@ -1,30 +1,25 @@
+import fieldLabels from './simulation-labels.json' with { type: 'json' };
 import { unmatchedSimulationKeys } from './engine.js';
 
 export const periodLabels = { today: 'Dziś', threeMonths: 'Za 3 miesiące', year: 'Za rok' };
 
-const fieldLabels = {
-    stage: 'Stadium', size_cm: 'Wysokość (cm)', count: 'Liczebność (szt.)',
-    ph: 'pH', temp_c: 'Temperatura (°C)', light_hours: 'Czas oświetlenia (godz.)',
-    ammonia_mg_l: 'Amoniak (mg/l)', nitrite_mg_l: 'Azotyny (mg/l)',
-    co2: 'Podawanie CO₂', co2_mg_l: 'CO₂ (mg/l)', kh: 'Twardość węglanowa', gh: 'Twardość ogólna',
-};
-
-function fieldLabel(key) {
-    return Object.hasOwn(fieldLabels, key) ? fieldLabels[key] : key.replaceAll('_', ' ');
+function fieldLabel(key, labels) {
+    if (Object.hasOwn(fieldLabels, key)) return fieldLabels[key];
+    return Object.hasOwn(labels, key) ? labels[key] : 'Pole dodatkowe (' + key + ')';
 }
 
 function conditionGroup(fact, key) {
     return fact.feature === 'maturation' && ['ammonia_mg_l', 'nitrite_mg_l'].includes(key) ? 'observations' : 'conditions';
 }
 
-export function simulationFields(facts) {
+export function simulationFields(facts, labels) {
     const groups = new Map();
     for (const fact of facts) {
         const add = (group, key, constraint) => {
             const type = typeof constraint === 'object' ? 'number' : typeof constraint;
             const id = key + ':' + type;
             if (!groups.has(group)) groups.set(group, new Map());
-            groups.get(group).set(id, { id, group, key, type, label: fieldLabel(key) });
+            groups.get(group).set(id, { id, group, key, type, label: fieldLabel(key, labels) });
         };
         for (const [key, constraint] of Object.entries(fact.initial)) add(fact.subject, key, constraint);
         for (const [key, constraint] of Object.entries(fact.conditions)) add(conditionGroup(fact, key), key, constraint);
@@ -40,11 +35,11 @@ export function simulationValue(value) {
     return String(value);
 }
 
-export function simulationConstraints(constraints) {
-    return Object.entries(constraints).map(([key, value]) => fieldLabel(key) + ' = ' + simulationValue(value)).join(', ');
+export function simulationConstraints(constraints, labels) {
+    return Object.entries(constraints).map(([key, value]) => fieldLabel(key, labels) + ' = ' + simulationValue(value)).join(', ');
 }
 
-export function simulationReason(row, facts, initial, conditions, observations) {
+export function simulationReason(row, facts, initial, conditions, observations, labels) {
     if (row.reason === 'initial' || row.reason === 'conditions') {
         const missing = new Set();
         for (const fact of facts) {
@@ -60,7 +55,7 @@ export function simulationReason(row, facts, initial, conditions, observations) 
             }
         }
         const group = row.reason === 'initial' ? 'Stan początkowy' : 'Warunki lub pomiary';
-        const names = [...missing].map(fieldLabel).join(', ');
+        const names = [...missing].map(key => fieldLabel(key, labels)).join(', ');
         return names ? group + ' — brak pasujących danych (' + names + ')' : group + ' — brak pasujących danych';
     }
     return ({ noFact: 'Brak faktu dla tego okresu', conflict: 'Rozbieżne źródła', scale: 'Brak wymiarów sceny' })[row.reason] ?? '';

@@ -1,0 +1,15 @@
+{
+    "stage": "Stadium",
+    "size_cm": "Wysokość (cm)",
+    "count": "Liczebność (szt.)",
+    "ph": "pH",
+    "temp_c": "Temperatura (°C)",
+    "light_hours": "Czas oświetlenia (godz.)",
+    "ammonia_mg_l": "Amoniak (mg/l)",
+    "nitrite_mg_l": "Azotyny (mg/l)",
+    "co2": "Podawanie CO₂",
+    "co2_mg_l": "CO₂ (mg/l)",
+    "kh": "Twardość węglanowa",
+    "gh": "Twardość ogólna",
+    "water_change": "Podmiana wody"
+}

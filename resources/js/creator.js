@@ -572,6 +572,7 @@ export function aquariumCreator(config = {}) {
                 window.location.reload();
                 return;
             }
+            this.editToday();
             this.planName = '';
             this.tank = defaultTank();
             this.items = [];
@@ -629,6 +630,7 @@ export function aquariumCreator(config = {}) {
             if (!this.bundle) {
                 return;
             }
+            this.editToday();
             this.items = this.items.filter((item) => Boolean(this.recordsByKey[`${item.area}:${item.id}`]));
             this.draftStatusNote = null;
             if (this.offersResult !== null) {
@@ -727,17 +729,22 @@ export function aquariumCreator(config = {}) {
         },
         restoreEdit(from, to) {
             if (!from.length) return;
+            this.editToday();
             to.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
             const state = JSON.parse(from.pop());
             if (JSON.stringify(this.items) !== JSON.stringify(state.items) && this.offersResult !== null) this.offersStale = true;
             this.items = state.items;
             this.sceneLayout = state.scene;
+            this.editToday();
             this.recompute();
             this.persistNow();
         },
         setQty(area, id, qty) {
-            if (Number(qty) !== this.qtyOf(area, id)) this.rememberEdit();
             const nextQty = Math.max(0, Math.min(9999, Math.floor(Number(qty) || 0)));
+            if (nextQty !== this.qtyOf(area, id)) {
+                this.editToday();
+                this.rememberEdit();
+            }
             const idx = this.items.findIndex((i) => i.area === area && i.id === id);
             if (nextQty === 0) {
                 if (idx !== -1) {
@@ -986,15 +993,109 @@ export function aquariumCreator(config = {}) {
             return (this.compatibility.findings ?? []).filter((f) => f.check === 'temperament').length;
         },
 
+        simulationInitial: { tank: {} },
+        simulationConditions: {},
+        simulationObservations: {},
+        simulationEnds: {},
+        simulationRows: [],
+        simulationResults: {},
+        simulationStatus: '',
+        simulationValue,
+        simulationConstraints(constraints) {
+            return simulationConstraints(constraints, this.simulationLabels);
+        },
+        get activeSimulationFacts() {
+            const subjects = new Set(['tank', ...this.items.filter(item => item.qty > 0).map(item => item.area + ':' + item.id)]);
+            return (this.bundle?.simulationFacts ?? []).filter(fact =>
+                fact.batchId === this.bundle.batchId && fact.period === this.scene?.period && subjects.has(fact.subject));
+        },
+        get simulationLabels() {
+            return Object.fromEntries(this.activeSimulationFacts.flatMap(fact => Object.entries(fact.labels ?? {})));
+        },
+        get simulationFields() {
+            return simulationFields(this.activeSimulationFacts, this.simulationLabels);
+        },
+        updateSimulation() {
+            const facts = this.activeSimulationFacts;
+            const labels = this.simulationLabels;
+            const plan = { batchId: this.bundle?.batchId, items: this.items, initial: this.simulationInitial,
+                conditions: this.simulationConditions, observations: this.simulationObservations, scene_layout: this.scene };
+            const byId = new Map(facts.map(fact => [fact.id, fact]));
+            const byFeature = new Map();
+            for (const fact of facts) {
+                const key = fact.subject + ':' + fact.feature;
+                if (!byFeature.has(key)) byFeature.set(key, []);
+                byFeature.get(key).push(fact);
+            }
+            const rows = simulatePlan(plan, this.scene?.period, this.bundle?.simulationFacts == null ? null : facts);
+            this.simulationRows = rows.map(row => {
+                const related = byFeature.get(row.subject + ':' + row.feature) ?? [];
+                return { ...row, explanation: simulationReason(row, related, plan.initial[row.subject] ?? {}, plan.conditions, plan.observations, labels),
+                    evidence: row.evidence.map(evidence => ({ ...evidence, fact: byId.get(evidence.factId) })) };
+            });
+            const results = {};
+            for (const { subject, feature, value } of rows) {
+                (results[subject] ??= {})[feature] = value;
+            }
+            this.simulationResults = results;
+            const covered = rows.filter(row => row.value !== null).length;
+            this.simulationStatus = periodLabels[this.scene?.period] + ' · Dane dla ' + covered + ' z ' + rows.length + ' cech.';
+        },
+        simulationName(subject) {
+            return subject === 'tank' ? 'Zbiornik' : (this.recordsByKey[subject]?.name ?? subject);
+        },
+        simulationGroup(group) {
+            if (group === 'conditions') return 'Warunki';
+            if (group === 'observations') return 'Pomiary zbiornika';
+            return this.simulationName(group) + ' · Stan początkowy';
+        },
+        simulationInputValue(field) {
+            const target = this.simulationTarget(field.group);
+            const value = target?.[field.key];
+            return target && Object.hasOwn(target, field.key) && typeof value === field.type ? String(value) : '';
+        },
+        simulationTarget(group) {
+            if (group === 'conditions') return this.simulationConditions;
+            if (group === 'observations') return this.simulationObservations;
+            return this.simulationInitial[group];
+        },
+        simulationInput(field, value) {
+            const target = this.simulationTarget(field.group) ?? (this.simulationInitial[field.group] = {});
+            if (value === '') {
+                delete target[field.key];
+            } else {
+                const typed = field.type === 'boolean' ? value === 'true' : field.type === 'number' ? Number(value) : value.trim();
+                target[field.key] = typed;
+            }
+        },
+
+        get scene() {
+            return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
+        },
+
+        get futurePreview() {
+            return Boolean(this.config.simulation && this.scene && this.scene.period !== 'today');
+        },
+
+        editToday() {
+            if (this.futurePreview) this.scene.period = 'today';
+        },
+
+        fishZoneResult(id) {
+            return this.simulationResults['fauna:' + id]?.zone;
+        },
+
         get selectedZones() {
-            const counts = {};
+            const counts = new Map();
             for (const item of this.items) {
                 if (item.area !== 'fauna') continue;
-                const label = this.zoneLabel(this.recordsByKey['fauna:' + item.id]?.zone) ?? 'brak danych';
-                counts[label] = (counts[label] ?? 0) + item.qty;
+                const label = this.config.simulation
+                    ? simulationValue(this.fishZoneResult(item.id))
+                    : (this.zoneLabel(this.recordsByKey['fauna:' + item.id]?.zone) ?? 'brak danych');
+                counts.set(label, (counts.get(label) ?? 0) + item.qty);
             }
 
-            return Object.entries(counts);
+            return [...counts];
         },
 
         zoneLabel(zoneIdx) {
@@ -1475,7 +1576,7 @@ export function registerCreatorComponent() {
     }
     window.__aquariumCreatorRegistered = true;
     window.Alpine.data('aquariumCreator', aquariumCreator);
-    window.Alpine.data('creatorStage', () => {
+    window.Alpine.data('creatorStage', (loadStage = () => import('./creator/stage3d/index.js')) => {
         let stage;
         let removed = false;
 
@@ -1487,75 +1588,6 @@ export function registerCreatorComponent() {
             selectedId: '',
             anchorStatus: '',
             assetStates: {},
-            simulationInitial: { tank: {} },
-            simulationConditions: {},
-            simulationObservations: {},
-            simulationEnds: {},
-            simulationRows: [],
-            simulationResults: {},
-            simulationStatus: '',
-            simulationValue,
-            simulationConstraints,
-            get activeSimulationFacts() {
-                const subjects = new Set(['tank', ...this.items.filter(item => item.qty > 0).map(item => item.area + ':' + item.id)]);
-                return (this.bundle?.simulationFacts ?? []).filter(fact =>
-                    fact.batchId === this.bundle.batchId && fact.period === this.scene?.period && subjects.has(fact.subject));
-            },
-            get simulationFields() {
-                return simulationFields(this.activeSimulationFacts);
-            },
-            updateSimulation() {
-                const facts = this.activeSimulationFacts;
-                const plan = { batchId: this.bundle?.batchId, items: this.items, initial: this.simulationInitial,
-                    conditions: this.simulationConditions, observations: this.simulationObservations, scene_layout: this.scene };
-                const byId = new Map(facts.map(fact => [fact.id, fact]));
-                const byFeature = new Map();
-                for (const fact of facts) {
-                    const key = fact.subject + ':' + fact.feature;
-                    if (!byFeature.has(key)) byFeature.set(key, []);
-                    byFeature.get(key).push(fact);
-                }
-                const rows = simulatePlan(plan, this.scene?.period, this.bundle?.simulationFacts == null ? null : facts);
-                this.simulationRows = rows.map(row => {
-                    const related = byFeature.get(row.subject + ':' + row.feature) ?? [];
-                    return { ...row, explanation: simulationReason(row, related, plan.initial[row.subject] ?? {}, plan.conditions, plan.observations),
-                        evidence: row.evidence.map(evidence => ({ ...evidence, fact: byId.get(evidence.factId) })) };
-                });
-                const results = {};
-                for (const { subject, feature, value } of rows) {
-                    (results[subject] ??= {})[feature] = value;
-                }
-                this.simulationResults = results;
-                const covered = rows.filter(row => row.value !== null).length;
-                this.simulationStatus = periodLabels[this.scene?.period] + ' · Dane dla ' + covered + ' z ' + rows.length + ' cech.';
-            },
-            simulationName(subject) {
-                return subject === 'tank' ? 'Zbiornik' : (this.recordsByKey[subject]?.name ?? subject);
-            },
-            simulationGroup(group) {
-                if (group === 'conditions') return 'Warunki';
-                if (group === 'observations') return 'Pomiary zbiornika';
-                return this.simulationName(group) + ' · Stan początkowy';
-            },
-            simulationInputValue(field) {
-                const target = this.simulationTarget(field.group);
-                const value = target?.[field.key];
-                return target && Object.hasOwn(target, field.key) && typeof value === field.type ? String(value) : '';
-            },
-            simulationTarget(group) {
-                if (group === 'conditions') return this.simulationConditions;
-                if (group === 'observations') return this.simulationObservations;
-                return this.simulationInitial[group];
-            },
-            simulationInput(field, value) {
-                const target = this.simulationTarget(field.group) ?? (this.simulationInitial[field.group] = {});
-                if (value === '') {
-                    delete target[field.key];
-                } else {
-                    const typed = field.type === 'boolean' ? value === 'true' : field.type === 'number' ? Number(value) : value.trim();
-                    target[field.key] = typed;
-                }
-            },
             previewHeight(subject) {
                 if (this.scene?.period === 'today') return null;
                 return this.simulationResults[subject]?.growth?.[this.simulationEnds[subject] ?? 'min'] ?? null;
@@ -1571,14 +1603,11 @@ export function registerCreatorComponent() {
                 return anchors.some(object => this.assetStates[object.instanceId] === 'ready') ? '' : 'Wczytywanie zasobu sceny.';
             },
             fishZone(id) {
-                return swimmingZone(this.simulationResults['fauna:' + id]?.zone);
+                return swimmingZone(this.fishZoneResult(id));
             },
             fishBehavior(id) {
-                const { zone, schooling } = this.simulationResults['fauna:' + id] ?? {};
-                return 'Strefa pływania — ' + simulationValue(zone) + ' · Stadność — ' + simulationValue(schooling);
-            },
-            get scene() {
-                return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
+                const schooling = this.simulationResults['fauna:' + id]?.schooling;
+                return 'Strefa pływania — ' + simulationValue(this.fishZoneResult(id)) + ' · Stadność — ' + simulationValue(schooling);
             },
             get selectedAnchor() {
                 return this.scene?.objects.find(object => object.instanceId === this.selectedId) ?? null;
@@ -1589,6 +1618,7 @@ export function registerCreatorComponent() {
             },
             setAnchor(field, input) {
                 const anchor = this.selectedAnchor;
+                if (!anchor) return;
                 const value = input.valueAsNumber;
                 const next = { ...anchor, [field]: value };
                 const valid = insideFloor(next.x, next.z, this.scene.tankGeometry.shape)
@@ -1599,13 +1629,17 @@ export function registerCreatorComponent() {
                     return;
                 }
                 this.anchorStatus = '';
-                if (anchor[field] !== value) this.rememberEdit();
+                if (anchor[field] !== value) {
+                    this.editToday();
+                    this.rememberEdit();
+                }
                 anchor[field] = value;
                 this.persistNow();
             },
             removeAnchor() {
                 const object = this.selectedAnchor;
                 if (!object) return;
+                this.editToday();
                 this.rememberEdit();
                 this.scene.objects = this.scene.objects.filter(entry => entry.instanceId !== object.instanceId);
                 delete this.assetStates[object.instanceId];
@@ -1625,7 +1659,7 @@ export function registerCreatorComponent() {
             },
             async init() {
                 try {
-                    const { mount } = await import('./creator/stage3d/index.js');
+                    const { mount } = await loadStage();
                     if (removed) return;
                     stage = mount(this.$refs.viewport, this.$refs.sceneList, () => {
                         this.ready = false;
@@ -1634,6 +1668,7 @@ export function registerCreatorComponent() {
                         this.selectedId = id;
                         const anchor = this.selectedAnchor;
                         if (!anchor || x == null) return;
+                        this.editToday();
                         if (start) this.rememberEdit();
                         anchor.x = x;
                         anchor.z = z;

@@ -34,7 +34,8 @@
                 </label>
             </div>
             @if ($simulation)
-                <section x-show="scene" x-cloak x-effect="updateSimulation()" aria-label="Podgląd zmian w czasie">
+                <section x-show="scene" x-cloak aria-label="Podgląd zmian w czasie">
+                    <p x-show="futurePreview">Edycja składu lub położenia elementu przełączy okres na „Dziś”.</p>
                     <h3>Stan początkowy i warunki</h3>
                     <p x-show="simulationFields.length">Puste pole oznacza brak danych.</p>
                     <template x-for="{ group, fields } in simulationFields" :key="group">
@@ -87,6 +88,9 @@
                                         <template x-for="(evidence, index) in row.evidence" :key="index">
                                             <li>
                                                 <p x-text="evidence.source"></p>
+                                                <template x-if="evidence.bandRange != null">
+                                                    <p x-text="'Pasmo w tabeli: ' + evidence.bandRange"></p>
+                                                </template>
                                                 <blockquote x-text="evidence.quote"></blockquote>
                                                 <template x-if="evidence.fact">
                                                     <dl>

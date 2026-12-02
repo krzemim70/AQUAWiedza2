@@ -10,6 +10,7 @@ use App\Domain\KnowledgeBase\Models\SimulationFeature;
 use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -36,17 +37,23 @@ class SaveSimulationFact
             'max' => ['nullable', 'numeric'],
             'conditions' => ['required', 'string', 'max:4000'],
             'initial' => ['required', 'string', 'max:4000'],
+            'labels' => ['nullable', 'string', 'max:4000'],
             'revision' => [$fact === null ? 'nullable' : 'required', 'uuid'],
         ], [], [
             'batch_id' => 'partia', 'entry_id' => 'rekord', 'feature' => 'cecha', 'period' => 'okres',
             'source_ref' => 'źródło', 'evidence_quote' => 'cytat', 'stage' => 'wartość opisowa',
             'min' => 'wartość dolna', 'max' => 'wartość górna', 'conditions' => 'warunki', 'initial' => 'stan początkowy',
+            'labels' => 'polskie etykiety pól',
         ])->validate();
 
         $feature = SimulationFeature::from($data['feature']);
         $conditions = $this->constraints($data['conditions'], 'conditions');
         $initial = $this->constraints($data['initial'], 'initial');
+        $labels = $this->labels($data['labels'] ?? '{}', $conditions + $initial);
         $details = ['value' => $this->value($feature, $data), 'conditions' => $conditions, 'initial' => $initial];
+        if ($labels !== []) {
+            $details['labels'] = $labels;
+        }
 
         if ($feature === SimulationFeature::Maturation && (
             ! $this->numericConstraint($conditions['ammonia_mg_l'] ?? null, min: 0)
@@ -163,6 +170,35 @@ class SaveSimulationFact
         ksort($constraints);
 
         return $constraints;
+    }
+
+    /**
+     * @param  array<string, mixed>  $constraints
+     * @return array<string, string>
+     */
+    private function labels(string $json, array $constraints): array
+    {
+        $object = json_decode($json);
+        if (! $object instanceof \stdClass) {
+            throw ValidationException::withMessages(['labels' => 'Wpisz obiekt JSON z polskimi nazwami pól.']);
+        }
+
+        $known = File::json(resource_path('js/creator/simulation-labels.json'));
+        $custom = array_diff_key($constraints, $known);
+        $labels = [];
+        foreach (get_object_vars($object) as $key => $label) {
+            if (! array_key_exists($key, $custom) || ! is_string($label) || trim($label) === '' || mb_strlen($label) > 120) {
+                throw ValidationException::withMessages(['labels' => 'Podaj polskie etykiety dodatkowych pól, każda do 120 znaków.']);
+            }
+            $labels[$key] = trim($label);
+        }
+        $missing = array_diff_key($custom, $labels);
+        if ($missing !== []) {
+            throw ValidationException::withMessages(['labels' => 'Podaj polskie etykiety pól: '.implode(', ', array_keys($missing)).'.']);
+        }
+        ksort($labels);
+
+        return $labels;
     }
 
     /**

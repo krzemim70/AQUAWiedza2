@@ -132,6 +132,7 @@ class Catalog
                     $fact->source_ref,
                     $fact->evidence_quote,
                     $fact->revision,
+                    $fact->details['labels'] ?? [],
                 );
             })->all();
     }

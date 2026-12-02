@@ -103,19 +103,22 @@ class AquariumCreatorController
         $guestOffersDecision = $access->handle(null, Feature::CreatorOffers);
         $userOffersDecision = $access->handle($user, Feature::CreatorOffers);
 
+        $simulation = $extended && $stage3d && $settings->get(SettingKey::CreatorSimulation) === true;
+
         return view('creator.show', [
             'bundleUrl' => $built['url'],
             'bundleVersion' => $built['version'],
             'hasCatalog' => $hasCatalog,
             'stage3d' => $stage3d,
             'extendedStage' => $extended && $stage3d,
-            'simulation' => $extended && $stage3d && $settings->get(SettingKey::CreatorSimulation) === true,
+            'simulation' => $simulation,
             'config' => [
                 'bundleUrl' => $built['url'],
                 'bundleVersion' => $built['version'],
                 'hasCatalog' => $hasCatalog,
                 'extended' => $extended,
                 'stage3d' => $stage3d,
+                'simulation' => $simulation,
                 'sceneAutoAnchors' => $extended && $stage3d ? $settings->get(SettingKey::CreatorSceneAutoAnchors) : null,
                 'initialPlan' => $initialPlan,
                 'csrfToken' => csrf_token(),
