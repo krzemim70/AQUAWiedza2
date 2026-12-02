@@ -121,7 +121,8 @@ class SplitShoppingList
                 }
                 $selected = $itemLines[0];
                 $selectedOfferIds[] = $selected->offerId;
-                if ($selected->takeQty === $selected->wanted) {
+                $coverageLines = $shopping ? [$selected] : $itemLines;
+                if (array_any($coverageLines, fn (ShoppingOfferLine $line) => $line->takeQty === $line->wanted)) {
                     $fullyCoveredCount++;
                 }
                 if ($shopping && $selected->offer->inStock) {

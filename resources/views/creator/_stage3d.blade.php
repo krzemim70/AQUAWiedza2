@@ -98,8 +98,8 @@
                                                 <template x-if="evidence.fact">
                                                     <dl>
                                                         <dt>Partia</dt><dd x-text="evidence.fact.batchId"></dd>
-                                                        <dt>Stan początkowy</dt><dd x-text="simulationConstraints(evidence.fact.initial) || 'Dowolny'"></dd>
-                                                        <dt>Warunki zastosowania</dt><dd x-text="simulationConstraints(evidence.fact.conditions) || 'Bez ograniczeń w źródle'"></dd>
+                                                        <dt>Stan początkowy</dt><dd x-text="simulationConstraints(evidence.fact.initial, evidence.fact.labels) || 'Dowolny'"></dd>
+                                                        <dt>Warunki zastosowania</dt><dd x-text="simulationConstraints(evidence.fact.conditions, evidence.fact.labels) || 'Bez ograniczeń w źródle'"></dd>
                                                     </dl>
                                                 </template>
                                             </li>

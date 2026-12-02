@@ -181,6 +181,43 @@ test('brak potwierdzenia po wyłączeniu aranżacji zachowuje przesunięcie pod 
     assert.equal(refreshed.sceneLayout.objects[0].x, 0.3);
 });
 
+test('logowanie i rejestracja wymagają zapisu szkicu z bieżącej karty', async () => {
+    const config = { shopping: true, shoppingLoginUrl: '/zaloguj', shoppingRegisterUrl: '/rejestracja' };
+    storage.set(key, JSON.stringify(oldDraft));
+    const first = await open(config);
+    const second = await open(config);
+    const destinations = [];
+    first.$nextTick = callback => callback();
+    let focusCount = 0;
+    first.$refs = { authDraftError: { focus: () => { focusCount++; } } };
+    window.location.assign = url => destinations.push(url);
+
+    second.items[0].qty = 6;
+    assert.equal(second.persistNow(), true);
+    const newerDraft = storage.get(key);
+    first.items[0].qty = 3;
+    for (const url of [config.shoppingLoginUrl, config.shoppingRegisterUrl]) {
+        first.continueToAuth(url);
+        assert.match(first.authDraftError, /Szkic zmienił się w innej karcie/);
+        assert.equal(storage.get(key), newerDraft);
+    }
+    assert.equal(focusCount, 2);
+    assert.deepEqual(destinations, []);
+
+    const setItem = window.localStorage.setItem;
+    window.localStorage.setItem = () => { throw new Error('Zapis niedostępny'); };
+    second.$nextTick = () => {};
+    second.continueToAuth(config.shoppingRegisterUrl);
+    assert.match(second.authDraftError, /Nie udało się zapisać/);
+    assert.deepEqual(destinations, []);
+    window.localStorage.setItem = setItem;
+
+    second.continueToAuth(config.shoppingRegisterUrl);
+    assert.equal(second.authDraftError, null);
+    assert.deepEqual(destinations, ['/rejestracja']);
+    assert.equal(JSON.parse(storage.get(key)).items[0].qty, 6);
+});
+
 test('wyłączenie rozszerzenia zachowuje układ w szkicu i pomija go w żądaniu zapisu', async () => {
     storage.set(key, JSON.stringify(oldDraft));
     const active = await open();
@@ -409,6 +446,24 @@ test('ponowienie po błędzie sieci pokazuje najpierw ofertę na stanie z innej 
     assert.deepEqual(creator.offersByProduct[0].offers.map(offer => offer.offerId), [20, 10]);
 });
 
+test('koszyk placówki używa wybranego wariantu, jego dostępnej ilości i nie zmienia planu', async () => {
+    const plan = [{ ...items[0], qty: 6 }];
+    storage.set(key, JSON.stringify({ ...oldDraft, items: plan }));
+    const creator = await open({ shopping: true, cartAddUrl: '/koszyk' });
+    const selected = { offerId: 20, priceGrosze: 1200, wanted: 6, takeQty: 4, selected: true };
+    const cheaper = { offerId: 10, priceGrosze: 600, wanted: 6, takeQty: 6, selected: false };
+    const requests = [];
+    creator.postJson = async (url, body) => {
+        requests.push({ url, body });
+        return { ok: true, data: { addedUnits: 4 } };
+    };
+
+    await creator.addLocationToCart({ lines: [cheaper, selected] });
+    assert.deepEqual(requests, [{ url: '/koszyk', body: { lines: [{ offer_id: 20, wanted: 6, take_qty: 4 }] } }]);
+    assert.equal(requests[0].body.lines[0].take_qty * selected.priceGrosze, 4800);
+    assert.deepEqual(creator.items, plan);
+});
+
 
 test('sam okres, samo światło i sama kamera zapisują się w szkicu', async () => {
     let creator = await open();
@@ -569,7 +624,7 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     assert.equal(evidence.source, 'Źródło testowe');
     assert.equal(evidence.quote, 'Cytat testowy');
     assert.equal(evidence.fact.batchId, 7);
-    assert.equal(stage.simulationConstraints(evidence.fact.conditions), 'Czas oświetlenia (godz.) = 7–8, Podawanie CO₂ = nie, Podmiana wody = tak, Rodzaj filtra = gąbkowy');
+    assert.equal(stage.simulationConstraints(evidence.fact.conditions, evidence.fact.labels), 'Czas oświetlenia (godz.) = 7–8, Podawanie CO₂ = nie, Podmiana wody = tak, Rodzaj filtra = gąbkowy');
     assert.equal(stage.fishBehavior('FN0001'), 'Strefa pływania — dno · Stadność — brak danych');
     assert.deepEqual(creator.selectedZones, [['dno', 2]]);
     assert.equal(stage.fishZone('FN0001'), 0);
@@ -652,4 +707,74 @@ test('edycja składu i kotwic w obu przyszłych okresach przełącza na Dziś pr
         creator.setQty('decorations', 'DK0001', 2);
     }
     creator.persistNow();
+});
+
+test('wyczyszczenie szkicu i ponowne dodanie rośliny wymaga nowych danych prognozy', async () => {
+    const creator = await open({ simulation: true });
+    creator.$nextTick = () => {};
+    creator.$refs = {};
+    creator.recompute = () => creator.syncScene();
+    const fact = { batchId: 7, period: 'threeMonths', source: 'Źródło testowe', quote: 'Cytat testowy' };
+    creator.bundle = { batchId: 7, simulationFacts: [
+        { ...fact, id: 1, subject: 'flora:FL0001', feature: 'zone', value: 'tło',
+            initial: { stage: 'sadzonka' }, conditions: { light_hours: 7 } },
+        { ...fact, id: 2, subject: 'tank', feature: 'maturation', value: 'etap pomiarowy',
+            initial: { stage: 'start' }, conditions: { ammonia_mg_l: 0, nitrite_mg_l: 0 } },
+    ] };
+    creator.setQty('flora', 'FL0001', 1);
+    creator.scene.period = 'threeMonths';
+    creator.simulationInitial = { tank: { stage: 'start' }, 'flora:FL0001': { stage: 'sadzonka' } };
+    creator.simulationConditions = { light_hours: 7 };
+    creator.simulationObservations = { ammonia_mg_l: 0, nitrite_mg_l: 0 };
+    creator.simulationEnds = { 'flora:FL0001': 'max' };
+    creator.updateSimulation();
+    assert.equal(creator.simulationResults['flora:FL0001'].zone, 'tło');
+    assert.equal(creator.simulationResults.tank.maturation, 'etap pomiarowy');
+
+    creator.clearDraft();
+    assert.equal(creator.scene.period, 'today');
+    assert.deepEqual(creator.items, []);
+    assert.deepEqual(creator.simulationInitial, { tank: {} });
+    assert.deepEqual(creator.simulationConditions, {});
+    assert.deepEqual(creator.simulationObservations, {});
+    assert.deepEqual(creator.simulationEnds, {});
+    creator.setQty('flora', 'FL0001', 1);
+    creator.scene.period = 'threeMonths';
+    creator.updateSimulation();
+    assert.equal(creator.simulationResults['flora:FL0001'].zone, null);
+    assert.equal(creator.simulationResults.tank.maturation, null);
+    assert.equal(creator.simulationRows.find(row => row.feature === 'maturation').reason, 'initial');
+    creator.simulationInitial.tank.stage = 'inne stadium';
+    creator.updateSimulation();
+    const maturation = creator.simulationRows.find(row => row.feature === 'maturation');
+    assert.equal(maturation.reason, 'conditions');
+    assert.equal(maturation.value, null);
+    assert.match(maturation.explanation, /Amoniak.*Azotyny.*Stan początkowy nie pasuje.*Stadium/i);
+});
+
+test('wspólny klucz ma etykietę podmiotu w formularzu i etykietę faktu w dowodzie', async () => {
+    const creator = await open({ simulation: true });
+    creator.items = ['FL0001', 'FL0002'].map(id => ({ area: 'flora', id, qty: 1 }));
+    creator.syncScene();
+    creator.scene.period = 'threeMonths';
+    const fact = { batchId: 7, period: 'threeMonths', feature: 'zone', value: 'tło', initial: { size: 5 },
+        conditions: {}, source: 'Źródło testowe', quote: 'Cytat testowy' };
+    creator.bundle = { batchId: 7, simulationFacts: [
+        { ...fact, id: 1, subject: 'flora:FL0001', labels: { size: 'Wysokość' } },
+        { ...fact, id: 2, subject: 'flora:FL0002', labels: { size: 'Szerokość' } },
+    ] };
+    creator.updateSimulation();
+    assert.deepEqual(creator.simulationFields.map(({ group, fields }) => [group, fields[0].label]), [
+        ['flora:FL0001', 'Wysokość'], ['flora:FL0002', 'Szerokość'],
+    ]);
+    assert.deepEqual(creator.simulationRows.filter(row => row.feature === 'zone').map(row => row.explanation), [
+        'Stan początkowy — brak pasujących danych (Wysokość)',
+        'Stan początkowy — brak pasujących danych (Szerokość)',
+    ]);
+    creator.simulationInitial = { 'flora:FL0001': { size: 5 }, 'flora:FL0002': { size: 5 } };
+    creator.updateSimulation();
+    const evidence = creator.simulationRows.filter(row => row.feature === 'zone').map(row => row.evidence[0].fact);
+    assert.deepEqual(evidence.map(fact => creator.simulationConstraints(fact.initial, fact.labels)), [
+        'Wysokość = 5', 'Szerokość = 5',
+    ]);
 });

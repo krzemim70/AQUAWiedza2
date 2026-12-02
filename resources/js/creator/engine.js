@@ -1172,12 +1172,17 @@ export function simulatePlan(plan, period, facts) {
     return rows;
 }
 
+export function trimSimulationText(value) {
+    // Znaki usuwane przez mb_trim w walidacji faktów.
+    return value.replace(/^[\x00\p{White_Space}\u180e]+|[\x00\p{White_Space}\u180e]+$/gu, '');
+}
+
 function evaluateSimulation(plan, subject, feature, facts) {
     if (facts.length === 0) return missingSimulation('noFact');
 
     const initial = plan.initial?.[subject] ?? {};
     const conditions = {...plan.conditions};
-    if (['growth', 'maturation'].includes(feature) && (typeof initial.stage !== 'string' || /^[\x00\t\n\v\f\r \u00a0]*$/u.test(initial.stage))) {
+    if (['growth', 'maturation'].includes(feature) && (typeof initial.stage !== 'string' || trimSimulationText(initial.stage) === '')) {
         return missingSimulation('initial');
     }
     if (feature === 'growth' && (!Number.isFinite(initial.size_cm) || initial.size_cm <= 0)) {

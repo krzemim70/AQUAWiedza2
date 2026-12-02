@@ -3,6 +3,7 @@
 namespace App\Domain\Advisor;
 
 use App\Domain\Advisor\Actions\ExportCreatorBundle;
+use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -25,6 +26,7 @@ class CreatorBundle
     /** @return array{version: string, url: string} */
     public function ensureBuilt(): array
     {
+        $this->settings->forget(SettingKey::CreatorSimulation);
         $version = $this->currentVersion();
         $disk = Storage::disk('local');
         if (! $disk->exists($this->path($version))) {

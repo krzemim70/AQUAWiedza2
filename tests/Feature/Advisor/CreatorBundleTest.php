@@ -95,7 +95,7 @@ it('serves an empty bundle when no active catalog batch exists', function () {
         ->assertJsonPath('care', []);
 });
 
-it('redirects to the bundle without simulation facts when another request disables simulation before the read', function () {
+it('redirects even when the old contents were read before another request disabled simulation', function () {
     shopSetting(SettingKey::CreatorSimulation, true);
     $publisher = app(CreatorBundle::class);
     $oldVersion = $publisher->ensureBuilt()['version'];
@@ -106,6 +106,8 @@ it('redirects to the bundle without simulation facts when another request disabl
     $exporter = app()->makeWith(ExportCreatorBundle::class, ['settings' => $readerSettings]);
     $reader = Mockery::mock(CreatorBundle::class, [$exporter, $readerSettings])->makePartial();
     $disableSimulation = function () use ($admin, $oldVersion, $publisher, $readerSettings): ?string {
+        $contents = $publisher->contents($oldVersion);
+        expect($contents)->toContain('"simulationFacts"');
         app(ChangeSetting::class)->handle(new ChangeSettingData(
             $admin,
             SettingKey::CreatorSimulation,
@@ -115,7 +117,7 @@ it('redirects to the bundle without simulation facts when another request disabl
 
         expect($readerSettings->get(SettingKey::CreatorSimulation))->toBeTrue();
 
-        return $publisher->contents($oldVersion);
+        return $contents;
     };
     $reader->shouldReceive('contents')->with($oldVersion)
         ->andReturnUsing($disableSimulation, fn () => $publisher->contents($oldVersion));

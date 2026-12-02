@@ -196,10 +196,10 @@ class SaveSimulationFact
         $custom = array_diff_key($constraints, $known);
         $labels = [];
         foreach (get_object_vars($object) as $key => $label) {
-            if (! array_key_exists($key, $custom) || ! is_string($label) || trim($label) === '' || mb_strlen($label) > 120) {
+            if (! array_key_exists($key, $custom) || ! is_string($label) || mb_trim($label) === '' || mb_strlen($label) > 120) {
                 throw ValidationException::withMessages(['labels' => 'Podaj polskie etykiety dodatkowych pól, każda do 120 znaków.']);
             }
-            $labels[$key] = trim($label);
+            $labels[$key] = mb_trim($label);
         }
         $missing = array_diff_key($custom, $labels);
         if ($missing !== []) {

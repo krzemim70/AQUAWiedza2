@@ -63,7 +63,7 @@ final class SimulatePlan
         $initial = $plan['initial'][$subject] ?? [];
         $conditions = $plan['conditions'] ?? [];
         if (in_array($feature, ['growth', 'maturation'], true)
-            && (! is_string($initial['stage'] ?? null) || mb_trim($initial['stage'], "\0\t\n\v\f\r \u{00A0}") === '')) {
+            && (! is_string($initial['stage'] ?? null) || mb_trim($initial['stage']) === '')) {
             return $this->missing('initial');
         }
         if ($feature === 'growth' && (! $this->number($initial['size_cm'] ?? null) || $initial['size_cm'] <= 0)) {

@@ -44,7 +44,7 @@ function simulationFactForm(): array
     ];
 }
 
-it('rejects non-breaking spaces as evidence or initial stage', function (string $field, string $value) {
+it('rejects whitespace-only evidence or initial stage', function (string $field, string $value) {
     shopSetting(SettingKey::CreatorSimulation, true);
     $admin = User::factory()->create(['is_admin' => true]);
 
@@ -58,6 +58,9 @@ it('rejects non-breaking spaces as evidence or initial stage', function (string 
     ['source_ref', "\u{00A0}"],
     ['evidence_quote', " \u{00A0}\t"],
     ['initial', '{"stage":"\u00a0","size_cm":4}'],
+    ['source_ref', "\u{2003}"],
+    ['evidence_quote', "\u{2003}"],
+    ['initial', '{"stage":"\u2003","size_cm":4}'],
 ]);
 
 it('guards the editor, moderation and bundle projection with the rollout setting and editorial permission', function () {

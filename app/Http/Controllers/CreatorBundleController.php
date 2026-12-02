@@ -16,9 +16,10 @@ class CreatorBundleController
         $current = $bundle->ensureBuilt()['version'];
         $contents = null;
         if ($version === $current) {
+            $withSimulation = $settings->get(SettingKey::CreatorSimulation) === true;
             $contents = $bundle->contents($version);
-            if ($contents === null) {
-                $settings->refresh();
+            $settings->forget(SettingKey::CreatorSimulation);
+            if ($contents === null || ($withSimulation && $settings->get(SettingKey::CreatorSimulation) !== true)) {
                 $current = $bundle->ensureBuilt()['version'];
             }
         }

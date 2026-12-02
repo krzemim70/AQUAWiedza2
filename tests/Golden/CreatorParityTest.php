@@ -493,8 +493,8 @@ it('matches the five simulation features and the independent reasons for missing
         'scene_layout' => ['tankGeometry' => ['mode' => 'dimensions', 'shape' => 'cylinder', 'diameter' => 40, 'height' => 30]],
     ];
     $facts = app(ExportCreatorBundle::class)->handle()['simulationFacts'];
-    $run = function (array $input, string $period = 'threeMonths', bool $enabled = true) use ($facts): array {
-        $projection = $enabled ? $facts : null;
+    $run = function (array $input, string $period = 'threeMonths', bool $enabled = true, ?array $legacyFacts = null) use ($facts): array {
+        $projection = $enabled ? ($legacyFacts ?? $facts) : null;
         $php = (new SimulatePlan)->handle($input, $period, $projection);
         $js = runCreatorEngineJs('simulatePlan', [$input, $period, $projection]);
         expect($js)->toBe(json_decode(json_encode($php, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR));
@@ -539,8 +539,22 @@ it('matches the five simulation features and the independent reasons for missing
     $fractionalCount = $run([...$plan, 'initial' => [...$plan['initial'], 'fauna:FN0001' => ['count' => 3.5]]]);
     expect($fractionalCount['fauna:FN0001:population'])->toMatchArray(['value' => null, 'reason' => 'initial', 'evidence' => []]);
 
-    $emptyStage = $run([...$plan, 'initial' => [...$plan['initial'], 'flora:FL0001' => ['stage' => " \u{00A0}\t", 'size_cm' => 4]]]);
-    expect($emptyStage['flora:FL0001:growth']['reason'])->toBe('initial');
+    foreach (["\u{00A0}", "\u{2003}"] as $stage) {
+        $legacyFacts = array_map(static function (array $fact) use ($stage): array {
+            if (in_array($fact['feature'], ['growth', 'maturation'], true)) {
+                $fact['initial']['stage'] = $stage;
+            }
+
+            return $fact;
+        }, $facts);
+        $emptyStage = $run([...$plan, 'initial' => [
+            ...$plan['initial'],
+            'flora:FL0001' => ['stage' => $stage, 'size_cm' => 4],
+            'tank' => ['stage' => $stage],
+        ]], legacyFacts: $legacyFacts);
+        expect($emptyStage['flora:FL0001:growth']['reason'])->toBe('initial')
+            ->and($emptyStage['tank:maturation']['reason'])->toBe('initial');
+    }
 
     expect(array_unique(array_column($run($plan, 'year'), 'reason')))->toBe(['noFact'])
         ->and(array_unique(array_column($run($plan, 'today'), 'reason')))->toBe(['noFact'])

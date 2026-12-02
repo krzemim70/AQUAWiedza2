@@ -9,6 +9,7 @@ import {
     recommendCare,
     recommendEquipment,
     simulatePlan,
+    trimSimulationText,
 } from './creator/engine.js';
 
 const STORAGE_KEY = 'aikwarium.creator.v1';
@@ -209,6 +210,7 @@ export function aquariumCreator(config = {}) {
         offersCity: config.userCity ?? '',
         offersLoading: false,
         offersError: null,
+        authDraftError: null,
         offersResult: null,
         offersStale: false,
         citiesLoading: false,
@@ -513,8 +515,21 @@ export function aquariumCreator(config = {}) {
         },
 
         persistNow() {
-            if (this.config.initialPlan?.editable === false || this.config.initialPlan?.unsupportedLayout || this.convertedTank) return;
-            this.persistDraft(this.draftSnapshot());
+            return !this.planReadOnly && this.persistDraft(this.draftSnapshot());
+        },
+
+        continueToAuth(url) {
+            if (this.persistNow()) {
+                this.authDraftError = null;
+                window.location.assign(url);
+                return;
+            }
+            this.authDraftError = this.draftStorageConflict
+                ? 'Szkic zmienił się w innej karcie. Odśwież stronę, aby wczytać aktualną wersję.'
+                : this.planReadOnly
+                    ? 'Ten szkic jest tylko do odczytu. Nie można zapisać go przed przejściem dalej.'
+                    : 'Nie udało się zapisać szkicu w tej przeglądarce. Sprawdź ustawienia zapisu danych witryn i spróbuj ponownie.';
+            this.$nextTick(() => this.$refs.authDraftError.focus());
         },
 
         draftChangedInStorage() {
@@ -585,6 +600,10 @@ export function aquariumCreator(config = {}) {
             this.planName = '';
             this.tank = defaultTank();
             this.items = [];
+            this.simulationInitial = { tank: {} };
+            this.simulationConditions = {};
+            this.simulationObservations = {};
+            this.simulationEnds = {};
             this.sceneLayout = null;
             this.loadedDraftBatchId = null;
             this.draftStatusNote = null;
@@ -599,6 +618,7 @@ export function aquariumCreator(config = {}) {
             this.invalidateOffers();
             this.offersResult = null;
             this.offersError = null;
+            this.authDraftError = null;
             this.offersStale = false;
             this.cartFeedback = null;
             this.cartError = null;
@@ -1006,23 +1026,17 @@ export function aquariumCreator(config = {}) {
         simulationResults: {},
         simulationStatus: '',
         simulationValue,
-        simulationConstraints(constraints) {
-            return simulationConstraints(constraints, this.simulationLabels);
-        },
+        simulationConstraints,
         get activeSimulationFacts() {
             const subjects = new Set(['tank', ...this.items.filter(item => item.qty > 0).map(item => item.area + ':' + item.id)]);
             return (this.bundle?.simulationFacts ?? []).filter(fact =>
                 fact.batchId === this.bundle.batchId && fact.period === this.scene?.period && subjects.has(fact.subject));
         },
-        get simulationLabels() {
-            return Object.fromEntries(this.activeSimulationFacts.flatMap(fact => Object.entries(fact.labels ?? {})));
-        },
         get simulationFields() {
-            return simulationFields(this.activeSimulationFacts, this.simulationLabels);
+            return simulationFields(this.activeSimulationFacts);
         },
         updateSimulation() {
             const facts = this.activeSimulationFacts;
-            const labels = this.simulationLabels;
             const plan = { batchId: this.bundle?.batchId, items: this.items, initial: this.simulationInitial,
                 conditions: this.simulationConditions, observations: this.simulationObservations, scene_layout: this.scene };
             const byId = new Map(facts.map(fact => [fact.id, fact]));
@@ -1035,7 +1049,7 @@ export function aquariumCreator(config = {}) {
             const rows = simulatePlan(plan, this.scene?.period, this.bundle?.simulationFacts == null ? null : facts);
             this.simulationRows = rows.map(row => {
                 const related = byFeature.get(row.subject + ':' + row.feature) ?? [];
-                return { ...row, explanation: simulationReason(row, related, plan.initial[row.subject] ?? {}, plan.conditions, plan.observations, labels),
+                return { ...row, explanation: simulationReason(row, related, plan.initial[row.subject] ?? {}, plan.conditions, plan.observations),
                     evidence: row.evidence.map(evidence => ({ ...evidence, fact: byId.get(evidence.factId) })) };
             });
             const results = {};
@@ -1069,7 +1083,7 @@ export function aquariumCreator(config = {}) {
             if (value === '') {
                 delete target[field.key];
             } else {
-                const typed = field.type === 'boolean' ? value === 'true' : field.type === 'number' ? Number(value) : value.trim();
+                const typed = field.type === 'boolean' ? value === 'true' : field.type === 'number' ? Number(value) : trimSimulationText(value);
                 target[field.key] = typed;
             }
         },

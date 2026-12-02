@@ -105,24 +105,26 @@
     {{-- Oferty lokalnych sklepów --}}
     <div class="creator-section-block" aria-labelledby="creator-offers-heading">
         <h3 id="creator-offers-heading" class="creator-section-title">Oferty lokalnych sklepów</h3>
+        <p x-ref="authDraftError" x-show="authDraftError" x-cloak tabindex="-1" role="alert"
+           class="creator-notice creator-notice-warn" x-text="authDraftError"></p>
 
         <template x-if="!config.isAuthenticated && !config.guestOffersAllowed">
             <div class="creator-compat-box">
                 <p class="m-0 font-semibold text-ink">Oferty sklepów dostępne po założeniu bezpłatnego konta Tank</p>
                 <p class="mt-2 mb-0 text-sm text-text-2">
                     <span x-text="config.offersDeniedMessage || 'Ta funkcja wymaga zalogowania. Załóż bezpłatne konto Tank.'"></span>
-                    Twój szkic jest zapisany w tej przeglądarce i pozostanie dostępny po zalogowaniu.
+                    Przed przejściem zapiszemy szkic w tej przeglądarce.
                 </p>
                 <div class="mt-4 flex flex-wrap gap-2">
-                    <a :href="config.shopping ? config.shoppingRegisterUrl : config.registerUrl" @click="persistNow()" class="creator-add-btn no-underline">Załóż bezpłatne konto Tank</a>
-                    <a :href="config.shopping ? config.shoppingLoginUrl : config.loginUrl" @click="persistNow()" class="creator-pill no-underline">Zaloguj się</a>
+                    <button type="button" @click="continueToAuth(config.shopping ? config.shoppingRegisterUrl : config.registerUrl)" class="creator-add-btn">Załóż bezpłatne konto Tank</button>
+                    <button type="button" @click="continueToAuth(config.shopping ? config.shoppingLoginUrl : config.loginUrl)" class="creator-pill">Zaloguj się</button>
                 </div>
             </div>
         </template>
 
         @if ($shopping)
             <p x-show="config.needsConsents">
-                <a :href="config.shoppingLoginUrl" @click="persistNow()" class="creator-pill">Zaakceptuj aktualne dokumenty i wróć do zakupów</a>
+                <button type="button" @click="continueToAuth(config.shoppingLoginUrl)" class="creator-pill">Zaakceptuj aktualne dokumenty i wróć do zakupów</button>
             </p>
         @endif
 
@@ -252,7 +254,7 @@
                                     </div>
                                     <div class="text-right">
                                         <span class="creator-fit-badge tabular-nums" x-text="'Pokrycie: ' + group.coveredCount + ' z ' + totalSelectedSpecies + ' poz.'"></span>
-                                        <p class="mt-1 mb-0 text-sm font-bold text-ink tabular-nums" x-text="'Suma za dostępne sztuki w wybranych wariantach: ' + group.totalFormatted"></p>
+                                        <p class="mt-1 mb-0 text-sm font-bold text-ink tabular-nums" x-text="'{{ $shopping ? 'Suma za dostępne sztuki w wybranych wariantach: ' : 'Suma dostępnych: ' }}' + group.totalFormatted"></p>
                                     </div>
                                 </div>
 
@@ -264,9 +266,13 @@
                                                 <th scope="col">Pozycja</th>
                                                 <th scope="col">Wariant</th>
                                                 <th scope="col">Ilość</th>
-                                                <th scope="col">Brak w wariancie</th>
-                                                <th scope="col">Cena za sztukę</th>
-                                                <th scope="col">Suma za dostępne sztuki</th>
+                                                @if ($shopping)
+                                                    <th scope="col">Brak w wariancie</th>
+                                                    <th scope="col">Cena za sztukę</th>
+                                                    <th scope="col">Suma za dostępne sztuki</th>
+                                                @else
+                                                    <th scope="col">Cena</th>
+                                                @endif
                                                 <th scope="col"><span class="sr-only">Koszyk</span></th>
                                             </tr>
                                         </thead>
@@ -281,13 +287,22 @@
                                                     </th>
                                                     <td>
                                                         <span x-text="line.variant || 'bez wariantu'"></span>
-                                                        <span class="block text-xs" x-show="line.selected">Wybrany do sumy</span>
+                                                        @if ($shopping)
+                                                            <span class="block text-xs" x-show="line.selected">Wybrany do sumy</span>
+                                                        @endif
                                                     </td>
                                                     <td class="tabular-nums">
-                                                        <span x-text="'Dostępne ' + line.takeQty + ' z ' + line.wanted + ' szt.'"></span>
-                                                        <span class="block text-xs" x-show="line.freeQty > line.takeQty" x-text="'Oferta obejmuje ' + line.freeQty + ' szt.'"></span>
+                                                        @if ($shopping)
+                                                            <span x-text="'Dostępne ' + line.takeQty + ' z ' + line.wanted + ' szt.'"></span>
+                                                            <span class="block text-xs" x-show="line.freeQty > line.takeQty" x-text="'Oferta obejmuje ' + line.freeQty + ' szt.'"></span>
+                                                        @else
+                                                            <span x-text="line.freeQty + ' szt.'"></span>
+                                                            <span class="block text-xs font-semibold text-danger" x-show="line.isPartial" x-text="'dostępne ' + line.freeQty + ' z ' + line.wanted"></span>
+                                                        @endif
                                                     </td>
-                                                    <td class="tabular-nums" x-text="line.missingQty + ' szt.'"></td>
+                                                    @if ($shopping)
+                                                        <td class="tabular-nums" x-text="line.missingQty + ' szt.'"></td>
+                                                    @endif
                                                     <td class="tabular-nums">
                                                         <strong x-text="line.priceFormatted"></strong>
                                                         <template x-if="line.isPromo">
@@ -298,7 +313,9 @@
                                                         </template>
                                                         <span class="block text-xs text-muted" x-text="'Ważna do ' + line.validTo"></span>
                                                     </td>
-                                                    <td class="tabular-nums" x-text="line.totalFormatted"></td>
+                                                    @if ($shopping)
+                                                        <td class="tabular-nums" x-text="line.totalFormatted"></td>
+                                                    @endif
                                                     <td>
                                                         <template x-if="config.canCart">
                                                             <button
@@ -330,7 +347,7 @@
                                         </button>
                                     </template>
                                     <template x-if="!config.isAuthenticated">
-                                        <a :href="config.shopping ? config.shoppingLoginUrl : config.loginUrl" @click="persistNow()" class="creator-pill">Zaloguj się, aby dodać do koszyka</a>
+                                        <button type="button" @click="continueToAuth(config.shopping ? config.shoppingLoginUrl : config.loginUrl)" class="creator-pill">Zaloguj się, aby dodać do koszyka</button>
                                     </template>
                                 </div>
                             </article>
@@ -374,10 +391,10 @@
                                                 </button>
                                             </template>
                                             <template x-if="!isWatched(item.area, item.id) && !config.isAuthenticated">
-                                                <a :href="config.shopping ? config.shoppingRegisterUrl : config.registerUrl" @click="persistNow()" class="creator-pill">
+                                                <button type="button" @click="continueToAuth(config.shopping ? config.shoppingRegisterUrl : config.registerUrl)" class="creator-pill">
                                                     <x-heroicon-o-bell class="icon" aria-hidden="true" />
                                                     Załóż konto, by otrzymać powiadomienie
-                                                </a>
+                                                </button>
                                             </template>
                                         </div>
                                     </li>
