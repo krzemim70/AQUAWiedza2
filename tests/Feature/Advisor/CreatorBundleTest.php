@@ -3,6 +3,9 @@
 use App\Domain\Advisor\Actions\ExportCreatorBundle;
 use App\Domain\Advisor\CreatorBundle;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
+use App\Domain\KnowledgeBase\Actions\ReviewSimulationFact;
+use App\Domain\KnowledgeBase\Actions\SaveSimulationFact;
+use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\Settings\ChangeSetting;
@@ -95,7 +98,7 @@ it('serves an empty bundle when no active catalog batch exists', function () {
         ->assertJsonPath('care', []);
 });
 
-it('redirects to the bundle without simulation facts when another request disables simulation before the read', function () {
+it('redirects even when the old contents were read before another request disabled simulation', function () {
     shopSetting(SettingKey::CreatorSimulation, true);
     $publisher = app(CreatorBundle::class);
     $oldVersion = $publisher->ensureBuilt()['version'];
@@ -104,8 +107,10 @@ it('redirects to the bundle without simulation facts when another request disabl
     $admin = User::factory()->create(['is_admin' => true]);
     $readerSettings = new Settings;
     $exporter = app()->makeWith(ExportCreatorBundle::class, ['settings' => $readerSettings]);
-    $reader = Mockery::mock(CreatorBundle::class, [$exporter])->makePartial();
+    $reader = Mockery::mock(CreatorBundle::class, [$exporter, $readerSettings])->makePartial();
     $disableSimulation = function () use ($admin, $oldVersion, $publisher, $readerSettings): ?string {
+        $contents = $publisher->contents($oldVersion);
+        expect($contents)->toContain('"simulationFacts"');
         app(ChangeSetting::class)->handle(new ChangeSettingData(
             $admin,
             SettingKey::CreatorSimulation,
@@ -115,7 +120,7 @@ it('redirects to the bundle without simulation facts when another request disabl
 
         expect($readerSettings->get(SettingKey::CreatorSimulation))->toBeTrue();
 
-        return $publisher->contents($oldVersion);
+        return $contents;
     };
     $reader->shouldReceive('contents')->with($oldVersion)
         ->andReturnUsing($disableSimulation, fn () => $publisher->contents($oldVersion));
@@ -129,6 +134,65 @@ it('redirects to the bundle without simulation facts when another request disabl
         ->assertOk()
         ->assertJsonPath('version', 'empty')
         ->assertJsonMissingPath('simulationFacts');
+});
+
+it('refreshes settings under the publication lock before rebuilding with a stale reader', function () {
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $readerSettings = new Settings;
+    $exporter = app()->makeWith(ExportCreatorBundle::class, ['settings' => $readerSettings]);
+    $reader = new CreatorBundle($exporter, $readerSettings);
+    expect($reader->currentVersion())->toBe('empty-simulation');
+
+    app(ChangeSetting::class)->handle(new ChangeSettingData(
+        User::factory()->create(['is_admin' => true]),
+        SettingKey::CreatorSimulation,
+        false,
+        'Wyłączenie symulacji przed ponowną publikacją',
+    ));
+    expect($readerSettings->get(SettingKey::CreatorSimulation))->toBeTrue()
+        ->and($reader->rebuild()['version'])->toBe('empty')
+        ->and($reader->contents('empty-simulation'))->toBeNull();
+});
+
+it('redirects when a fact is withdrawn after reading the bundle with simulation still enabled', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $admin = User::factory()->create(['is_admin' => true]);
+    $review = app(ReviewSimulationFact::class);
+    $fact = app(SaveSimulationFact::class)->handle($admin, [
+        'batch_id' => app(Catalog::class)->activeBatchId(),
+        'feature' => 'maturation',
+        'period' => 'threeMonths',
+        'stage' => 'Etap pomiarowy',
+        'conditions' => '{"ammonia_mg_l":0,"nitrite_mg_l":0}',
+        'initial' => '{"stage":"start"}',
+        'source_ref' => 'Publikacja testowa',
+        'evidence_quote' => 'Cytat potwierdzający etap pomiarowy.',
+    ]);
+    $fact = $review->handle($admin, $fact, true, $fact->revision);
+
+    $publisher = app(CreatorBundle::class);
+    $old = $publisher->ensureBuilt();
+
+    $reader = Mockery::mock(CreatorBundle::class, [app(ExportCreatorBundle::class), app(Settings::class)])->makePartial();
+    $reader->shouldReceive('contents')->once()->with($old['version'])
+        ->andReturnUsing(function () use ($review, $admin, $fact, $publisher, $old): ?string {
+            $contents = $publisher->contents($old['version']);
+            expect($contents)->toContain('Cytat potwierdzający etap pomiarowy.');
+            $review->handle($admin, $fact, false, $fact->revision);
+
+            return $contents;
+        });
+    app()->instance(CreatorBundle::class, $reader);
+
+    $response = $this->get($old['url']);
+    $newVersion = $publisher->currentVersion();
+    expect($newVersion)->not->toBe($old['version']);
+    $newUrl = route('creator.bundle', ['version' => $newVersion]);
+    $response->assertRedirect($newUrl)->assertHeader('Cache-Control', 'no-store, private');
+
+    app()->instance(CreatorBundle::class, $publisher);
+    $this->get($newUrl)->assertOk()->assertJsonPath('simulationFacts', []);
 });
 
 it('updates content signature and includes thumbnail when a photo is verified', function () {

@@ -44,6 +44,25 @@ function simulationFactForm(): array
     ];
 }
 
+it('rejects whitespace-only evidence or initial stage', function (string $field, string $value) {
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    try {
+        app(SaveSimulationFact::class)->handle($admin, [...simulationFactForm(), $field => $value]);
+        $this->fail('Pusta treść przeszła walidację.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toHaveKey($field);
+    }
+})->with([
+    ['source_ref', "\u{00A0}"],
+    ['evidence_quote', " \u{00A0}\t"],
+    ['initial', '{"stage":"\u00a0","size_cm":4}'],
+    ['source_ref', "\u{2003}"],
+    ['evidence_quote', "\u{2003}"],
+    ['initial', '{"stage":"\u2003","size_cm":4}'],
+]);
+
 it('guards the editor, moderation and bundle projection with the rollout setting and editorial permission', function () {
     $admin = User::factory()->create(['is_admin' => true]);
     $reader = aquarist();
@@ -82,6 +101,9 @@ it('publishes the matching batch only and versions approval, edits and withdrawa
     $review = app(ReviewSimulationFact::class);
     $export = app(ExportCreatorBundle::class);
     $data = simulationFactForm();
+    $data['conditions'] = '{"light_hours":{"min":7,"max":8},"water_change":true,"filter_type":"gąbkowy"}';
+    expect(fn () => $save->handle($admin, $data))->toThrow(ValidationException::class, 'Podaj polskie etykiety pól: filter_type.');
+    $data['labels'] = '{"filter_type":"Rodzaj filtra"}';
     $empty = $export->version();
 
     $draft = $save->handle($admin, $data);
@@ -99,6 +121,7 @@ it('publishes the matching batch only and versions approval, edits and withdrawa
         ->assertJsonPath('simulationFacts.0.subject', 'flora:FL0001')
         ->assertJsonPath('simulationFacts.0.batchId', $data['batch_id'])
         ->assertJsonPath('simulationFacts.0.unit', 'cm')
+        ->assertJsonPath('simulationFacts.0.labels.filter_type', 'Rodzaj filtra')
         ->assertJsonPath('simulationFacts.0.quote', $data['evidence_quote'])
         ->assertJsonMissingPath('simulationFacts.0.verified_by');
 

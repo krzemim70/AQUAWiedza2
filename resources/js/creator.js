@@ -1,5 +1,6 @@
-import { dimensions } from './creator/stage3d/layout.js';
+import { dimensions, plantHeightScale, swimmingZone } from './creator/stage3d/layout.js';
 import { insideFloor, reconcileScene, sceneGeometry, sceneTank, unsupportedScene } from './creator/scene-layout.js';
+import { ambiguousSimulationConditions, periodLabels, simulationConstraints, simulationFields, simulationReason, simulationValue } from './creator/simulation.js';
 import {
     calculateVolume,
     checkCompatibility,
@@ -7,6 +8,8 @@ import {
     rankFauna,
     recommendCare,
     recommendEquipment,
+    simulatePlan,
+    trimSimulationText,
 } from './creator/engine.js';
 
 const STORAGE_KEY = 'aikwarium.creator.v1';
@@ -143,6 +146,7 @@ export function sanitizeDraft(raw) {
         planRevision: typeof raw.planRevision === 'string' ? raw.planRevision : null,
         step: clamp(rawStep, 1, 6),
         planName: typeof raw.planName === 'string' ? raw.planName : '',
+        offersCity: typeof raw.offersCity === 'string' ? raw.offersCity : null,
         tank,
         items,
         scene_layout: raw.scene_layout ?? null,
@@ -206,9 +210,11 @@ export function aquariumCreator(config = {}) {
         offersCity: config.userCity ?? '',
         offersLoading: false,
         offersError: null,
+        authDraftError: null,
         offersResult: null,
         offersStale: false,
         citiesLoading: false,
+        citiesError: false,
 
         cartPending: false,
         cartFeedback: null,
@@ -296,6 +302,7 @@ export function aquariumCreator(config = {}) {
                 this.planName = draft.planName;
                 this.tank = draft.tank;
                 this.items = draft.items;
+                this.offersCity = draft.offersCity ?? this.offersCity;
                 this.sceneLayout = draft.scene_layout ?? saved?.scene_layout ?? null;
                 if (local && saved?.scene_layout && local.scene_layout === null && local.tank.mode === plan.tank.mode
                     && local.tank.liters === plan.tank.liters) {
@@ -305,8 +312,9 @@ export function aquariumCreator(config = {}) {
             }
 
             const urlParams = new URLSearchParams(window.location.search);
-            const returnAction = plan ? null : (urlParams.get('akcja') || this.config.initialAction);
-            if (returnAction === 'zapisz') {
+            const returnAction = plan ? null : (this.config.initialAction || urlParams.get('akcja'));
+            const returningToShopping = this.config.shopping && returnAction === 'zakupy';
+            if (returnAction === 'zapisz' || returningToShopping) {
                 this.step = 6;
             }
 
@@ -337,6 +345,10 @@ export function aquariumCreator(config = {}) {
             if (this.step === 6) {
                 this.loadCities();
                 this.maybeAutoFetchOffers();
+                if (returningToShopping) {
+                    window.history.replaceState({}, '', window.location.pathname);
+                    this.$nextTick(() => this.focusStepHeading(6));
+                }
             }
         },
 
@@ -503,8 +515,21 @@ export function aquariumCreator(config = {}) {
         },
 
         persistNow() {
-            if (this.config.initialPlan?.editable === false || this.config.initialPlan?.unsupportedLayout || this.convertedTank) return;
-            this.persistDraft(this.draftSnapshot());
+            return !this.planReadOnly && this.persistDraft(this.draftSnapshot());
+        },
+
+        continueToAuth(url) {
+            if (this.persistNow()) {
+                this.authDraftError = null;
+                window.location.assign(url);
+                return;
+            }
+            this.authDraftError = this.draftStorageConflict
+                ? 'Szkic zmienił się w innej karcie. Odśwież stronę, aby wczytać aktualną wersję.'
+                : this.planReadOnly
+                    ? 'Ten szkic jest tylko do odczytu. Nie można zapisać go przed przejściem dalej.'
+                    : 'Nie udało się zapisać szkicu w tej przeglądarce. Sprawdź ustawienia zapisu danych witryn i spróbuj ponownie.';
+            this.$nextTick(() => this.$refs.authDraftError.focus());
         },
 
         draftChangedInStorage() {
@@ -529,6 +554,7 @@ export function aquariumCreator(config = {}) {
                 batchId: this.bundle?.batchId ?? this.loadedDraftBatchId ?? null,
                 step: this.step,
                 planName: this.planName,
+                offersCity: this.offersCity,
                 tank: {
                     mode: this.tank.mode,
                     sizeBand: this.tank.sizeBand,
@@ -570,9 +596,14 @@ export function aquariumCreator(config = {}) {
                 window.location.reload();
                 return;
             }
+            this.editToday();
             this.planName = '';
             this.tank = defaultTank();
             this.items = [];
+            this.simulationInitial = { tank: {} };
+            this.simulationConditions = {};
+            this.simulationObservations = {};
+            this.simulationEnds = {};
             this.sceneLayout = null;
             this.loadedDraftBatchId = null;
             this.draftStatusNote = null;
@@ -584,8 +615,10 @@ export function aquariumCreator(config = {}) {
                 category: this.bundle?.rules?.equipmentCategories?.[0] ?? 'Filtracja',
             };
             this.careFilters = { query: '', group: 'start' };
+            this.invalidateOffers();
             this.offersResult = null;
             this.offersError = null;
+            this.authDraftError = null;
             this.offersStale = false;
             this.cartFeedback = null;
             this.cartError = null;
@@ -627,11 +660,10 @@ export function aquariumCreator(config = {}) {
             if (!this.bundle) {
                 return;
             }
+            this.editToday();
             this.items = this.items.filter((item) => Boolean(this.recordsByKey[`${item.area}:${item.id}`]));
             this.draftStatusNote = null;
-            if (this.offersResult !== null) {
-                this.offersStale = true;
-            }
+            this.invalidateOffers();
             this.recompute();
             this.scheduleSave();
         },
@@ -725,17 +757,21 @@ export function aquariumCreator(config = {}) {
         },
         restoreEdit(from, to) {
             if (!from.length) return;
+            this.editToday();
             to.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
             const state = JSON.parse(from.pop());
-            if (JSON.stringify(this.items) !== JSON.stringify(state.items) && this.offersResult !== null) this.offersStale = true;
+            if (JSON.stringify(this.items) !== JSON.stringify(state.items)) this.invalidateOffers();
             this.items = state.items;
             this.sceneLayout = state.scene;
+            this.editToday();
             this.recompute();
             this.persistNow();
         },
         setQty(area, id, qty) {
-            if (Number(qty) !== this.qtyOf(area, id)) this.rememberEdit();
             const nextQty = Math.max(0, Math.min(9999, Math.floor(Number(qty) || 0)));
+            if (nextQty === this.qtyOf(area, id)) return;
+            this.editToday();
+            this.rememberEdit();
             const idx = this.items.findIndex((i) => i.area === area && i.id === id);
             if (nextQty === 0) {
                 if (idx !== -1) {
@@ -746,9 +782,7 @@ export function aquariumCreator(config = {}) {
             } else {
                 this.items.push({ area, id, qty: nextQty });
             }
-            if (this.offersResult !== null) {
-                this.offersStale = true;
-            }
+            this.invalidateOffers();
             this.recompute();
             this.scheduleSave();
         },
@@ -984,15 +1018,107 @@ export function aquariumCreator(config = {}) {
             return (this.compatibility.findings ?? []).filter((f) => f.check === 'temperament').length;
         },
 
+        simulationInitial: { tank: {} },
+        simulationConditions: {},
+        simulationObservations: {},
+        simulationEnds: {},
+        simulationRows: [],
+        simulationResults: {},
+        simulationStatus: '',
+        simulationValue,
+        simulationConstraints,
+        get batchSimulationFacts() {
+            return (this.bundle?.simulationFacts ?? []).filter(fact => fact.batchId === this.bundle.batchId);
+        },
+        get activeSimulationFacts() {
+            const subjects = new Set(['tank', ...this.items.filter(item => item.qty > 0).map(item => item.area + ':' + item.id)]);
+            return this.batchSimulationFacts.filter(fact => fact.period === this.scene?.period && subjects.has(fact.subject));
+        },
+        get simulationFields() {
+            return simulationFields(this.activeSimulationFacts, ambiguousSimulationConditions(this.batchSimulationFacts));
+        },
+        updateSimulation() {
+            const facts = this.activeSimulationFacts;
+            const conditions = { ...this.simulationConditions };
+            for (const key of ambiguousSimulationConditions(this.batchSimulationFacts)) delete conditions[key];
+            const plan = { batchId: this.bundle?.batchId, items: this.items, initial: this.simulationInitial,
+                conditions, observations: this.simulationObservations, scene_layout: this.scene };
+            const byId = new Map(facts.map(fact => [fact.id, fact]));
+            const byFeature = new Map();
+            for (const fact of facts) {
+                const key = fact.subject + ':' + fact.feature;
+                if (!byFeature.has(key)) byFeature.set(key, []);
+                byFeature.get(key).push(fact);
+            }
+            const rows = simulatePlan(plan, this.scene?.period, this.bundle?.simulationFacts == null ? null : facts);
+            this.simulationRows = rows.map(row => {
+                const related = byFeature.get(row.subject + ':' + row.feature) ?? [];
+                return { ...row, explanation: simulationReason(row, related, plan.initial[row.subject] ?? {}, plan.conditions, plan.observations),
+                    evidence: row.evidence.map(evidence => ({ ...evidence, fact: byId.get(evidence.factId) })) };
+            });
+            const results = {};
+            for (const { subject, feature, value } of rows) {
+                (results[subject] ??= {})[feature] = value;
+            }
+            this.simulationResults = results;
+            const covered = rows.filter(row => row.value !== null).length;
+            this.simulationStatus = periodLabels[this.scene?.period] + ' · Dane dla ' + covered + ' z ' + rows.length + ' cech.';
+        },
+        simulationName(subject) {
+            return subject === 'tank' ? 'Zbiornik' : (this.recordsByKey[subject]?.name ?? subject);
+        },
+        simulationGroup(group) {
+            if (group === 'conditions') return 'Warunki';
+            if (group === 'observations') return 'Pomiary zbiornika';
+            return this.simulationName(group) + ' · Stan początkowy';
+        },
+        simulationInputValue(field) {
+            const target = this.simulationTarget(field.group);
+            const value = target?.[field.key];
+            return target && Object.hasOwn(target, field.key) && typeof value === field.type ? String(value) : '';
+        },
+        simulationTarget(group) {
+            if (group === 'conditions') return this.simulationConditions;
+            if (group === 'observations') return this.simulationObservations;
+            return this.simulationInitial[group];
+        },
+        simulationInput(field, value) {
+            const target = this.simulationTarget(field.group) ?? (this.simulationInitial[field.group] = {});
+            if (value === '') {
+                delete target[field.key];
+            } else {
+                const typed = field.type === 'boolean' ? value === 'true' : field.type === 'number' ? Number(value) : trimSimulationText(value);
+                target[field.key] = typed;
+            }
+        },
+
+        get scene() {
+            return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
+        },
+
+        get futurePreview() {
+            return Boolean(this.config.simulation && this.scene && this.scene.period !== 'today');
+        },
+
+        editToday() {
+            if (this.futurePreview) this.scene.period = 'today';
+        },
+
+        fishZoneResult(id) {
+            return this.simulationResults['fauna:' + id]?.zone;
+        },
+
         get selectedZones() {
-            const counts = {};
+            const counts = new Map();
             for (const item of this.items) {
                 if (item.area !== 'fauna') continue;
-                const label = this.zoneLabel(this.recordsByKey['fauna:' + item.id]?.zone) ?? 'brak danych';
-                counts[label] = (counts[label] ?? 0) + item.qty;
+                const label = this.config.simulation
+                    ? simulationValue(this.fishZoneResult(item.id))
+                    : (this.zoneLabel(this.recordsByKey['fauna:' + item.id]?.zone) ?? 'brak danych');
+                counts.set(label, (counts.get(label) ?? 0) + item.qty);
             }
 
-            return Object.entries(counts);
+            return [...counts];
         },
 
         zoneLabel(zoneIdx) {
@@ -1112,9 +1238,8 @@ export function aquariumCreator(config = {}) {
 
         get offersCitiesList() {
             const list = Array.isArray(this.config.cities) ? [...this.config.cities] : [];
-            const userCity = typeof this.config.userCity === 'string' ? this.config.userCity.trim() : '';
-            if (userCity !== '' && !list.includes(userCity)) {
-                list.unshift(userCity);
+            for (const city of [this.config.userCity, this.offersCity]) {
+                if (city && !list.includes(city)) list.unshift(city);
             }
 
             return list;
@@ -1171,19 +1296,17 @@ export function aquariumCreator(config = {}) {
                 return;
             }
             this.citiesLoading = true;
+            this.citiesError = false;
             try {
                 const response = await fetch(this.config.citiesUrl, {
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
                 });
-                if (response.ok) {
-                    const data = await response.json();
-                    if (Array.isArray(data?.cities)) {
-                        this.config.cities = data.cities;
-                    }
-                }
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                this.config.cities = data.cities;
             } catch {
-                // Pomiń błędy sieciowe przy pobieraniu listy miast.
+                this.citiesError = true;
             } finally {
                 this.citiesLoading = false;
             }
@@ -1197,15 +1320,30 @@ export function aquariumCreator(config = {}) {
             if (!this.config.isAuthenticated && String(this.offersCity ?? '').trim() === '') {
                 return;
             }
-            if (!this.offersResult || this.offersStale) {
+            if (!this.offersLoading && (!this.offersResult || this.offersStale)) {
                 this.fetchOffers();
             }
+        },
+
+        invalidateOffers() {
+            this.offersRequestId = (this.offersRequestId ?? 0) + 1;
+            this.offersLoading = false;
+            this.offersError = null;
+            this.offersStale = this.offersStale || this.offersResult !== null;
+        },
+
+        changeOffersCity(city) {
+            this.offersCity = city;
+            this.invalidateOffers();
+            this.persistNow();
+            this.maybeAutoFetchOffers();
         },
 
         async fetchOffers() {
             const requestId = this.offersRequestId = (this.offersRequestId ?? 0) + 1;
             this.offersError = null;
-            if (!this.canViewOffers || !this.config.offersUrl) {
+            this.offersResult = null;
+            if (!this.canViewOffers || !this.config.offersUrl || this.items.length === 0) {
                 this.offersLoading = false;
                 return;
             }
@@ -1244,42 +1382,47 @@ export function aquariumCreator(config = {}) {
                     this.watchedKeys = nextWatched;
                 }
             } catch {
-                this.offersError = 'Nie udało się połączyć z serwerem podczas sprawdzania ofert.';
+                if (current()) this.offersError = 'Nie udało się połączyć z serwerem podczas sprawdzania ofert.';
             } finally {
-                this.offersLoading = false;
+                if (this.offersRequestId === requestId) this.offersLoading = false;
             }
         },
 
-        bestLinesForLocation(group) {
-            const byItem = {};
-            for (const line of group?.lines ?? []) {
-                const key = `${line.area}:${line.id}`;
-                const prev = byItem[key];
-                if (!prev || line.priceGrosze < prev.priceGrosze || (line.priceGrosze === prev.priceGrosze && line.offerId < prev.offerId)) {
-                    byItem[key] = line;
+        get offersByProduct() {
+            const products = new Map();
+            for (const group of this.offersResult?.groups ?? []) {
+                for (const line of group.lines) {
+                    const key = this.watchKey(line.area, line.id);
+                    if (!products.has(key)) products.set(key, { key, name: line.name, offers: [] });
+                    products.get(key).offers.push({ ...line, locationId: group.locationId, locationLabel: group.shop + ' — ' + group.location });
                 }
             }
-
-            return Object.values(byItem).map((line) => ({
-                offer_id: line.offerId,
-                wanted: line.wanted,
+            return [...products.values()].map(product => ({
+                ...product,
+                offers: product.offers.sort((a, b) => Number(b.inStock) - Number(a.inStock) || a.priceGrosze - b.priceGrosze || a.offerId - b.offerId),
             }));
         },
 
         async addLocationToCart(group) {
-            await this.addOffersToCart(this.bestLinesForLocation(group));
+            await this.addOffersToCart(group.lines.filter(line => line.selected));
         },
 
         async addOffersToCart(lines) {
             this.cartError = null;
             this.cartFeedback = null;
-            if (!Array.isArray(lines) || lines.length === 0 || this.cartPending || !this.config.cartAddUrl) {
+            if (lines.length === 0 || this.offersStale || this.offersLoading || this.cartPending || !this.config.cartAddUrl) {
                 return;
             }
 
             this.cartPending = true;
             try {
-                const { ok, data } = await this.postJson(this.config.cartAddUrl, { lines });
+                const { ok, data } = await this.postJson(this.config.cartAddUrl, {
+                    lines: lines.map(line => ({
+                        offer_id: line.offerId,
+                        wanted: line.wanted,
+                        ...(this.config.shopping ? { take_qty: line.takeQty } : {}),
+                    })),
+                });
                 if (!ok) {
                     this.cartError = this.extractErrorMessage(data, 'Nie udało się dodać pozycji do koszyka.');
 
@@ -1473,7 +1616,7 @@ export function registerCreatorComponent() {
     }
     window.__aquariumCreatorRegistered = true;
     window.Alpine.data('aquariumCreator', aquariumCreator);
-    window.Alpine.data('creatorStage', () => {
+    window.Alpine.data('creatorStage', (loadStage = () => import('./creator/stage3d/index.js')) => {
         let stage;
         let removed = false;
 
@@ -1485,8 +1628,26 @@ export function registerCreatorComponent() {
             selectedId: '',
             anchorStatus: '',
             assetStates: {},
-            get scene() {
-                return this.extendedStage && !this.layoutUnsupported ? this.sceneLayout : null;
+            previewHeight(subject) {
+                if (this.scene?.period === 'today') return null;
+                return this.simulationResults[subject]?.growth?.[this.simulationEnds[subject] ?? 'min'] ?? null;
+            },
+            growthPreviewNote(row) {
+                if (this.scene?.period === 'today') return 'Wysokość wyjściowa.';
+                if (row.value === null) return 'Wysokość wyjściowa bez zmian.';
+                const asset = this.bundle?.assets?.[row.subject.split(':')[1]]?.alpha;
+                if (!plantHeightScale(dimensions(this.tank), asset, row.value.min)) return 'Skala rośliny — brak danych. Wysokość wyjściowa bez zmian.';
+                const anchors = this.scene.objects.filter(object => object.area + ':' + object.catalogId === row.subject);
+                if (!anchors.length) return 'Roślina nie jest rozmieszczona w kadrze.';
+                if (!this.ready || anchors.every(object => ['failed', 'missing'].includes(this.assetStates[object.instanceId]))) return 'Podgląd wysokości w kadrze jest niedostępny.';
+                return anchors.some(object => this.assetStates[object.instanceId] === 'ready') ? '' : 'Wczytywanie zasobu sceny.';
+            },
+            fishZone(id) {
+                return swimmingZone(this.fishZoneResult(id));
+            },
+            fishBehavior(id) {
+                const schooling = this.simulationResults['fauna:' + id]?.schooling;
+                return 'Strefa pływania — ' + simulationValue(this.fishZoneResult(id)) + ' · Stadność — ' + simulationValue(schooling);
             },
             get selectedAnchor() {
                 return this.scene?.objects.find(object => object.instanceId === this.selectedId) ?? null;
@@ -1497,6 +1658,7 @@ export function registerCreatorComponent() {
             },
             setAnchor(field, input) {
                 const anchor = this.selectedAnchor;
+                if (!anchor) return;
                 const value = input.valueAsNumber;
                 const next = { ...anchor, [field]: value };
                 const valid = insideFloor(next.x, next.z, this.scene.tankGeometry.shape)
@@ -1507,19 +1669,23 @@ export function registerCreatorComponent() {
                     return;
                 }
                 this.anchorStatus = '';
-                if (anchor[field] !== value) this.rememberEdit();
+                if (anchor[field] !== value) {
+                    this.editToday();
+                    this.rememberEdit();
+                }
                 anchor[field] = value;
                 this.persistNow();
             },
             removeAnchor() {
                 const object = this.selectedAnchor;
                 if (!object) return;
+                this.editToday();
                 this.rememberEdit();
                 this.scene.objects = this.scene.objects.filter(entry => entry.instanceId !== object.instanceId);
                 delete this.assetStates[object.instanceId];
                 const item = this.items.find(entry => entry.area === object.area && entry.id === object.catalogId);
                 if (item && --item.qty === 0) this.items = this.items.filter(entry => entry !== item);
-                if (item && this.offersResult !== null) this.offersStale = true;
+                if (item) this.invalidateOffers();
                 this.selectedId = '';
                 this.recompute();
                 this.persistNow();
@@ -1533,15 +1699,16 @@ export function registerCreatorComponent() {
             },
             async init() {
                 try {
-                    const { mount } = await import('./creator/stage3d/index.js');
+                    const { mount } = await loadStage();
                     if (removed) return;
-                    stage = mount(this.$refs.viewport, () => {
+                    stage = mount(this.$refs.viewport, this.$refs.sceneList, () => {
                         this.ready = false;
                         this.failed = true;
                     }, (id, status) => { if (status === null) delete this.assetStates[id]; else this.assetStates = { ...this.assetStates, [id]: status }; }, (id, x, z, start) => {
                         this.selectedId = id;
                         const anchor = this.selectedAnchor;
                         if (!anchor || x == null) return;
+                        this.editToday();
                         if (start) this.rememberEdit();
                         anchor.x = x;
                         anchor.z = z;
@@ -1554,7 +1721,10 @@ export function registerCreatorComponent() {
             },
             refresh() {
                 if (this.ready) {
-                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.sand?.url, this.scene?.light ?? 'auto', this.scene?.objects ?? [], this.bundle?.assets ?? {});
+                    const objects = this.scene?.objects ?? [];
+                    const heights = new Map(objects.filter(object => object.area === 'flora').map(object =>
+                        [object.catalogId, this.previewHeight('flora:' + object.catalogId)]));
+                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.sand?.url, this.scene?.light ?? 'auto', objects, this.bundle?.assets ?? {}, heights);
                 }
             },
             get dimensionLabel() {

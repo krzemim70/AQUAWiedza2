@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $entry_id
  * @property SimulationFeature $feature
  * @property string $period
- * @property array{value: string|array{min: float, max: float}, conditions: array<string, mixed>, initial: array<string, mixed>} $details
+ * @property array{value: string|array{min: float, max: float}, conditions: array<string, mixed>, initial: array<string, mixed>, labels?: array<string, string>} $details
  * @property string $source_ref
  * @property string $evidence_quote
  * @property RecordSpecStatus $status

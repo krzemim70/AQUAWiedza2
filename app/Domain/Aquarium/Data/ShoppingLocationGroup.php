@@ -7,6 +7,7 @@ final readonly class ShoppingLocationGroup
 {
     /**
      * @param  list<ShoppingOfferLine>  $lines
+     * @param  list<int>  $selectedOfferIds
      */
     public function __construct(
         public int $locationId,
@@ -19,5 +20,8 @@ final readonly class ShoppingLocationGroup
         public int $fullyCoveredCount,
         public int $totalGrosze,
         public array $lines,
+        public array $selectedOfferIds,
+        public int $inStockCount,
+        public bool $deliveryToCity,
     ) {}
 }

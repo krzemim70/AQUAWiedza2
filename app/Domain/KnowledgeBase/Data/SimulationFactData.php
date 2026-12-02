@@ -8,6 +8,7 @@ final readonly class SimulationFactData
      * @param  string|array{min: float, max: float}  $value
      * @param  array<string, mixed>  $conditions
      * @param  array<string, mixed>  $initial
+     * @param  array<string, string>  $labels
      */
     public function __construct(
         public int $id,
@@ -22,5 +23,6 @@ final readonly class SimulationFactData
         public string $source,
         public string $quote,
         public string $revision,
+        public array $labels,
     ) {}
 }

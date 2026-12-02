@@ -115,6 +115,8 @@ class Catalog
             ->with('entry.record')
             ->orderBy('id')
             ->get()
+            ->filter(static fn (SimulationFact $fact): bool => mb_trim($fact->source_ref) !== '' && mb_trim($fact->evidence_quote) !== '')
+            ->values()
             ->map(static function (SimulationFact $fact): SimulationFactData {
                 $record = $fact->entry?->record;
                 $value = $fact->details['value'];
@@ -132,6 +134,7 @@ class Catalog
                     $fact->source_ref,
                     $fact->evidence_quote,
                     $fact->revision,
+                    $fact->details['labels'] ?? [],
                 );
             })->all();
     }

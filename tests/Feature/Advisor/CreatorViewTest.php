@@ -68,6 +68,9 @@ it('renders all 6 steps, dialog, aria-live region, reduced-motion styles and hon
         ->toContain('Krok 4 z 6')
         ->toContain('Krok 5 z 6')
         ->toContain('Krok 6 z 6')
+        ->toContain('@click="continueToAuth(config.loginUrl)"')
+        ->toContain('@click="continueToAuth(config.registerUrl)"')
+        ->toContain('@click="continueToAuth(config.consentsUrl)"')
         ->toContain('<dialog')
         ->toContain('</dialog>')
         ->toContain('aria-live="polite"')
@@ -78,4 +81,31 @@ it('renders all 6 steps, dialog, aria-live region, reduced-motion styles and hon
 
     expect($css)->toContain('prefers-reduced-motion');
     expect($html)->not->toMatch('/potrzebn|obowi[aą]zkow/iu');
+});
+
+it('shows simulation inputs only when the simulation setting is enabled', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+    shopSetting(SettingKey::CreatorStage3d, true);
+    shopSetting(SettingKey::CreatorExtended, true);
+    $this->get(route('creator.show'))->assertOk()
+        ->assertDontSee('Stan początkowy i warunki')
+        ->assertDontSee('Warunki zastosowania')
+        ->assertDontSee('Wysokość w kadrze');
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $this->get(route('creator.show'))->assertOk()
+        ->assertSeeInOrder([
+            '<option value="today">Dziś</option>',
+            '<option value="threeMonths">Za 3 miesiące</option>',
+            '<option value="year">Za rok</option>',
+        ], false)
+        ->assertSee('Stan początkowy i warunki')
+        ->assertSee('Wyniki dla wybranego okresu')
+        ->assertSee('role="status" aria-atomic="true" x-text="simulationStatus"', false)
+        ->assertSee('Wysokość w kadrze')
+        ->assertSee('Dolna granica')
+        ->assertSee('Górna granica')
+        ->assertSee('Dlaczego?')
+        ->assertSee('Partia')
+        ->assertSee('Warunki zastosowania')
+        ->assertSee('x-ref="sceneList"', false);
 });

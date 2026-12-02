@@ -34,6 +34,7 @@
             </p>
         </div>
 
+        <p x-show="futurePreview && items.length" x-cloak>Usunięcie pozycji przełączy okres na „Dziś”.</p>
         <template x-if="items.length > 0">
             <ul class="creator-preview-list" aria-label="Wybrane pozycje w podglądzie">
                 <template x-for="item in flatSelectedItems" :key="'preview-item-' + item.area + ':' + item.id">
@@ -109,6 +110,7 @@
             <p class="text-sm text-dark-muted">Pusty zbiornik z piaskiem.</p>
         </template>
 
+        <p x-show="futurePreview && items.length" x-cloak>Usunięcie pozycji przełączy okres na „Dziś”.</p>
         <template x-if="items.length > 0">
             <ul class="creator-preview-list">
                 <template x-for="item in flatSelectedItems" :key="'dlg-item-' + item.area + ':' + item.id">

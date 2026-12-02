@@ -12,17 +12,143 @@ use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Shops\Actions\PublishOffer;
 use App\Domain\Shops\Actions\SaveOffer;
+use App\Domain\Shops\Actions\SeedTestShop;
 use App\Domain\Shops\Data\OfferData;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\RecordWatch;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\StockSource;
 use App\Models\User;
 
 beforeEach(function () {
     app(ImportPackage::class)->handle(kbPackage());
     shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 50]);
 });
+
+it('compares variants and local delivery from the test shop and checks fresh quantities before adding', function () {
+    config(['app.dev_test_password' => 'Haslo-Testowe-123']);
+    $this->artisan('shops:seed-test')->assertSuccessful();
+    $dir = kbPackage();
+    file_put_contents($dir.'/'.Area::Decorations->file(), "id\trodzaj\tprodukt\nDK0001\tSkały\tSkała testowa\nDK0002\tKorzenie\tKorzeń testowy\n");
+    app(ImportPackage::class)->handle($dir);
+    $shop = Shop::where('slug', SeedTestShop::SHOP_SLUG)->firstOrFail();
+    $owner = User::where('email', SeedTestShop::OWNER_EMAIL)->firstOrFail();
+    $buyer = User::where('email', SeedTestShop::CUSTOMER_EMAIL)->firstOrFail();
+    $krakow = Location::where('shop_id', $shop->id)->where('city', 'Kraków')->firstOrFail();
+    $stock = createCreatorOffer($owner, $shop, $krakow, Area::Decorations, 'DK0001', 1200, 4, 'Mała');
+    $stock->forceFill(['stock_source' => StockSource::Integration, 'stock_synced_at' => now()])->save();
+    $manual = createCreatorOffer($owner, $shop, $krakow, Area::Decorations, 'DK0001', 600, 9, 'Duża');
+    createCreatorOffer($owner, $shop, $krakow, Area::Decorations, 'DK0002', 500, 0);
+    [$otherShop, $otherOwner, $wieliczka] = openShop();
+    $wieliczka->update(['city' => 'Wieliczka']);
+    createCreatorOffer($otherOwner, $otherShop, $wieliczka, Area::Decorations, 'DK0001', 500, 8);
+
+    shopSetting(SettingKey::CreatorShopping, true);
+
+    $items = [
+        ['area' => 'decorations', 'id' => 'DK0001', 'qty' => 6],
+        ['area' => 'decorations', 'id' => 'DK0002', 'qty' => 1],
+    ];
+    $this->postJson(route('creator.offers'), ['city' => 'Wieliczka', 'items' => $items])
+        ->assertOk()
+        ->assertJsonCount(2, 'groups')
+        ->assertJsonPath('groups.0.locationId', $krakow->id)
+        ->assertJsonPath('groups.0.deliveryToCity', true)
+        ->assertJsonPath('groups.0.fullyCoveredCount', 0)
+        ->assertJsonPath('groups.0.totalGrosze', 4800)
+        ->assertJsonPath('groups.0.lines.0.offerId', $stock->id)
+        ->assertJsonPath('groups.0.lines.0.inStock', true)
+        ->assertJsonPath('groups.0.lines.0.selected', true)
+        ->assertJsonPath('groups.0.lines.0.wanted', 6)
+        ->assertJsonPath('groups.0.lines.0.freeQty', 4)
+        ->assertJsonPath('groups.0.lines.0.takeQty', 4)
+        ->assertJsonPath('groups.0.lines.0.missingQty', 2)
+        ->assertJsonPath('groups.0.lines.0.totalFormatted', '48,00 zł')
+        ->assertJsonPath('groups.0.lines.1.selected', false)
+        ->assertJsonPath('missing.0.id', 'DK0002');
+    $this->assertDatabaseCount('shop_cart_items', 0);
+    $this->assertDatabaseCount('shop_orders', 0);
+    $this->postJson(route('creator.offers'), ['city' => 'Tarnów', 'items' => $items])
+        ->assertOk()->assertJsonCount(0, 'groups')->assertJsonCount(2, 'missing');
+
+    $cart = ['lines' => [['offer_id' => $stock->id, 'wanted' => 6, 'take_qty' => 4]]];
+    $stock->forceFill(['free_qty' => 7])->save();
+    $this->actingAs($buyer)->postJson(route('creator.cart'), $cart)
+        ->assertOk()->assertJsonPath('addedUnits', 4)->assertJsonPath('shortfalls.0.missing', 2);
+    $this->delete(route('cart.remove', $stock->id))->assertRedirect(route('cart.show'));
+
+    $stock->forceFill(['free_qty' => 2, 'stock_synced_at' => now()->subDay()])->save();
+    $this->postJson(route('creator.offers'), ['city' => 'Kraków', 'items' => $items])
+        ->assertOk()
+        ->assertJsonPath('groups.0.lines.0.offerId', $manual->id)
+        ->assertJsonPath('groups.0.lines.1.inStock', false);
+    $this->postJson(route('creator.cart'), $cart)
+        ->assertOk()->assertJsonPath('addedUnits', 2)->assertJsonPath('shortfalls.0.missing', 4);
+    $this->assertDatabaseCount('shop_orders', 0);
+
+    $this->postJson(route('creator.save-plan'), [
+        'name' => 'Plan dekoracji',
+        'type' => 'Roślinne',
+        'size_band' => 'medium',
+        'items' => $items,
+    ])->assertOk();
+    $this->assertDatabaseHas('tank_plan_items', ['catalog_id' => 'DK0001', 'quantity' => 6]);
+});
+
+it('keeps the previous coverage and columns when shopping is off with the stage enabled', function () {
+    [$shop, $owner, $location] = openShop();
+    [$otherShop, $otherOwner, $otherLocation] = openShop('7740001454', 'Drugi sklep');
+    $partial = createCreatorOffer($owner, $shop, $location, Area::Fauna, 'FN0001', 600, 4, 'Mały');
+    createCreatorOffer($owner, $shop, $location, Area::Fauna, 'FN0001', 1200, 6, 'Duży');
+    createCreatorOffer($otherOwner, $otherShop, $otherLocation, Area::Fauna, 'FN0001', 800, 6);
+    $payload = ['city' => $location->city, 'items' => [['area' => 'fauna', 'id' => 'FN0001', 'qty' => 6]]];
+    shopSetting(SettingKey::CreatorStage3d, true);
+    shopSetting(SettingKey::CreatorExtended, true);
+
+    $this->get(route('creator.show'))->assertOk()
+        ->assertSee('x-data="creatorStage"', false)
+        ->assertDontSee('Zrealizuj to akwarium')
+        ->assertDontSee('Brak w wariancie')
+        ->assertDontSee('Cena za sztukę')
+        ->assertDontSee('Suma za dostępne sztuki');
+    $this->postJson(route('creator.offers'), $payload)->assertOk()
+        ->assertJsonPath('groups.0.locationId', $location->id)
+        ->assertJsonPath('groups.0.fullyCoveredCount', 1)
+        ->assertJsonPath('groups.0.totalGrosze', 2400)
+        ->assertJsonPath('groups.1.locationId', $otherLocation->id);
+
+    shopSetting(SettingKey::CreatorShopping, true);
+    $this->get(route('creator.show'))->assertOk()
+        ->assertSee('Zrealizuj to akwarium')
+        ->assertSee('Brak w wariancie')
+        ->assertSee('Cena za sztukę')
+        ->assertSee('Suma za dostępne sztuki');
+    $this->postJson(route('creator.offers'), $payload)->assertOk()
+        ->assertJsonPath('groups.0.locationId', $otherLocation->id)
+        ->assertJsonPath('groups.1.locationId', $location->id)
+        ->assertJsonPath('groups.1.fullyCoveredCount', 0)
+        ->assertJsonPath('groups.1.lines.0.offerId', $partial->id)
+        ->assertJsonPath('groups.1.lines.0.selected', true);
+});
+
+it('returns from login and consents to shopping with either guest price policy', function (bool $guestPrices) {
+    $user = aquarist();
+    shopSetting(SettingKey::CreatorShopping, true);
+    shopSetting(SettingKey::CreatorGuestOffers, $guestPrices);
+    shopSetting(SettingKey::ConsentVersion, '2');
+    $route = route('creator.show', ['akcja' => 'zakupy']);
+    $payload = ['city' => 'Poznań', 'items' => [['area' => 'fauna', 'id' => 'FN0001', 'qty' => 6]]];
+    $this->postJson(route('creator.offers'), $payload)->assertStatus($guestPrices ? 200 : 403);
+    $this->get(route('creator.auth', ['akcja' => 'zakupy']))->assertRedirect(route('login'));
+    $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])->assertRedirect($route);
+    $this->get($route)->assertRedirect(route('consents'));
+    $this->post(route('consents'), ['terms' => '1', 'privacy' => '1', 'adult' => '1'])->assertRedirect($route);
+    $this->get($route)->assertOk()->assertSee('"initialAction":"zakupy"', false);
+    $this->postJson(route('creator.offers'), $payload)->assertOk()->assertJsonPath('missing.0.wanted', 6);
+    $this->assertDatabaseCount('shop_cart_items', 0);
+    $this->assertDatabaseCount('tank_plans', 0);
+})->with([true, false]);
 
 function createCreatorOffer(
     User $actor,

@@ -63,7 +63,7 @@ final class SimulatePlan
         $initial = $plan['initial'][$subject] ?? [];
         $conditions = $plan['conditions'] ?? [];
         if (in_array($feature, ['growth', 'maturation'], true)
-            && (! is_string($initial['stage'] ?? null) || trim($initial['stage']) === '')) {
+            && (! is_string($initial['stage'] ?? null) || mb_trim($initial['stage']) === '')) {
             return $this->missing('initial');
         }
         if ($feature === 'growth' && (! $this->number($initial['size_cm'] ?? null) || $initial['size_cm'] <= 0)) {
@@ -102,7 +102,8 @@ final class SimulatePlan
 
             if (($fact['conflicts'] ?? []) !== []) {
                 foreach ($fact['conflicts'] as $conflict) {
-                    $conflicts[$conflict['column']] = [
+                    $conflicts[$fact['id'].':'.$conflict['column']] = [
+                        'factId' => $fact['id'],
                         'source' => $conflict['column'],
                         'quote' => $conflict['excerpt'],
                         'bandRange' => $conflict['bandRange'],
@@ -134,7 +135,7 @@ final class SimulatePlan
         }
 
         if ($feature === 'growth' && ! $this->hasScale($plan['scene_layout']['tankGeometry'] ?? [])) {
-            return $this->missing('scale');
+            return $this->missing('scale', $evidence);
         }
 
         return ['value' => $value, 'reason' => null, 'evidence' => $evidence];
