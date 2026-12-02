@@ -34,34 +34,71 @@
                 </label>
             </div>
             @if ($simulation)
-                <section x-show="scene" x-cloak aria-label="Podgląd zmian w czasie">
+                <section x-show="scene" x-cloak x-effect="updateSimulation()" aria-label="Podgląd zmian w czasie">
                     <h3>Stan początkowy i warunki</h3>
-                    <p>Puste pole oznacza brak danych.</p>
-                    <label class="grid gap-1">Stadium zbiornika <input class="creator-pill min-h-11" type="text" @input="simulationInput(simulationSubject('tank'), 'stage', $el.value)"></label>
-                    <label class="grid gap-1">Amoniak (mg/l) <input class="creator-pill min-h-11" type="number" min="0" step="any" @input="simulationInput(simulationObservations, 'ammonia_mg_l', $el.value, true)"></label>
-                    <label class="grid gap-1">Azotyny (mg/l) <input class="creator-pill min-h-11" type="number" min="0" step="any" @input="simulationInput(simulationObservations, 'nitrite_mg_l', $el.value, true)"></label>
-                    <template x-for="item in items.filter(item => ['flora', 'fauna'].includes(item.area))" :key="item.area + ':' + item.id">
-                        <fieldset class="my-2">
-                            <legend x-text="simulationName(item.area + ':' + item.id)"></legend>
-                            <template x-if="item.area === 'flora'"><div>
-                                <label class="grid gap-1">Stadium początkowe <input class="creator-pill min-h-11" type="text" @input="simulationInput(simulationSubject(item.area + ':' + item.id), 'stage', $el.value)"></label>
-                                <label class="grid gap-1">Wysokość początkowa (cm) <input class="creator-pill min-h-11" type="number" min="0" step="any" @input="simulationInput(simulationSubject(item.area + ':' + item.id), 'size_cm', $el.value, true)"></label>
-                            </div></template>
-                            <template x-if="item.area === 'fauna'"><label class="grid gap-1">Liczebność początkowa <input class="creator-pill min-h-11" type="number" min="0" step="1" @input="simulationInput(simulationSubject(item.area + ':' + item.id), 'count', $el.value, true)"></label></template>
+                    <p x-show="simulationFields.length">Puste pole oznacza brak danych.</p>
+                    <template x-for="{ group, fields } in simulationFields" :key="group">
+                        <fieldset class="my-2 min-w-0">
+                            <legend x-text="simulationGroup(group)"></legend>
+                            <div class="flex flex-wrap gap-3">
+                                <template x-for="field in fields" :key="field.id">
+                                    <label class="grid min-w-0 gap-1">
+                                        <span x-text="field.label"></span>
+                                        <template x-if="field.type === 'boolean'">
+                                            <select class="creator-pill min-h-11" :value="simulationInputValue(field)" @change="simulationInput(field, $el.value)">
+                                                <option value="">Brak danych</option>
+                                                <option value="true">Tak</option>
+                                                <option value="false">Nie</option>
+                                            </select>
+                                        </template>
+                                        <template x-if="field.type !== 'boolean'">
+                                            <input class="creator-pill min-h-11 w-36" :type="field.type === 'number' ? 'number' : 'text'"
+                                                :step="field.key === 'count' ? '1' : 'any'" :value="simulationInputValue(field)"
+                                                @change="simulationInput(field, $el.value)">
+                                        </template>
+                                    </label>
+                                </template>
+                            </div>
                         </fieldset>
                     </template>
-                    <template x-for="key in [...new Set((bundle?.simulationFacts ?? []).flatMap(fact => Object.keys(fact.conditions ?? {})))].filter(key => !['ammonia_mg_l', 'nitrite_mg_l'].includes(key))" :key="key">
-                        <label class="grid gap-1"><span x-text="'Warunek: ' + key"></span><input class="creator-pill min-h-11" type="text" @input="simulationInput(simulationConditions, key, $el.value, $el.value !== '' && !Number.isNaN(Number($el.value)))"></label>
-                    </template>
                     <h3>Wyniki dla wybranego okresu</h3>
-                    <p>Wielkość na scenie pozostaje bez zmian: brak potwierdzonej skali wysokości zasobu.</p>
-                    <p x-text="'Pokrycie: ' + simulationRows.filter(row => row.value !== null).length + ' z ' + simulationRows.length + ' cech'"></p>
+                    <p role="status" aria-atomic="true" x-text="simulationStatus"></p>
                     <ul>
                         <template x-for="row in simulationRows" :key="row.subject + ':' + row.feature">
                             <li>
-                                <span x-text="simulationName(row.subject) + ' · ' + ({maturation: 'Dojrzewanie', growth: 'Wzrost', population: 'Liczebność prognozowana', zone: 'Strefa', schooling: 'Grupowanie'})[row.feature] + ': ' + simulationValue(row.value) + (row.value !== null && row.unit ? ' ' + row.unit : '')"></span>
-                                <span x-show="row.reason" x-text="' · ' + simulationReason(row.reason)"></span>
-                                <details><summary>Dlaczego?</summary><p x-show="!row.evidence.length">Brak danych źródłowych dla wyniku.</p><template x-for="(evidence, index) in row.evidence" :key="index"><p x-text="[evidence.source, evidence.quote].filter(Boolean).join(' · ')"></p></template></details>
+                                <span x-text="simulationName(row.subject) + ' · ' + ({maturation: 'Dojrzewanie', growth: 'Wysokość', population: 'Liczebność prognozowana', zone: 'Strefa', schooling: 'Stadność'})[row.feature] + ': ' + simulationValue(row.value) + (row.value !== null && row.unit ? ' ' + row.unit : '')"></span>
+                                <span x-show="row.explanation" x-text="' · ' + row.explanation"></span>
+                                <template x-if="row.feature === 'growth'">
+                                    <div>
+                                        <p x-text="growthPreviewNote(row)" x-show="growthPreviewNote(row)"></p>
+                                        <label class="grid w-fit gap-1" x-show="!growthPreviewNote(row) && row.value?.min < row.value?.max">
+                                            Wysokość w kadrze
+                                            <select class="creator-pill min-h-11" :value="simulationEnds[row.subject] ?? 'min'" @change="simulationEnds[row.subject] = $el.value">
+                                                <option value="min" x-text="'Dolna granica · ' + row.value?.min + ' cm'"></option>
+                                                <option value="max" x-text="'Górna granica · ' + row.value?.max + ' cm'"></option>
+                                            </select>
+                                        </label>
+                                    </div>
+                                </template>
+                                <details>
+                                    <summary class="min-h-6">Dlaczego?</summary>
+                                    <p x-show="!row.evidence.length">Brak danych źródłowych dla wyniku.</p>
+                                    <ul x-show="row.evidence.length">
+                                        <template x-for="(evidence, index) in row.evidence" :key="index">
+                                            <li>
+                                                <p x-text="evidence.source"></p>
+                                                <blockquote x-text="evidence.quote"></blockquote>
+                                                <template x-if="evidence.fact">
+                                                    <dl>
+                                                        <dt>Partia</dt><dd x-text="evidence.fact.batchId"></dd>
+                                                        <dt>Stan początkowy</dt><dd x-text="simulationConstraints(evidence.fact.initial) || 'Dowolny'"></dd>
+                                                        <dt>Warunki zastosowania</dt><dd x-text="simulationConstraints(evidence.fact.conditions) || 'Bez ograniczeń w źródle'"></dd>
+                                                    </dl>
+                                                </template>
+                                            </li>
+                                        </template>
+                                    </ul>
+                                </details>
                             </li>
                         </template>
                     </ul>
@@ -84,7 +121,7 @@
                 <template x-for="(object, index) in scene?.objects ?? []" :key="object.instanceId">
                     <li data-stage-card x-data="{ failedUrl: null }"
                         :data-area="object.area === 'fauna' && sceneRecord(object)?.kind === 'Ryba' ? 'fish' : object.area"
-                        :data-zone="sceneRecord(object)?.zone ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
+                        :data-zone="fishZone(object.catalogId) ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
                         <span class="text-sm" x-show="['decorations', 'flora'].includes(object.area) && ['missing', 'failed'].includes(assetStates[object.instanceId])">Zas&oacute;b sceny &mdash; brak danych lub nie uda&#322;o si&#281; go pobra&#263;.</span>
                         <template x-if="bundle?.assets?.[object.catalogId]?.glb">
                             <p class="text-sm">
@@ -98,6 +135,9 @@
                         <button type="button" class="creator-pill min-h-11" :aria-pressed="selectedId === object.instanceId"
                             @click="selectedId = object.instanceId; anchorStatus = ''; $nextTick(() => $refs.anchorEditor?.querySelector('input')?.focus())"
                             x-text="anchorLabel(object, index)"></button>
+                        @if ($simulation)
+                            <p x-show="object.area === 'fauna'" x-text="fishBehavior(object.catalogId)"></p>
+                        @endif
                         <template x-if="scenePhoto(object.catalogId) && failedUrl !== scenePhoto(object.catalogId).url">
                             <figure class="m-0">
                                 <div class="creator-card-media">
@@ -115,10 +155,14 @@
                 </template>
             @endif
             <template x-for="item in cards" :key="item.area + ':' + item.id">
-                <li :data-stage-card="!scene" :data-area="item.kind === 'Ryba' ? 'fish' : item.area" :data-zone="item.zone ?? ''">
+                <li :data-stage-card="!scene" :data-area="item.kind === 'Ryba' ? 'fish' : item.area" :data-zone="extendedStage ? '' : (item.zone ?? '')">
                     <span x-text="(item.name ?? item.id) + ' · ' + item.qty + ' szt.'"></span>
                     <span x-show="scene"> · Nierozmieszczone</span>
-                    <span x-show="item.area === 'fauna'" x-text="' · Strefa pływania — ' + (bundle?.dicts.zones[item.zone] ?? 'brak danych')"></span>
+                    @if ($simulation)
+                        <p x-show="item.area === 'fauna'" x-text="fishBehavior(item.id)"></p>
+                    @else
+                        <span x-show="item.area === 'fauna'" x-text="' · Strefa pływania — ' + (bundle?.dicts.zones[item.zone] ?? 'brak danych')"></span>
+                    @endif
                     @include('creator._card-photo')
                 </li>
             </template>

@@ -84,7 +84,25 @@ it('shows simulation inputs only when the simulation setting is enabled', functi
     app(ImportPackage::class)->handle(kbPackage());
     shopSetting(SettingKey::CreatorStage3d, true);
     shopSetting(SettingKey::CreatorExtended, true);
-    $this->get(route('creator.show'))->assertOk()->assertDontSee('Stan początkowy i warunki');
+    $this->get(route('creator.show'))->assertOk()
+        ->assertDontSee('Stan początkowy i warunki')
+        ->assertDontSee('Warunki zastosowania')
+        ->assertDontSee('Wysokość w kadrze');
     shopSetting(SettingKey::CreatorSimulation, true);
-    $this->get(route('creator.show'))->assertOk()->assertSee('Stan początkowy i warunki');
+    $this->get(route('creator.show'))->assertOk()
+        ->assertSeeInOrder([
+            '<option value="today">Dziś</option>',
+            '<option value="threeMonths">Za 3 miesiące</option>',
+            '<option value="year">Za rok</option>',
+        ], false)
+        ->assertSee('Stan początkowy i warunki')
+        ->assertSee('Wyniki dla wybranego okresu')
+        ->assertSee('role="status" aria-atomic="true" x-text="simulationStatus"', false)
+        ->assertSee('Wysokość w kadrze')
+        ->assertSee('Dolna granica')
+        ->assertSee('Górna granica')
+        ->assertSee('Dlaczego?')
+        ->assertSee('Partia')
+        ->assertSee('Warunki zastosowania')
+        ->assertSee('x-ref="sceneList"', false);
 });

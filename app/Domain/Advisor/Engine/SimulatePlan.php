@@ -102,7 +102,8 @@ final class SimulatePlan
 
             if (($fact['conflicts'] ?? []) !== []) {
                 foreach ($fact['conflicts'] as $conflict) {
-                    $conflicts[$conflict['column']] = [
+                    $conflicts[$fact['id'].':'.$conflict['column']] = [
+                        'factId' => $fact['id'],
                         'source' => $conflict['column'],
                         'quote' => $conflict['excerpt'],
                         'bandRange' => $conflict['bandRange'],
@@ -134,7 +135,7 @@ final class SimulatePlan
         }
 
         if ($feature === 'growth' && ! $this->hasScale($plan['scene_layout']['tankGeometry'] ?? [])) {
-            return $this->missing('scale');
+            return $this->missing('scale', $evidence);
         }
 
         return ['value' => $value, 'reason' => null, 'evidence' => $evidence];

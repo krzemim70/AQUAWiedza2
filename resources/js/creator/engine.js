@@ -1205,7 +1205,8 @@ function evaluateSimulation(plan, subject, feature, facts) {
 
         if (fact.conflicts?.length) {
             for (const conflict of fact.conflicts) {
-                conflicts.set(conflict.column, {
+                conflicts.set(fact.id + ':' + conflict.column, {
+                    factId: fact.id,
                     source: conflict.column,
                     quote: conflict.excerpt,
                     bandRange: conflict.bandRange,
@@ -1222,18 +1223,23 @@ function evaluateSimulation(plan, subject, feature, facts) {
     const value = matching[0].value;
     const evidence = matching.map(fact => ({factId: fact.id, source: fact.source, quote: fact.quote}));
     if (matching.some(fact => !sameSimulationValue(fact.value, value))) return missingSimulation('conflict', evidence);
-    if (feature === 'growth' && !hasSimulationScale(plan.scene_layout?.tankGeometry)) return missingSimulation('scale');
+    if (feature === 'growth' && !hasSimulationScale(plan.scene_layout?.tankGeometry)) return missingSimulation('scale', evidence);
 
     return {value, reason: null, evidence};
 }
 
 function matchesSimulationConstraints(actual, expected) {
-    return Object.entries(expected).every(([key, constraint]) => {
-        const value = Object.hasOwn(actual, key) ? actual[key] : undefined;
+    return unmatchedSimulationKeys(actual, expected).length === 0;
+}
+
+export function unmatchedSimulationKeys(actual, expected) {
+    return Object.entries(expected).filter(([key, constraint]) => {
+        const value = actual[key];
+        if (!Object.hasOwn(actual, key)) return true;
         return typeof constraint === 'object'
-            ? Number.isFinite(value) && value >= constraint.min && value <= constraint.max
-            : value === constraint;
-    });
+            ? !Number.isFinite(value) || value < constraint.min || value > constraint.max
+            : value !== constraint;
+    }).map(([key]) => key);
 }
 
 function sameSimulationValue(left, right) {

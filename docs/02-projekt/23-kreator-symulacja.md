@@ -150,6 +150,8 @@ Reguła `SimulatePlan` i funkcja `simulatePlan` przyjmują plan, okres (`today`,
 
 Wynik dla każdej cechy zawiera jednostkę, wartość i dowód albo kod braku danych. Kody `noFact`, `initial`, `conditions`, `conflict` i `scale` rozróżniają brak faktu, stan początkowy, warunki, rozbieżność i skalę. Rozbieżność tabela–opis dla `ph` lub `temp_c` w `conditions` albo `initial` blokuje wynik cechy, gdy plan spełnia wszystkie wymagania danego faktu fauny. Różne wartości z kilku pasujących faktów wymagają uzgodnienia źródeł. Wynik podaje oba dowody. Reguła zwraca dane do prezentacji. Szkic i ilości zakupowe pozostają danymi wejściowymi.
 
+W kadrze zakotwiczona ryba otrzymuje wysokość dla jednoznacznej strefy ze zweryfikowanego wyniku. Stadność ma własny opis i dowód. Przedział wysokości rośliny można obejrzeć od dolnej lub górnej granicy po załadowaniu zasobu o znanej skali. Kamera, światło i okres zapisują się w szkicu, a dane wejściowe symulacji i wybór krańca obowiązują w otwartym podglądzie.
+
 ### Zapis układu
 
 Rozszerzoną aranżację udostępniają oba ustawienia `advisor.creator.extended` i `advisor.creator.stage3d`. Ustawienie `advisor.creator.scene_auto_anchors` ogranicza liczbę automatycznie rozmieszczanych sztuk. Ilości w planie i na liście zakupów pochodzą z `items`.

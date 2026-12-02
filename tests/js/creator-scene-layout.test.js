@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { aquariumCreator, registerCreatorComponent } from '../../resources/js/creator.js';
 import { insideFloor } from '../../resources/js/creator/scene-layout.js';
 import { stageCardRows } from '../../resources/js/creator/stage3d/index.js';
+import { anchoredCardPosition, dimensions, plantHeightScale, swimmingZone } from '../../resources/js/creator/stage3d/layout.js';
 
 const key = 'aikwarium.creator.v1';
 const items = [{ area: 'decorations', id: 'DK0001', qty: 2 }];
@@ -362,15 +363,110 @@ test('spozniona odpowiedz ofert nie potwierdza zmienionego skladu', async () => 
 });
 
 
-test('zmiana okresu i powrót nie zmieniają składu ani geometrii', async () => {
+test('sam okres, samo światło i sama kamera zapisują się w szkicu', async () => {
+    let creator = await open();
+    for (const [field, value] of [['period', 'year'], ['light', 'night'], ['camera', 'top']]) {
+        stageFor(creator).setPresentation(field, value);
+        creator = await open();
+        assert.equal(creator.sceneLayout[field], value);
+    }
+    assert.equal(creator.sceneLayout.period, 'year');
+    assert.equal(creator.sceneLayout.light, 'night');
+});
+
+test('zakotwiczona ryba zachowuje poziomą pozycję i korzysta tylko z rozpoznanej strefy', () => {
+    const position = value => anchoredCardPosition({ area: 'fish', zone: swimmingZone(value), x: 0.25, z: 0.5 });
+    assert.deepEqual(position('Przy dnie'), { x: -0.25, y: -0.27, z: 0 });
+    assert.deepEqual(position('Powierzchnia'), { x: -0.25, y: 0.28, z: 0 });
+    assert.deepEqual(position('Dno lub powierzchnia'), { x: -0.25, y: 0, z: 0 });
+});
+
+test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyjściowego', async () => {
     const creator = await open();
-    creator.items = structuredClone(items);
+    Object.assign(creator.tank, { mode: 'dimensions', shape: 'cuboid', length: 80, width: 35, height: 40 });
+    creator.items = [
+        { area: 'flora', id: 'FL0001', qty: 1 },
+        { area: 'flora', id: 'FL0002', qty: 1 },
+        { area: 'fauna', id: 'FN0001', qty: 2 },
+    ];
     creator.syncScene();
-    const stage = stageComponent();
-    Object.assign(stage, creator);
-    const before = JSON.stringify({ items: stage.items, geometry: stage.scene.tankGeometry, objects: stage.scene.objects });
+    creator.offersResult = { totalPriceCents: 1300 };
+    const asset = { url: '/roslina.webp', scaleCm: 5 };
+    const fact = { batchId: 7, period: 'threeMonths', initial: {}, conditions: {}, source: 'Źródło testowe', quote: 'Cytat testowy' };
+    creator.bundle = {
+        batchId: 7, assets: { FL0001: { alpha: asset }, FL0002: { alpha: asset } },
+        simulationFacts: [
+            { ...fact, id: 1, subject: 'flora:FL0001', feature: 'growth', value: { min: 8, max: 12 },
+                initial: { stage: 'sadzonka', size_cm: 5 }, conditions: { light_hours: { min: 7, max: 8 }, co2: false } },
+            { ...fact, id: 2, subject: 'fauna:FN0001', feature: 'zone', value: 'dno' },
+            { ...fact, id: 3, subject: 'fauna:FN0001', feature: 'population', value: { min: 3, max: 3 },
+                initial: { count: 2, ph: 7, temp_c: 24 } },
+        ],
+    };
+    const stage = stageFor(creator);
+    const snapshot = () => structuredClone({
+        items: stage.items, geometry: stage.scene.tankGeometry, anchors: stage.scene.objects,
+        compatibility: stage.compatibility, offers: stage.offersResult, offersStale: stage.offersStale,
+    });
+    const before = snapshot();
+    const growth = () => stage.simulationRows.find(row => row.feature === 'growth' && row.subject === 'flora:FL0001');
+    const population = () => stage.simulationRows.find(row => row.feature === 'population');
+    const size = dimensions(stage.tank);
+    const frame = () => ({
+        heights: ['FL0001', 'FL0002'].map(id => plantHeightScale(size, asset, stage.previewHeight('flora:' + id)) ?? 5 / 80),
+        fishY: anchoredCardPosition({ area: 'fish', zone: stage.fishZone('FN0001'), x: 0.25, z: 0.5 }).y,
+    });
+    stage.updateSimulation();
+    const baseline = frame();
+    assert.equal(stage.scene.period, 'today');
+    assert.equal(stage.simulationStatus, 'Dziś · Dane dla 0 z 8 cech.');
+
     stage.setPresentation('period', 'threeMonths');
+    stage.updateSimulation();
+    assert.equal(stage.scene.period, 'threeMonths');
+    assert.match(population().explanation, /Liczebność.*pH.*Temperatura/);
+    const input = (group, key, value) => {
+        const field = stage.simulationFields.find(entry => entry.group === group).fields.find(field => field.key === key);
+        stage.simulationInput(field, value);
+    };
+    input('flora:FL0001', 'stage', 'sadzonka');
+    input('flora:FL0001', 'size_cm', '5');
+    input('fauna:FN0001', 'count', '2');
+    input('fauna:FN0001', 'ph', '7');
+    input('fauna:FN0001', 'temp_c', '24');
+    stage.updateSimulation();
+    assert.match(growth().explanation, /Czas oświetlenia.*Podawanie CO₂/);
+    input('conditions', 'light_hours', '7');
+    input('conditions', 'co2', 'false');
+    stage.updateSimulation();
+    assert.equal(stage.simulationStatus, 'Za 3 miesiące · Dane dla 3 z 8 cech.');
+    assert.equal(stage.simulationValue(growth().value), '8–12');
+    assert.equal(stage.simulationValue(population().value), '3');
+    const [evidence] = growth().evidence;
+    assert.equal(evidence.source, 'Źródło testowe');
+    assert.equal(evidence.quote, 'Cytat testowy');
+    assert.equal(evidence.fact.batchId, 7);
+    assert.equal(stage.simulationConstraints(evidence.fact.conditions), 'Czas oświetlenia (godz.) = 7–8, Podawanie CO₂ = nie');
+    assert.equal(stage.fishBehavior('FN0001'), 'Strefa pływania — dno · Stadność — brak danych');
+    assert.deepEqual(frame(), { heights: [8 / 80, 5 / 80], fishY: -0.27 });
+    stage.simulationEnds['flora:FL0001'] = 'max';
+    assert.deepEqual(frame(), { heights: [12 / 80, 5 / 80], fishY: -0.27 });
+    assert.equal(plantHeightScale(size, {}, 12), null);
+    assert.equal(plantHeightScale(dimensions({ mode: 'band' }), asset, 12), null);
+    assert.deepEqual(snapshot(), before);
+
     stage.setPresentation('period', 'year');
+    stage.updateSimulation();
+    assert.equal(stage.scene.period, 'year');
+    assert.equal(stage.simulationStatus, 'Za rok · Dane dla 0 z 8 cech.');
+    assert.equal(growth().reason, 'noFact');
+    assert.deepEqual(frame(), baseline);
+    assert.deepEqual(snapshot(), before);
+
     stage.setPresentation('period', 'today');
-    assert.equal(JSON.stringify({ items: stage.items, geometry: stage.scene.tankGeometry, objects: stage.scene.objects }), before);
+    stage.updateSimulation();
+    assert.equal(stage.scene.period, 'today');
+    assert.equal(stage.simulationStatus, 'Dziś · Dane dla 0 z 8 cech.');
+    assert.deepEqual(frame(), baseline);
+    assert.deepEqual(snapshot(), before);
 });

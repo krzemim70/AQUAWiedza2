@@ -19,3 +19,26 @@ export function cardPosition(index, count, area, zone, seconds) {
         z: ((index % 3) - 1) * 0.12,
     };
 }
+
+export function swimmingZone(value) {
+    const label = typeof value === 'string' ? value.trim().toLocaleLowerCase('pl') : '';
+    if (['dno', 'przy dnie', 'dolna'].includes(label)) return 0;
+    if (['środek', 'środkowa'].includes(label)) return 1;
+    if (['powierzchnia', 'przy powierzchni', 'górna'].includes(label)) return 2;
+    return null;
+}
+
+export function anchoredCardPosition(card) {
+    const zone = card.area === 'fish' && card.zone !== '' && card.zone != null ? Number(card.zone) : null;
+    return {
+        x: Number(card.x) - 0.5,
+        y: [-0.27, 0, 0.28][zone] ?? ({ flora: -0.32, decorations: -0.43 })[card.area] ?? 0,
+        z: 0.5 - Number(card.z),
+    };
+}
+
+export function plantHeightScale(size, asset, height) {
+    return size.measured && Number.isFinite(asset?.scaleCm) && asset.scaleCm > 0 && Number.isFinite(height) && height > 0
+        ? height / Math.max(size.width, size.height, size.depth)
+        : null;
+}

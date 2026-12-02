@@ -3,11 +3,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { insideFloor } from '../scene-layout.js';
-import { cardPosition, dimensions } from './layout.js';
+import { anchoredCardPosition, cardPosition, dimensions, plantHeightScale } from './layout.js';
 
 export const stageCardRows = root => root.querySelectorAll('li[data-stage-card]');
 
-export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}) {
+export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove = () => {}) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     viewport.append(renderer.domElement);
@@ -53,7 +53,7 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
         textures.forEach(value => value.dispose());
     }
 
-    function updateObjects(objects, assets, size) {
+    function updateObjects(objects, assets, size, heights) {
         const ids = new Set(objects.map(object => object.instanceId));
         for (const [id, entry] of entries) {
             const object = objects.find(item => item.instanceId === id);
@@ -68,9 +68,10 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
             if (!['decorations', 'flora'].includes(object.area)) continue;
             const asset = object.area === 'decorations' ? assets[object.catalogId]?.glb : assets[object.catalogId]?.alpha;
             const key = JSON.stringify([asset, size]);
+            const height = object.area === 'flora' ? plantHeightScale(size, asset, heights.get(object.catalogId)) : null;
             let entry = entries.get(object.instanceId);
             if (!entry) {
-                entry = { key, object };
+                entry = { key, object, height };
                 entries.set(object.instanceId, entry);
                 if (!asset?.url) { onAsset(object.instanceId, 'missing'); continue; }
                 const add = mesh => {
@@ -106,6 +107,7 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
                 }
             }
             entry.object = object;
+            entry.height = height;
             transform(entry);
         }
     }
@@ -115,6 +117,8 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
         if (!entry.group) return;
         entry.group.position.set((x - 0.5) * tank.scale.x, -0.43 * tank.scale.y, (0.5 - z) * tank.scale.z);
         entry.group.rotation.y = -THREE.MathUtils.degToRad(rotationDeg);
+        const scaled = entry.group.children[0];
+        scaled.scale.y = entry.height ?? scaled.scale.x;
     }
     function ray(event) {
         const rect = renderer.domElement.getBoundingClientRect();
@@ -218,17 +222,14 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
         camera.updateProjectionMatrix();
         renderer.render(scene, camera);
 
-        const rows = stageCardRows(root);
+        const rows = stageCardRows(sceneList);
         rows.forEach((row, i) => {
-            const zone = row.dataset.zone === '' ? null : Number(row.dataset.zone);
-            const pos = cardPosition(i, rows.length, row.dataset.area, zone, seconds);
-            if (row.dataset.x !== undefined) {
-                pos.x = Number(row.dataset.x) - 0.5;
-                pos.z = 0.5 - Number(row.dataset.z);
-                pos.y = row.dataset.area === 'flora' ? -0.32 : 0;
-                if (row.dataset.area === 'decorations') pos.y = -0.43;
-                row.style.setProperty('--stage-rotation', (view === 'top' ? Number(row.dataset.rotation) : 0) + 'deg');
-            }
+            const card = row.dataset;
+            const anchored = card.x !== undefined;
+            const pos = anchored
+                ? anchoredCardPosition(card)
+                : cardPosition(i, rows.length, card.area, card.zone === '' ? null : Number(card.zone), seconds);
+            if (anchored) row.style.setProperty('--stage-rotation', (view === 'top' ? Number(card.rotation) : 0) + 'deg');
             point.set(pos.x, pos.y, pos.z).multiply(tank.scale).project(camera);
             row.style.setProperty('--stage-x', ((point.x + 1) * w / 2) + 'px');
             row.style.setProperty('--stage-y', ((1 - point.y) * h / 2) + 'px');
@@ -253,7 +254,7 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
     });
     resize.observe(viewport);
     const cards = new MutationObserver(schedule);
-    cards.observe(root.querySelector('ul'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stage-card', 'data-area', 'data-zone', 'data-x', 'data-z', 'data-rotation'] });
+    cards.observe(sceneList, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stage-card', 'data-area', 'data-zone', 'data-x', 'data-z', 'data-rotation'] });
     reduced.addEventListener('change', visibilityChanged);
     document.addEventListener('visibilitychange', visibilityChanged);
     function lost() {
@@ -288,14 +289,14 @@ export function mount(viewport, onFailure, onAsset = () => {}, onMove = () => {}
     }
 
     return {
-        update(input, nextView, nextPaused, url, nextLighting, objects, assets) {
+        update(input, nextView, nextPaused, url, nextLighting, objects, assets, heights) {
             const next = dimensions(input);
             if (!tank.children.length || cylinder !== next.cylinder) {
                 cylinder = next.cylinder;
                 buildTank();
             }
             tank.scale.set(next.width, next.height, next.depth).divideScalar(Math.max(next.width, next.height, next.depth));
-            updateObjects(objects, assets, next);
+            updateObjects(objects, assets, next, heights);
             view = nextView;
             lighting = nextLighting;
             paused = nextPaused;
