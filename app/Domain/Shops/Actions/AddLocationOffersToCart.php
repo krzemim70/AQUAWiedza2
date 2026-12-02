@@ -32,7 +32,7 @@ class AddLocationOffersToCart
     ) {}
 
     /**
-     * @param  list<array{offerId: int, wanted: int}>  $items
+     * @param  list<array{offerId: int, wanted: int, takeQty?: int|null}>  $items
      */
     public function handle(User $user, array $items): CartBatchResult
     {
@@ -45,6 +45,7 @@ class AddLocationOffersToCart
 
         /** @var array<int, int> $requested */
         $requested = [];
+        $accepted = [];
         foreach ($items as $item) {
             $offerId = (int) $item['offerId'];
             $wanted = (int) $item['wanted'];
@@ -52,9 +53,10 @@ class AddLocationOffersToCart
                 throw ValidationException::withMessages(['qty' => 'Ilość w pozycji musi wynosić co najmniej 1.']);
             }
             $requested[$offerId] = ($requested[$offerId] ?? 0) + $wanted;
+            $accepted[$offerId] = ($accepted[$offerId] ?? 0) + min($wanted, $item['takeQty'] ?? $wanted);
         }
 
-        return DB::transaction(function () use ($user, $requested) {
+        return DB::transaction(function () use ($user, $requested, $accepted) {
             User::lockForUpdate()->findOrFail($user->id);
 
             $offerIds = array_keys($requested);
@@ -133,7 +135,7 @@ class AddLocationOffersToCart
 
                 $name = $labels[$offer->area->value][$offer->legacyId] ?? $offer->legacyId;
                 $currentInCart = (int) ($existingQty[$offerId] ?? 0);
-                $canAdd = max(0, min($wanted, $offer->freeQty - $currentInCart, (int) $bounds['qty_max'] - $currentInCart));
+                $canAdd = max(0, min($accepted[$offerId], $offer->freeQty - $currentInCart, (int) $bounds['qty_max'] - $currentInCart));
 
                 if ($canAdd > 0) {
                     DB::table('shop_cart_items')->updateOrInsert(
@@ -154,6 +156,7 @@ class AddLocationOffersToCart
                     $reason = match (true) {
                         $offer->freeQty <= 0 => 'Brak dostępnych sztuk.',
                         $currentInCart >= $offer->freeQty => 'Cała dostępna ilość jest już w koszyku.',
+                        $canAdd === $accepted[$offerId] && $offer->freeQty - $currentInCart > $canAdd => 'Dodano ilość wybraną na liście ofert.',
                         $currentInCart + $wanted > (int) $bounds['qty_max'] && $offer->freeQty - $currentInCart >= $wanted => "Limit ilości w pozycji koszyka to {$bounds['qty_max']}.",
                         default => "Dostępne tylko {$offer->freeQty} szt.",
                     };

@@ -1177,7 +1177,7 @@ function evaluateSimulation(plan, subject, feature, facts) {
 
     const initial = plan.initial?.[subject] ?? {};
     const conditions = {...plan.conditions};
-    if (['growth', 'maturation'].includes(feature) && (typeof initial.stage !== 'string' || initial.stage.trim() === '')) {
+    if (['growth', 'maturation'].includes(feature) && (typeof initial.stage !== 'string' || /^[\x00\t\n\v\f\r \u00a0]*$/u.test(initial.stage))) {
         return missingSimulation('initial');
     }
     if (feature === 'growth' && (!Number.isFinite(initial.size_cm) || initial.size_cm <= 0)) {

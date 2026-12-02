@@ -104,7 +104,7 @@ it('redirects to the bundle without simulation facts when another request disabl
     $admin = User::factory()->create(['is_admin' => true]);
     $readerSettings = new Settings;
     $exporter = app()->makeWith(ExportCreatorBundle::class, ['settings' => $readerSettings]);
-    $reader = Mockery::mock(CreatorBundle::class, [$exporter])->makePartial();
+    $reader = Mockery::mock(CreatorBundle::class, [$exporter, $readerSettings])->makePartial();
     $disableSimulation = function () use ($admin, $oldVersion, $publisher, $readerSettings): ?string {
         app(ChangeSetting::class)->handle(new ChangeSettingData(
             $admin,
@@ -129,6 +129,24 @@ it('redirects to the bundle without simulation facts when another request disabl
         ->assertOk()
         ->assertJsonPath('version', 'empty')
         ->assertJsonMissingPath('simulationFacts');
+});
+
+it('refreshes settings under the publication lock before rebuilding with a stale reader', function () {
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $readerSettings = new Settings;
+    $exporter = app()->makeWith(ExportCreatorBundle::class, ['settings' => $readerSettings]);
+    $reader = new CreatorBundle($exporter, $readerSettings);
+    expect($reader->currentVersion())->toBe('empty-simulation');
+
+    app(ChangeSetting::class)->handle(new ChangeSettingData(
+        User::factory()->create(['is_admin' => true]),
+        SettingKey::CreatorSimulation,
+        false,
+        'Wyłączenie symulacji przed ponowną publikacją',
+    ));
+    expect($readerSettings->get(SettingKey::CreatorSimulation))->toBeTrue()
+        ->and($reader->rebuild()['version'])->toBe('empty')
+        ->and($reader->contents('empty-simulation'))->toBeNull();
 });
 
 it('updates content signature and includes thumbnail when a photo is verified', function () {

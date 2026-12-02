@@ -25,6 +25,12 @@ class SaveSimulationFact
         $gate = Gate::forUser($actor);
         $fact === null ? $gate->authorize('create', SimulationFact::class) : $gate->authorize('update', $fact);
 
+        foreach (['source_ref', 'evidence_quote'] as $field) {
+            if (is_string($data[$field] ?? null)) {
+                $data[$field] = mb_trim($data[$field]);
+            }
+        }
+
         $data = Validator::make($data, [
             'batch_id' => ['required', 'integer'],
             'entry_id' => ['nullable', 'integer'],
@@ -98,8 +104,8 @@ class SaveSimulationFact
                 'entry_id' => $entry?->id,
                 'feature' => $feature,
                 'period' => $data['period'],
-                'source_ref' => trim($data['source_ref']),
-                'evidence_quote' => trim($data['evidence_quote']),
+                'source_ref' => $data['source_ref'],
+                'evidence_quote' => $data['evidence_quote'],
             ]);
             if ($fact->exists && ! $fact->isDirty() && $this->sameDetails($fact->details, $details)) {
                 return $fact;
@@ -128,7 +134,7 @@ class SaveSimulationFact
     private function value(SimulationFeature $feature, array $data): string|array
     {
         if ($feature->unit() === null) {
-            $value = trim($data['stage'] ?? '');
+            $value = mb_trim($data['stage'] ?? '');
             if ($value === '') {
                 throw ValidationException::withMessages(['stage' => 'Podaj udokumentowaną wartość lub etap.']);
             }
@@ -156,15 +162,18 @@ class SaveSimulationFact
         $constraints = [];
         foreach (get_object_vars($object) as $key => $expected) {
             $expected = $expected instanceof \stdClass ? get_object_vars($expected) : $expected;
+            if (is_string($expected)) {
+                $expected = mb_trim($expected);
+            }
             if (! preg_match('/^[a-z][a-z0-9_]*$/D', $key) || ! (
-                (is_string($expected) && trim($expected) !== '')
+                (is_string($expected) && $expected !== '')
                 || is_bool($expected)
                 || $this->numericConstraint($expected)
             )) {
                 throw ValidationException::withMessages([$field => 'Użyj nazw pól małymi literami oraz wartości tekstowej, logicznej, liczbowej lub przedziału min i max.']);
             }
 
-            $constraints[$key] = is_string($expected) ? trim($expected) : $expected;
+            $constraints[$key] = $expected;
         }
 
         ksort($constraints);

@@ -539,6 +539,9 @@ it('matches the five simulation features and the independent reasons for missing
     $fractionalCount = $run([...$plan, 'initial' => [...$plan['initial'], 'fauna:FN0001' => ['count' => 3.5]]]);
     expect($fractionalCount['fauna:FN0001:population'])->toMatchArray(['value' => null, 'reason' => 'initial', 'evidence' => []]);
 
+    $emptyStage = $run([...$plan, 'initial' => [...$plan['initial'], 'flora:FL0001' => ['stage' => " \u{00A0}\t", 'size_cm' => 4]]]);
+    expect($emptyStage['flora:FL0001:growth']['reason'])->toBe('initial');
+
     expect(array_unique(array_column($run($plan, 'year'), 'reason')))->toBe(['noFact'])
         ->and(array_unique(array_column($run($plan, 'today'), 'reason')))->toBe(['noFact'])
         ->and(array_unique(array_column($run([...$plan, 'batchId' => $batch + 1]), 'reason')))->toBe(['noFact'])

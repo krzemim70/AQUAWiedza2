@@ -363,6 +363,52 @@ test('spozniona odpowiedz ofert nie potwierdza zmienionego skladu', async () => 
     assert.equal(creator.offersLoading, false);
 });
 
+test('powrót po logowaniu pobiera oferty bazowego szkicu i zachowuje miasto bez dodawania do koszyka', async () => {
+    const guest = await open({ shopping: true });
+    guest.items = [{ area: 'decorations', id: 'DK0001', qty: 6 }];
+    guest.syncScene();
+    guest.sceneLayout.period = 'year';
+    guest.changeOffersCity('Wieliczka');
+
+    const creator = aquariumCreator({ ...switches, hasCatalog: true, bundleUrl: '/pakiet.json',
+        shopping: true, initialAction: 'zakupy', isAuthenticated: true, canOffers: true, offersUrl: '/oferty', cartAddUrl: '/koszyk' });
+    creator.$nextTick = () => {};
+    creator.loadBundle = async () => { creator.bundle = {}; };
+    const calls = [];
+    creator.postJson = async (url, body) => {
+        calls.push([url, body]);
+        return { ok: true, data: { groups: [], missing: [] } };
+    };
+
+    await creator.init();
+    assert.equal(creator.step, 6);
+    assert.deepEqual(calls, [['/oferty', { city: 'Wieliczka', items: guest.items }]]);
+    assert.equal(creator.items[0].qty, 6);
+    creator.changeOffersCity('Kraków');
+    assert.equal(creator.offersResult, null);
+    assert.equal(calls[1][1].city, 'Kraków');
+});
+
+test('ponowienie po błędzie sieci pokazuje najpierw ofertę na stanie z innej placówki', async () => {
+    storage.set(key, JSON.stringify(oldDraft));
+    const creator = await open({ offersUrl: '/oferty', isAuthenticated: true, canOffers: true, shopping: true });
+    creator.postJson = async () => { throw new Error('Sieć niedostępna'); };
+    await creator.fetchOffers();
+    assert.match(creator.offersError, /Nie udało się połączyć/);
+    assert.equal(creator.offersResult, null);
+
+    const line = { area: 'decorations', id: 'DK0001', name: 'Skała testowa' };
+    creator.postJson = async () => ({
+        ok: true, data: { groups: [
+            { locationId: 1, lines: [{ ...line, offerId: 10, priceGrosze: 500, inStock: false }] },
+            { locationId: 2, lines: [{ ...line, offerId: 20, priceGrosze: 1200, inStock: true }] },
+        ] },
+    });
+    await creator.fetchOffers();
+    assert.equal(creator.offersError, null);
+    assert.deepEqual(creator.offersByProduct[0].offers.map(offer => offer.offerId), [20, 10]);
+});
+
 
 test('sam okres, samo światło i sama kamera zapisują się w szkicu', async () => {
     let creator = await open();

@@ -56,14 +56,20 @@ class AquariumCreatorController
     ): View|RedirectResponse {
         /** @var User|null $user */
         $user = $request->user();
-        $action = $request->query('akcja') === 'zapisz' ? 'zapisz' : null;
+        $needsConsents = $user !== null && ! $consents->current($user);
+        $shopping = $settings->get(SettingKey::CreatorShopping) === true;
+        $action = match ($request->query('akcja')) {
+            'zapisz' => 'zapisz',
+            'zakupy' => $shopping ? 'zakupy' : null,
+            default => null,
+        };
         $extended = $settings->get(SettingKey::CreatorExtended);
         $stage3d = $settings->get(SettingKey::CreatorStage3d);
         $initialPlan = null;
         if ($request->query->has('plan')) {
             $id = filter_var($request->query->all()['plan'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             abort_if($user === null || $id === false, 404);
-            if (! $consents->current($user)) {
+            if ($needsConsents) {
                 return redirect()->guest(route('consents'));
             }
             $initialPlan = DB::transaction(function () use ($aquarium, $user, $id, $extended, $stage3d): array {
@@ -94,7 +100,7 @@ class AquariumCreatorController
             });
         }
 
-        if ($user !== null && $action === 'zapisz' && ! $consents->current($user)) {
+        if ($action !== null && $needsConsents) {
             return redirect()->guest(route('consents'));
         }
 
@@ -112,6 +118,7 @@ class AquariumCreatorController
             'stage3d' => $stage3d,
             'extendedStage' => $extended && $stage3d,
             'simulation' => $simulation,
+            'shopping' => $shopping,
             'config' => [
                 'bundleUrl' => $built['url'],
                 'bundleVersion' => $built['version'],
@@ -119,11 +126,12 @@ class AquariumCreatorController
                 'extended' => $extended,
                 'stage3d' => $stage3d,
                 'simulation' => $simulation,
+                'shopping' => $shopping,
                 'sceneAutoAnchors' => $extended && $stage3d ? $settings->get(SettingKey::CreatorSceneAutoAnchors) : null,
                 'initialPlan' => $initialPlan,
                 'csrfToken' => csrf_token(),
                 'isAuthenticated' => $user !== null,
-                'needsConsents' => $user !== null && ! $consents->current($user),
+                'needsConsents' => $needsConsents,
                 'userCity' => $user?->city,
                 'cities' => [],
                 'citiesUrl' => route('creator.cities'),
@@ -131,12 +139,14 @@ class AquariumCreatorController
                 'canOffers' => $userOffersDecision->allowed,
                 'offersDeniedMessage' => $userOffersDecision->message,
                 'canPlan' => $access->handle($user, Feature::TankPlan)->allowed,
-                'canCart' => $access->handle($user, Feature::ShopCart)->allowed,
-                'canWatch' => $access->handle($user, Feature::RecordWatch)->allowed,
+                'canCart' => ! $needsConsents && $access->handle($user, Feature::ShopCart)->allowed,
+                'canWatch' => ! $needsConsents && $access->handle($user, Feature::RecordWatch)->allowed,
                 'existingDraftPlans' => $user !== null ? $draftPlans->handle($user) : [],
                 'initialAction' => $action,
                 'loginUrl' => route('creator.auth'),
                 'registerUrl' => route('creator.auth', ['cel' => 'rejestracja']),
+                'shoppingLoginUrl' => route('creator.auth', ['akcja' => 'zakupy']),
+                'shoppingRegisterUrl' => route('creator.auth', ['akcja' => 'zakupy', 'cel' => 'rejestracja']),
                 'offersUrl' => route('creator.offers'),
                 'savePlanUrl' => route('creator.save-plan'),
                 'cartAddUrl' => route('creator.cart'),
@@ -160,9 +170,10 @@ class AquariumCreatorController
         return response()->json(['cities' => $cities]);
     }
 
-    public function redirectToAuth(Request $request): RedirectResponse
+    public function redirectToAuth(Request $request, Settings $settings): RedirectResponse
     {
-        $intended = route('creator.show', ['akcja' => 'zapisz']);
+        $shopping = $request->query('akcja') === 'zakupy' && $settings->get(SettingKey::CreatorShopping) === true;
+        $intended = route('creator.show', ['akcja' => $shopping ? 'zakupy' : 'zapisz']);
         $request->session()->put('url.intended', $intended);
 
         if ($request->user() !== null) {
@@ -284,6 +295,7 @@ class AquariumCreatorController
             'lines' => ['required', 'array', 'min:1', 'max:500'],
             'lines.*.offer_id' => ['required', 'integer', 'min:1'],
             'lines.*.wanted' => ['required', 'integer', 'min:1', 'max:'.LivestockData::MAX_QUANTITY],
+            'lines.*.take_qty' => ['nullable', 'integer', 'min:1', 'max:'.LivestockData::MAX_QUANTITY],
         ]);
 
         /** @var User|null $user */
@@ -299,6 +311,7 @@ class AquariumCreatorController
             $items[] = [
                 'offerId' => (int) ($line['offer_id'] ?? 0),
                 'wanted' => (int) ($line['wanted'] ?? 0),
+                'takeQty' => isset($line['take_qty']) ? (int) $line['take_qty'] : null,
             ];
         }
 
@@ -395,6 +408,12 @@ class AquariumCreatorController
             'fullyCoveredCount' => $group->fullyCoveredCount,
             'totalGrosze' => $group->totalGrosze,
             'totalFormatted' => $this->formatMoney($group->totalGrosze),
+            'deliveryToCity' => $group->deliveryToCity,
+            'deliveryEnabled' => $firstOffer?->offersDelivery() ?? false,
+            'deliveryFeeFormatted' => $firstOffer === null ? null : $this->formatMoney($firstOffer->deliveryFeeGrosze),
+            'deliveryFreeFromFormatted' => $firstOffer?->deliveryFreeFromGrosze === null
+                ? null
+                : $this->formatMoney($firstOffer->deliveryFreeFromGrosze),
             'shopRatingAvg' => $ratingAvg,
             'shopRatingCount' => $ratingCount,
             'shopRatingLabel' => $ratingAvg === null
@@ -402,14 +421,14 @@ class AquariumCreatorController
                 : 'Średnia ocena sklepu '.number_format($ratingAvg, 1, ',', ' ').' z 5 (liczba opinii '.$ratingCount.')',
             'shopReviewsUrl' => route('shops.reviews.index', $group->shopId),
             'lines' => array_map(
-                fn (ShoppingOfferLine $line): array => $this->serializeLine($line, $timezone),
+                fn (ShoppingOfferLine $line): array => $this->serializeLine($line, $timezone, in_array($line->offerId, $group->selectedOfferIds, true)),
                 $group->lines,
             ),
         ];
     }
 
     /** @return array<string, mixed> */
-    private function serializeLine(ShoppingOfferLine $line, string $timezone): array
+    private function serializeLine(ShoppingOfferLine $line, string $timezone, bool $selected): array
     {
         $offer = $line->offer;
         $promoEndsAt = $offer->promoEndsAt;
@@ -446,6 +465,10 @@ class AquariumCreatorController
             'variant' => $line->variant,
             'freeQty' => $line->freeQty,
             'takeQty' => $line->takeQty,
+            'missingQty' => $line->wanted - $line->takeQty,
+            'totalFormatted' => $this->formatMoney($line->priceGrosze * $line->takeQty),
+            'inStock' => $offer->inStock,
+            'selected' => $selected,
             'isPartial' => $line->freeQty < $line->wanted,
             'priceGrosze' => $line->priceGrosze,
             'priceFormatted' => $this->formatMoney($line->priceGrosze),

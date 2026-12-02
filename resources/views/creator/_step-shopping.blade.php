@@ -114,11 +114,17 @@
                     Twój szkic jest zapisany w tej przeglądarce i pozostanie dostępny po zalogowaniu.
                 </p>
                 <div class="mt-4 flex flex-wrap gap-2">
-                    <a :href="config.registerUrl" class="creator-add-btn no-underline">Załóż bezpłatne konto Tank</a>
-                    <a :href="config.loginUrl" class="creator-pill no-underline">Zaloguj się</a>
+                    <a :href="config.shopping ? config.shoppingRegisterUrl : config.registerUrl" @click="persistNow()" class="creator-add-btn no-underline">Załóż bezpłatne konto Tank</a>
+                    <a :href="config.shopping ? config.shoppingLoginUrl : config.loginUrl" @click="persistNow()" class="creator-pill no-underline">Zaloguj się</a>
                 </div>
             </div>
         </template>
+
+        @if ($shopping)
+            <p x-show="config.needsConsents">
+                <a :href="config.shoppingLoginUrl" @click="persistNow()" class="creator-pill">Zaakceptuj aktualne dokumenty i wróć do zakupów</a>
+            </p>
+        @endif
 
         <template x-if="config.isAuthenticated && !config.canOffers">
             <div class="creator-notice creator-notice-warn" role="alert">
@@ -131,12 +137,12 @@
                 <div class="creator-toolbar">
                     <div class="creator-search-row">
                         <div class="creator-field creator-search-field">
-                            <label for="creator-offers-city">Miasto odbioru</label>
+                            <label for="creator-offers-city">{{ $shopping ? 'Miasto odbioru lub dowozu' : 'Miasto odbioru' }}</label>
                             <select
                                 id="creator-offers-city"
                                 x-model="offersCity"
                                 @focus="loadCities()"
-                                @change="if (items.length > 0 && (config.isAuthenticated || offersCity !== '')) fetchOffers()"
+                                @change="changeOffersCity($event.target.value)"
                             >
                                 <option value="" x-text="config.isAuthenticated ? 'Wszystkie miasta (brak zawężenia)' : 'Wybierz miasto…'"></option>
                                 <template x-for="cityOption in offersCitiesList" :key="cityOption">
@@ -151,21 +157,27 @@
                             type="button"
                             class="creator-add-btn"
                             :disabled="offersLoading || items.length === 0"
-                            @click="fetchOffers()"
+                            @click="loadCities(); fetchOffers()"
                         >
-                            <span x-text="offersLoading ? 'Sprawdzanie ofert…' : 'Sprawdź oferty'"></span>
+                            <span x-text="offersLoading ? 'Sprawdzanie ofert…' : (offersError ? 'Ponów' : 'Sprawdź oferty')"></span>
                         </button>
                     </div>
                 </div>
 
                 <div role="status" aria-live="polite">
+                    <p class="sr-only" x-text="offersResult && !offersStale ? 'Znaleziono placówki: ' + offersResult.groups.length : ''"></p>
                     <div class="creator-notice" x-show="offersLoading" x-cloak>
                         <p class="m-0 text-sm">Pobieranie aktualnych ofert placówek…</p>
                     </div>
 
                     <div class="creator-notice" x-show="offersStale && !offersLoading" x-cloak>
-                        <p class="m-0 text-sm">Lista pozycji zmieniła się od ostatniego sprawdzenia ofert. Kliknij „Sprawdź oferty”, aby odświeżyć podział.</p>
+                        <p class="m-0 text-sm">Wynik ofert jest nieaktualny. Sprawdź oferty ponownie.</p>
                     </div>
+                </div>
+
+                <div class="creator-notice creator-notice-warn" role="alert" x-show="citiesError" x-cloak>
+                    <p class="m-0 text-sm">Nie udało się pobrać miast.</p>
+                    <button type="button" class="creator-pill min-h-11" @click="loadCities()">Ponów pobieranie miast</button>
                 </div>
 
                 <div class="creator-notice creator-notice-warn" role="alert" x-show="offersError" x-cloak>
@@ -183,25 +195,55 @@
                     <p class="m-0 text-sm font-semibold" x-text="cartError"></p>
                 </div>
 
-                <template x-if="offersResult">
+                <template x-if="offersResult && !offersStale">
                     <div class="space-y-4">
                         <p class="m-0 text-sm text-text-2" x-show="offersResult.city">
-                            Pokazujemy oferty placówek z miasta: <strong class="text-ink" x-text="offersResult.city"></strong>, ułożone według pokrycia listy i najniższej szacunkowej ceny.
+                            {{ $shopping ? 'Odbiór lub dowóz lokalny dla miasta' : 'Oferty placówek z miasta' }}
+                            <strong class="text-ink" x-text="offersResult.city"></strong>.
                         </p>
                         <p class="m-0 text-sm text-text-2" x-show="!offersResult.city">
-                            Pokazujemy oferty ze wszystkich miast, ułożone według pokrycia listy i najniższej szacunkowej ceny.
+                            Oferty ze wszystkich miast.
                         </p>
 
                         <div class="empty-state" x-show="(offersResult.groups ?? []).length === 0 && (offersResult.missing ?? []).length === 0">
                             <p class="m-0 font-semibold">Dodaj pozycje do listy, aby sprawdzić oferty sklepów.</p>
                         </div>
 
+                        @if ($shopping)
+                            <template x-if="offersByProduct.length">
+                                <details class="creator-compat-box" open>
+                                    <summary class="min-h-11 font-semibold">Porównaj oferty według produktu</summary>
+                                    <template x-for="product in offersByProduct" :key="product.key">
+                                        <div>
+                                            <h4 x-text="product.name"></h4>
+                                            <ol>
+                                                <template x-for="offer in product.offers" :key="offer.offerId">
+                                                    <li>
+                                                        <a class="inline-flex min-h-6 items-center" :href="'#creator-location-' + offer.locationId" x-text="offer.locationLabel"></a>
+                                                        <span x-text="[offer.inStock ? 'Na stanie' : 'Dostępność do potwierdzenia', offer.variant, offer.priceFormatted + '/szt.'].filter(Boolean).join(' · ')"></span>
+                                                    </li>
+                                                </template>
+                                            </ol>
+                                        </div>
+                                    </template>
+                                </details>
+                            </template>
+                        @endif
+
                         <template x-for="group in (offersResult.groups ?? [])" :key="group.locationId">
-                            <article class="creator-compat-item space-y-3" :aria-label="'Placówka: ' + group.shop + ' — ' + group.location">
+                            <article class="creator-compat-item space-y-3" :id="'creator-location-' + group.locationId" tabindex="-1" :aria-label="'Placówka: ' + group.shop + ' — ' + group.location">
                                 <div class="flex flex-wrap items-start justify-between gap-3">
                                     <div>
                                         <h4 class="m-0 text-base font-bold text-ink" x-text="group.shop + ' — ' + group.location"></h4>
                                         <p class="m-0 text-sm text-muted" x-text="group.address + ', ' + group.city"></p>
+                                        @if ($shopping)
+                                            <p class="m-0 text-sm" x-show="!group.deliveryToCity">Odbiór w placówce</p>
+                                            <p class="m-0 text-sm" x-show="group.deliveryEnabled">
+                                                <span x-text="group.deliveryToCity ? 'Dowóz lokalny do wybranego miasta' : 'Dowóz lokalny według adresu'"></span>
+                                                <span x-text="' · opłata ' + group.deliveryFeeFormatted"></span>
+                                                <span x-show="group.deliveryFreeFromFormatted" x-text="' · bez opłaty od ' + group.deliveryFreeFromFormatted"></span>
+                                            </p>
+                                        @endif
                                         <p class="mt-1 mb-0 text-xs text-muted">
                                             <span class="font-semibold text-ink" x-text="group.shopRatingLabel"></span>
                                             · Opinie wyłącznie po odebranym zamówieniu.
@@ -210,11 +252,11 @@
                                     </div>
                                     <div class="text-right">
                                         <span class="creator-fit-badge tabular-nums" x-text="'Pokrycie: ' + group.coveredCount + ' z ' + totalSelectedSpecies + ' poz.'"></span>
-                                        <p class="mt-1 mb-0 text-sm font-bold text-ink tabular-nums" x-text="'Suma dostępnych: ' + group.totalFormatted"></p>
+                                        <p class="mt-1 mb-0 text-sm font-bold text-ink tabular-nums" x-text="'Suma za dostępne sztuki w wybranych wariantach: ' + group.totalFormatted"></p>
                                     </div>
                                 </div>
 
-                                <div class="table-scroll">
+                                <div class="table-scroll" tabindex="0" role="region" :aria-label="'Warianty w placówce ' + group.location">
                                     <table>
                                         <caption class="sr-only" x-text="'Oferty placówki ' + group.shop + ' — ' + group.location"></caption>
                                         <thead>
@@ -222,7 +264,9 @@
                                                 <th scope="col">Pozycja</th>
                                                 <th scope="col">Wariant</th>
                                                 <th scope="col">Ilość</th>
-                                                <th scope="col">Cena</th>
+                                                <th scope="col">Brak w wariancie</th>
+                                                <th scope="col">Cena za sztukę</th>
+                                                <th scope="col">Suma za dostępne sztuki</th>
                                                 <th scope="col"><span class="sr-only">Koszyk</span></th>
                                             </tr>
                                         </thead>
@@ -231,12 +275,19 @@
                                                 <tr>
                                                     <th scope="row">
                                                         <a :href="catalogUrl(line.area, line.id)" target="_blank" rel="noopener" x-text="line.name"></a>
+                                                        @if ($shopping)
+                                                            <span class="block text-xs" x-text="line.inStock ? 'Na stanie' : 'Dostępność do potwierdzenia'"></span>
+                                                        @endif
                                                     </th>
-                                                    <td x-text="line.variant !== '' ? line.variant : 'bez wariantu'"></td>
-                                                    <td class="tabular-nums">
-                                                        <span x-text="line.freeQty + ' szt.'"></span>
-                                                        <span class="block text-xs font-semibold text-danger" x-show="line.isPartial" x-text="'dostępne ' + line.freeQty + ' z ' + line.wanted"></span>
+                                                    <td>
+                                                        <span x-text="line.variant || 'bez wariantu'"></span>
+                                                        <span class="block text-xs" x-show="line.selected">Wybrany do sumy</span>
                                                     </td>
+                                                    <td class="tabular-nums">
+                                                        <span x-text="'Dostępne ' + line.takeQty + ' z ' + line.wanted + ' szt.'"></span>
+                                                        <span class="block text-xs" x-show="line.freeQty > line.takeQty" x-text="'Oferta obejmuje ' + line.freeQty + ' szt.'"></span>
+                                                    </td>
+                                                    <td class="tabular-nums" x-text="line.missingQty + ' szt.'"></td>
                                                     <td class="tabular-nums">
                                                         <strong x-text="line.priceFormatted"></strong>
                                                         <template x-if="line.isPromo">
@@ -247,6 +298,7 @@
                                                         </template>
                                                         <span class="block text-xs text-muted" x-text="'Ważna do ' + line.validTo"></span>
                                                     </td>
+                                                    <td class="tabular-nums" x-text="line.totalFormatted"></td>
                                                     <td>
                                                         <template x-if="config.canCart">
                                                             <button
@@ -254,7 +306,7 @@
                                                                 class="creator-pill"
                                                                 :disabled="cartPending"
                                                                 :aria-label="'Do koszyka: ' + line.name + ', ' + line.takeQty + ' szt.'"
-                                                                @click="addOffersToCart([{ offer_id: line.offerId, wanted: line.wanted }])"
+                                                                @click="addOffersToCart([line])"
                                                             >
                                                                 <span x-text="'Do koszyka (' + line.takeQty + ')'"></span>
                                                             </button>
@@ -278,7 +330,7 @@
                                         </button>
                                     </template>
                                     <template x-if="!config.isAuthenticated">
-                                        <a :href="config.loginUrl" class="creator-pill">Zaloguj się, aby dodać do koszyka</a>
+                                        <a :href="config.shopping ? config.shoppingLoginUrl : config.loginUrl" @click="persistNow()" class="creator-pill">Zaloguj się, aby dodać do koszyka</a>
                                     </template>
                                 </div>
                             </article>
@@ -322,7 +374,7 @@
                                                 </button>
                                             </template>
                                             <template x-if="!isWatched(item.area, item.id) && !config.isAuthenticated">
-                                                <a :href="config.registerUrl" class="creator-pill">
+                                                <a :href="config.shopping ? config.shoppingRegisterUrl : config.registerUrl" @click="persistNow()" class="creator-pill">
                                                     <x-heroicon-o-bell class="icon" aria-hidden="true" />
                                                     Załóż konto, by otrzymać powiadomienie
                                                 </a>

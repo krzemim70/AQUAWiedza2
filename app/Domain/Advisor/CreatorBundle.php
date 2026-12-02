@@ -3,6 +3,7 @@
 namespace App\Domain\Advisor;
 
 use App\Domain\Advisor\Actions\ExportCreatorBundle;
+use App\Domain\Settings\Settings;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -11,7 +12,10 @@ class CreatorBundle
 {
     private const DIRECTORY = 'creator';
 
-    public function __construct(private ExportCreatorBundle $exporter) {}
+    public function __construct(
+        private ExportCreatorBundle $exporter,
+        private Settings $settings,
+    ) {}
 
     public function currentVersion(): string
     {
@@ -51,6 +55,28 @@ class CreatorBundle
 
     /** @return array{version: string, url: string} */
     private function write(): array
+    {
+        $disk = Storage::disk('local');
+        $disk->makeDirectory(self::DIRECTORY);
+        $lock = fopen($disk->path(self::DIRECTORY.'/publish.lock'), 'c');
+        if ($lock === false) {
+            throw new RuntimeException('Nie udało się otworzyć blokady publikacji pakietu kreatora.');
+        }
+
+        try {
+            if (! flock($lock, LOCK_EX)) {
+                throw new RuntimeException('Nie udało się zablokować publikacji pakietu kreatora.');
+            }
+            $this->settings->refresh();
+
+            return $this->publish();
+        } finally {
+            fclose($lock);
+        }
+    }
+
+    /** @return array{version: string, url: string} */
+    private function publish(): array
     {
         $disk = Storage::disk('local');
         $data = $this->exporter->handle();

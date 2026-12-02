@@ -10,6 +10,8 @@ use App\Domain\Aquarium\Data\ShoppingSplit;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\OfferAvailability;
@@ -17,7 +19,7 @@ use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Dzieli listę pozycji (ze wszystkich 4 obszarów katalogu) po widocznych ofertach placówek w mieście,
+ * Dzieli listę pozycji ze wszystkich obszarów katalogu po widocznych ofertach placówek,
  * także bez zapisanego planu w bazie.
  */
 class SplitShoppingList
@@ -26,6 +28,7 @@ class SplitShoppingList
         private Access $access,
         private PublicOffers $offers,
         private Catalog $catalog,
+        private Settings $settings,
     ) {}
 
     /**
@@ -36,6 +39,7 @@ class SplitShoppingList
         $this->access->authorize($actor, Feature::CreatorOffers);
 
         $cityKey = OfferAvailability::cityKey($city);
+        $shopping = $this->settings->get(SettingKey::CreatorShopping) === true;
         if ($actor === null && $guestRequiresCity && $cityKey === null) {
             throw ValidationException::withMessages(['city' => 'Wybierz miasto, aby zobaczyć oferty sklepów w okolicy.']);
         }
@@ -60,13 +64,13 @@ class SplitShoppingList
             }
             $ids = array_keys($wantedMap);
             $names = $this->catalog->labels($area, $ids);
-            $offersByRecord = $this->offers->forRecords($area, $ids);
+            $offersByRecord = $this->offers->forRecords($area, $ids, $shopping ? $city : null);
 
             foreach ($wantedMap as $id => $wanted) {
                 $name = $names[$id] ?? $id;
                 $found = array_values(array_filter(
                     $offersByRecord[$id] ?? [],
-                    fn (PublicOffer $o) => $o->freeQty > 0 && ($cityKey === null || OfferAvailability::cityKey($o->locationCity) === $cityKey),
+                    fn (PublicOffer $o) => $o->freeQty > 0 && ($shopping || $cityKey === null || OfferAvailability::cityKey($o->locationCity) === $cityKey),
                 ));
                 if ($found === []) {
                     $missing[] = ['area' => $area, 'id' => $id, 'name' => $name, 'wanted' => $wanted];
@@ -108,22 +112,22 @@ class SplitShoppingList
             $coveredCount = count($loc['items']);
             $fullyCoveredCount = 0;
             $totalGrosze = 0;
+            $selectedOfferIds = [];
+            $inStockCount = 0;
 
             foreach ($loc['items'] as $itemLines) {
-                $cheapest = $itemLines[0];
-                $maxFree = $cheapest->freeQty;
-                foreach ($itemLines as $itemLine) {
-                    if ($itemLine->freeQty > $maxFree) {
-                        $maxFree = $itemLine->freeQty;
-                    }
-                    if ([$itemLine->priceGrosze, $itemLine->offerId] < [$cheapest->priceGrosze, $cheapest->offerId]) {
-                        $cheapest = $itemLine;
-                    }
+                if (! $shopping) {
+                    usort($itemLines, fn (ShoppingOfferLine $a, ShoppingOfferLine $b) => [$a->priceGrosze, $a->offerId] <=> [$b->priceGrosze, $b->offerId]);
                 }
-                if ($maxFree >= $cheapest->wanted) {
+                $selected = $itemLines[0];
+                $selectedOfferIds[] = $selected->offerId;
+                if ($selected->takeQty === $selected->wanted) {
                     $fullyCoveredCount++;
                 }
-                $totalGrosze += $cheapest->priceGrosze * $cheapest->takeQty;
+                if ($shopping && $selected->offer->inStock) {
+                    $inStockCount++;
+                }
+                $totalGrosze += $selected->priceGrosze * $selected->takeQty;
             }
 
             $groups[] = new ShoppingLocationGroup(
@@ -137,13 +141,16 @@ class SplitShoppingList
                 $fullyCoveredCount,
                 $totalGrosze,
                 $loc['lines'],
+                $selectedOfferIds,
+                $inStockCount,
+                $shopping && $cityKey !== null && OfferAvailability::cityKey($loc['city']) !== $cityKey,
             );
         }
 
         usort(
             $groups,
-            fn (ShoppingLocationGroup $a, ShoppingLocationGroup $b) => [$b->coveredCount, $b->fullyCoveredCount, $a->totalGrosze, $a->shop, $a->location]
-                <=> [$a->coveredCount, $a->fullyCoveredCount, $b->totalGrosze, $b->shop, $b->location],
+            fn (ShoppingLocationGroup $a, ShoppingLocationGroup $b) => [-$a->inStockCount, -$a->coveredCount, -$a->fullyCoveredCount, $a->totalGrosze, $a->shop, $a->location]
+                <=> [-$b->inStockCount, -$b->coveredCount, -$b->fullyCoveredCount, $b->totalGrosze, $b->shop, $b->location],
         );
 
         return new ShoppingSplit($groups, $missing, $cityKey === null ? null : trim((string) $city));

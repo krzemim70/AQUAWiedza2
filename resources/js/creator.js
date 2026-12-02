@@ -145,6 +145,7 @@ export function sanitizeDraft(raw) {
         planRevision: typeof raw.planRevision === 'string' ? raw.planRevision : null,
         step: clamp(rawStep, 1, 6),
         planName: typeof raw.planName === 'string' ? raw.planName : '',
+        offersCity: typeof raw.offersCity === 'string' ? raw.offersCity : null,
         tank,
         items,
         scene_layout: raw.scene_layout ?? null,
@@ -211,6 +212,7 @@ export function aquariumCreator(config = {}) {
         offersResult: null,
         offersStale: false,
         citiesLoading: false,
+        citiesError: false,
 
         cartPending: false,
         cartFeedback: null,
@@ -298,6 +300,7 @@ export function aquariumCreator(config = {}) {
                 this.planName = draft.planName;
                 this.tank = draft.tank;
                 this.items = draft.items;
+                this.offersCity = draft.offersCity ?? this.offersCity;
                 this.sceneLayout = draft.scene_layout ?? saved?.scene_layout ?? null;
                 if (local && saved?.scene_layout && local.scene_layout === null && local.tank.mode === plan.tank.mode
                     && local.tank.liters === plan.tank.liters) {
@@ -307,8 +310,9 @@ export function aquariumCreator(config = {}) {
             }
 
             const urlParams = new URLSearchParams(window.location.search);
-            const returnAction = plan ? null : (urlParams.get('akcja') || this.config.initialAction);
-            if (returnAction === 'zapisz') {
+            const returnAction = plan ? null : (this.config.initialAction || urlParams.get('akcja'));
+            const returningToShopping = this.config.shopping && returnAction === 'zakupy';
+            if (returnAction === 'zapisz' || returningToShopping) {
                 this.step = 6;
             }
 
@@ -339,6 +343,10 @@ export function aquariumCreator(config = {}) {
             if (this.step === 6) {
                 this.loadCities();
                 this.maybeAutoFetchOffers();
+                if (returningToShopping) {
+                    window.history.replaceState({}, '', window.location.pathname);
+                    this.$nextTick(() => this.focusStepHeading(6));
+                }
             }
         },
 
@@ -531,6 +539,7 @@ export function aquariumCreator(config = {}) {
                 batchId: this.bundle?.batchId ?? this.loadedDraftBatchId ?? null,
                 step: this.step,
                 planName: this.planName,
+                offersCity: this.offersCity,
                 tank: {
                     mode: this.tank.mode,
                     sizeBand: this.tank.sizeBand,
@@ -587,6 +596,7 @@ export function aquariumCreator(config = {}) {
                 category: this.bundle?.rules?.equipmentCategories?.[0] ?? 'Filtracja',
             };
             this.careFilters = { query: '', group: 'start' };
+            this.invalidateOffers();
             this.offersResult = null;
             this.offersError = null;
             this.offersStale = false;
@@ -633,9 +643,7 @@ export function aquariumCreator(config = {}) {
             this.editToday();
             this.items = this.items.filter((item) => Boolean(this.recordsByKey[`${item.area}:${item.id}`]));
             this.draftStatusNote = null;
-            if (this.offersResult !== null) {
-                this.offersStale = true;
-            }
+            this.invalidateOffers();
             this.recompute();
             this.scheduleSave();
         },
@@ -732,7 +740,7 @@ export function aquariumCreator(config = {}) {
             this.editToday();
             to.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
             const state = JSON.parse(from.pop());
-            if (JSON.stringify(this.items) !== JSON.stringify(state.items) && this.offersResult !== null) this.offersStale = true;
+            if (JSON.stringify(this.items) !== JSON.stringify(state.items)) this.invalidateOffers();
             this.items = state.items;
             this.sceneLayout = state.scene;
             this.editToday();
@@ -741,10 +749,9 @@ export function aquariumCreator(config = {}) {
         },
         setQty(area, id, qty) {
             const nextQty = Math.max(0, Math.min(9999, Math.floor(Number(qty) || 0)));
-            if (nextQty !== this.qtyOf(area, id)) {
-                this.editToday();
-                this.rememberEdit();
-            }
+            if (nextQty === this.qtyOf(area, id)) return;
+            this.editToday();
+            this.rememberEdit();
             const idx = this.items.findIndex((i) => i.area === area && i.id === id);
             if (nextQty === 0) {
                 if (idx !== -1) {
@@ -755,9 +762,7 @@ export function aquariumCreator(config = {}) {
             } else {
                 this.items.push({ area, id, qty: nextQty });
             }
-            if (this.offersResult !== null) {
-                this.offersStale = true;
-            }
+            this.invalidateOffers();
             this.recompute();
             this.scheduleSave();
         },
@@ -1215,9 +1220,8 @@ export function aquariumCreator(config = {}) {
 
         get offersCitiesList() {
             const list = Array.isArray(this.config.cities) ? [...this.config.cities] : [];
-            const userCity = typeof this.config.userCity === 'string' ? this.config.userCity.trim() : '';
-            if (userCity !== '' && !list.includes(userCity)) {
-                list.unshift(userCity);
+            for (const city of [this.config.userCity, this.offersCity]) {
+                if (city && !list.includes(city)) list.unshift(city);
             }
 
             return list;
@@ -1274,19 +1278,17 @@ export function aquariumCreator(config = {}) {
                 return;
             }
             this.citiesLoading = true;
+            this.citiesError = false;
             try {
                 const response = await fetch(this.config.citiesUrl, {
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
                 });
-                if (response.ok) {
-                    const data = await response.json();
-                    if (Array.isArray(data?.cities)) {
-                        this.config.cities = data.cities;
-                    }
-                }
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                this.config.cities = data.cities;
             } catch {
-                // Pomiń błędy sieciowe przy pobieraniu listy miast.
+                this.citiesError = true;
             } finally {
                 this.citiesLoading = false;
             }
@@ -1300,15 +1302,30 @@ export function aquariumCreator(config = {}) {
             if (!this.config.isAuthenticated && String(this.offersCity ?? '').trim() === '') {
                 return;
             }
-            if (!this.offersResult || this.offersStale) {
+            if (!this.offersLoading && (!this.offersResult || this.offersStale)) {
                 this.fetchOffers();
             }
+        },
+
+        invalidateOffers() {
+            this.offersRequestId = (this.offersRequestId ?? 0) + 1;
+            this.offersLoading = false;
+            this.offersError = null;
+            this.offersStale = this.offersStale || this.offersResult !== null;
+        },
+
+        changeOffersCity(city) {
+            this.offersCity = city;
+            this.invalidateOffers();
+            this.persistNow();
+            this.maybeAutoFetchOffers();
         },
 
         async fetchOffers() {
             const requestId = this.offersRequestId = (this.offersRequestId ?? 0) + 1;
             this.offersError = null;
-            if (!this.canViewOffers || !this.config.offersUrl) {
+            this.offersResult = null;
+            if (!this.canViewOffers || !this.config.offersUrl || this.items.length === 0) {
                 this.offersLoading = false;
                 return;
             }
@@ -1347,42 +1364,47 @@ export function aquariumCreator(config = {}) {
                     this.watchedKeys = nextWatched;
                 }
             } catch {
-                this.offersError = 'Nie udało się połączyć z serwerem podczas sprawdzania ofert.';
+                if (current()) this.offersError = 'Nie udało się połączyć z serwerem podczas sprawdzania ofert.';
             } finally {
-                this.offersLoading = false;
+                if (this.offersRequestId === requestId) this.offersLoading = false;
             }
         },
 
-        bestLinesForLocation(group) {
-            const byItem = {};
-            for (const line of group?.lines ?? []) {
-                const key = `${line.area}:${line.id}`;
-                const prev = byItem[key];
-                if (!prev || line.priceGrosze < prev.priceGrosze || (line.priceGrosze === prev.priceGrosze && line.offerId < prev.offerId)) {
-                    byItem[key] = line;
+        get offersByProduct() {
+            const products = new Map();
+            for (const group of this.offersResult?.groups ?? []) {
+                for (const line of group.lines) {
+                    const key = this.watchKey(line.area, line.id);
+                    if (!products.has(key)) products.set(key, { key, name: line.name, offers: [] });
+                    products.get(key).offers.push({ ...line, locationId: group.locationId, locationLabel: group.shop + ' — ' + group.location });
                 }
             }
-
-            return Object.values(byItem).map((line) => ({
-                offer_id: line.offerId,
-                wanted: line.wanted,
+            return [...products.values()].map(product => ({
+                ...product,
+                offers: product.offers.sort((a, b) => Number(b.inStock) - Number(a.inStock) || a.priceGrosze - b.priceGrosze || a.offerId - b.offerId),
             }));
         },
 
         async addLocationToCart(group) {
-            await this.addOffersToCart(this.bestLinesForLocation(group));
+            await this.addOffersToCart(group.lines.filter(line => line.selected));
         },
 
         async addOffersToCart(lines) {
             this.cartError = null;
             this.cartFeedback = null;
-            if (!Array.isArray(lines) || lines.length === 0 || this.cartPending || !this.config.cartAddUrl) {
+            if (lines.length === 0 || this.offersStale || this.offersLoading || this.cartPending || !this.config.cartAddUrl) {
                 return;
             }
 
             this.cartPending = true;
             try {
-                const { ok, data } = await this.postJson(this.config.cartAddUrl, { lines });
+                const { ok, data } = await this.postJson(this.config.cartAddUrl, {
+                    lines: lines.map(line => ({
+                        offer_id: line.offerId,
+                        wanted: line.wanted,
+                        ...(this.config.shopping ? { take_qty: line.takeQty } : {}),
+                    })),
+                });
                 if (!ok) {
                     this.cartError = this.extractErrorMessage(data, 'Nie udało się dodać pozycji do koszyka.');
 
@@ -1645,7 +1667,7 @@ export function registerCreatorComponent() {
                 delete this.assetStates[object.instanceId];
                 const item = this.items.find(entry => entry.area === object.area && entry.id === object.catalogId);
                 if (item && --item.qty === 0) this.items = this.items.filter(entry => entry !== item);
-                if (item && this.offersResult !== null) this.offersStale = true;
+                if (item) this.invalidateOffers();
                 this.selectedId = '';
                 this.recompute();
                 this.persistNow();

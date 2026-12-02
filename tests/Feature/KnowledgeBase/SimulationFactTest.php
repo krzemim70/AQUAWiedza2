@@ -44,6 +44,22 @@ function simulationFactForm(): array
     ];
 }
 
+it('rejects non-breaking spaces as evidence or initial stage', function (string $field, string $value) {
+    shopSetting(SettingKey::CreatorSimulation, true);
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    try {
+        app(SaveSimulationFact::class)->handle($admin, [...simulationFactForm(), $field => $value]);
+        $this->fail('Pusta treść przeszła walidację.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toHaveKey($field);
+    }
+})->with([
+    ['source_ref', "\u{00A0}"],
+    ['evidence_quote', " \u{00A0}\t"],
+    ['initial', '{"stage":"\u00a0","size_cm":4}'],
+]);
+
 it('guards the editor, moderation and bundle projection with the rollout setting and editorial permission', function () {
     $admin = User::factory()->create(['is_admin' => true]);
     $reader = aquarist();

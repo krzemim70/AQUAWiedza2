@@ -1,5 +1,8 @@
 <section aria-label="Scena akwarium" x-data="creatorStage" x-effect="refresh()" class="mb-5">
     <h2 class="text-lg font-bold">Podgląd akwarium 3D</h2>
+    @if ($shopping)
+        <button type="button" class="creator-add-btn min-h-11" @click="goToStep(6)">Zrealizuj to akwarium</button>
+    @endif
     <div class="creator-stage" :class="{ 'creator-stage-ready': ready }">
         <div x-ref="viewport" class="creator-stage-viewport" aria-hidden="true" x-show="ready"></div>
         <p x-show="failed" x-cloak role="status">Widok statyczny · podgląd 3D jest niedostępny.</p>
