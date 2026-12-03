@@ -12,11 +12,15 @@
 @endpush
 
 @section('content')
-    <header class="creator-header">
+    <header class="creator-header {{ $extendedStage ? 'creator-header-scene' : '' }}">
         <div class="creator-header-copy">
-            <p class="eyebrow">Kreator akwarium</p>
-            <h1>Zaplanuj swoje akwarium</h1>
-            <p class="lead">Ułóż zestaw w sześciu krokach na podstawie danych katalogu Aikwarium. Szkic zapisuje się automatycznie w przeglądarce.</p>
+            @if ($extendedStage)
+                <h1>Kreator akwarium</h1>
+            @else
+                <p class="eyebrow">Kreator akwarium</p>
+                <h1>Zaplanuj swoje akwarium</h1>
+                <p class="lead">Ułóż zestaw w sześciu krokach na podstawie danych katalogu Aikwarium. Szkic zapisuje się automatycznie w przeglądarce.</p>
+            @endif
         </div>
 
     </header>
@@ -33,7 +37,7 @@
             <p class="creator-notice mb-4" x-show="layoutUnsupported" x-cloak role="status">Układ sceny ma nieobsługiwaną wersję. Zapis planu jest zablokowany.</p>
             <p class="creator-notice mb-4" x-show="draftConflict" x-cloak role="status">Szkic z tej przeglądarki pochodzi z innej wersji planu. Wczytano wersję zapisaną na koncie.</p>
             <p class="creator-notice mb-4" x-show="draftStorageConflict" x-cloak role="status">Szkic zmienił się w innej karcie. Odśwież tę stronę, aby wczytać aktualną wersję.</p>
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3" x-show="draftStatusNote" x-cloak>
                 <div role="status" aria-live="polite" class="min-w-0 flex-1">
                     <template x-if="draftStatusNote">
                         <div class="creator-notice flex flex-wrap items-center justify-between gap-3">

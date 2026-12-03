@@ -79,7 +79,7 @@
     <ul class="creator-cards-grid" aria-label="Lista roślin z bazy wiedzy">
         <template x-for="item in filteredFlora" :key="item.id">
             <li class="creator-card" :class="{ 'creator-card-selected': qtyOf('flora', item.id) > 0 }">
-                @include('creator._card-photo')
+                @include('creator._card-photo', ['photoArea' => 'flora'])
 
                 <div class="min-w-0">
                     <h3 class="creator-card-title">

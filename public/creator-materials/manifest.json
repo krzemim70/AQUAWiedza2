@@ -1,0 +1,98 @@
+[
+    {
+        "id":  "studio_small_09",
+        "name":  "Studio Small 09",
+        "authors":  [
+                        "Sergej Majboroda"
+                    ],
+        "source":  "https://polyhaven.com/a/studio_small_09",
+        "licence":  "CC0",
+        "files":  [
+                      "studio_small_09_1k.hdr"
+                  ],
+        "bytes":  1615248
+    },
+    {
+        "id":  "Ground092A",
+        "name":  "Ground 092 A",
+        "authors":  [
+                        "ambientCG (Lennart Demes)"
+                    ],
+        "source":  "https://ambientcg.com/view?id=Ground092A",
+        "licence":  "CC0",
+        "files":  [
+                      "Ground092A_2K-JPG_Color.jpg",
+                      "Ground092A_2K-JPG_NormalGL.jpg",
+                      "Ground092A_2K-JPG_Roughness.jpg",
+                      "Ground092A_2K-JPG_AmbientOcclusion.jpg"
+                  ],
+        "bytes":  12592271
+    },
+    {
+        "id":  "river_small_rocks",
+        "name":  "River Small Rocks",
+        "authors":  [
+                        "Rob Tuytel",
+                        "Rico Cilliers"
+                    ],
+        "source":  "https://polyhaven.com/a/river_small_rocks",
+        "licence":  "CC0",
+        "files":  [
+                      "textures/river_small_rocks_diff_1k.jpg",
+                      "textures/river_small_rocks_nor_gl_1k.jpg",
+                      "textures/river_small_rocks_rough_1k.jpg"
+                  ],
+        "bytes":  931251
+    },
+    {
+        "id":  "rock_07",
+        "name":  "Rock 07",
+        "authors":  [
+                        "Jenelle van Heerden"
+                    ],
+        "source":  "https://polyhaven.com/a/rock_07",
+        "licence":  "CC0",
+        "files":  [
+                      "rock_07_1k.gltf",
+                      "rock_07.bin",
+                      "textures/rock_07_arm_1k.jpg",
+                      "textures/rock_07_diff_1k.jpg",
+                      "textures/rock_07_nor_gl_1k.jpg"
+                  ],
+        "bytes":  581191
+    },
+    {
+        "id":  "boulder_01",
+        "name":  "Boulder 01",
+        "authors":  [
+                        "Rico Cilliers"
+                    ],
+        "source":  "https://polyhaven.com/a/boulder_01",
+        "licence":  "CC0",
+        "files":  [
+                      "boulder_01_1k.gltf",
+                      "textures/boulder_01_arm_1k.jpg",
+                      "textures/boulder_01_diff_1k.jpg",
+                      "boulder_01.bin",
+                      "textures/boulder_01_nor_gl_1k.jpg"
+                  ],
+        "bytes":  871345
+    },
+    {
+        "id":  "dry_branches_medium_01",
+        "name":  "Dry Branches Medium 01",
+        "authors":  [
+                        "Rico Cilliers"
+                    ],
+        "source":  "https://polyhaven.com/a/dry_branches_medium_01",
+        "licence":  "CC0",
+        "files":  [
+                      "dry_branches_medium_01_1k.gltf",
+                      "dry_branches_medium_01.bin",
+                      "textures/dry_branches_medium_01_arm_1k.jpg",
+                      "textures/dry_branches_medium_01_diff_1k.jpg",
+                      "textures/dry_branches_medium_01_nor_gl_1k.jpg"
+                  ],
+        "bytes":  3251642
+    }
+]

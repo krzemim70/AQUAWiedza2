@@ -1,239 +1,521 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { insideFloor } from '../scene-layout.js';
-import { anchoredCardPosition, cardPosition, dimensions, plantHeightScale } from './layout.js';
+import { dimensions } from './layout.js';
+import { composeDecoration, decorationExample } from './decor.js';
+import { backdropSpecs, floorHeight, footprint, lightLevels, makeRoom, materialsUrl, tank, waterClock } from './room.js';
 
 export const stageCardRows = root => root.querySelectorAll('li[data-stage-card]');
 
+const poses = { front: [0, 0.07], perspective: [0.32, 0.22], top: [0, 1.53] };
+const { clamp, lerp } = THREE.MathUtils;
+
+function release(roots) {
+    const resources = new Set();
+    for (const root of roots) root.traverse(node => {
+        if (node.geometry) resources.add(node.geometry);
+        for (const material of [].concat(node.material ?? [])) {
+            resources.add(material);
+            for (const value of Object.values(material)) if (value?.isTexture) resources.add(value);
+        }
+    });
+    resources.forEach(resource => resource.dispose());
+}
+
+function plantingMarker(height) {
+    const group = new THREE.Group();
+    const material = new THREE.MeshBasicMaterial({
+        color: '#e3ede4', transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const oval = new THREE.Mesh(new THREE.CircleGeometry(0.52, 40), material);
+    oval.rotation.x = -Math.PI / 2;
+    oval.scale.y = 0.73;
+    oval.position.y = 0.036;
+    group.add(oval);
+    if (height > 0) {
+        const columnMat = material.clone();
+        columnMat.opacity = 0.18;
+        columnMat.side = THREE.FrontSide;
+        const column = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.46, height, 28, 1, true), columnMat);
+        column.scale.z = 0.76;
+        column.position.y = height / 2 + 0.036;
+        group.add(column);
+    }
+    return group;
+}
+
+function roundTank(room) {
+    const group = new THREE.Group();
+    const shell = new THREE.MeshPhysicalMaterial({
+        color: '#bbd4c9', roughness: 0.08, transparent: true, opacity: 0.10, depthWrite: false,
+        side: THREE.DoubleSide,
+    });
+    const radius = tank.width / 2;
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tank.height, 96, 1, true), shell);
+    tube.position.y = tank.height / 2;
+    tube.renderOrder = 4;
+    group.add(tube);
+    const bed = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.07, radius - 0.07, 0.46, 96), room.bed.material);
+    bed.position.y = 0.23;
+    bed.receiveShadow = true;
+    group.add(bed);
+    const rear = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.028, radius + 0.028, tank.height, 96, 1, true, Math.PI / 2, Math.PI), room.backdrop.backMat);
+    const sides = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.031, radius + 0.031, tank.height, 96, 1, true, 0.32, Math.PI * 2 - 0.64), room.backdrop.sideMat);
+    rear.position.y = sides.position.y = tank.height / 2;
+    group.add(rear, sides);
+    for (const [y, color, width] of [[0.02, '#7da89e', 0.026], [tank.height, '#7da89e', 0.025], [tank.water, '#d3e2d9', 0.012]]) {
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, width, 6, 96), new THREE.MeshBasicMaterial({ color }));
+        rim.rotation.x = Math.PI / 2;
+        rim.position.y = y;
+        group.add(rim);
+    }
+    return { group, rear, sides };
+}
+
 export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove = () => {},
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' })) {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' }), onPlace = () => {}) {
+    const canvas = renderer.domElement;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    viewport.append(renderer.domElement);
-    const root = viewport.parentElement;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    viewport.append(canvas);
+
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x263e48);
-    const camera = new THREE.PerspectiveCamera(33, 1, 0.01, 20);
-    const light = new THREE.DirectionalLight(0xfff1d4, 2);
-    light.position.set(-1, 2, 1);
-    const fill = new THREE.HemisphereLight(0xe4f6ff, 0x82775c, 1.3);
-    scene.add(light, fill);
-    const day = new THREE.Color(0x476575);
-    const night = new THREE.Color(0x121e32);
-    const sand = new THREE.MeshStandardMaterial({ color: 0xcbbd9e, roughness: 1 });
-    const water = new THREE.MeshPhongMaterial({ color: 0x71b8c2, transparent: true, opacity: 0.28, depthWrite: false });
-    const glass = new THREE.MeshPhongMaterial({ color: 0xd9f4f6, transparent: true, opacity: 0.13, depthWrite: false });
-    const rim = new THREE.LineBasicMaterial({ color: 0xc6dee0, transparent: true, opacity: 0.65 });
-    const tank = new THREE.Group();
-    scene.add(tank);
+    const room = makeRoom(scene);
+    const round = roundTank(room);
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.2, 130);
     const objects3d = new THREE.Group();
-    scene.add(objects3d);
+    const ghost = footprint();
+    scene.add(round.group, objects3d, ghost);
     const loader = new GLTFLoader();
     const ktx = new KTX2Loader().setTranscoderPath('/creator-basis/').detectSupport(renderer);
     loader.setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
+    const textures = new THREE.TextureLoader();
+    const cache = new Map();
+    const decorationMaterials = new Map();
     const entries = new Map();
+    const schools = new Map();
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    let drag = null;
+    const grabPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0));
+    const point = new THREE.Vector3();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const grainPositions = new THREE.Float32BufferAttribute(new Float32Array(36), 3);
+    const grains = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', grainPositions),
+        new THREE.PointsMaterial({ size: 0.045, color: '#d6c3a0', transparent: true, depthWrite: false }));
+    grains.frustumCulled = false;
+    grains.visible = false;
+    scene.add(grains);
 
-    function release(mesh) {
-        const geometries = new Set(), materials = new Set(), textures = new Set();
-        mesh.traverse(child => {
-            if (child.geometry) geometries.add(child.geometry);
-            for (const material of (Array.isArray(child.material) ? child.material : [child.material])) {
-                if (!material) continue;
-                materials.add(material);
-                for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
-            }
-        });
-        geometries.forEach(value => value.dispose());
-        materials.forEach(value => value.dispose());
-        textures.forEach(value => value.dispose());
+    let size;
+    let width = tank.width, height = tank.height, depth = tank.depth;
+    let sy = 1;
+    let view = 'front', fromPose = poses.front, pose = poses.front, poseStart = -Infinity;
+    let light = 0, targetLight = 0, fromLight = 0, lightStart = -Infinity;
+    let previous = 0, seconds = 0, fly = 0, frame = 0;
+    let visible = false, disposed = false, paused = false, admire = false, opening = true;
+    let groundRequest;
+    let loadedEnvironment = false, drag = null, settle = null, pendingPlacement = null;
+    let backdropKey;
+    let shadowsDirty = true;
+
+    function ground(kind, url) {
+        const request = JSON.stringify([kind, url]);
+        if (groundRequest === request) return;
+        groundRequest = request;
+        room.setGround(kind).then(apply => {
+            if (disposed || groundRequest !== request) return;
+            apply();
+            if (url) shared(url, false).then(map => {
+                if (disposed || groundRequest !== request) return;
+                map.wrapS = map.wrapT = THREE.RepeatWrapping;
+                room.bed.material.map = map;
+                room.bed.material.needsUpdate = true;
+                schedule();
+            }).catch(() => {});
+            schedule();
+        }).catch(() => {});
     }
 
-    function updateObjects(objects, assets, size, heights) {
-        const ids = new Set(objects.map(object => object.instanceId));
-        for (const [id, entry] of entries) {
-            const object = objects.find(item => item.instanceId === id);
-            const asset = object && (object.area === 'decorations' ? assets[object.catalogId]?.glb : object.area === 'flora' ? assets[object.catalogId]?.alpha : null);
-            if (!ids.has(id) || entry.key !== JSON.stringify([asset, size])) {
-                entries.delete(id);
-                onAsset(id, null);
-                if (entry.group) { objects3d.remove(entry.group); release(entry.group); }
-            }
+    function ensureEnvironment() {
+        if (loadedEnvironment) return;
+        loadedEnvironment = true;
+        new HDRLoader().loadAsync(materialsUrl + 'studio_small_09/studio_small_09_1k.hdr').then(hdr => {
+            if (!disposed) {
+                scene.environment = hdr;
+                hdr.mapping = THREE.EquirectangularReflectionMapping;
+                schedule();
+            } else hdr.dispose();
+        }).catch(() => {});
+    }
+
+    function shared(url, gltf) {
+        if (!cache.has(url)) {
+            const textureLoader = /\.ktx2(?:\?|$)/i.test(url) ? ktx : textures;
+            const pending = (gltf ? loader.loadAsync(url).then(file => file.scene) : textureLoader.loadAsync(url).then(texture => {
+                texture.colorSpace = THREE.SRGBColorSpace;
+                return texture;
+            })).catch(error => {
+                cache.delete(url);
+                throw error;
+            });
+            cache.set(url, pending);
         }
+        return cache.get(url);
+    }
+
+    function bottom(object) {
+        return size.cylinder ? 0.46 * sy : floorHeight((object.x - 0.5) * tank.width, (0.5 - object.z) * tank.depth) * sy;
+    }
+
+    function setBackdrop(backdrop) {
+        const { kind, sides } = backdrop ?? { kind: 'clear', sides: false };
+        const key = kind + ':' + sides + ':' + size.cylinder;
+        if (key === backdropKey) return;
+        backdropKey = key;
+        const spec = backdropSpecs[kind] ?? backdropSpecs.clear;
+        const { backFoil, leftFoil, rightFoil, backMat, sideMat } = room.backdrop;
+        for (const material of [backMat, sideMat]) {
+            material.color.copy(spec.color);
+            material.emissive.copy(spec.emissive);
+            Object.assign(material, { opacity: spec.opacity, roughness: spec.roughness, emissiveIntensity: spec.emissiveIntensity, envMapIntensity: spec.envMapIntensity });
+        }
+        backFoil.visible = spec.opacity > 0;
+        leftFoil.visible = rightFoil.visible = backFoil.visible && sides;
+        round.rear.visible = backFoil.visible && !sides;
+        round.sides.visible = backFoil.visible && sides;
+        const dark = kind === 'black' || kind === 'navy';
+        room.darkBackdrop.value = Number(dark);
+        room.tankGroup.getObjectByName('rear-upper-edge').visible = !dark;
+    }
+
+    function updateObjects(objects, assets) {
+        const ids = new Set();
+        schools.clear();
         for (const object of objects) {
-            if (!['decorations', 'flora'].includes(object.area)) continue;
-            const asset = object.area === 'decorations' ? assets[object.catalogId]?.glb : assets[object.catalogId]?.alpha;
-            const key = JSON.stringify([asset, size]);
-            const height = object.area === 'flora' ? plantHeightScale(size, asset, heights.get(object.catalogId)) : null;
-            let entry = entries.get(object.instanceId);
-            if (!entry) {
-                entry = { key, object, height };
-                entries.set(object.instanceId, entry);
-                if (!asset?.url) { onAsset(object.instanceId, 'missing'); continue; }
-                const add = mesh => {
-                    if (disposed || entries.get(object.instanceId) !== entry) { release(mesh); return; }
-                    const bounds = new THREE.Box3().setFromObject(mesh);
+            const { instanceId, area, catalogId, kind } = object;
+            if (area === 'fauna' && object.zone != null && typeof object.schooling === 'string'
+                && /^(ławicow[ay]|stadn[ay]|żyje w ławicach|pływa w ławicach)$/i.test(object.schooling.trim())) {
+                if (!schools.has(catalogId)) schools.set(catalogId, []);
+                schools.get(catalogId).push(object);
+            }
+            if (!(area === 'flora' || area === 'decorations' || (area === 'fauna' && kind === 'Ryba'))) continue;
+            const registered = area === 'decorations' ? assets[catalogId]?.glb : area === 'fauna' ? assets[catalogId]?.alpha : null;
+            const example = area === 'decorations' && !registered?.url
+                ? decorationExample(kind, object.name)
+                : null;
+            const url = registered?.url ?? example?.url;
+            const key = JSON.stringify([area, url, example?.id, registered?.scaleCm, object.heightCm, object.lengthCm, size]);
+            ids.add(instanceId);
+            let entry = entries.get(instanceId);
+            if (entry?.key === key) {
+                entry.object = object;
+                continue;
+            }
+            if (entry) removeEntry(entry);
+            const group = new THREE.Group();
+            group.userData.instanceId = instanceId;
+            entry = { key, group, object };
+            entries.set(instanceId, entry);
+            objects3d.add(group);
+            if (area === 'flora') {
+                const cm = object.heightCm;
+                group.add(plantingMarker(size.measured && cm > 0 ? cm * height / size.height : 0));
+                label(entry, 'Model w przygotowaniu');
+                onAsset(instanceId, 'ready');
+                continue;
+            }
+            const fish = area === 'fauna';
+            if (!url || (fish && (!size.measured || !(object.lengthCm > 0)))) {
+                if (fish) label(entry, url ? 'Skala — brak danych' : 'Zdjęcie sceny — brak danych');
+                onAsset(instanceId, 'missing');
+                continue;
+            }
+            shared(url, !fish).then(resource => {
+                if (disposed || entries.get(instanceId) !== entry) return;
+                if (fish) {
+                    const image = resource.image;
+                    entry.pixels = image.width;
+                    entry.cardWidth = object.lengthCm * width / size.width;
+                    const card = new THREE.Mesh(new THREE.PlaneGeometry(entry.cardWidth, entry.cardWidth * image.height / image.width),
+                        new THREE.MeshStandardMaterial({ map: resource, alphaTest: 0.5, depthWrite: true, side: THREE.DoubleSide, roughness: 0.82 }));
+                    card.receiveShadow = true;
+                    entry.card = card;
+                    group.add(card);
+                    label(entry, 'Zachowanie — brak danych');
+                } else {
+                    const mesh = example ? composeDecoration(example, resource, decorationMaterials) : resource.clone(true);
+                    const holder = new THREE.Group();
+                    holder.add(mesh);
+                    const bounds = new THREE.Box3().setFromObject(holder);
                     const extent = bounds.getSize(new THREE.Vector3());
-                    const longest = Math.max(extent.x, extent.y, extent.z);
-                    if (!longest) { release(mesh); onAsset(object.instanceId, 'failed'); return; }
-                    const scale = size.measured && asset.scaleCm ? asset.scaleCm / Math.max(size.width, size.height, size.depth) / longest : 0.2 / longest;
+                    const max = Math.max(extent.x, extent.y, extent.z);
+                    if (!max) throw new Error('Pusta geometria');
                     const center = bounds.getCenter(new THREE.Vector3());
                     mesh.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
-                    const scaled = new THREE.Group();
-                    scaled.add(mesh);
-                    scaled.scale.setScalar(scale);
-                    entry.group = new THREE.Group();
-                    entry.group.userData.instanceId = object.instanceId;
-                    entry.group.add(scaled);
-                    objects3d.add(entry.group);
-                    transform(entry);
-                    onAsset(object.instanceId, 'ready');
-                    schedule();
-                };
-                const fail = () => { if (!disposed && entries.get(object.instanceId) === entry) onAsset(object.instanceId, 'failed'); };
-                if (object.area === 'decorations') loader.load(asset.url, gltf => add(gltf.scene), undefined, fail);
-                else {
-                    const textureLoader = /\.ktx2(?:\?|$)/i.test(asset.url) ? ktx : new THREE.TextureLoader();
-                    textureLoader.load(asset.url, texture => {
-                        texture.colorSpace = THREE.SRGBColorSpace;
-                        const image = texture.image;
-                        const width = image?.width || 1, height = image?.height || 1;
-                        add(new THREE.Mesh(new THREE.PlaneGeometry(width / height, 1), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide })));
-                    }, undefined, fail);
+                    const worldScale = (size.measured && registered?.scaleCm ? registered.scaleCm * width / size.width : width * (example ? example.width / tank.width : 0.2)) / max;
+                    holder.scale.setScalar(worldScale);
+                    holder.traverse(node => { if (node.isMesh) node.castShadow = node.receiveShadow = true; });
+                    group.add(holder);
                 }
-            }
-            entry.object = object;
-            entry.height = height;
-            transform(entry);
+                shadowsDirty = true;
+                onAsset(instanceId, example ? 'example' : 'ready');
+                schedule();
+            }).catch(() => {
+                if (!disposed && entries.get(instanceId) === entry) onAsset(instanceId, 'failed');
+            });
+        }
+        for (const [id, entry] of entries) if (!ids.has(id)) {
+            removeEntry(entry);
+            entries.delete(id);
+            onAsset(id, null);
         }
     }
-    function transform(entry) {
-        const object = entry.object;
-        const { x, z, rotationDeg } = object;
-        if (!entry.group) return;
-        entry.group.position.set((x - 0.5) * tank.scale.x, -0.43 * tank.scale.y, (0.5 - z) * tank.scale.z);
-        entry.group.rotation.y = -THREE.MathUtils.degToRad(rotationDeg);
-        const scaled = entry.group.children[0];
-        scaled.scale.y = entry.height ?? scaled.scale.x;
+
+    function label(entry, detail) {
+        if (!detail) return;
+        const node = document.createElement('span');
+        node.className = 'creator-stage-label';
+        if (entry.object.area === 'flora') node.dataset.anchorId = entry.object.instanceId;
+        node.textContent = [entry.object.name, detail].filter(Boolean).join(' · ');
+        viewport.append(node);
+        entry.label = node;
     }
+
+    function removeEntry(entry) {
+        shadowsDirty = true;
+        if (entry.object.area === 'flora') release([entry.group]);
+        if (entry.card) {
+            entry.card.geometry.dispose();
+            entry.card.material.dispose();
+        }
+        entry.label?.remove();
+        entry.group.removeFromParent();
+    }
+
     function ray(event) {
-        const rect = renderer.domElement.getBoundingClientRect();
+        const rect = canvas.getBoundingClientRect();
         pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
         raycaster.setFromCamera(pointer, camera);
+        return rect;
     }
+
     function down(event) {
-        if (drag) return;
-        ray(event);
-        const hit = raycaster.intersectObjects(objects3d.children, true)[0];
-        if (!hit) return;
-        let node = hit.object;
-        while (node.parent && node.parent !== objects3d) node = node.parent;
-        const entry = entries.get(node.userData.instanceId);
-        if (!entry) return;
-        floor.setFromNormalAndCoplanarPoint(view === 'front' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0), hit.point);
-        const point = raycaster.ray.intersectPlane(floor, new THREE.Vector3());
-        if (!point) return;
-        drag = { id: node.userData.instanceId, pointerId: event.pointerId, offsetX: entry.group.position.x - point.x, offsetZ: entry.group.position.z - point.z, moved: false };
-        renderer.domElement.setPointerCapture(event.pointerId);
-        onMove(drag.id, null, null, false);
-    }
-    function move(event) {
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        ray(event);
-        const point = raycaster.ray.intersectPlane(floor, new THREE.Vector3());
-        if (!point) return;
-        const x = (point.x + drag.offsetX) / tank.scale.x + 0.5, z = 0.5 - (point.z + drag.offsetZ) / tank.scale.z;
-        if (!insideFloor(x, z, cylinder ? 'cylinder' : 'cuboid')) return;
-        const entry = entries.get(drag.id);
-        if (!entry || (entry.object.x === x && entry.object.z === z)) return;
-        onMove(drag.id, x, z, !drag.moved);
-        drag.moved = true;
-    }
-    function up(event) { if (drag?.pointerId === event.pointerId) drag = null; }
-    renderer.domElement.addEventListener('pointerdown', down);
-    renderer.domElement.addEventListener('pointermove', move);
-    renderer.domElement.addEventListener('pointerup', up);
-    renderer.domElement.addEventListener('pointercancel', up);
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    const point = new THREE.Vector3();
-    let cylinder;
-    let view = 'front';
-    let lighting = 'auto';
-    let paused = false;
-    let visible = false;
-    let disposed = false;
-    let frame = 0;
-    let previous = 0;
-    let seconds = 0;
-    let sandUrl;
-
-    function clearTank() {
-        for (const mesh of tank.children) mesh.geometry.dispose();
-        tank.clear();
-    }
-
-    function buildTank() {
-        clearTank();
-        const geometry = () => cylinder
-            ? new THREE.CylinderGeometry(0.5, 0.5, 1, 48)
-            : new THREE.BoxGeometry(1, 1, 1);
-        for (const [material, height, center] of [[sand, 0.07, -0.465], [water, 0.93, 0.035], [glass, 1.04, 0.02]]) {
-            const mesh = new THREE.Mesh(geometry(), material);
-            mesh.scale.setScalar(material === glass ? 1.006 : 1);
-            mesh.scale.y = height;
-            mesh.position.y = center;
-            tank.add(mesh);
+        if (drag || admire || event.button !== 0 || !event.isPrimary) return;
+        const source = event.target.closest('[data-creator-place]');
+        if (source && !viewport.closest('.creator-scene-shell')?.contains(source)) return;
+        if (source) {
+            drag = { area: source.dataset.creatorPlace, catalogId: source.dataset.catalogId, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+            return;
         }
-        const shell = tank.children[2];
-        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(shell.geometry, 15), rim);
-        edges.scale.copy(shell.scale);
-        edges.position.copy(shell.position);
-        tank.add(edges);
+        const marker = event.target.closest('.creator-stage-label[data-anchor-id]');
+        if (!size || (event.target !== canvas && !viewport.contains(marker))) return;
+        let id = marker?.dataset.anchorId;
+        if (!id) {
+            ray(event);
+            const hit = raycaster.intersectObjects(objects3d.children, true).find(result => result.object.visible);
+            if (!hit) {
+                if (event.pointerType === 'touch') drag = { scrollY: event.clientY, pointerId: event.pointerId };
+                return;
+            }
+            let node = hit.object;
+            while (node.parent !== objects3d) node = node.parent;
+            id = node.userData.instanceId;
+        }
+        const entry = entries.get(id);
+        if (!entry) return;
+        if (entry.object.area === 'fauna') {
+            onMove(entry.object.instanceId, null, null, false);
+            return;
+        }
+        drag = { entry, pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+            startX: entry.object.x, startZ: entry.object.z };
+    }
+
+    function move(event) {
+        if (drag?.pointerId !== event.pointerId || !size) return;
+        if (drag.scrollY !== undefined) {
+            window.scrollBy(0, drag.scrollY - event.clientY);
+            drag.scrollY = event.clientY;
+            return;
+        }
+        const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+        const rect = ray(event);
+        drag.moved = true;
+        if (event.cancelable && event.pointerType !== 'touch') event.preventDefault();
+        let x, z;
+        if (drag.entry && view === 'front') {
+            x = drag.startX + dx * (camera.right - camera.left) / rect.width / width;
+            z = drag.startZ + dy / rect.height;
+        } else if (!drag.entry && view !== 'top') {
+            const { origin, direction } = raycaster.ray;
+            const face = (depth / 2 - origin.z) / direction.z;
+            const atGlass = origin.y + direction.y * face;
+            if (atGlass >= 0 && atGlass <= height) {
+                z = lerp(0.10, 0.90, clamp((atGlass / height - 0.16) / 0.68, 0, 1));
+                x = (origin.x + direction.x * ((0.5 - z) * depth - origin.z) / direction.z) / width + 0.5;
+            }
+        } else {
+            grabPlane.constant = drag.entry ? -bottom(drag.entry.object) : -(0.45 * sy);
+            const position = raycaster.ray.intersectPlane(grabPlane, point);
+            if (position) {
+                x = position.x / width + 0.5;
+                z = 0.5 - position.z / depth;
+            }
+            if (drag.entry && !drag.grab && position) {
+                ray({ clientX: drag.x, clientY: drag.y });
+                const initial = raycaster.ray.intersectPlane(grabPlane, point);
+                drag.grab = initial ? [drag.startX - (initial.x / width + 0.5), drag.startZ - (0.5 - initial.z / depth)] : [0, 0];
+            }
+            if (drag.grab) { x += drag.grab[0]; z += drag.grab[1]; }
+        }
+        if (!insideFloor(x, z, size.cylinder ? 'cylinder' : 'cuboid')
+            || event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+            drag.position = null;
+        } else drag.position = { x, z };
+        schedule();
+    }
+
+    function end(event) {
+        if (drag?.pointerId !== event.pointerId) return;
+        const { entry, position, moved, area, catalogId } = drag;
+        drag = null;
+        shadowsDirty = true;
+        if (event.type === 'pointerup') {
+            if (moved && position) {
+                pendingPlacement = position;
+                if (entry) onMove(entry.object.instanceId, position.x, position.z, true);
+                else onPlace(area, catalogId, position.x, position.z);
+                pendingPlacement = null;
+            } else if (!moved && entry) onMove(entry.object.instanceId, null, null, false);
+        }
+        schedule();
+    }
+
+    function cancel(event) {
+        if (event.key !== 'Escape' || !drag) return;
+        drag = null;
+        shadowsDirty = true;
+        schedule();
     }
 
     function schedule() {
         if (!frame && visible && !document.hidden && !disposed) frame = requestAnimationFrame(draw);
     }
 
+    function fit(w, h) {
+        const [yaw, pitch] = pose;
+        const yawFly = yaw + fly * 0.24, pitchFly = clamp(pitch + fly * 0.07, 0, 1.56);
+        const direction = new THREE.Vector3(Math.sin(yawFly) * Math.cos(pitchFly), Math.sin(pitchFly), Math.cos(yawFly) * Math.cos(pitchFly));
+        const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
+        const up = new THREE.Vector3().crossVectors(direction, right);
+        const halfX = (Math.abs(right.x) * width + Math.abs(right.z) * depth) / 2;
+        const halfY = (Math.abs(up.x) * width + Math.abs(up.y) * height + Math.abs(up.z) * depth) / 2;
+        const aspect = w / h;
+        const narrow = w < 600;
+        const halfWidth = Math.max(halfX / (narrow ? 0.92 : opening ? 0.84 : 0.89), halfY * aspect / (narrow ? 0.82 : 0.73));
+        const halfHeight = halfWidth / aspect;
+        const target = new THREE.Vector3(0, height / 2, 0).addScaledVector(up, halfHeight * (narrow || admire ? 0.03 : -0.035));
+        Object.assign(camera, { left: -halfWidth, right: halfWidth, top: halfHeight, bottom: -halfHeight });
+        camera.position.copy(target).addScaledVector(direction, 31);
+        camera.lookAt(target);
+        camera.updateMatrixWorld();
+        camera.updateProjectionMatrix();
+    }
+
     function draw(now) {
         frame = 0;
-        if (!visible || document.hidden || disposed) return;
+        if (!visible || document.hidden || disposed || !size) return;
         const { clientWidth: w, clientHeight: h } = viewport;
         if (!w || !h) return;
+        ensureEnvironment();
         const moving = !paused && !reduced.matches;
-        if (moving && previous) seconds += Math.min((now - previous) / 1000, 0.1);
+        const dt = moving && previous ? clamp((now - previous) / 1000, 0, 0.05) : 0;
         previous = moving ? now : 0;
-        const daylight = lighting === 'day' ? 1 : lighting === 'night' ? 0 : (1 + Math.cos(seconds * Math.PI / 30)) / 2;
-        light.intensity = 0.25 + 1.95 * daylight;
-        fill.intensity = 0.4 + 0.9 * daylight;
-        scene.background.lerpColors(night, day, daylight);
-        root.style.setProperty('--stage-brightness', String(0.65 + 0.35 * daylight));
-        const ratio = w / h;
-        camera.aspect = ratio;
-        const distance = tank.scale.length() * 0.57 / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(1, ratio);
-        camera.far = Math.max(20, distance + 2);
-        camera.position.set(...({ front: [0, 0, 1], perspective: [0.65, 0.42, 1], top: [0, 1, 0.0001] }[view]));
-        camera.position.setLength(distance);
-        camera.lookAt(0, 0, 0);
-        camera.updateProjectionMatrix();
-        renderer.render(scene, camera);
+        seconds += dt;
+        waterClock.value = seconds;
+        if (admire && moving) fly = Math.min(1, fly + dt / 11);
+        const progress = started => moving ? 1 - (1 - clamp((now - started) / 400, 0, 1)) ** 3 : 1;
+        pose = poses[view].map((value, i) => lerp(fromPose[i], value, progress(poseStart)));
+        light = lerp(fromLight, targetLight, progress(lightStart));
+        const a = lightLevels[Math.floor(light)], b = lightLevels[Math.ceil(light)], t = light % 1;
+        room.sun.color.copy(a.sun).lerp(b.sun, t);
+        room.wallColor.copy(a.wall).lerp(b.wall, t);
+        room.floorColor.copy(a.table).lerp(b.table, t);
+        room.sun.intensity = lerp(a.power, b.power, t) * (lighting === 'night' ? 0.12 : 1);
+        room.ambient.intensity = lighting === 'night' ? 0.25 : lerp(a.ambient, b.ambient, t);
+        renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
+        fit(w, h);
 
-        const rows = stageCardRows(sceneList);
-        rows.forEach((row, i) => {
-            const card = row.dataset;
-            const anchored = card.x !== undefined;
-            const pos = anchored
-                ? anchoredCardPosition(card)
-                : cardPosition(i, rows.length, card.area, card.zone === '' ? null : Number(card.zone), seconds);
-            if (anchored) row.style.setProperty('--stage-rotation', (view === 'top' ? Number(card.rotation) : 0) + 'deg');
-            point.set(pos.x, pos.y, pos.z).multiply(tank.scale).project(camera);
-            row.style.setProperty('--stage-x', ((point.x + 1) * w / 2) + 'px');
-            row.style.setProperty('--stage-y', ((1 - point.y) * h / 2) + 'px');
-        });
+        const settleT = moving && settle ? clamp((now - settle.started) / 250, 0, 1) : 1;
+        for (const entry of entries.values()) {
+            const object = entry === drag?.entry && drag.position ? { ...entry.object, ...drag.position } : entry.object;
+            let x = (object.x - 0.5) * width, y = bottom(object), z = (0.5 - object.z) * depth;
+            if (object.area === 'fauna') {
+                const swimming = object.zone != null;
+                if (swimming) {
+                    const shoal = schools.get(object.catalogId);
+                    const grouped = shoal?.length > 1;
+                    if (grouped) {
+                        x = lerp((shoal[0].x - 0.5) * width, x, 0.38);
+                        z = lerp((0.5 - shoal[0].z) * depth, z, 0.38);
+                    }
+                    const phase = seconds * 0.45 + (grouped ? shoal[0].x : object.x) * Math.PI * 2;
+                    const distance = Math.min(width * 0.19, Math.max(0, width * 0.48 - Math.abs(x)));
+                    const nextX = x + Math.sin(phase) * distance;
+                    const nextZ = z + Math.cos(phase) * Math.min(depth * 0.17, Math.max(0, depth * 0.48 - Math.abs(z)));
+                    if (insideFloor(nextX / width + 0.5, 0.5 - nextZ / depth, size.cylinder ? 'cylinder' : 'cuboid')) {
+                        x = nextX;
+                        z = nextZ;
+                    }
+                }
+                y = height * ([0.29, 0.49, 0.72][object.zone] ?? 0.49);
+                if (entry.card) {
+                    const screenPixels = entry.cardWidth * w * renderer.getPixelRatio() / (camera.right - camera.left);
+                    entry.card.scale.setScalar(Math.min(1, entry.pixels / screenPixels));
+                    entry.card.quaternion.copy(camera.quaternion);
+                }
+            } else if (settle?.id === object.instanceId) y += 0.27 * (1 - settleT) ** 2;
+            entry.group.position.set(x, y, z);
+            entry.group.rotation.y = object.area === 'fauna' ? 0 : -THREE.MathUtils.degToRad(object.rotationDeg);
+            if (entry.label) {
+                entry.label.hidden = (admire && object.area === 'flora') || (entry.card && object.zone != null);
+                point.set(x, y + (object.area === 'flora' && size.measured ? (object.heightCm || 0) * height / size.height : 0) + 0.16, z).project(camera);
+                entry.label.style.left = clamp((point.x + 1) * 50, 20, 80) + '%';
+                entry.label.style.top = clamp((1 - point.y) * 50, 12, 95) + '%';
+            }
+        }
+        ghost.visible = Boolean(drag?.position);
+        if (ghost.visible) {
+            const { x, z } = drag.position;
+            ghost.position.set((x - 0.5) * width, bottom(drag.position) + 0.09, (0.5 - z) * depth);
+            ghost.scale.set(1.05, 1, 0.76);
+        }
+        grains.visible = settleT < 1;
+        if (grains.visible) {
+            const { x, z } = settle.position;
+            const y = bottom(settle.position);
+            for (let i = 0; i < grainPositions.count; i++) {
+                const radius = (0.17 + i % 4 * 0.11) * settleT;
+                grainPositions.setXYZ(i, (x - 0.5) * width + Math.cos(i * 2.4) * radius,
+                    y + Math.sin(settleT * Math.PI) * (0.04 + i % 3 * 0.05), (0.5 - z) * depth + Math.sin(i * 2.4) * radius);
+            }
+            grainPositions.needsUpdate = true;
+            grains.material.opacity = 0.7 * (1 - settleT);
+        } else if (settle) {
+            shadowsDirty = true;
+            settle = null;
+        }
+
+        renderer.shadowMap.needsUpdate = shadowsDirty || Boolean(drag?.entry) || settleT < 1;
+        shadowsDirty = false;
+        renderer.render(scene, camera);
         if (moving) schedule();
     }
 
@@ -243,76 +525,94 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         frame = 0;
         schedule();
     }
-    const intersection = new IntersectionObserver(([entry]) => {
-        visible = entry.isIntersecting;
-        visibilityChanged();
-    });
+
+    const intersection = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; visibilityChanged(); });
     intersection.observe(viewport);
     const resize = new ResizeObserver(() => {
         renderer.setSize(viewport.clientWidth, viewport.clientHeight, false);
         schedule();
     });
     resize.observe(viewport);
-    const cards = new MutationObserver(schedule);
-    cards.observe(sceneList, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stage-card', 'data-area', 'data-zone', 'data-x', 'data-z', 'data-rotation'] });
     reduced.addEventListener('change', visibilityChanged);
     document.addEventListener('visibilitychange', visibilityChanged);
-    function lost() {
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('pointermove', move, { passive: false });
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+    document.addEventListener('keydown', cancel);
+    canvas.addEventListener('webglcontextlost', lost);
+    function lost(event) {
+        event.preventDefault();
         dispose();
         onFailure();
     }
-    renderer.domElement.addEventListener('webglcontextlost', lost);
-
     function dispose() {
         if (disposed) return;
         disposed = true;
         cancelAnimationFrame(frame);
         intersection.disconnect();
         resize.disconnect();
-        cards.disconnect();
         reduced.removeEventListener('change', visibilityChanged);
         document.removeEventListener('visibilitychange', visibilityChanged);
-        renderer.domElement.removeEventListener('webglcontextlost', lost);
-        clearTank();
-        for (const entry of entries.values()) if (entry.group) release(entry.group);
+        document.removeEventListener('pointerdown', down);
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', end);
+        document.removeEventListener('pointercancel', end);
+        document.removeEventListener('keydown', cancel);
+        canvas.removeEventListener('webglcontextlost', lost);
+        entries.forEach(removeEntry);
         entries.clear();
-        objects3d.clear();
+        release([scene]);
+        room.disposeGround();
+        decorationMaterials.forEach(material => material.dispose());
+        scene.environment?.dispose();
+        cache.forEach(promise => promise.then(resource => resource.isTexture ? resource.dispose() : release([resource])).catch(() => {}));
         ktx.dispose();
-        renderer.domElement.removeEventListener('pointerdown', down);
-        renderer.domElement.removeEventListener('pointermove', move);
-        renderer.domElement.removeEventListener('pointerup', up);
-        renderer.domElement.removeEventListener('pointercancel', up);
-        sand.map?.dispose();
-        for (const material of [sand, water, glass, rim]) material.dispose();
         renderer.dispose();
-        renderer.domElement.remove();
+        canvas.remove();
     }
 
+    let lighting = 'auto';
     return {
-        update(input, nextView, nextPaused, url, nextLighting, objects, assets, heights) {
+        update(input, nextView, nextPaused, sandUrl, nextLighting, objects, assets, options = {}) {
             const next = dimensions(input);
-            if (!tank.children.length || cylinder !== next.cylinder) {
-                cylinder = next.cylinder;
-                buildTank();
+            if (JSON.stringify(size) !== JSON.stringify(next)) {
+                size = next;
+                const scale = 12 / Math.max(size.width, size.height, size.depth);
+                width = size.width * scale;
+                height = size.measured ? size.height * scale : tank.height;
+                depth = size.cylinder ? width : size.measured ? size.depth * scale : tank.depth;
+                sy = height / tank.height;
+                room.tankGroup.scale.set(width / tank.width, sy, depth / tank.depth);
+                round.group.scale.set(width / tank.width, sy, depth / tank.width);
+                room.tankGroup.visible = !size.cylinder;
+                round.group.visible = size.cylinder;
+                room.contact.scale.y = room.rightCast.scale.y = depth / tank.depth;
             }
-            tank.scale.set(next.width, next.height, next.depth).divideScalar(Math.max(next.width, next.height, next.depth));
-            updateObjects(objects, assets, next, heights);
-            view = nextView;
-            lighting = nextLighting;
+            if (nextView !== view) {
+                fromPose = pose;
+                view = nextView;
+                poseStart = performance.now();
+            }
+            const level = options.periodWithData ? ({ threeMonths: 1, year: 2 }[options.period] ?? 0) : 0;
+            if (level !== targetLight) {
+                fromLight = light;
+                targetLight = level;
+                lightStart = performance.now();
+            }
             paused = nextPaused;
-            if (sandUrl !== url) {
-                sandUrl = url;
-                sand.map?.dispose();
-                sand.map = null;
-                sand.needsUpdate = true;
-                if (url) new THREE.TextureLoader().load(url, texture => {
-                    if (disposed || sandUrl !== url) return texture.dispose();
-                    texture.colorSpace = THREE.SRGBColorSpace;
-                    sand.map = texture;
-                    sand.needsUpdate = true;
-                    schedule();
-                });
-            }
+            lighting = nextLighting;
+            if (admire !== Boolean(options.admire)) fly = 0;
+            admire = Boolean(options.admire);
+            opening = options.opening ?? true;
+            setBackdrop(options.backdrop);
+            ground(options.ground ?? 'sand', sandUrl);
+            updateObjects(objects, assets);
+            shadowsDirty = true;
+            schedule();
+        },
+        settle(id, position = pendingPlacement) {
+            if (position) settle = { id, position: { x: position.x, z: position.z }, started: performance.now() };
             schedule();
         },
         dispose,

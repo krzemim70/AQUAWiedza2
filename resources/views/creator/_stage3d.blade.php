@@ -1,43 +1,84 @@
-<section aria-label="Scena akwarium" x-data="creatorStage" x-effect="refresh()" class="mb-5">
-    <h2 class="text-lg font-bold">Podgląd akwarium 3D</h2>
-    @if ($shopping)
-        <button type="button" class="creator-add-btn min-h-11" @click="goToStep(6)">Zrealizuj to akwarium</button>
-    @endif
-    <div class="creator-stage" :class="{ 'creator-stage-ready': ready }">
-        <div x-ref="viewport" class="creator-stage-viewport" aria-hidden="true" x-show="ready"></div>
-        <p x-show="failed" x-cloak role="status">Widok statyczny · podgląd 3D jest niedostępny.</p>
-        <p x-text="dimensionLabel"></p>
-        <p>Woda · podłoże początkowe z piasku</p>
-        <template x-if="sand?.attributionRequired">
-            <p x-text="[sand.author, sand.source, sand.licence === 'cc_by_4' ? 'CC BY 4.0' : ''].filter(Boolean).join(' · ')"></p>
-        </template>
-        <div x-show="ready" x-cloak class="flex flex-wrap gap-2 my-3" role="group" aria-label="Sterowanie sceną">
-            @foreach (['front' => 'Przód', 'perspective' => 'Perspektywa', 'top' => 'Góra'] as $key => $label)
-                <button type="button" class="creator-pill min-h-11" :aria-pressed="(scene?.camera ?? view) === '{{ $key }}'" @click="scene ? setPresentation('camera', '{{ $key }}') : (view = '{{ $key }}')">{{ $label }}</button>
-            @endforeach
-            <button type="button" class="creator-pill min-h-11" :aria-pressed="paused" @click="paused = !paused">Wstrzymaj ruch</button>
-        </div>
+<section aria-label="Scena akwarium" x-data="creatorStage" x-effect="refresh()" class="creator-scene-shell mb-5"
+    @keydown.escape.window="stopAdmire()" :class="{ 'creator-admire': admire }">
+    <div class="creator-scene-board" :class="{ 'creator-scene-editing': libraryOpen && !admire && sceneTab === 'add' }">
         @if ($extendedStage)
-            <div x-show="scene" x-cloak class="my-3 flex flex-wrap gap-3">
-                <label class="grid gap-1">
-                    Światło
-                    <select class="creator-pill min-h-11" :value="scene?.light" @change="setPresentation('light', $el.value)">
-                        <option value="auto">Cykl podglądu</option>
-                        <option value="day">Dzień</option>
-                        <option value="night">Noc</option>
-                    </select>
-                </label>
-                <label class="grid gap-1">
-                    Okres
-                    <select class="creator-pill min-h-11" :value="scene?.period" @change="setPresentation('period', $el.value)">
-                        <option value="today">Dziś</option>
-                        <option value="threeMonths">Za 3 miesiące</option>
-                        <option value="year">Za rok</option>
-                    </select>
-                </label>
+            @include('creator._scene-library')
+        @endif
+        <div class="creator-stage" :class="{ 'creator-stage-ready': ready }">
+            <div class="creator-scene-frame">
+                <div x-ref="viewport" class="creator-stage-viewport" aria-hidden="true" x-show="ready"></div>
+                <p x-show="failed" x-cloak role="status" class="creator-notice">Widok statyczny · podgląd 3D jest niedostępny.</p>
+                @if ($extendedStage)
+                    <div class="creator-scene-inspector" x-show="selectedAnchor && ready && !admire" x-cloak>
+                        <strong x-text="sceneRecord(selectedAnchor ?? {})?.name ?? selectedAnchor?.catalogId"></strong>
+                        <button type="button" class="creator-pill" @click="setAnchor('rotationDeg', { valueAsNumber: (selectedAnchor.rotationDeg + 45) % 360 })">Obróć</button>
+                        <button type="button" class="creator-pill" :disabled="!historyPast.length" @click="restoreEdit(historyPast, historyFuture)">Cofnij</button>
+                        <button type="button" class="creator-pill" @click="removeAnchor()">Usuń</button>
+                    </div>
+                @endif
             </div>
+            <div x-show="ready" x-cloak class="creator-scene-toolbar" role="group" aria-label="Sterowanie sceną">
+                <label x-show="!admire">
+                    <span class="sr-only">Widok</span>
+                    <select class="creator-pill" :value="scene?.camera ?? view"
+                        @change="scene ? setPresentation('camera', $el.value) : (view = $el.value)">
+                        <option value="front">Przód</option>
+                        <option value="perspective">Perspektywa</option>
+                        <option value="top">Góra</option>
+                    </select>
+                </label>
+                @if ($simulation)
+                    <label x-show="scene && !admire">
+                        <span class="sr-only">Przewiń czas</span>
+                        <select class="creator-pill" :value="scene?.period" @change="setPresentation('period', $el.value)">
+                            <option value="today">Dziś</option>
+                            <option value="threeMonths">Za 3 miesiące</option>
+                            <option value="year">Za rok</option>
+                        </select>
+                    </label>
+                @endif
+                <button type="button" class="creator-pill" :aria-pressed="paused" @click="paused = !paused"><span x-text="paused ? 'Wznów' : 'Pauza'"></span><span class="sr-only" x-show="!paused"> · Wstrzymaj ruch</span></button>
+                <button type="button" class="creator-add-btn" x-show="!admire" @click="startAdmire($el)">Podziwiaj</button>
+                <button type="button" class="creator-pill" x-show="admire" x-ref="admireReturn" @click="stopAdmire()">Wróć do edycji</button>
+            </div>
+            @if ($extendedStage)
+                <nav class="creator-scene-tabs" x-show="!admire" aria-label="Narzędzia kreatora">
+                    @foreach (['add' => 'Dodaj', 'scene' => 'Scena', 'compare' => 'Porównaj', 'shopping' => 'Zakupy', 'save' => 'Zapisz'] as $key => $label)
+                        <button type="button" class="creator-pill" :aria-pressed="sceneTab === '{{ $key }}'"
+                            @if ($key === 'add') x-ref="openLibrary" @endif @click="openSceneTab('{{ $key }}')">{{ $label }}</button>
+                    @endforeach
+                </nav>
+                <div class="creator-scene-start" x-show="!libraryOpen && !admire && sceneTab === 'add'" x-cloak>
+                    <strong x-show="!(scene?.objects.length || cards.length)">Dodaj pierwszy element</strong>
+                    <div class="creator-scene-categories">
+                        <template x-for="(label, key) in categories" :key="key">
+                            <button type="button" class="creator-pill" @click="openLibrary(key)" x-text="label"></button>
+                        </template>
+                    </div>
+                </div>
+            @endif
+            <p class="creator-stage-dimensions" x-text="dimensionLabel"></p>
+            @if ($shopping)
+                <button type="button" class="creator-pill" x-show="!admire" @click="openSceneTab('shopping')">Zrealizuj to akwarium</button>
+            @endif
             @if ($simulation)
-                <section x-show="scene" x-cloak aria-label="Podgląd zmian w czasie">
+                <p x-show="futurePreview" role="status" class="creator-stage-dimensions" x-text="simulationStatus"></p>
+            @endif
+        </div>
+    </div>
+    @if ($extendedStage)
+        <div x-show="scene && !admire && (sceneTab === 'scene' || sceneTab === 'compare' || futurePreview)" x-cloak>
+            <label class="inline-flex min-h-11 items-center gap-2" x-show="sceneTab === 'scene'">
+                Światło
+                <select class="creator-pill min-h-11" :value="scene?.light" @change="setPresentation('light', $el.value)">
+                    <option value="auto">Automatyczne</option>
+                    <option value="day">Dzień</option>
+                    <option value="night">Noc</option>
+                </select>
+            </label>
+            @if ($simulation)
+                <details class="creator-scene-panel" x-show="scene" x-cloak :open="futurePreview">
+                    <summary>Przewiń czas · warunki i wyniki</summary>
                     <p x-show="futurePreview">Edycja składu lub położenia elementu przełączy okres na „Dziś”.</p>
                     <h3>Stan początkowy i warunki</h3>
                     <p x-show="simulationFields.length">Puste pole oznacza brak danych.</p>
@@ -109,27 +150,35 @@
                             </li>
                         </template>
                     </ul>
-                </section>
+                </details>
             @else
                 <p x-show="scene && scene.period !== 'today'" x-cloak role="status">Wzrost w tym okresie — brak danych. Wielkość na podglądzie bez zmian.</p>
             @endif
-        @endif
+        </div>
+    @endif
+    <div class="creator-scene-panel" x-show="!admire && (!ready || !scene || sceneTab === 'scene')" x-cloak>
         <h3>Elementy sceny</h3>
         @if ($extendedStage)
             <div class="flex flex-wrap gap-2 my-3" role="group" aria-label="Historia edycji">
                 <button type="button" class="creator-pill min-h-11" :disabled="!historyPast.length" @click="restoreEdit(historyPast, historyFuture)">Cofnij</button>
                 <button type="button" class="creator-pill min-h-11" :disabled="!historyFuture.length" @click="restoreEdit(historyFuture, historyPast)">Ponów</button>
             </div>
-            <button type="button" x-ref="addFirst" class="creator-pill min-h-11" @click="equipmentSection = 'decorations'; goToStep(4)">Dodaj pierwszy element</button>
+            <button type="button" x-ref="addFirst" class="creator-pill min-h-11" @click="openLibrary('decorations'); $nextTick(() => document.getElementById('creator-scene-search')?.focus())">Dodaj pierwszy element</button>
         @endif
         <p x-show="!(scene?.objects.length || cards.length)">Pusty zbiornik z piaskiem</p>
+        <p x-show="scene" x-text="'Tło: ' + backdropLabels[backdrop.kind] + (backdrop.sides ? ' · także boczne szyby' : '')"></p>
         <ul class="space-y-2" x-ref="sceneList">
             @if ($extendedStage)
                 <template x-for="(object, index) in scene?.objects ?? []" :key="object.instanceId">
                     <li data-stage-card x-data="{ failedUrl: null }"
                         :data-area="object.area === 'fauna' && sceneRecord(object)?.kind === 'Ryba' ? 'fish' : object.area"
                         :data-zone="fishZone(object.catalogId) ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
-                        <span class="text-sm" x-show="['decorations', 'flora'].includes(object.area) && ['missing', 'failed'].includes(assetStates[object.instanceId])">Zas&oacute;b sceny &mdash; brak danych lub nie uda&#322;o si&#281; go pobra&#263;.</span>
+                        <span class="text-sm" x-show="['missing', 'failed'].includes(assetStates[object.instanceId])">Zas&oacute;b sceny &mdash; brak danych lub nie uda&#322;o si&#281; go pobra&#263;.</span>
+                        <p x-show="object.area === 'flora'">
+                            Model w przygotowaniu
+                            <span x-show="recordPlantHeight(sceneRecord(object)) !== null" x-text="' · Wysokość katalogowa: ' + sceneRecord(object)?.plantSize"></span>
+                        </p>
+                        <p x-show="assetStates[object.instanceId] === 'example'">Przykładowa bryła CC0</p>
                         <template x-if="bundle?.assets?.[object.catalogId]?.glb">
                             <p class="text-sm">
                                 <span x-show="!bundle.assets[object.catalogId].glb.scaleCm">Skala elementu &mdash; brak danych.</span>
@@ -196,4 +245,52 @@
             </template>
         @endif
     </div>
+    @if ($extendedStage)
+        <section x-show="sceneTab === 'compare' && !admire" x-cloak class="creator-scene-panel" aria-label="Gotowość akwarium">
+            <h2>Gotowość akwarium</h2>
+            <details>
+                <summary>Obsada · <span x-text="compatibility.assessed ? compatibilityVerdictLabel : 'brak danych'"></span></summary>
+                <ul x-show="visibleFindings.length">
+                    <template x-for="finding in visibleFindings" :key="finding.key">
+                        <li>
+                            <span x-text="finding.text"></span>
+                            <details x-show="finding.evidence?.length">
+                                <summary>Dlaczego?</summary>
+                                <template x-for="(evidence, index) in finding.evidence" :key="index">
+                                    <p x-text="evidence.text"></p>
+                                </template>
+                            </details>
+                        </li>
+                    </template>
+                </ul>
+                <button type="button" class="creator-pill" @click="goToStep(2)">Porównaj obsadę</button>
+            </details>
+            <details>
+                <summary>Wyposażenie</summary>
+                <p x-text="equipmentResult.hints.heating.text ?? 'Ogrzewanie — brak danych'"></p>
+                <p x-text="equipmentResult.hints.co2.text ?? 'CO₂ — brak danych'"></p>
+                <button type="button" class="creator-pill" @click="goToStep(4)">Sprawdź wyposażenie</button>
+            </details>
+            <details>
+                <summary>Dojrzewanie</summary>
+                <p x-text="simulationValue(simulationResults.tank?.maturation)"></p>
+                <template x-for="row in simulationRows.filter(row => row.feature === 'maturation')" :key="row.subject">
+                    <p x-text="row.explanation"></p>
+                </template>
+            </details>
+            <details>
+                <summary>Obciążenie</summary>
+                <p>Brak danych</p>
+            </details>
+        </section>
+        <details x-show="!admire" class="creator-material-sources">
+            <summary>Źródła materiałów</summary>
+            <ul>
+                @foreach (json_decode(file_get_contents(public_path('creator-materials/manifest.json')), true, flags: JSON_THROW_ON_ERROR) as $material)
+                    <li><a href="{{ $material['source'] }}">{{ $material['name'] }}</a> · {{ implode(', ', $material['authors']) }} · {{ $material['licence'] }}</li>
+                @endforeach
+            </ul>
+            <p>Bryły CC0 przy dekoracjach katalogowych pokazują przykładowy kształt.</p>
+        </details>
+    @endif
 </section>
