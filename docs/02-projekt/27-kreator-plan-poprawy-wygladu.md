@@ -53,3 +53,11 @@ Etapy E2 i E3 można prowadzić równolegle z E1 na materiałach zastępczych, a
 - Ryby: ostre (bez powiększania ponad rozdzielczość źródła), bez jasnej obwódki płetw, przechodzą za dekoracją.
 - Czas: przy braku faktu roślina wygląda identycznie jak „Dziś”, a „Dlaczego?” mówi to wprost.
 - Telefon: całe szkło widoczne przy 320 px, brak poziomego przewijania, cele 44 px, fokus widoczny.
+
+## 6. Odbiór prototypu (03.12.2026)
+
+Właściciel zaakceptował kierunek prototypu (E2 i E3) do wdrożenia w kreatorze (E5). Ustalenia z odbioru:
+
+- **Tło akwarium.** Wybór folii na zewnętrznej stronie tylnej szyby: czarna (domyślna), granatowa, mleczna (szkło mrożone) i przezroczysta, opcjonalnie także na bocznych szybach. Tło jest częścią zapisu aranżacji i historii cofania. Dla folii innej niż przezroczysta lista zakupów zawiera pozycję „Folia tła akwarium” z wymiarami zbiornika, bez ceny, dopóki sklep jej nie oferuje.
+- **Rośliny bez materiału.** Roślinę można dodać jak każdy element; trafia do składu, gotowości i zakupów. Do czasu zdjęć lub modeli scena pokazuje znacznik miejsca sadzenia (owal na piasku i przezroczysty słupek o wysokości z bazy wiedzy, a przy jej braku bez wysokości) z etykietą „Model w przygotowaniu”, widoczną tylko w edycji. Miniatury roślin pochodzą wyłącznie z zatwierdzonych zdjęć roślin; kadry z tła zdjęć ryb nie trafiają do aplikacji.
+- **Do dopracowania przy wdrożeniu:** jaśniejszy pas między rantem a lustrem wody na ciemnym tle; kafelki „Rośliny” i „Tło” w zachęcie startowej na telefonie.
