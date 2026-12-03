@@ -9,6 +9,7 @@ use App\Domain\Shops\Access;
 use App\Domain\Shops\Data\CancelInStockOrderData;
 use App\Domain\Shops\Data\CancelInStockOrderResult;
 use App\Domain\Shops\Data\RecordStockLossData;
+use App\Domain\Shops\Data\ShopApiActor;
 use App\Domain\Shops\Jobs\ProcessPaymentRefundJob;
 use App\Domain\Shops\Models\FulfilmentMode;
 use App\Domain\Shops\Models\InStockCancelReason;
@@ -52,11 +53,9 @@ class CancelInStockOrder
         private Settings $settings,
     ) {}
 
-    public function handle(User $actor, Order $order, CancelInStockOrderData $data): CancelInStockOrderResult
+    public function handle(User|ShopApiActor $actor, Order $order, CancelInStockOrderData $data): CancelInStockOrderResult
     {
-        if (! $actor->is_admin && ! $this->access->isMember($actor, $order->shop_id)) {
-            throw new AuthorizationException('Brak dostępu do anulowania zamówienia tego sklepu.');
-        }
+        $this->authorize($actor, $order->shop_id);
 
         $note = self::nullableTrim($data->note);
         $disposalNote = self::nullableTrim($data->disposalNote);
@@ -82,9 +81,9 @@ class CancelInStockOrder
             $shop = Shop::lockForUpdate()->findOrFail($order->shop_id);
             $lockedOrder = Order::where('shop_id', $shop->id)->lockForUpdate()->findOrFail($order->id);
 
-            if (! $actor->is_admin && ! $this->access->isMember($actor, $shop->id)) {
-                throw new AuthorizationException('Brak dostępu do anulowania zamówienia tego sklepu.');
-            }
+            $this->authorize($actor, $shop->id);
+            $user = $actor instanceof User ? $actor : null;
+            $apiActor = $actor instanceof ShopApiActor ? $actor : null;
 
             if ($lockedOrder->fulfilment_mode !== FulfilmentMode::InStock) {
                 throw ValidationException::withMessages([
@@ -192,7 +191,7 @@ class CancelInStockOrder
                                 : "cancel-ord-{$lockedOrder->id}-i{$item->id}";
 
                             $losses[] = $this->recordStockLoss->recordReservedLossLocked(
-                                actor: $actor,
+                                actor: $user,
                                 shop: $shop,
                                 order: $lockedOrder,
                                 item: $stockItem,
@@ -237,7 +236,7 @@ class CancelInStockOrder
                                 'free_after' => $offer->free_qty,
                                 'reserved_after' => $offer->reserved_qty,
                                 'quarantine_after' => $stockItem->quarantine_qty,
-                                'actor_id' => $actor->id,
+                                'actor_id' => $user?->id,
                                 'reason' => "Zwrot zdrowych sztuk po anulowaniu zamówienia #{$lockedOrder->id}",
                                 'occurred_at' => $now,
                             ]);
@@ -270,7 +269,7 @@ class CancelInStockOrder
                             'free_after' => 0,
                             'reserved_after' => $offer->reserved_qty,
                             'quarantine_after' => $stockItem->quarantine_qty,
-                            'actor_id' => $actor->id,
+                            'actor_id' => $user?->id,
                             'reason' => "Rozjazd stanu przy anulowaniu zamówienia #{$lockedOrder->id}",
                             'occurred_at' => $now,
                         ]);
@@ -301,7 +300,7 @@ class CancelInStockOrder
                             'free_after' => $offer->free_qty,
                             'reserved_after' => $offer->reserved_qty,
                             'quarantine_after' => $stockItem->quarantine_qty,
-                            'actor_id' => $actor->id,
+                            'actor_id' => $user?->id,
                             'reason' => "Anulowanie zamówienia #{$lockedOrder->id}",
                             'occurred_at' => $now,
                         ]);
@@ -332,7 +331,7 @@ class CancelInStockOrder
                         'free_after' => $newFree,
                         'reserved_after' => $newReserved,
                         'quarantine_after' => null,
-                        'actor_id' => $actor->id,
+                        'actor_id' => $user?->id,
                         'reason' => "Anulowanie zamówienia Na stanie #{$lockedOrder->id}: {$data->reason->label()}",
                         'occurred_at' => $now,
                     ]);
@@ -373,7 +372,7 @@ class CancelInStockOrder
                             'reason_code' => $data->reason->value,
                             'note' => $note,
                             'status' => PaymentRefund::STATUS_PENDING,
-                            'initiated_by' => $actor->id,
+                            'initiated_by' => $user?->id,
                             'requested_at' => $now,
                         ]);
 
@@ -391,7 +390,7 @@ class CancelInStockOrder
                 'cancelled_at' => $now,
                 'note' => mb_substr($eventReason, 0, 255),
             ]);
-            $this->orders->move($lockedOrder, OrderState::Closed, $actor, $eventReason);
+            $this->orders->move($lockedOrder, OrderState::Closed, $user, $eventReason, $apiActor);
             $this->orders->notify($lockedOrder, 'cancelled_by_shop');
 
             // 5. Przeliczenie wskaźnika anulowań pod blokadą `Shop` (i ewentualne zawieszenie statusu „Na stanie”)
@@ -404,6 +403,21 @@ class CancelInStockOrder
                 standing: $standing,
             );
         });
+    }
+
+    private function authorize(User|ShopApiActor $actor, int $shopId): void
+    {
+        if ($actor instanceof User) {
+            if (! $actor->is_admin && ! $this->access->isMember($actor, $shopId)) {
+                throw new AuthorizationException('Brak dostępu do anulowania zamówienia tego sklepu.');
+            }
+
+            return;
+        }
+
+        if ($actor->shopId !== $shopId) {
+            throw new AuthorizationException('Brak dostępu do anulowania zamówienia tego sklepu.');
+        }
     }
 
     private function resolveLossQty(OrderItem $item, int $heldQty, CancelInStockOrderData $data): int

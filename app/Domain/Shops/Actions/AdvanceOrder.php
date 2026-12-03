@@ -5,11 +5,13 @@ namespace App\Domain\Shops\Actions;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\Data\ShopApiActor;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Orders;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -30,15 +32,23 @@ class AdvanceOrder
 
     public function __construct(private Access $access, private Orders $orders, private Settings $settings) {}
 
-    public function handle(User $actor, Order $order, OrderState $to, ?string $pickupCode = null): Order
+    public function handle(User|ShopApiActor $actor, Order $order, OrderState $to, ?string $pickupCode = null): Order
     {
         $from = self::FROM[$to->value] ?? throw ValidationException::withMessages(['order' => 'Nieobsługiwane przejście stanu.']);
 
+        /** @var array<string, mixed> $apiConfig */
+        $apiConfig = $this->settings->get(SettingKey::ShopIntegrationApi);
+        $maxPickupAttempts = max(1, (int) ($apiConfig['pickup_code_max_attempts'] ?? self::MAX_PICKUP_CODE_ATTEMPTS));
+
         $pickupCodeError = null;
 
-        $result = DB::transaction(function () use ($actor, $order, $to, $from, $pickupCode, &$pickupCodeError): Order {
+        $result = DB::transaction(function () use ($actor, $order, $to, $from, $pickupCode, $maxPickupAttempts, &$pickupCodeError): Order {
             $order = $this->orders->lock($order);
-            $this->access->authorizeMember($actor, $order->shop_id);
+            if ($actor instanceof User) {
+                $this->access->authorizeMember($actor, $order->shop_id);
+            } elseif ($actor->shopId !== $order->shop_id) {
+                throw new AuthorizationException('Brak dostępu do tego zamówienia.');
+            }
 
             if ($order->state === $to) {
                 return $order;
@@ -58,9 +68,12 @@ class AdvanceOrder
             in_array($order->state, $allowedFrom, true)
                 || throw ValidationException::withMessages(['order' => "Zamówienie jest w stanie „{$order->state->label()}”, więc nie można przejść do „{$to->label()}”."]);
 
+            $user = $actor instanceof User ? $actor : null;
+            $apiActor = $actor instanceof ShopApiActor ? $actor : null;
+
             if ($to === OrderState::Paid) {
                 DB::table('shop_order_payments')->insert([
-                    'order_id' => $order->id, 'amount_grosze' => $order->total_grosze, 'confirmed_by' => $actor->id, 'confirmed_at' => now(),
+                    'order_id' => $order->id, 'amount_grosze' => $order->total_grosze, 'confirmed_by' => $user?->id, 'confirmed_at' => now(),
                 ]);
             } elseif ($to === OrderState::Ready && $atPickup) {
                 $order->pickup_due_at = now()->addHours((int) $this->settings->get(SettingKey::ShopOrderDeadlines)['pickup_hours']);
@@ -71,15 +84,15 @@ class AdvanceOrder
                 $order->pickup_code_encrypted = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
                 $order->pickup_code_attempts = 0;
             } elseif ($to === OrderState::PickedUp) {
-                if ($order->isInStock() && $order->pickup_code_encrypted !== null) {
-                    if ($order->pickup_code_attempts >= self::MAX_PICKUP_CODE_ATTEMPTS) {
+                if ($order->payment_mode === PaymentMode::Online && $order->pickup_code_encrypted !== null) {
+                    if ($order->pickup_code_attempts >= $maxPickupAttempts) {
                         throw ValidationException::withMessages(['pickup_code' => 'Przekroczono limit błędnych prób kodu odbioru. Skontaktuj się z administratorem.']);
                     }
                     $provided = trim((string) $pickupCode);
                     if ($provided === '' || ! hash_equals((string) $order->pickup_code_encrypted, $provided)) {
                         $attempts = $order->pickup_code_attempts + 1;
                         $order->forceFill(['pickup_code_attempts' => $attempts])->save();
-                        $remaining = max(0, self::MAX_PICKUP_CODE_ATTEMPTS - $attempts);
+                        $remaining = max(0, $maxPickupAttempts - $attempts);
                         $pickupCodeError = $remaining > 0
                             ? "Podany kod odbioru jest nieprawidłowy. Pozostało prób: {$remaining}."
                             : 'Podany kod odbioru jest nieprawidłowy. Weryfikacja kodu została zablokowana.';
@@ -90,7 +103,7 @@ class AdvanceOrder
                 $this->orders->resolveReservations($order, 'consumed');
                 $order->pickup_due_at = null;
             }
-            $this->orders->move($order, $to, $actor);
+            $this->orders->move($order, $to, $user, null, $apiActor);
             $to === OrderState::Ready && $this->orders->notify($order, 'ready');
 
             return $order;

@@ -14,6 +14,7 @@ use App\Domain\Shops\Models\PaymentIntent;
 use App\Domain\Shops\Models\PaymentRefund;
 use App\Domain\Shops\Models\WebhookEvent;
 use App\Domain\Shops\Orders;
+use App\Domain\Shops\Webhooks\EnqueueShopWebhook;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -207,6 +208,7 @@ class HandlePaymentWebhook
             if ($order->isInStock()) {
                 $this->orders->notify($order, 'paid_in_stock');
                 ($this->alerts ?? app(PanelAlerts::class))->orderSubmitted($order->shop_id, $order->id);
+                app(EnqueueShopWebhook::class)->forOrderCreated($order);
             }
         }
 

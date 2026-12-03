@@ -101,6 +101,23 @@ describe('Settings::get', function () {
             'cancel_rate_max_bps' => 500,
             'cancel_rate_min_orders' => 10,
         ]],
+        'shop_integration_api' => [SettingKey::ShopIntegrationApi, [
+            'enabled' => true,
+            'max_tokens_per_shop' => 5,
+            'requests_per_minute' => 120,
+            'stock_batch_per_minute' => 30,
+            'stock_batch_max_items' => 500,
+            'max_payload_bytes' => 1048576,
+            'invalid_auth_per_minute' => 20,
+            'idempotency_ttl_hours' => 24,
+            'pickup_code_max_attempts' => 5,
+            'webhook_timeout_seconds' => 5,
+            'webhook_backoff_seconds' => [60, 300, 1800, 7200, 28800],
+            'webhook_circuit_breaker_failures' => 20,
+            'webhook_secret_grace_hours' => 24,
+            'webhook_log_retention_days' => 14,
+            'deprecation_days' => 90,
+        ]],
     ]);
 });
 
@@ -230,6 +247,14 @@ describe('ChangeSetting', function () {
             $badDpa = $dpaV2;
             $badDpa['version'] = 'bad version!';
             expect(fn () => change($badDpa, SettingKey::ShopDpaTerms))->toThrow(ValidationException::class);
+
+            $badApi = SettingKey::ShopIntegrationApi->default();
+            $badApi['webhook_timeout_seconds'] = 60;
+            expect(fn () => change($badApi, SettingKey::ShopIntegrationApi))->toThrow(ValidationException::class);
+
+            $badApi2 = SettingKey::ShopIntegrationApi->default();
+            $badApi2['max_tokens_per_shop'] = 0;
+            expect(fn () => change($badApi2, SettingKey::ShopIntegrationApi))->toThrow(ValidationException::class);
 
             Carbon::setTestNow();
         });

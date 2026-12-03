@@ -17,5 +17,7 @@ final readonly class OfferData
         public DateTimeInterface $validFrom,
         public DateTimeInterface $validTo,
         public int $freeQty = 0,
+        public ?string $externalSku = null,
+        public bool $updateExternalSku = false,
     ) {}
 }

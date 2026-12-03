@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property string $legacy_id
  * @property string $variant
  * @property string $variant_key
+ * @property string|null $external_sku
  * @property int $price_grosze
  * @property int|null $promo_price_grosze
  * @property Carbon|null $promo_from
