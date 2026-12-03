@@ -11,7 +11,7 @@
                 @if ($extendedStage)
                     <div class="creator-scene-inspector" x-show="selectedAnchor && ready && !admire" x-cloak>
                         <strong x-text="sceneRecord(selectedAnchor ?? {})?.name ?? selectedAnchor?.catalogId"></strong>
-                        <button type="button" class="creator-pill" @click="setAnchor('rotationDeg', { valueAsNumber: (selectedAnchor.rotationDeg + 45) % 360 })">Obróć</button>
+                        <button type="button" class="creator-pill" x-show="selectedAnchor?.area !== 'fauna'" @click="setAnchor('rotationDeg', { valueAsNumber: (selectedAnchor.rotationDeg + 45) % 360 })">Obróć</button>
                         <button type="button" class="creator-pill" :disabled="!historyPast.length" @click="restoreEdit(historyPast, historyFuture)">Cofnij</button>
                         <button type="button" class="creator-pill" @click="removeAnchor()">Usuń</button>
                     </div>
@@ -157,7 +157,7 @@
         </div>
     @endif
     <div class="creator-scene-panel" x-show="!admire && (!ready || !scene || sceneTab === 'scene')" x-cloak>
-        <h3>Elementy sceny</h3>
+        <h3 tabindex="-1" x-ref="sceneListHeading">Elementy sceny</h3>
         @if ($extendedStage)
             <div class="flex flex-wrap gap-2 my-3" role="group" aria-label="Historia edycji">
                 <button type="button" class="creator-pill min-h-11" :disabled="!historyPast.length" @click="restoreEdit(historyPast, historyFuture)">Cofnij</button>
@@ -174,7 +174,7 @@
                         :data-area="object.area === 'fauna' && sceneRecord(object)?.kind === 'Ryba' ? 'fish' : object.area"
                         :data-zone="fishZone(object.catalogId) ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
                         <span class="text-sm" x-show="['missing', 'failed'].includes(assetStates[object.instanceId])">Zas&oacute;b sceny &mdash; brak danych lub nie uda&#322;o si&#281; go pobra&#263;.</span>
-                        <p x-show="object.area === 'flora'">
+                        <p x-show="object.area === 'flora' && !futurePreview">
                             Model w przygotowaniu
                             <span x-show="recordPlantHeight(sceneRecord(object)) !== null" x-text="' · Wysokość katalogowa: ' + sceneRecord(object)?.plantSize"></span>
                         </p>
@@ -185,9 +185,6 @@
                                 <span x-show="bundle.assets[object.catalogId].glb.attributionRequired" x-text="[bundle.assets[object.catalogId].glb.author, bundle.assets[object.catalogId].glb.source, bundle.assets[object.catalogId].glb.licence].filter(Boolean).join(' / ')"></span>
                             </p>
                         </template>
-                        <template x-if="object.area === 'flora' && bundle?.assets?.[object.catalogId]?.alpha?.attributionRequired">
-                            <p class="text-sm" x-text="[bundle.assets[object.catalogId].alpha.author, bundle.assets[object.catalogId].alpha.source, bundle.assets[object.catalogId].alpha.licence].filter(Boolean).join(' / ')"></p>
-                        </template>
                         <button type="button" class="creator-pill min-h-11" :aria-pressed="selectedId === object.instanceId"
                             @click="selectedId = object.instanceId; anchorStatus = ''; $nextTick(() => $refs.anchorEditor?.querySelector('input')?.focus())"
                             x-text="anchorLabel(object, index)"></button>
@@ -195,18 +192,21 @@
                             <p x-show="object.area === 'fauna'" x-text="fishBehavior(object.catalogId)"></p>
                         @endif
                         <template x-if="scenePhoto(object.catalogId) && failedUrl !== scenePhoto(object.catalogId).url">
-                            <figure class="m-0">
-                                <div class="creator-card-media">
-                                    <img :src="scenePhoto(object.catalogId).url" alt="" loading="lazy" decoding="async" x-on:error="failedUrl = $el.getAttribute('src')">
-                                </div>
-                                <figcaption class="text-sm" x-show="scenePhoto(object.catalogId)?.attributionRequired">
-                                    <span x-text="[scenePhoto(object.catalogId)?.author, scenePhoto(object.catalogId)?.source].filter(Boolean).join(' · ')"></span>
-                                    <a x-show="scenePhoto(object.catalogId)?.licence === 'cc_by_4'" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
-                                    · wycięto tło
-                                </figcaption>
-                            </figure>
+                            <div class="creator-card-media">
+                                <img :src="scenePhoto(object.catalogId).url" alt="" loading="lazy" decoding="async" x-on:error="failedUrl = $el.getAttribute('src')">
+                            </div>
                         </template>
-                        <span x-show="!scenePhoto(object.catalogId) || failedUrl === scenePhoto(object.catalogId)?.url">Zdjęcie sceny — brak danych</span>
+                        <template x-if="sceneAsset(object.catalogId)?.attributionRequired">
+                            <p class="text-sm">
+                                <span x-text="[sceneAsset(object.catalogId).author, sceneAsset(object.catalogId).source].filter(Boolean).join(' · ')"></span>
+                                · <template x-if="sceneAsset(object.catalogId).licence === 'cc_by_4'">
+                                    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+                                </template>
+                                <span x-text="{ cc0: 'CC0', own_photo: 'Zdjęcie własne', manufacturer_consent: 'Zgoda producenta' }[sceneAsset(object.catalogId).licence]"></span>
+                                · wycięto tło
+                            </p>
+                        </template>
+                        <span x-show="!sceneAsset(object.catalogId)">Zdjęcie sceny — brak danych</span>
                     </li>
                 </template>
             @endif
@@ -230,7 +230,7 @@
                     <p>Współrzędne dna od 0 do 1. Na okrągłym dnie środek ma współrzędne 0,5 i 0,5.</p>
                     <div class="flex flex-wrap gap-3">
                         @foreach (['x' => 'Od lewej (X)', 'z' => 'Od przodu (Z)', 'rotationDeg' => 'Obrót na planie z góry (°)'] as $field => $label)
-                            <label class="grid min-w-0 gap-1">
+                            <label class="grid min-w-0 gap-1" @if ($field === 'rotationDeg') x-show="selectedAnchor?.area !== 'fauna'" @endif>
                                 {{ $label }}
                                 <input type="number" min="0" max="{{ $field === 'rotationDeg' ? 360 : 1 }}" step="any"
                                     class="creator-pill min-h-11 w-36"

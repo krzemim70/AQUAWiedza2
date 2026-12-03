@@ -4,7 +4,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { insideFloor } from '../scene-layout.js';
-import { dimensions } from './layout.js';
+import { CYLINDER_FRONT_ARC, dimensions } from './layout.js';
 import { composeDecoration, decorationExample } from './decor.js';
 import { backdropSpecs, floorHeight, footprint, lightLevels, makeRoom, materialsUrl, tank, waterClock } from './room.js';
 
@@ -63,7 +63,7 @@ function roundTank(room) {
     bed.receiveShadow = true;
     group.add(bed);
     const rear = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.028, radius + 0.028, tank.height, 96, 1, true, Math.PI / 2, Math.PI), room.backdrop.backMat);
-    const sides = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.031, radius + 0.031, tank.height, 96, 1, true, 0.32, Math.PI * 2 - 0.64), room.backdrop.sideMat);
+    const sides = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.031, radius + 0.031, tank.height, 96, 1, true, CYLINDER_FRONT_ARC / 2, Math.PI * 2 - CYLINDER_FRONT_ARC), room.backdrop.sideMat);
     rear.position.y = sides.position.y = tank.height / 2;
     group.add(rear, sides);
     for (const [y, color, width] of [[0.02, '#7da89e', 0.026], [tank.height, '#7da89e', 0.025], [tank.water, '#d3e2d9', 0.012]]) {
@@ -118,7 +118,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
     let view = 'front', fromPose = poses.front, pose = poses.front, poseStart = -Infinity;
     let light = 0, targetLight = 0, fromLight = 0, lightStart = -Infinity;
     let previous = 0, seconds = 0, fly = 0, frame = 0;
-    let visible = false, disposed = false, paused = false, admire = false, opening = true;
+    let visible = false, disposed = false, paused = false, admire = false, opening = true, future = false;
     let groundRequest;
     let loadedEnvironment = false, drag = null, settle = null, pendingPlacement = null;
     let backdropKey;
@@ -227,6 +227,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                 const cm = object.heightCm;
                 group.add(plantingMarker(size.measured && cm > 0 ? cm * height / size.height : 0));
                 label(entry, 'Model w przygotowaniu');
+                entry.label.hidden = true;
                 onAsset(instanceId, 'ready');
                 continue;
             }
@@ -352,7 +353,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         let x, z;
         if (drag.entry && view === 'front') {
             x = drag.startX + dx * (camera.right - camera.left) / rect.width / width;
-            z = drag.startZ + dy / rect.height;
+            z = drag.startZ - dy / rect.height;
         } else if (!drag.entry && view !== 'top') {
             const { origin, direction } = raycaster.ray;
             const face = (depth / 2 - origin.z) / direction.z;
@@ -485,7 +486,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             entry.group.position.set(x, y, z);
             entry.group.rotation.y = object.area === 'fauna' ? 0 : -THREE.MathUtils.degToRad(object.rotationDeg);
             if (entry.label) {
-                entry.label.hidden = (admire && object.area === 'flora') || (entry.card && object.zone != null);
+                entry.label.hidden = (object.area === 'flora' && (opening || admire || future)) || Boolean(entry.card && object.zone != null);
                 point.set(x, y + (object.area === 'flora' && size.measured ? (object.heightCm || 0) * height / size.height : 0) + 0.16, z).project(camera);
                 entry.label.style.left = clamp((point.x + 1) * 50, 20, 80) + '%';
                 entry.label.style.top = clamp((1 - point.y) * 50, 12, 95) + '%';
@@ -605,6 +606,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             if (admire !== Boolean(options.admire)) fly = 0;
             admire = Boolean(options.admire);
             opening = options.opening ?? true;
+            future = (options.period ?? 'today') !== 'today';
             setBackdrop(options.backdrop);
             ground(options.ground ?? 'sand', sandUrl);
             updateObjects(objects, assets);

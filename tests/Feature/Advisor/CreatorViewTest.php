@@ -55,6 +55,21 @@ it('renders empty state with HTTP 200 when no active catalog batch exists', func
         ->assertSee('empty-state');
 });
 
+it('binds scene attribution to the registered asset and hides rotation controls for fauna', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+    shopSetting(SettingKey::CreatorStage3d, true);
+    shopSetting(SettingKey::CreatorExtended, true);
+
+    $html = $this->get(route('creator.show'))->assertOk()->getContent();
+
+    expect($html)
+        ->toContain('x-if="sceneAsset(object.catalogId)?.attributionRequired"')
+        ->toContain('x-show="!sceneAsset(object.catalogId)"')
+        ->toContain('href="https://creativecommons.org/licenses/by/4.0/"')
+        ->toContain('x-ref="sceneListHeading"');
+    expect(substr_count($html, 'x-show="selectedAnchor?.area !== \'fauna\'"'))->toBe(2);
+});
+
 it('renders all 6 steps, dialog, aria-live region, reduced-motion styles and honest wording without forbidden stems', function () {
     app(ImportPackage::class)->handle(kbPackage());
 

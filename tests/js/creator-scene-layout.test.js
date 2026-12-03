@@ -60,6 +60,86 @@ test('stary szkic zachowuje ilości, a dwie dekoracje otrzymują odrębne kotwic
     assert.equal(second.catalogId, 'DK0001');
 });
 
+test('stary szkic udostępnia kompletną scenę przy opóźnionym katalogu', async () => {
+    storage.set(key, JSON.stringify(oldDraft));
+    const creator = aquariumCreator({ ...switches, hasCatalog: true, bundleUrl: '/pakiet.json' });
+    let respond;
+    creator.loadBundle = async () => {
+        await new Promise(resolve => { respond = resolve; });
+        creator.syncScene();
+    };
+    const loading = creator.init();
+    const stage = stageFor(creator);
+    assert.equal(stage.selectedAnchor, null);
+    assert.deepEqual(stage.scene, {
+        version: 1, tankGeometry: { mode: 'band', shape: 'cuboid' },
+        camera: 'front', light: 'auto', period: 'today', objects: [],
+    });
+    assert.deepEqual(stage.backdrop, { kind: 'clear', sides: false });
+    assert.equal(stage.cards[0].qty, 2);
+    respond();
+    await loading;
+    assert.equal(stage.scene.objects.length, 2);
+});
+
+test('podpis zatwierdzonej fotokarty jest dostępny niezależnie od formatu miniatury', async () => {
+    const creator = await open();
+    const asset = {
+        url: '/storage/creator/fish.ktx2?v=1', licence: 'cc_by_4', attributionRequired: true,
+        author: 'Autor', source: 'Źródło',
+    };
+    creator.bundle = { assets: { FN0001: { alpha: asset } } };
+    const stage = stageFor(creator);
+    assert.equal(stage.sceneAsset('FN0001'), asset);
+    assert.equal(stage.scenePhoto('FN0001'), null);
+    asset.url = '/storage/creator/fish.webp?v=2';
+    assert.equal(stage.scenePhoto('FN0001'), asset);
+    assert.equal(stage.sceneAsset('FN0002'), undefined);
+});
+
+test('obrót ryby nie zmienia kotwicy ani historii, a obrót korzenia nadal działa', async () => {
+    const creator = await open();
+    creator.items = [...items, { area: 'fauna', id: 'FN0001', qty: 1 }];
+    creator.syncScene();
+    const stage = stageFor(creator);
+    stage.selectedId = stage.scene.objects.find(object => object.area === 'fauna').instanceId;
+    stage.setAnchor('rotationDeg', { valueAsNumber: 45 });
+    assert.equal(stage.selectedAnchor.rotationDeg, 0);
+    assert.equal(stage.historyPast.length, 0);
+    stage.selectedId = stage.scene.objects.find(object => object.area === 'decorations').instanceId;
+    stage.setAnchor('rotationDeg', { valueAsNumber: 45 });
+    assert.equal(stage.selectedAnchor.rotationDeg, 45);
+    assert.equal(stage.historyPast.length, 1);
+});
+
+test('Zapisz ustawia fokus pola nazwy po przejściu widoku, a Zakupy na nagłówku', async () => {
+    const creator = await open();
+    const stage = stageFor(creator);
+    stage.scheduleSave = stage.loadCities = stage.maybeAutoFetchOffers = () => {};
+    stage.$nextTick = async callback => callback?.();
+    const focused = [];
+    stage.$refs = { stepHeading6: { focus: () => focused.push('heading') } };
+    document.getElementById = id => id === 'creator-step6-plan-name' ? {
+        focus: () => { if (stage.step === 6) focused.push('name'); },
+    } : null;
+    window.matchMedia = () => ({ matches: true });
+    let apply, finish;
+    document.startViewTransition = update => {
+        apply = update;
+        return { finished: new Promise(resolve => { finish = resolve; }) };
+    };
+    stage.openSceneTab('save');
+    assert.equal(stage.step, 1);
+    await apply();
+    assert.deepEqual(focused, []);
+    finish();
+    await Promise.resolve();
+    assert.deepEqual(focused, ['name']);
+    stage.openSceneTab('save');
+    stage.openSceneTab('shopping');
+    assert.deepEqual(focused, ['name', 'name', 'heading']);
+});
+
 test('odświeżenie i nowa sesja zachowują współrzędne, prezentację i geometrię', async () => {
     storage.set(key, JSON.stringify(oldDraft));
     const creator = await open({ savePlanUrl: '/plany' });
@@ -523,8 +603,13 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     };
     let rendered;
     let scheduled;
+    const labels = new Map();
+    const plantLabels = () => [...labels.values()];
     const reduced = Object.assign(new EventTarget(), { matches: false });
-    const canvas = Object.assign(new EventTarget(), { remove() {} });
+    const canvas = Object.assign(new EventTarget(), {
+        remove() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400 }),
+    });
     document = Object.assign(new EventTarget(), {
         createElement() { return { style: {}, dataset: {}, remove() {} }; },
         createElementNS() {
@@ -552,11 +637,13 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
         render(scene) { rendered = scene; },
     };
     const updateCalls = [];
+    const placements = [];
     let moveAnchor;
     const stage = stageFor(creator, async () => ({
         mount(viewport, list, onFailure, onAsset, onMove) {
             moveAnchor = onMove;
-            const mounted = mount(viewport, list, onFailure, onAsset, onMove, renderer);
+            const mounted = mount(viewport, list, onFailure, onAsset, onMove, renderer,
+                (area, id, x, z) => placements.push(z));
             return {
                 ...mounted,
                 update(...args) {
@@ -567,7 +654,12 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
         },
     }));
     stage.$refs = {
-        viewport: { append() {}, parentElement: { style: { setProperty() {} } }, clientWidth: 800, clientHeight: 400 },
+        viewport: {
+            append(node) { if (node.dataset?.anchorId) labels.set(node.dataset.anchorId, node); },
+            contains: node => Boolean(node),
+            closest: () => ({ contains: () => true }),
+            parentElement: { style: { setProperty() {} } }, clientWidth: 800, clientHeight: 400,
+        },
         sceneList: { querySelectorAll: () => [] },
     };
     t.after(() => {
@@ -601,9 +693,12 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
             return Number(new Box3().setFromObject(mesh).getSize(new Vector3()).y.toFixed(5));
         });
     };
+    stage.libraryOpen = true;
     refresh();
     await new Promise(resolve => setImmediate(resolve));
     const baseline = frame();
+    assert.equal(labels.size, 2);
+    assert.ok(plantLabels().every(label => !label.hidden));
     assert.deepEqual(baseline, [0.75, 0.75]);
     assert.deepEqual(updateCalls.at(-1), [5, 5]);
     assert.equal(stage.scene.period, 'today');
@@ -645,6 +740,7 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     assert.equal(stage.fishZone('FN0001'), 0);
     assert.deepEqual(updateCalls.at(-1), [8, 5]);
     assert.deepEqual(frame(), [1.2, 0.75]);
+    assert.ok(plantLabels().every(label => label.hidden));
     creator.simulationEnds['flora:FL0001'] = 'max';
     stage.refresh();
     assert.deepEqual(updateCalls.at(-1), [12, 5]);
@@ -662,6 +758,7 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     assert.deepEqual(creator.selectedZones, [['brak danych', 2]]);
     assert.deepEqual(updateCalls.at(-1), [5, 5]);
     assert.deepEqual(frame(), baseline);
+    assert.ok(plantLabels().every(label => label.hidden));
     assert.deepEqual(snapshot(), before);
 
     stage.setPresentation('period', 'today');
@@ -670,6 +767,7 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     assert.equal(stage.simulationStatus, 'Dziś · Dane dla 0 z 8 cech.');
     assert.deepEqual(updateCalls.at(-1), [5, 5]);
     assert.deepEqual(frame(), baseline);
+    assert.ok(plantLabels().every(label => !label.hidden));
     assert.deepEqual(snapshot(), before);
 
     stage.paused = true;
@@ -683,10 +781,58 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     draw();
     assert.equal(scheduled, null);
 
+    creator.items.push(items[0]);
+    creator.syncScene();
+    stage.refresh();
+    draw();
+    const root = stage.scene.objects.find(object => object.area === 'decorations');
+    const initial = { x: root.x, z: root.z };
+    const grab = { dataset: { anchorId: root.instanceId } };
+    const pointer = (type, y) => document.dispatchEvent(Object.assign(new Event(type), {
+        pointerId: 1, isPrimary: true, button: 0, pointerType: 'mouse',
+        clientX: 400, clientY: y,
+    }));
+    document.closest = selector => selector.startsWith('.creator-stage-label') ? grab : null;
+    pointer('pointerdown', 200);
+    pointer('pointermove', 180);
+    pointer('pointermove', 160);
+    assert.equal(root.z, initial.z);
+    pointer('pointerup', 160);
+    assert.equal(root.x, initial.x);
+    assert.equal(root.z, initial.z + 0.1);
+    assert.equal(stage.historyPast.length, 1);
+    stage.recompute = () => stage.syncScene();
+    stage.restoreEdit(stage.historyPast, stage.historyFuture);
+    assert.equal(stage.selectedAnchor.z, initial.z);
+
+    const libraryCard = { dataset: { creatorPlace: 'decorations', catalogId: root.catalogId } };
+    document.closest = selector => selector === '[data-creator-place]' ? libraryCard : null;
+    for (const y of [220, 180]) {
+        pointer('pointerdown', 320);
+        pointer('pointermove', y);
+        pointer('pointerup', y);
+    }
+    assert.equal(placements.length, 2);
+    assert.ok(placements[1] > placements[0]);
+
+    let focused;
+    stage.$refs.admireReturn = { focus: () => { focused = 'return'; } };
+    stage.$refs.sceneListHeading = { focus: () => { focused = 'scene'; } };
+    stage.$nextTick = callback => queueMicrotask(callback);
+    stage.startAdmire({ focus: () => { focused = 'admire'; } });
+    await Promise.resolve();
+    assert.equal(focused, 'return');
+    stage.refresh();
+    draw();
+    assert.ok(plantLabels().every(label => label.hidden));
     canvas.dispatchEvent(new Event('webglcontextlost'));
+    await Promise.resolve();
     assert.equal(stage.ready, false);
     assert.equal(stage.failed, true);
-    assert.equal(stage.scene.objects.length, 4);
+    assert.equal(stage.admire, false);
+    assert.equal(stage.sceneTab, 'scene');
+    assert.equal(focused, 'scene');
+    assert.equal(stage.scene.objects.length, 6);
 
     const anchor = stage.scene.objects[0];
     stage.setPresentation('period', 'year');
@@ -851,6 +997,16 @@ test('folia z bocznymi szybami zapisuje się i cofa bez zmiany widoku, światła
     const legacy = await open();
     assert.deepEqual(legacy.backdrop, { kind: 'clear', sides: false });
     assert.equal(legacy.foilShoppingLabel, null);
+});
+
+test('zakupy folii do walca uwzględniają odsłonięty łuk z przodu', async () => {
+    const creator = await open();
+    Object.assign(creator.tank, { mode: 'dimensions', shape: 'cylinder', diameter: 50, height: 40 });
+    creator.syncScene();
+    const stage = stageFor(creator);
+    assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium — czarna, 78.5 × 40 cm');
+    stage.selectBackdrop('black', true);
+    assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium — czarna, 141.1 × 40 cm');
 });
 
 test('błąd starszego żądania ofert nie nadpisuje nowszego żądania', async () => {

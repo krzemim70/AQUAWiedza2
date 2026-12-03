@@ -66,4 +66,6 @@ Właściciel zaakceptował kierunek prototypu (E2 i E3) do wdrożenia w kreatorz
 
 W układzie sceny w wersji 2 pole `backdrop` zawiera rodzaj folii i przełącznik bocznych szyb. Nowy szkic zaczyna z czarną folią. Szkic z wersji 1 lub bez zapisanego układu otwiera się z przezroczystą szybą. Zmiana folii lub wyglądu dna zapisuje układ w wersji 2. Historia odtwarza skład, kotwice i wykończenie przy bieżącej geometrii, kamerze, świetle i okresie.
 
+W walcu folia na tył i boki pozostawia z przodu odsłonięty łuk 0,64 radiana. Lista zakupów podaje długość folii dla pozostałej części obwodu. Z listy sceny można odczytać podpis zatwierdzonej fotokarty także wtedy, gdy jej format nie pozwala wyświetlić miniatury.
+
 Znacznik rośliny pokazuje wysokość tylko wtedy, gdy jest podana w centymetrach w rekordzie lub zwrócona przez silnik z zatwierdzonego faktu. Pasmo katalogowe wyznacza granicę znacznika. Dla przedziału lub wartości „powyżej” jest to dolna granica, a dla „poniżej” górna. Lista pokazuje pełną wartość z rekordu. Przy braku wymiarów akwarium widoczny jest sam owal. Fotokarty ryb korzystają z zatwierdzonych kart alfa ze skalą zapisaną w katalogu. Zasoby CC0 do pokoju, dna i poglądowych dekoracji oraz ich autorzy są w manifeście `public/creator-materials/manifest.json`.

@@ -1,4 +1,4 @@
-import { cardPosition, dimensions, swimmingZone } from './creator/stage3d/layout.js';
+import { cardPosition, CYLINDER_FRONT_ARC, dimensions, swimmingZone } from './creator/stage3d/layout.js';
 import { backdropLabels, groundLabels, insideFloor, reconcileScene, SCENE_VERSION, sceneGeometry, sceneTank, unsupportedScene } from './creator/scene-layout.js';
 import { ambiguousSimulationConditions, periodLabels, simulationConstraints, simulationFields, simulationReason, simulationValue } from './creator/simulation.js';
 import {
@@ -203,7 +203,7 @@ export function aquariumCreator(config = {}) {
             if (kind === 'clear') return null;
             const { width, height, depth, cylinder, measured } = dimensions(this.tank);
             const colour = { black: 'czarna', navy: 'granatowa', frosted: 'mleczna' }[kind];
-            const rear = cylinder ? Math.PI * width / (sides ? 1 : 2) : width;
+            const rear = cylinder ? width / 2 * (sides ? 2 * Math.PI - CYLINDER_FRONT_ARC : Math.PI) : width;
             return 'Folia tła akwarium — ' + colour + ', ' + (measured
                 ? Number(rear.toFixed(1)) + ' × ' + height + ' cm' + (sides && !cylinder ? ' + 2 × (' + depth + ' × ' + height + ' cm)' : '')
                 : 'wymiary — brak danych');
@@ -315,12 +315,13 @@ export function aquariumCreator(config = {}) {
                 this.tank = draft.tank;
                 this.items = draft.items;
                 this.offersCity = draft.offersCity ?? this.offersCity;
-                this.sceneLayout = draft.scene_layout ?? saved?.scene_layout ?? (this.extendedStage ? { version: 1 } : null);
+                this.sceneLayout = draft.scene_layout ?? saved?.scene_layout ?? null;
                 if (local && saved?.scene_layout && local.scene_layout === null && local.tank.mode === plan.tank.mode
                     && local.tank.liters === plan.tank.liters) {
                     this.tank = { ...local.tank, ...sceneTank(saved.scene_layout) };
                 }
                 this.loadedDraftBatchId = draft.batchId;
+                this.syncScene(0, this.sceneLayout ?? { version: 1 });
             }
 
             const urlParams = new URLSearchParams(window.location.search);
@@ -657,13 +658,13 @@ export function aquariumCreator(config = {}) {
             return this.layoutUnsupported || this.config.initialPlan?.editable === false || Boolean(this.convertedTank);
         },
 
-        syncScene() {
+        syncScene(autoAnchorLimit = this.config.sceneAutoAnchors, layout = this.sceneLayout) {
             if (!this.extendedStage || this.layoutUnsupported) return;
             const tank = Object.fromEntries(Object.entries(this.tank).map(([field, value]) => [
                 field, ['liters', 'length', 'width', 'height', 'diameter', 'deduct'].includes(field) ? toNullableNumber(value) : value,
             ]));
             const geometry = sceneGeometry(tank);
-            this.sceneLayout = reconcileScene(this.sceneLayout, geometry, this.items, this.config.sceneAutoAnchors, line =>
+            this.sceneLayout = reconcileScene(layout, geometry, this.items, autoAnchorLimit, line =>
                 ['fauna', 'flora', 'decorations'].includes(line.area)
                 && this.recordsByKey[line.area + ':' + line.id]?.kind !== 'Podłoża');
         },
@@ -680,10 +681,16 @@ export function aquariumCreator(config = {}) {
             this.scheduleSave();
         },
 
-        goToStep(nextStep) {
+        goToStep(nextStep, focusId) {
             const target = clamp(Math.floor(Number(nextStep) || 1), 1, 6);
+            const focus = () => {
+                if (this.step !== target) return;
+                const field = focusId && document.getElementById(focusId);
+                if (field) field.focus();
+                else this.focusStepHeading(target);
+            };
             if (target === this.step) {
-                this.focusStepHeading(target);
+                focus();
                 if (target === 6) {
                     this.loadCities();
                     this.maybeAutoFetchOffers();
@@ -709,7 +716,7 @@ export function aquariumCreator(config = {}) {
 
                         return this.$nextTick();
                     });
-                    transition.finished.finally(() => this.focusStepHeading(target));
+                    transition.finished.then(focus, focus);
 
                     return;
                 } catch {
@@ -718,7 +725,7 @@ export function aquariumCreator(config = {}) {
             }
 
             apply();
-            this.$nextTick(() => this.focusStepHeading(target));
+            this.$nextTick(focus);
         },
 
         focusStepHeading(stepNumber) {
@@ -1674,8 +1681,7 @@ export function registerCreatorComponent() {
                 this.sceneTab = tab;
                 if (tab === 'add') this.openLibrary();
                 if (tab === 'shopping' || tab === 'save') {
-                    this.goToStep(6);
-                    if (tab === 'save') this.$nextTick(() => document.getElementById('creator-step6-plan-name')?.focus());
+                    this.goToStep(6, tab === 'save' ? 'creator-step6-plan-name' : undefined);
                 }
             },
             get libraryItems() {
@@ -1752,7 +1758,7 @@ export function registerCreatorComponent() {
             },
             setAnchor(field, input) {
                 const anchor = this.selectedAnchor;
-                if (!anchor) return;
+                if (!anchor || (field === 'rotationDeg' && anchor.area === 'fauna')) return;
                 const value = input.valueAsNumber;
                 const next = { ...anchor, [field]: value };
                 const valid = insideFloor(next.x, next.z, this.scene.tankGeometry.shape)
@@ -1799,6 +1805,11 @@ export function registerCreatorComponent() {
                     stage = mount(this.$refs.viewport, this.$refs.sceneList, () => {
                         this.ready = false;
                         this.failed = true;
+                        if (this.admire) {
+                            this.admire = false;
+                            this.sceneTab = 'scene';
+                            this.$nextTick(() => this.$refs.sceneListHeading?.focus());
+                        }
                     }, (id, status) => { if (status === null) delete this.assetStates[id]; else this.assetStates = { ...this.assetStates, [id]: status }; }, (id, x, z, start) => {
                         this.selectedId = id;
                         const anchor = this.selectedAnchor;
@@ -1863,8 +1874,11 @@ export function registerCreatorComponent() {
                     qty: line.qty - (placed.get(line.area + ':' + line.id) ?? 0),
                 })).filter(item => item.qty > 0);
             },
+            sceneAsset(id) {
+                return this.bundle?.assets?.[id]?.alpha;
+            },
             scenePhoto(id) {
-                const alpha = this.bundle?.assets?.[id]?.alpha;
+                const alpha = this.sceneAsset(id);
                 return alpha?.url.split('?')[0].endsWith('.webp') ? alpha : null;
             },
             destroy() {
