@@ -3,6 +3,7 @@
 namespace App\Domain\Shops\Actions;
 
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Webhooks\EnqueueShopWebhook;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -45,6 +46,8 @@ class RestoreShopInStockStanding
                     'previous_suspension_reason' => $previousReason,
                 ])
                 ->log('Przywrócono status ofert „Na stanie” sklepu po przeglądzie operatora.');
+
+            app(EnqueueShopWebhook::class)->forInStockStatusChanged($locked, false, $reason);
 
             return $locked->refresh();
         });

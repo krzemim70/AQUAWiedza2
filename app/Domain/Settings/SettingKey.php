@@ -107,6 +107,7 @@ enum SettingKey: string
     case ShopInStockPolicy = 'shops.in_stock.policy';
     case ShopDpaTerms = 'shops.dpa.terms';
     case ShopLocalDelivery = 'shops.local_delivery';
+    case ShopIntegrationApi = 'shops.integration.api';
 
     public function default(): mixed
     {
@@ -629,6 +630,46 @@ TEXT,
                     'max_free_from_grosze' => self::int(1, 100000000),
                 ]),
                 'Dowóz lokalny placówek: maks. promień (km), maks. opłata i maks. próg darmowego dowozu (grosze)', $shops,
+            ],
+            self::ShopIntegrationApi => [
+                [
+                    'enabled' => true,
+                    'max_tokens_per_shop' => 5,
+                    'requests_per_minute' => 120,
+                    'stock_batch_per_minute' => 30,
+                    'stock_batch_max_items' => 500,
+                    'max_payload_bytes' => 1048576,
+                    'invalid_auth_per_minute' => 20,
+                    'idempotency_ttl_hours' => 24,
+                    'pickup_code_max_attempts' => 5,
+                    'webhook_timeout_seconds' => 5,
+                    'webhook_backoff_seconds' => [60, 300, 1800, 7200, 28800],
+                    'webhook_circuit_breaker_failures' => 20,
+                    'webhook_secret_grace_hours' => 24,
+                    'webhook_log_retention_days' => 14,
+                    'deprecation_days' => 90,
+                ],
+                [
+                    ...self::obj([
+                        'enabled' => ['present', 'boolean'],
+                        'max_tokens_per_shop' => self::int(1, 50),
+                        'requests_per_minute' => self::int(10, 6000),
+                        'stock_batch_per_minute' => self::int(1, 600),
+                        'stock_batch_max_items' => self::int(1, 2000),
+                        'max_payload_bytes' => self::int(16384, 5242880),
+                        'invalid_auth_per_minute' => self::int(5, 300),
+                        'idempotency_ttl_hours' => self::int(1, 168),
+                        'pickup_code_max_attempts' => self::int(3, 20),
+                        'webhook_timeout_seconds' => self::int(2, 15),
+                        'webhook_backoff_seconds' => ['required', 'array', 'min:1', 'max:10'],
+                        'webhook_circuit_breaker_failures' => self::int(3, 200),
+                        'webhook_secret_grace_hours' => self::int(1, 168),
+                        'webhook_log_retention_days' => self::int(1, 90),
+                        'deprecation_days' => self::int(15, 365),
+                    ]),
+                    'value.webhook_backoff_seconds.*' => self::int(1, 86400),
+                ],
+                'Integracja API sklepów: limity zapytań, idempotencja, próby kodu odbioru i webhooki', $shops,
             ],
         };
     }

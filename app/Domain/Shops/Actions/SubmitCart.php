@@ -32,6 +32,7 @@ use App\Domain\Shops\Models\StockItem;
 use App\Domain\Shops\Models\StockMovement;
 use App\Domain\Shops\Models\StockSource;
 use App\Domain\Shops\Orders;
+use App\Domain\Shops\Webhooks\EnqueueShopWebhook;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -592,6 +593,7 @@ class SubmitCart
                     $this->orders->event($order, null, $user);
                     $this->orders->notify($order, 'submitted');
                     ($this->alerts ?? app(PanelAlerts::class))->orderSubmitted($order->shop_id, $order->id);
+                    app(EnqueueShopWebhook::class)->forOrderCreated($order);
                 }
 
                 $created[] = $order;

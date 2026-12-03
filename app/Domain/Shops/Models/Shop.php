@@ -5,7 +5,10 @@ namespace App\Domain\Shops\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * @property int $id
@@ -44,6 +47,9 @@ use Illuminate\Support\Carbon;
 ])]
 class Shop extends Model
 {
+    /** @use HasApiTokens<PersonalAccessToken> */
+    use HasApiTokens;
+
     protected $attributes = [
         'allows_at_pickup' => true,
     ];
@@ -150,5 +156,17 @@ class Shop extends Model
     public function cashflowEntries(): HasMany
     {
         return $this->hasMany(CashflowEntry::class)->latest('occurred_on')->latest('id');
+    }
+
+    /** @return HasOne<ShopWebhookEndpoint, $this> */
+    public function webhookEndpoint(): HasOne
+    {
+        return $this->hasOne(ShopWebhookEndpoint::class);
+    }
+
+    /** @return HasMany<ShopWebhookDelivery, $this> */
+    public function webhookDeliveries(): HasMany
+    {
+        return $this->hasMany(ShopWebhookDelivery::class)->latest('id');
     }
 }

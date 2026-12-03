@@ -6,6 +6,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Backoffice\FefoAllocator;
 use App\Domain\Shops\Data\FefoBatch;
+use App\Domain\Shops\Data\ShopApiActor;
 use App\Domain\Shops\Models\Member;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
@@ -18,6 +19,7 @@ use App\Domain\Shops\Models\StockBatch;
 use App\Domain\Shops\Models\StockItem;
 use App\Domain\Shops\Models\StockMovement;
 use App\Domain\Shops\Notifications\OrderNotice;
+use App\Domain\Shops\Webhooks\EnqueueShopWebhook;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +33,10 @@ use Illuminate\Validation\ValidationException;
  */
 class Orders
 {
-    public function __construct(private Settings $settings) {}
+    public function __construct(
+        private Settings $settings,
+        private ?EnqueueShopWebhook $webhooks = null,
+    ) {}
 
     /** Blokuje nagłówek zamówienia (wywołać w transakcji). */
     public function lock(Order $order): Order
@@ -40,7 +45,7 @@ class Orders
     }
 
     /** Zmienia stan, zapisuje historię (kto, kiedy, dlaczego); stan końcowy ustala termin pseudonimizacji. */
-    public function move(Order $order, OrderState $to, ?User $actor, ?string $reason = null): void
+    public function move(Order $order, OrderState $to, ?User $actor, ?string $reason = null, ?ShopApiActor $apiActor = null): void
     {
         $from = $order->state;
         $order->state = $to;
@@ -57,7 +62,34 @@ class Orders
         }
         $order->save();
 
-        $this->event($order, $from, $actor, $reason);
+        $eventReason = $reason;
+        if ($apiActor !== null) {
+            $suffix = "[{$apiActor->auditLabel()}]";
+            $eventReason = $eventReason !== null && $eventReason !== '' ? "{$eventReason} {$suffix}" : $suffix;
+
+            activity()
+                ->performedOn($order)
+                ->withProperties([
+                    'shop_id' => $order->shop_id,
+                    'token_id' => $apiActor->tokenId,
+                    'token_name' => $apiActor->tokenName,
+                    'from_state' => $from->value,
+                    'to_state' => $to->value,
+                    'order_version' => $order->version,
+                ])
+                ->log('Zmiana stanu zamówienia przez API sklepu.');
+        }
+
+        $this->event($order, $from, $actor, $eventReason);
+
+        $skipUnpaidInStockWebhook = $order->isInStock()
+            && $from === OrderState::Confirmed
+            && $to === OrderState::Closed
+            && $order->paid_grosze === 0;
+
+        if (! $skipUnpaidInStockWebhook) {
+            ($this->webhooks ?? app(EnqueueShopWebhook::class))->forOrderStateChanged($order, $from);
+        }
     }
 
     public function event(Order $order, ?OrderState $from, ?User $actor, ?string $reason = null): void
@@ -76,7 +108,7 @@ class Orders
      * @param  Collection<int, OrderItem>  $items
      * @param  array<int, int>  $quantities
      */
-    public function reserve(Order $order, User $actor, Collection $items, array $quantities): void
+    public function reserve(Order $order, ?User $actor, Collection $items, array $quantities, ?ShopApiActor $apiActor = null): void
     {
         $offerIds = $items->pluck('offer_id')->unique()->sort()->values()->all();
         $stockItemIds = Offer::whereIn('id', $offerIds)
@@ -146,7 +178,9 @@ class Orders
                 'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'stock_item_id' => $stockItem?->id,
                 'kind' => 'reserve', 'delta_free' => -$qty, 'delta_reserved' => $qty, 'delta_quarantine' => 0,
                 'free_after' => $offer->free_qty, 'reserved_after' => $offer->reserved_qty, 'quarantine_after' => $stockItem?->quarantine_qty,
-                'actor_id' => $actor->id, 'reason' => "Zamówienie #{$order->id}", 'occurred_at' => $now,
+                'actor_id' => $actor?->id,
+                'reason' => "Zamówienie #{$order->id}".($apiActor !== null ? " ({$apiActor->auditLabel()})" : ''),
+                'occurred_at' => $now,
             ]);
             Reservation::create(['order_item_id' => $item->id, 'shop_id' => $offer->shop_id, 'offer_id' => $offer->id, 'qty' => $qty, 'state' => 'held', 'held_at' => $now]);
         }

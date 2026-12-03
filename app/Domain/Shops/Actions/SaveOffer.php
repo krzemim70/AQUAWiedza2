@@ -40,17 +40,29 @@ class SaveOffer
 
         $bounds = $this->settings->get(SettingKey::ShopOfferBounds);
         $minPrice = (int) $this->settings->get(SettingKey::ShopMinPrice);
+        $normalizedSku = $data->externalSku !== null ? trim($data->externalSku) : null;
+        if ($normalizedSku === '') {
+            $normalizedSku = null;
+        }
         Validator::make([
-            'price' => $data->priceGrosze, 'variant' => $data->variant, 'valid_from' => $data->validFrom, 'valid_to' => $data->validTo, 'qty' => $data->freeQty,
+            'price' => $data->priceGrosze,
+            'variant' => $data->variant,
+            'valid_from' => $data->validFrom,
+            'valid_to' => $data->validTo,
+            'qty' => $data->freeQty,
+            'external_sku' => $normalizedSku,
         ], [
             'price' => ['required', 'integer', 'min:'.max($minPrice, 1), 'max:'.$bounds['max_price_grosze']],
             'variant' => ['nullable', 'string', 'max:120'],
             'valid_from' => ['required', 'date'],
             'valid_to' => ['required', 'date', 'after:valid_from'],
             'qty' => ['integer', 'min:0', 'max:'.$bounds['max_qty']],
-        ], [], ['price' => 'cena', 'valid_to' => 'ważna do', 'valid_from' => 'ważna od', 'qty' => 'dostępna ilość'])->validate();
+            'external_sku' => ['nullable', 'string', 'max:64', 'regex:/^[\x21-\x7E]+$/'],
+        ], [
+            'external_sku.regex' => 'Identyfikator external_sku może zawierać wyłącznie drukowalne znaki ASCII bez spacji.',
+        ], ['price' => 'cena', 'valid_to' => 'ważna do', 'valid_from' => 'ważna od', 'qty' => 'dostępna ilość', 'external_sku' => 'external_sku'])->validate();
 
-        return DB::transaction(function () use ($actor, $shop, $data, $offer) {
+        return DB::transaction(function () use ($actor, $shop, $data, $offer, $normalizedSku) {
             Shop::lockForUpdate()->findOrFail($shop->id);
             $variantKey = Str::lower(Str::squish($data->variant));
 
@@ -89,11 +101,23 @@ class SaveOffer
             }
 
             $new = ! $offer->exists;
+            $shouldSetSku = $new ? ($normalizedSku !== null) : $data->updateExternalSku;
+            if ($shouldSetSku && $normalizedSku !== null) {
+                $skuTaken = Offer::where('shop_id', $shop->id)
+                    ->where('location_id', $offer->location_id)
+                    ->where('external_sku', $normalizedSku)
+                    ->where('id', '!=', $offer->id ?? 0)
+                    ->exists();
+                if ($skuTaken) {
+                    throw ValidationException::withMessages(['external_sku' => 'Ten identyfikator external_sku jest już przypisany do innej oferty w tej placówce.']);
+                }
+            }
+
             $priceChanged = ! $new && $offer->price_grosze !== $data->priceGrosze;
             $offer->forceFill([
                 'variant' => trim($data->variant), 'variant_key' => $variantKey, 'price_grosze' => $data->priceGrosze,
                 'valid_from' => $data->validFrom, 'valid_to' => $data->validTo,
-            ] + ($new ? ['free_qty' => $data->freeQty] : []))->save();
+            ] + ($new ? ['free_qty' => $data->freeQty] : []) + ($shouldSetSku ? ['external_sku' => $normalizedSku] : []))->save();
 
             if ($priceChanged && $offer->state === OfferState::Published) {
                 $this->history->changeRegular($offer);

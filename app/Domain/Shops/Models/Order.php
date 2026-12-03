@@ -9,11 +9,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * Zamówienie w jednym sklepie (jedna placówka odbioru). EAN-13 dostaje po potwierdzeniu lub odrzuceniu.
  *
  * @property int $id
+ * @property string $public_id
  * @property int $checkout_id
  * @property int $shop_id
  * @property int $location_id
@@ -78,6 +80,16 @@ class Order extends Model
         'pickup_code_attempts' => 0,
         'cancelled_by_shop' => false,
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(static function (self $order): void {
+            $rawPublicId = $order->getAttribute('public_id');
+            if (! is_string($rawPublicId) || $rawPublicId === '') {
+                $order->public_id = 'ord_'.Str::ulid()->toBase32();
+            }
+        });
+    }
 
     protected function casts(): array
     {

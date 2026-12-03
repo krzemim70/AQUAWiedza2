@@ -12,6 +12,7 @@ use App\Domain\Shops\Models\MemberRole;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Notifications\InStockSuspendedNotice;
+use App\Domain\Shops\Webhooks\EnqueueShopWebhook;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -95,6 +96,8 @@ class EvaluateShopInStockStanding
                     Notification::send($owners, $notice);
                 }
             });
+
+            app(EnqueueShopWebhook::class)->forInStockStatusChanged($shop, true, $reason);
 
             return $this->compute($shop->refresh(), $now);
         }

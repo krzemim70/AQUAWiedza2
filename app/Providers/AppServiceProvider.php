@@ -27,6 +27,8 @@ use App\Domain\Shops\DatabaseMerchantVerification;
 use App\Domain\Shops\Gateways\FakePaymentGateway;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\Webhooks\SystemWebhookDnsResolver;
+use App\Domain\Shops\Webhooks\WebhookDnsResolver;
 use App\Filament\Notifications\FilamentPanelAlerts;
 use App\Models\User;
 use App\View\TankResultCards;
@@ -46,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(LowStockNotifier::class, NullLowStockNotifier::class);
         $this->app->bind(PanelAlerts::class, FilamentPanelAlerts::class);
         $this->app->bind(MerchantVerification::class, DatabaseMerchantVerification::class);
+        $this->app->bind(WebhookDnsResolver::class, SystemWebhookDnsResolver::class);
         $this->app->singleton(FakePaymentGateway::class);
         $this->app->bind(PaymentGateway::class, function ($app): PaymentGateway {
             return match ((string) config('payments.driver', 'fake')) {

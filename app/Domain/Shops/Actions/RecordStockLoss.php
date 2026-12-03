@@ -330,7 +330,7 @@ class RecordStockLoss
      * @param  list<StockBatch>  $lockedBatches
      */
     public function recordReservedLossLocked(
-        User $actor,
+        ?User $actor,
         Shop $shop,
         Order $order,
         StockItem $item,
@@ -422,7 +422,7 @@ class RecordStockLoss
             'unit_cost_net_grosze' => $valuation['unit_cost_net_grosze'],
             'total_cost_net_grosze' => $valuation['total_cost_net_grosze'],
             'batch_allocations' => $valuation['allocations'],
-            'recorded_by' => $actor->id,
+            'recorded_by' => $actor?->id,
             'occurred_at' => $occurredAt,
             'idempotency_key' => $idempotencyKey,
         ]);
@@ -438,7 +438,7 @@ class RecordStockLoss
             'free_after' => $item->sellable_qty,
             'reserved_after' => $item->reserved_qty,
             'quarantine_after' => $item->quarantine_qty,
-            'actor_id' => $actor->id,
+            'actor_id' => $actor?->id,
             'reason' => "Strata RW #{$loss->id} (Zamówienie #{$order->id}): {$data->reason->label()}",
             'idempotency_key' => null,
             'occurred_at' => $occurredAt,

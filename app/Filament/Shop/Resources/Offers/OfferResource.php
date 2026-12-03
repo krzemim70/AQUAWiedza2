@@ -169,6 +169,11 @@ class OfferResource extends Resource
                     ->label('ID')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('external_sku')
+                    ->label('SKU zewnętrzne')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('variant')
                     ->label('Wariant')
                     ->placeholder('—')
@@ -213,6 +218,7 @@ class OfferResource extends Resource
                         ->icon(Heroicon::OutlinedPencilSquare)
                         ->fillForm(fn (Offer $r): array => [
                             'variant' => $r->variant,
+                            'external_sku' => $r->external_sku,
                             'price' => $r->price_grosze / 100,
                             'valid_from' => $r->valid_from,
                             'valid_to' => $r->valid_to,
@@ -435,6 +441,7 @@ class OfferResource extends Resource
     {
         return [
             TextInput::make('variant')->label('Wariant')->maxLength(120)->helperText('Np. rozmiar lub opakowanie. Może być puste.'),
+            TextInput::make('external_sku')->label('SKU zewnętrzne (API)')->maxLength(64)->helperText('Opcjonalny symbol towaru z programu sklepu do synchronizacji przez API.'),
             TextInput::make('price')->label('Cena (zł)')->numeric()->minValue(0.01)->step(0.01)->required(),
             DateTimePicker::make('valid_from')->label('Ważna od')->required()->default(now())->timezone((string) config('app.display_timezone')),
             DateTimePicker::make('valid_to')->label('Ważna do')->required()->after('valid_from')->timezone((string) config('app.display_timezone')),
@@ -455,6 +462,8 @@ class OfferResource extends Resource
             Carbon::parse($data['valid_from']),
             Carbon::parse($data['valid_to']),
             (int) ($data['free_qty'] ?? 0),
+            externalSku: array_key_exists('external_sku', $data) && $data['external_sku'] !== null ? (string) $data['external_sku'] : null,
+            updateExternalSku: array_key_exists('external_sku', $data),
         );
     }
 

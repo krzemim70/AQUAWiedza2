@@ -154,6 +154,12 @@ class ShopResource extends Resource
                         true: fn (Builder $query): Builder => $query->whereNotNull('in_stock_suspended_at'),
                         false: fn (Builder $query): Builder => $query->whereNull('in_stock_suspended_at'),
                     ),
+                TernaryFilter::make('webhook_disabled')
+                    ->label('Wyłącznik awaryjny webhooka')
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query->whereHas('webhookEndpoint', fn (Builder $q): Builder => $q->where('active', false)->whereNotNull('disabled_at')),
+                        false: fn (Builder $query): Builder => $query->whereDoesntHave('webhookEndpoint', fn (Builder $q): Builder => $q->where('active', false)->whereNotNull('disabled_at')),
+                    ),
             ])
             ->recordActions([
                 ViewAction::make()->label('Szczegóły')->authorize('manage-users'),
@@ -283,6 +289,45 @@ class ShopResource extends Resource
                             TextEntry::make('cost')->label('Wartość netto'),
                         ])
                         ->columns(['default' => 1, 'sm' => 2, 'lg' => 5]),
+                ]),
+            Section::make('Integracja API i webhooki')
+                ->columnSpanFull()
+                ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
+                ->schema([
+                    TextEntry::make('api_active_tokens')->label('Aktywne tokeny API')
+                        ->state(fn (Shop $r): int => $r->tokens()
+                            ->where(static function ($q): void {
+                                $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                            })
+                            ->count()),
+                    TextEntry::make('webhook_status')->label('Status webhooka')->badge()
+                        ->state(function (Shop $r): string {
+                            $endpoint = $r->webhookEndpoint;
+                            if ($endpoint === null) {
+                                return 'Brak konfiguracji';
+                            }
+
+                            return $endpoint->active ? 'Aktywny' : 'Wyłączony';
+                        })
+                        ->color(function (Shop $r): string {
+                            $endpoint = $r->webhookEndpoint;
+                            if ($endpoint === null) {
+                                return 'gray';
+                            }
+
+                            return $endpoint->active ? 'success' : 'danger';
+                        }),
+                    TextEntry::make('webhook_url')->label('Adres webhooka')
+                        ->state(fn (Shop $r): string => $r->webhookEndpoint !== null ? $r->webhookEndpoint->url : '—'),
+                    TextEntry::make('webhook_failures')->label('Kolejne błędy dostarczenia')
+                        ->state(fn (Shop $r): string => $r->webhookEndpoint !== null ? (string) $r->webhookEndpoint->consecutive_failures : '—'),
+                    TextEntry::make('webhook_disabled_at')->label('Wyłączono awaryjnie')
+                        ->state(fn (Shop $r): ?string => $r->webhookEndpoint?->disabled_at?->copy()->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i'))
+                        ->placeholder('—'),
+                    TextEntry::make('webhook_disabled_reason')->label('Powód wyłączenia webhooka')
+                        ->columnSpan(['default' => 1, 'sm' => 1, 'lg' => 3])
+                        ->state(fn (Shop $r): ?string => $r->webhookEndpoint?->disabled_reason)
+                        ->placeholder('—'),
                 ]),
         ]);
     }
