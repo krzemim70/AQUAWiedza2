@@ -2,6 +2,7 @@
 
 namespace App\Domain\Shops\Actions;
 
+use App\Domain\Shops\CashflowRecorder;
 use App\Domain\Shops\Contracts\PaymentGateway;
 use App\Domain\Shops\Data\Payments\PaymentGatewayException;
 use App\Domain\Shops\Data\Payments\RefundSplitCommand;
@@ -17,7 +18,10 @@ use Illuminate\Support\Facades\Log;
  */
 class ProcessPaymentRefund
 {
-    public function __construct(private PaymentGateway $gateway) {}
+    public function __construct(
+        private PaymentGateway $gateway,
+        private ?CashflowRecorder $cashflow = null,
+    ) {}
 
     public function handle(PaymentRefund $refund): PaymentRefund
     {
@@ -116,6 +120,8 @@ class ProcessPaymentRefund
                         $lockedOrder->refunded_commission_grosze + $lockedRefund->commission_refund_grosze,
                     ),
                 ])->save();
+
+                ($this->cashflow ?? app(CashflowRecorder::class))->recordPaymentRefund($lockedOrder, $lockedRefund);
             }
 
             return $lockedRefund;

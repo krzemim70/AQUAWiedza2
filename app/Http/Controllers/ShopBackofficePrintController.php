@@ -6,16 +6,20 @@ use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\Actions\BuildCashflowReport;
+use App\Domain\Shops\Backoffice\CashflowCsvExporter;
 use App\Domain\Shops\Backoffice\DeliveryCsv;
 use App\Domain\Shops\Backoffice\EanBarcodeSvg;
 use App\Domain\Shops\Data\LossProtocol;
 use App\Domain\Shops\EanNumber;
+use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\StockItem;
 use App\Domain\Shops\Models\StockLoss;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 /** Wydruki HTML/PDF oraz eksporty CSV zaplecza magazynowego sklepu (etykiety EAN, protokół strat RW, wzór PZ). */
@@ -219,6 +223,73 @@ class ShopBackofficePrintController
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="kartoteka-magazynowa-'.$shop->id.'.csv"',
         ]);
+    }
+
+    public function cashflowCsv(Request $request, Shop $shop): Response
+    {
+        $actor = $this->authorizeRead($request, $shop);
+        [$from, $to, $locationId] = $this->resolveCashflowPeriod($request, $shop);
+
+        $builder = app(BuildCashflowReport::class);
+        $report = $builder->handle($actor, $shop, $from, $to, $locationId);
+        $entries = $builder->entriesForPeriod($shop->id, $report->fromDate, $report->toDate, $locationId);
+        $csv = CashflowCsvExporter::export($shop, $report, $entries);
+
+        return response("\xEF\xBB\xBF".$csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="przeplywy-'.$shop->id.'-'.$report->fromDate.'-'.$report->toDate.'.csv"',
+        ]);
+    }
+
+    public function cashflowPrint(Request $request, Shop $shop): View
+    {
+        $actor = $this->authorizeRead($request, $shop);
+        [$from, $to, $locationId] = $this->resolveCashflowPeriod($request, $shop);
+
+        $builder = app(BuildCashflowReport::class);
+        $report = $builder->handle($actor, $shop, $from, $to, $locationId);
+        $entries = $builder->entriesForPeriod($shop->id, $report->fromDate, $report->toDate, $locationId);
+        $location = $locationId !== null ? Location::where('shop_id', $shop->id)->find($locationId) : null;
+
+        return view('shops.cashflow-report-print', [
+            'shop' => $shop,
+            'location' => $location,
+            'report' => $report,
+            'entries' => $entries,
+        ]);
+    }
+
+    /**
+     * @return array{0: Carbon, 1: Carbon, 2: int|null}
+     */
+    private function resolveCashflowPeriod(Request $request, Shop $shop): array
+    {
+        $tz = (string) config('app.display_timezone', 'Europe/Warsaw');
+        $nowLocal = now()->setTimezone($tz);
+
+        $rawFrom = trim((string) $request->query('from', ''));
+        $rawTo = trim((string) $request->query('to', ''));
+
+        $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawFrom) === 1
+            ? Carbon::parse($rawFrom, $tz)->startOfDay()
+            : $nowLocal->copy()->startOfMonth();
+        $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawTo) === 1
+            ? Carbon::parse($rawTo, $tz)->startOfDay()
+            : $nowLocal->copy()->endOfMonth()->startOfDay();
+
+        $rawLocation = $request->query('location_id');
+        $locationId = null;
+        if (is_numeric($rawLocation) && (int) $rawLocation > 0) {
+            $candidate = (int) $rawLocation;
+            abort_unless(
+                Location::where('shop_id', $shop->id)->whereKey($candidate)->exists(),
+                404,
+                'Wskazana placówka nie należy do tego sklepu.',
+            );
+            $locationId = $candidate;
+        }
+
+        return [$from, $to, $locationId];
     }
 
     private function authorizeRead(Request $request, Shop $shop): User

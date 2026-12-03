@@ -5,6 +5,7 @@ namespace App\Domain\Shops\Actions;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\CashflowRecorder;
 use App\Domain\Shops\Models\Delivery;
 use App\Domain\Shops\Models\Shop;
 use App\Models\User;
@@ -20,6 +21,7 @@ class MarkDeliveryPaid
     public function __construct(
         private Access $access,
         private ResolveAccess $resolveAccess,
+        private ?CashflowRecorder $cashflow = null,
     ) {}
 
     public function handle(User $actor, Delivery $delivery): Delivery
@@ -39,6 +41,8 @@ class MarkDeliveryPaid
             }
 
             $locked->forceFill(['paid_at' => now()])->save();
+
+            ($this->cashflow ?? app(CashflowRecorder::class))->markDeliveryPaid($locked, $actor->id);
 
             activity()
                 ->causedBy($actor)

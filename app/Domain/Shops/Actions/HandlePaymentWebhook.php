@@ -3,6 +3,7 @@
 namespace App\Domain\Shops\Actions;
 
 use App\Domain\Notifications\Contracts\PanelAlerts;
+use App\Domain\Shops\CashflowRecorder;
 use App\Domain\Shops\Contracts\PaymentGateway;
 use App\Domain\Shops\Data\Payments\ParsedWebhookEvent;
 use App\Domain\Shops\Data\Payments\PaymentWebhookSignatureException;
@@ -30,6 +31,7 @@ class HandlePaymentWebhook
         private PaymentGateway $gateway,
         private Orders $orders,
         private ?PanelAlerts $alerts = null,
+        private ?CashflowRecorder $cashflow = null,
     ) {}
 
     /**
@@ -165,6 +167,8 @@ class HandlePaymentWebhook
                     'paid_at' => $paidAt,
                 ])->save();
 
+                ($this->cashflow ?? app(CashflowRecorder::class))->recordOrderPaid($order);
+
                 $refundKey = "late-payment-{$intent->id}-{$order->id}";
                 $refund = PaymentRefund::where('idempotency_key', $refundKey)->first();
                 if ($refund === null) {
@@ -203,6 +207,7 @@ class HandlePaymentWebhook
             ]);
 
             $this->orders->move($order, OrderState::Paid, null, 'Potwierdzono płatność online');
+            ($this->cashflow ?? app(CashflowRecorder::class))->recordOrderPaid($order);
             $this->orders->notify($order, 'paid');
             if ($order->isInStock()) {
                 $this->orders->notify($order, 'paid_in_stock');
@@ -254,6 +259,8 @@ class HandlePaymentWebhook
                         $lockedOrder->refunded_commission_grosze + $lockedRefund->commission_refund_grosze,
                     ),
                 ])->save();
+
+                ($this->cashflow ?? app(CashflowRecorder::class))->recordPaymentRefund($lockedOrder, $lockedRefund);
             } elseif ($parsed->status === PaymentRefund::STATUS_FAILED) {
                 $lockedRefund->forceFill([
                     'status' => PaymentRefund::STATUS_FAILED,

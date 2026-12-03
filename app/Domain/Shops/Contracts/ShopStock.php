@@ -5,6 +5,9 @@ namespace App\Domain\Shops\Contracts;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\Actions\BuildCashflowReport;
+use App\Domain\Shops\Data\CashflowEntrySummary;
+use App\Domain\Shops\Data\CashflowPeriodReport;
 use App\Domain\Shops\Data\CounterSaleItemSummary;
 use App\Domain\Shops\Data\CounterSaleSummary;
 use App\Domain\Shops\Data\DeliverySummary;
@@ -14,6 +17,7 @@ use App\Domain\Shops\Data\StockItemSummary;
 use App\Domain\Shops\Data\StockLossSummary;
 use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\InStockEligibility;
+use App\Domain\Shops\Models\CashflowEntry;
 use App\Domain\Shops\Models\CounterSale;
 use App\Domain\Shops\Models\CounterSaleItem;
 use App\Domain\Shops\Models\Delivery;
@@ -315,6 +319,77 @@ class ShopStock
             ->first();
 
         return $sale === null ? null : $this->toCounterSaleSummary($sale);
+    }
+
+    /**
+     * Wpisy operacyjnego rejestru przychodów i rozchodów sklepu w zadanym zakresie dat.
+     *
+     * @return list<CashflowEntrySummary>
+     */
+    public function cashflowEntriesForShop(
+        User $actor,
+        int $shopId,
+        string $fromDate,
+        string $toDate,
+        ?int $locationId = null,
+        int $limit = 500,
+    ): array {
+        $this->authorizeRead($actor, $shopId);
+
+        $query = CashflowEntry::query()
+            ->where('shop_id', $shopId)
+            ->whereDate('occurred_on', '>=', $fromDate)
+            ->whereDate('occurred_on', '<=', $toDate);
+
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+
+        return $query
+            ->orderByDesc('occurred_on')
+            ->orderByDesc('id')
+            ->limit(max(1, min($limit, 2000)))
+            ->get()
+            ->map(static fn (CashflowEntry $entry): CashflowEntrySummary => new CashflowEntrySummary(
+                id: $entry->id,
+                shopId: $entry->shop_id,
+                locationId: $entry->location_id,
+                direction: $entry->direction,
+                category: $entry->category,
+                amountGrossGrosze: $entry->amount_gross_grosze,
+                amountNetGrosze: $entry->amount_net_grosze,
+                vatRate: $entry->vat_rate,
+                vatSummary: $entry->vat_summary,
+                occurredOn: $entry->occurred_on->toDateString(),
+                dueOn: $entry->due_on?->toDateString(),
+                paidAt: $entry->paid_at !== null ? CarbonImmutable::instance($entry->paid_at) : null,
+                sourceType: $entry->source_type,
+                sourceId: $entry->source_id,
+                description: $entry->description,
+            ))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Zbiorcze zestawienie operacyjne przychodów, rozchodów, VAT oraz szacunkowej marży sklepu za okres.
+     */
+    public function cashflowReportForShop(
+        User $actor,
+        int $shopId,
+        string $fromDate,
+        string $toDate,
+        ?int $locationId = null,
+    ): CashflowPeriodReport {
+        $shop = Shop::findOrFail($shopId);
+
+        return app(BuildCashflowReport::class)->handle(
+            actor: $actor,
+            shop: $shop,
+            fromDate: CarbonImmutable::parse($fromDate),
+            toDate: CarbonImmutable::parse($toDate),
+            locationId: $locationId,
+        );
     }
 
     private function toCounterSaleSummary(CounterSale $sale): CounterSaleSummary

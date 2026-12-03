@@ -8,6 +8,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Backoffice\FefoAllocator;
+use App\Domain\Shops\CashflowRecorder;
 use App\Domain\Shops\Data\FefoBatch;
 use App\Domain\Shops\Data\RecordStockLossData;
 use App\Domain\Shops\Models\Offer;
@@ -41,6 +42,7 @@ class RecordStockLoss
         private Access $access,
         private ResolveAccess $resolveAccess,
         private Settings $settings,
+        private ?CashflowRecorder $cashflow = null,
     ) {}
 
     /**
@@ -199,6 +201,8 @@ class RecordStockLoss
                 'idempotency_key' => null,
                 'occurred_at' => $occurredAt,
             ]);
+
+            ($this->cashflow ?? app(CashflowRecorder::class))->recordStockLoss($loss);
 
             return $loss->refresh();
         });
@@ -439,6 +443,8 @@ class RecordStockLoss
             'idempotency_key' => null,
             'occurred_at' => $occurredAt,
         ]);
+
+        ($this->cashflow ?? app(CashflowRecorder::class))->recordStockLoss($loss);
 
         return $loss->refresh();
     }

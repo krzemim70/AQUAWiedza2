@@ -5,6 +5,7 @@ namespace App\Domain\Shops\Actions;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\CashflowRecorder;
 use App\Domain\Shops\Data\VoidCounterSaleData;
 use App\Domain\Shops\Models\CounterSale;
 use App\Domain\Shops\Models\Offer;
@@ -32,6 +33,7 @@ class VoidCounterSale
         private Access $access,
         private ResolveAccess $resolveAccess,
         private NotifyRecordWatchers $notifyWatchers,
+        private ?CashflowRecorder $cashflow = null,
     ) {}
 
     public function handle(User $actor, CounterSale $sale, VoidCounterSaleData $data): CounterSale
@@ -207,6 +209,8 @@ class VoidCounterSale
                 'void_reason' => $reason,
                 'void_idempotency_key' => $idempotencyKey,
             ])->save();
+
+            ($this->cashflow ?? app(CashflowRecorder::class))->recordCounterSaleVoid($lockedSale, $actor->id);
 
             activity()
                 ->causedBy($actor)

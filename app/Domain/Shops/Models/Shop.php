@@ -145,4 +145,10 @@ class Shop extends Model
     {
         return $this->hasMany(CounterSale::class)->latest('sold_at');
     }
+
+    /** @return HasMany<CashflowEntry, $this> */
+    public function cashflowEntries(): HasMany
+    {
+        return $this->hasMany(CashflowEntry::class)->latest('occurred_on')->latest('id');
+    }
 }

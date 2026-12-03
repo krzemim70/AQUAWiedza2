@@ -15,4 +15,8 @@ Route::prefix('/panel-sklepu/{shop}/wydruki-magazynu')
             ->name('shop.backoffice.delivery-csv-template');
         Route::get('/stany-csv', [ShopBackofficePrintController::class, 'stockCsv'])
             ->name('shop.backoffice.stock-csv');
+        Route::get('/przeplywy-csv', [ShopBackofficePrintController::class, 'cashflowCsv'])
+            ->name('shop.backoffice.cashflow-csv');
+        Route::get('/przeplywy-raport', [ShopBackofficePrintController::class, 'cashflowPrint'])
+            ->name('shop.backoffice.cashflow-print');
     });

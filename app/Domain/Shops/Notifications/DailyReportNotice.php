@@ -31,9 +31,28 @@ class DailyReportNotice extends Notification implements ShouldQueueAfterCommit
             $mail->line("{$state->label()}: {$data['orders'][$state->value]}");
         }
 
-        return $mail
+        $mail
             ->line("Sztuki zarezerwowane: {$data['pieces']['reserved']}, zwolnione: {$data['pieces']['released']}, wydane: {$data['pieces']['issued']}")
-            ->line('Potwierdzone wpływy: '.number_format($data['payments_grosze'] / 100, 2, ',', ' ').' zł')
+            ->line('Potwierdzone wpływy: '.number_format($data['payments_grosze'] / 100, 2, ',', ' ').' zł');
+
+        if (isset($data['counter_sales'])) {
+            $counterGross = (int) ($data['counter_sales']['gross_grosze'] ?? 0);
+            $counterCount = (int) ($data['counter_sales']['count'] ?? 0);
+            $mail->line("Sprzedaż z lady: {$counterCount} dok. (".number_format($counterGross / 100, 2, ',', ' ').' zł brutto)');
+        }
+
+        if (isset($data['stock_losses'])) {
+            $lossQty = (int) ($data['stock_losses']['qty'] ?? 0);
+            $lossCost = (int) ($data['stock_losses']['cost_net_grosze'] ?? 0);
+            $mail->line("Straty magazynowe RW: {$lossQty} szt. (".number_format($lossCost / 100, 2, ',', ' ').' zł netto)');
+        }
+
+        if (isset($data['expiring_batches_count'])) {
+            $expiring = (int) $data['expiring_batches_count'];
+            $mail->line("Partie z krótką datą ważności (≤30 dni): {$expiring}");
+        }
+
+        return $mail
             ->action('Zobacz zamówienia sklepu', route('filament.shop.resources.zamowienia.index', ['tenant' => $this->shop->id]));
     }
 }
