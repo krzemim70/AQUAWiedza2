@@ -9,6 +9,7 @@ use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Backoffice\FefoAllocator;
 use App\Domain\Shops\Backoffice\VatCalculator;
+use App\Domain\Shops\CashflowRecorder;
 use App\Domain\Shops\Data\CounterSaleLineData;
 use App\Domain\Shops\Data\FefoBatch;
 use App\Domain\Shops\Data\RecordCounterSaleData;
@@ -40,6 +41,7 @@ class RecordCounterSale
         private Access $access,
         private ResolveAccess $resolveAccess,
         private Settings $settings,
+        private ?CashflowRecorder $cashflow = null,
     ) {}
 
     public function handle(User $actor, Shop $shop, RecordCounterSaleData $data): CounterSale
@@ -334,6 +336,8 @@ class RecordCounterSale
                     'occurred_at' => $soldAt,
                 ]);
             }
+
+            ($this->cashflow ?? app(CashflowRecorder::class))->recordCounterSale($sale, $actor->id);
 
             activity()
                 ->causedBy($actor)

@@ -4,11 +4,16 @@ namespace App\Domain\Shops\Actions;
 
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Models\CashflowDirection;
+use App\Domain\Shops\Models\CashflowEntry;
+use App\Domain\Shops\Models\CounterSale;
 use App\Domain\Shops\Models\DailyReport;
 use App\Domain\Shops\Models\Member;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\Models\StockBatch;
+use App\Domain\Shops\Models\StockLoss;
 use App\Domain\Shops\Notifications\DailyReportNotice;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -49,7 +54,7 @@ class BuildDailyReports
                 }
                 $report = DailyReport::create([
                     'shop_id' => $shop->id, 'business_date' => $day->toDateString(), 'period_from' => $from, 'period_to' => $to,
-                    'generated_at' => now(), 'data' => $this->aggregate($shop, $from, $to),
+                    'generated_at' => now(), 'data' => $this->aggregate($shop, $day, $from, $to),
                 ]);
                 DB::afterCommit(fn () => Notification::send(
                     User::whereIn('id', Member::where('shop_id', $shop->id)->pluck('user_id'))->get(), new DailyReportNotice($shop, $report),
@@ -63,7 +68,7 @@ class BuildDailyReports
     }
 
     /** @return array<string, mixed> */
-    private function aggregate(Shop $shop, CarbonInterface $from, CarbonInterface $to): array
+    private function aggregate(Shop $shop, CarbonInterface $day, CarbonInterface $from, CarbonInterface $to): array
     {
         $events = DB::table('shop_order_events')->where('shop_id', $shop->id)->where('occurred_at', '>=', $from)->where('occurred_at', '<', $to);
         $orders = [];
@@ -78,6 +83,37 @@ class BuildDailyReports
             ->where('shop_order_events.occurred_at', '>=', $from)->where('shop_order_events.occurred_at', '<', $to)
             ->selectRaw('shop_orders.rejection_code as code, count(*) as n')->groupBy('shop_orders.rejection_code')->pluck('n', 'code')->all();
 
+        $counterSalesQuery = CounterSale::query()
+            ->where('shop_id', $shop->id)
+            ->where('sold_at', '>=', $from)
+            ->where('sold_at', '<', $to);
+        $activeCounterSales = (clone $counterSalesQuery)->whereNull('voided_at');
+
+        $lossesQuery = StockLoss::query()
+            ->where('shop_id', $shop->id)
+            ->where('occurred_at', '>=', $from)
+            ->where('occurred_at', '<', $to);
+
+        $expiringCutoff = Carbon::instance($day)->addDays(30)->toDateString();
+        $expiringBatchesCount = StockBatch::query()
+            ->where('shop_id', $shop->id)
+            ->where('remaining_sellable_qty', '>', 0)
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<=', $expiringCutoff)
+            ->count();
+
+        $businessDate = $day->toDateString();
+        $cashflowIncome = (int) CashflowEntry::query()
+            ->where('shop_id', $shop->id)
+            ->whereDate('occurred_on', $businessDate)
+            ->where('direction', CashflowDirection::Income->value)
+            ->sum('amount_gross_grosze');
+        $cashflowExpense = (int) CashflowEntry::query()
+            ->where('shop_id', $shop->id)
+            ->whereDate('occurred_on', $businessDate)
+            ->where('direction', CashflowDirection::Expense->value)
+            ->sum('amount_gross_grosze');
+
         return [
             'orders' => $orders,
             'rejection_reasons' => $reasons,
@@ -88,6 +124,22 @@ class BuildDailyReports
             ],
             'payments_grosze' => (int) DB::table('shop_order_payments')->join('shop_orders', 'shop_orders.id', '=', 'shop_order_payments.order_id')
                 ->where('shop_orders.shop_id', $shop->id)->where('confirmed_at', '>=', $from)->where('confirmed_at', '<', $to)->sum('amount_grosze'),
+            'counter_sales' => [
+                'count' => (clone $activeCounterSales)->count(),
+                'voided_count' => (clone $counterSalesQuery)->whereNotNull('voided_at')->count(),
+                'gross_grosze' => (int) (clone $activeCounterSales)->sum('total_gross_grosze'),
+                'cost_net_grosze' => (int) (clone $activeCounterSales)->sum('cost_net_grosze'),
+            ],
+            'stock_losses' => [
+                'count' => (clone $lossesQuery)->count(),
+                'qty' => (int) (clone $lossesQuery)->sum('qty'),
+                'cost_net_grosze' => (int) (clone $lossesQuery)->sum('total_cost_net_grosze'),
+            ],
+            'expiring_batches_count' => $expiringBatchesCount,
+            'cashflow' => [
+                'income_gross_grosze' => $cashflowIncome,
+                'expense_gross_grosze' => $cashflowExpense,
+            ],
         ];
     }
 }

@@ -9,6 +9,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Backoffice\VatCalculator;
+use App\Domain\Shops\CashflowRecorder;
 use App\Domain\Shops\Data\DeliveryCsvImportData;
 use App\Domain\Shops\Data\DeliveryData;
 use App\Domain\Shops\Data\DeliveryLineData;
@@ -46,6 +47,7 @@ class ReceiveDelivery
         private PriceHistory $priceHistory,
         private NotifyRecordWatchers $notifyWatchers,
         private ?Campaigns $campaigns = null,
+        private ?CashflowRecorder $cashflow = null,
     ) {}
 
     public function handle(User $actor, Shop $shop, DeliveryData $data): Delivery
@@ -347,6 +349,8 @@ class ReceiveDelivery
                 'occurred_at' => $now,
             ]);
         }
+
+        ($this->cashflow ?? app(CashflowRecorder::class))->recordDelivery($delivery, $supplier, $actor->id);
 
         activity()
             ->causedBy($actor)

@@ -5,6 +5,7 @@ namespace App\Domain\Shops\Actions;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\CashflowRecorder;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
@@ -28,7 +29,12 @@ class AdvanceOrder
         'picked_up' => OrderState::Ready,
     ];
 
-    public function __construct(private Access $access, private Orders $orders, private Settings $settings) {}
+    public function __construct(
+        private Access $access,
+        private Orders $orders,
+        private Settings $settings,
+        private ?CashflowRecorder $cashflow = null,
+    ) {}
 
     public function handle(User $actor, Order $order, OrderState $to, ?string $pickupCode = null): Order
     {
@@ -91,6 +97,16 @@ class AdvanceOrder
                 $order->pickup_due_at = null;
             }
             $this->orders->move($order, $to, $actor);
+            $cashflow = $this->cashflow ?? app(CashflowRecorder::class);
+            if ($to === OrderState::Paid) {
+                $cashflow->recordOrderPaid($order, $actor->id);
+            } elseif ($to === OrderState::PickedUp) {
+                if ($order->payment_mode === PaymentMode::Online) {
+                    $cashflow->recordOrderPaid($order, $actor->id);
+                } else {
+                    $cashflow->recordPickupOrderPaid($order, $actor->id);
+                }
+            }
             $to === OrderState::Ready && $this->orders->notify($order, 'ready');
 
             return $order;
