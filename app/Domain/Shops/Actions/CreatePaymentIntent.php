@@ -14,6 +14,7 @@ use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentAllocation;
 use App\Domain\Shops\Models\PaymentIntent;
 use App\Domain\Shops\Models\PaymentMode;
+use App\Domain\Shops\OnlinePayments;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
@@ -46,6 +47,10 @@ class CreatePaymentIntent
         Validator::make(['key' => $idempotencyKey], [
             'key' => ['required', 'string', 'min:8', 'max:64'],
         ])->validate();
+
+        if (! OnlinePayments::isAvailable()) {
+            throw ValidationException::withMessages(['payment' => 'Płatności online są obecnie wyłączone.']);
+        }
 
         if ($orders === []) {
             throw ValidationException::withMessages(['orders' => 'Wskaż co najmniej jedno zamówienie do opłacenia online.']);

@@ -31,6 +31,7 @@ use App\Domain\Shops\Models\ShopTermsVersion;
 use App\Domain\Shops\Models\StockItem;
 use App\Domain\Shops\Models\StockMovement;
 use App\Domain\Shops\Models\StockSource;
+use App\Domain\Shops\OnlinePayments;
 use App\Domain\Shops\Orders;
 use App\Domain\Shops\Webhooks\EnqueueShopWebhook;
 use App\Models\User;
@@ -376,6 +377,8 @@ class SubmitCart
                 throw ValidationException::withMessages($deliveryErrors);
             }
 
+            $onlineAvailable = OnlinePayments::isAvailable();
+
             /** @var array<int, PaymentMode> $resolvedPaymentModes */
             $resolvedPaymentModes = [];
             foreach ($groups as $shopId => $group) {
@@ -383,6 +386,11 @@ class SubmitCart
                 $isDelivery = $resolvedFulfilmentMethods[$shopId] === FulfilmentMethod::Delivery;
 
                 if ($groupModes[$shopId] === FulfilmentMode::InStock) {
+                    if (! $onlineAvailable) {
+                        throw ValidationException::withMessages([
+                            'payment_modes' => "{$group[0]->shopName}: płatności online są obecnie wyłączone.",
+                        ]);
+                    }
                     if ($requestedMode !== null && $requestedMode !== PaymentMode::Online->value) {
                         throw ValidationException::withMessages([
                             'payment_modes' => "{$group[0]->shopName}: oferty „Na stanie” wymagają płatności online („Kup i zapłać”).",
@@ -390,6 +398,11 @@ class SubmitCart
                     }
                     $resolvedPaymentModes[$shopId] = PaymentMode::Online;
                 } elseif ($isDelivery) {
+                    if (! $onlineAvailable) {
+                        throw ValidationException::withMessages([
+                            'payment_modes' => "{$group[0]->shopName}: dowóz lokalny wymaga płatności online, które są obecnie wyłączone.",
+                        ]);
+                    }
                     if ($requestedMode !== null && $requestedMode !== PaymentMode::Online->value) {
                         throw ValidationException::withMessages([
                             'payment_modes' => "{$group[0]->shopName}: dowóz lokalny wymaga płatności online (bez płatności przy odbiorze).",
@@ -397,13 +410,23 @@ class SubmitCart
                     }
                     $resolvedPaymentModes[$shopId] = PaymentMode::Online;
                 } else {
-                    $modeValue = $requestedMode ?? $defaultToConfirmMode->value;
+                    $fallbackMode = $defaultToConfirmMode === PaymentMode::Online
+                        && ! $onlineAvailable
+                        && in_array(PaymentMode::AtPickup->value, $allowedToConfirmModes, true)
+                        ? PaymentMode::AtPickup->value
+                        : $defaultToConfirmMode->value;
+                    $modeValue = $requestedMode ?? $fallbackMode;
                     if (! in_array($modeValue, $allowedToConfirmModes, true)) {
                         throw ValidationException::withMessages([
                             'payment_modes' => "{$group[0]->shopName}: wybrany sposób płatności nie jest dostępny dla ofert „Do potwierdzenia”.",
                         ]);
                     }
                     $mode = PaymentMode::from($modeValue);
+                    if ($mode === PaymentMode::Online && ! $onlineAvailable) {
+                        throw ValidationException::withMessages([
+                            'payment_modes' => "{$group[0]->shopName}: płatności online są obecnie wyłączone. Wybierz płatność w sklepie przy odbiorze.",
+                        ]);
+                    }
                     $shopModel = $lockedShops->get($shopId);
                     if ($mode === PaymentMode::AtPickup && $shopModel !== null && ! $shopModel->allows_at_pickup) {
                         throw ValidationException::withMessages([

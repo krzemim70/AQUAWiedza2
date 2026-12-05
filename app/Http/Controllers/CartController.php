@@ -23,6 +23,7 @@ use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\OfferAvailability;
+use App\Domain\Shops\OnlinePayments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,6 +54,7 @@ class CartController
         $inStockPolicy = $settings->get(SettingKey::ShopInStockPolicy);
         $checkoutPaymentMinutes = (int) ($inStockPolicy['checkout_payment_minutes'] ?? 15);
 
+        $onlineAvailable = OnlinePayments::isAvailable();
         $verifiedMerchants = $merchants->verifiedByShopIds($shopIds);
         $allowsAtPickupByShop = $shopIds === []
             ? []
@@ -127,12 +129,12 @@ class CartController
                 $hasToConfirmGroups = true;
             }
 
-            $offersDelivery = $singleLocation && $location !== null && $location->offersDelivery();
+            $offersDelivery = $onlineAvailable && $singleLocation && $location !== null && $location->offersDelivery();
             if ($offersDelivery) {
                 $anyOffersDelivery = true;
             }
 
-            $canOnline = $isInStock || (in_array(PaymentMode::Online->value, $allowedToConfirmModes, true) && ($verifiedMerchants[$shopId] ?? false));
+            $canOnline = $onlineAvailable && ($isInStock || (in_array(PaymentMode::Online->value, $allowedToConfirmModes, true) && ($verifiedMerchants[$shopId] ?? false)));
             $canAtPickup = ! $isInStock
                 && in_array(PaymentMode::AtPickup->value, $allowedToConfirmModes, true)
                 && (bool) ($allowsAtPickupByShop[$shopId] ?? true);
@@ -360,7 +362,7 @@ class CartController
         ));
 
         if ($inStockOrders !== []) {
-            $provider = (string) config('payments.driver', 'fake');
+            $provider = OnlinePayments::driver();
             $intent = $createIntent->handle(
                 actor: $request->user(),
                 orders: $inStockOrders,

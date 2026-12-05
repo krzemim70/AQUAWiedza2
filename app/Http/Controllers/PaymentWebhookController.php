@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Shops\Actions\HandlePaymentWebhook;
 use App\Domain\Shops\Data\Payments\PaymentWebhookSignatureException;
 use App\Domain\Shops\Models\PaymentIntent;
+use App\Domain\Shops\OnlinePayments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -14,6 +15,10 @@ class PaymentWebhookController
 {
     public function handle(Request $request, HandlePaymentWebhook $webhook, string $provider): JsonResponse
     {
+        if (strtolower($provider) === 'fake' && ! OnlinePayments::fakeAllowed()) {
+            abort(404);
+        }
+
         /** @var array<string, string> $headers */
         $headers = [];
         foreach ($request->headers->all() as $name => $values) {
@@ -37,7 +42,7 @@ class PaymentWebhookController
 
     public function simulator(Request $request, string $providerTxId): Response
     {
-        abort_unless(app()->environment(['local', 'testing']), 404);
+        abort_unless(OnlinePayments::fakeAllowed(), 404);
 
         $intent = PaymentIntent::query()
             ->where('provider_tx_id', $providerTxId)

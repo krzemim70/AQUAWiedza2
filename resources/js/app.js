@@ -32,6 +32,37 @@ document.querySelectorAll('[data-copy-link]').forEach((button) => {
     });
 });
 
+document.querySelectorAll('[data-copy-text]').forEach((button) => {
+    button.addEventListener('click', async () => {
+        const text = button.dataset.copyText || '';
+        const statusId = button.dataset.copyStatus || '';
+        const status = statusId ? document.getElementById(statusId) : null;
+        const message = button.dataset.copyMessage || 'Skopiowano do schowka.';
+        if (!text || !navigator.clipboard) {
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(text);
+            if (status) {
+                status.textContent = message;
+            }
+        } catch {
+            // Brak dostępu do schowka.
+        }
+    });
+});
+
+document.querySelectorAll('form[data-confirm]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        const message = form.dataset.confirm || '';
+        if (message !== '' && !window.confirm(message)) {
+            event.preventDefault();
+        }
+    });
+});
+
+document.getElementById('advisor-step')?.focus({ preventScroll: true });
+
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
 }

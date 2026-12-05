@@ -15,6 +15,7 @@ use App\Domain\Shops\Data\Payments\RefundSplitCommand;
 use App\Domain\Shops\Models\MerchantAccount;
 use App\Domain\Shops\Models\PaymentIntent;
 use App\Domain\Shops\Models\PaymentRefund;
+use App\Domain\Shops\OnlinePayments;
 use Illuminate\Support\Carbon;
 use JsonException;
 
@@ -84,6 +85,10 @@ class FakePaymentGateway implements PaymentGateway
 
     public function createSplitPayment(CreateSplitPaymentCommand $command): CreatedPaymentResult
     {
+        if (! OnlinePayments::fakeAllowed()) {
+            throw new PaymentGatewayException('Sterownik testowy płatności jest zablokowany w tym środowisku.');
+        }
+
         if ($command->totalGrosze <= 0) {
             throw new PaymentGatewayException('Kwota płatności musi być większa od zera.');
         }
@@ -122,6 +127,10 @@ class FakePaymentGateway implements PaymentGateway
     /** @param array<string, string> $headers */
     public function verifyAndParseWebhook(string $rawBody, array $headers, ?string $sourceIp = null): ParsedWebhookEvent
     {
+        if (! OnlinePayments::fakeAllowed()) {
+            throw new PaymentWebhookSignatureException('Sterownik testowy płatności jest zablokowany w tym środowisku.');
+        }
+
         $signature = $this->extractHeader($headers, self::SIGNATURE_HEADER);
         if ($signature === null || ! hash_equals($this->signWebhook($rawBody), trim($signature))) {
             throw new PaymentWebhookSignatureException('Nieprawidłowy podpis webhooka płatności.');
@@ -167,6 +176,10 @@ class FakePaymentGateway implements PaymentGateway
 
     public function refund(RefundSplitCommand $command): RefundResult
     {
+        if (! OnlinePayments::fakeAllowed()) {
+            throw new PaymentGatewayException('Sterownik testowy płatności jest zablokowany w tym środowisku.');
+        }
+
         if ($command->amountGrosze <= 0) {
             throw new PaymentGatewayException('Kwota zwrotu musi być większa od zera.');
         }
@@ -194,6 +207,10 @@ class FakePaymentGateway implements PaymentGateway
 
     public function registerOrSyncMerchant(MerchantOnboardingData $data): MerchantStatusResult
     {
+        if (! OnlinePayments::fakeAllowed()) {
+            throw new PaymentGatewayException('Sterownik testowy płatności jest zablokowany w tym środowisku.');
+        }
+
         return new MerchantStatusResult(
             externalMerchantId: "fake_merchant_{$data->shopId}",
             externalPosId: "fake_pos_{$data->shopId}",

@@ -15,6 +15,7 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -25,8 +26,20 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend(SecurityHeaders::class);
-        $middleware->prepend(RedirectLegacyUrls::class);
+        // Adresy zaufanych proxy pochodzą z config/trustedproxy.php (TRUSTED_PROXIES); puste = brak zaufanych proxy.
+        $middleware->trustProxies(
+            at: null,
+            headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO
+                | Request::HEADER_X_FORWARDED_PREFIX
+                | Request::HEADER_X_FORWARDED_AWS_ELB,
+        );
+        $middleware->insertAfter(TrustProxies::class, [
+            SecurityHeaders::class,
+            RedirectLegacyUrls::class,
+        ]);
         $middleware->authenticateSessions();
         $middleware->web(append: RequireActiveSession::class);
         $middleware->alias([
@@ -38,7 +51,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'shop.api.payload' => LimitApiPayloadSize::class,
             'shop.api.idempotency' => RequireApiIdempotency::class,
         ]);
-        $middleware->validateCsrfTokens(except: ['webhooki/platnosci/*']);
+        $middleware->validateCsrfTokens(except: ['webhooki/platnosci/*', 'csp-raport']);
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->homePath() ?? '/');
     })
     ->withExceptions(function (Exceptions $exceptions): void {

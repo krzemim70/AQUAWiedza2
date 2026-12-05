@@ -40,12 +40,12 @@ Route::middleware(['auth', 'consents', 'access:guided_advisor'])->group(function
 Route::get('/moje-konto', [AccountController::class, 'show'])->middleware(['auth', 'consents'])->name('account');
 Route::post('/moje-konto/miasto', [AccountController::class, 'updateCity'])->middleware('auth')->name('account.city');
 Route::post('/moje-konto/nazwa', [AccountController::class, 'updateName'])->middleware('auth')->name('account.name');
-Route::post('/moje-konto/haslo', [AccountController::class, 'updatePassword'])->middleware('auth')->name('account.password');
+Route::post('/moje-konto/haslo', [AccountController::class, 'updatePassword'])->middleware(['auth', 'throttle:6,1,account-password:'])->name('account.password');
 Route::prefix('moje-konto/prywatnosc')->middleware(['auth', 'access:own_data'])->name('account.privacy')->group(function () {
     Route::get('/', [AccountPrivacyController::class, 'show']);
     Route::post('/newsletter', [AccountPrivacyController::class, 'withdrawNewsletter'])->name('.newsletter');
     Route::post('/eksport', [AccountPrivacyController::class, 'export'])->name('.export');
-    Route::delete('/konto', [AccountPrivacyController::class, 'destroy'])->middleware('access:delete_account')->name('.delete');
+    Route::delete('/konto', [AccountPrivacyController::class, 'destroy'])->middleware(['access:delete_account', 'throttle:5,1,account-delete:'])->name('.delete');
 });
 Route::post('/doradca/obsada', [TankAdvisorController::class, 'addToLivestock'])->middleware(['auth', 'consents', 'access:tank_ranking'])->name('advisor.livestock');
 Route::post('/doradca/dodaj-do-akwarium', AddToTankController::class)->middleware(['auth', 'consents', 'access:tank_ranking'])->name('advisor.add-to-tank');
@@ -59,7 +59,7 @@ Route::middleware(['auth', 'consents', 'access:shop_cart'])->group(function () {
     Route::get('/koszyk', [CartController::class, 'show'])->name('cart.show');
     Route::post('/koszyk', [CartController::class, 'add'])->name('cart.add');
     Route::post('/koszyk/ceny', [CartController::class, 'acceptPrices'])->name('cart.prices');
-    Route::post('/koszyk/wyslij', [CartController::class, 'submit'])->name('cart.submit');
+    Route::post('/koszyk/wyslij', [CartController::class, 'submit'])->middleware('throttle:10,1,cart-submit:')->name('cart.submit');
     Route::patch('/koszyk/{offer}', [CartController::class, 'update'])->whereNumber('offer')->name('cart.update');
     Route::delete('/koszyk/{offer}', [CartController::class, 'remove'])->whereNumber('offer')->name('cart.remove');
     Route::get('/zamowienia', [CustomerOrderController::class, 'index'])->name('orders.index');
@@ -77,7 +77,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/rejestracja/{type}', [RegisterController::class, 'store'])->whereIn('type', ['akwarysta', 'sklep']);
 
     Route::get('/logowanie', [SessionController::class, 'create'])->name('login');
-    Route::post('/logowanie', [SessionController::class, 'store']);
+    Route::post('/logowanie', [SessionController::class, 'store'])->middleware('throttle:20,1,login-ip:');
 
     Route::get('/haslo/reset', [PasswordController::class, 'request'])->name('password.request');
     Route::post('/haslo/email', [PasswordController::class, 'email'])->middleware('throttle:6,1,password-email:')->name('password.email');

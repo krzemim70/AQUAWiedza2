@@ -2,6 +2,7 @@
 
 return [
     'driver' => env('PAYMENTS_DRIVER', 'fake'),
+    'allow_fake' => (bool) env('PAYMENTS_ALLOW_FAKE', false),
     'sandbox' => (bool) env('PAYMENTS_SANDBOX', true),
 
     'fake' => [

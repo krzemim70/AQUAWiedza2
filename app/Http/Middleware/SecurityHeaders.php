@@ -18,15 +18,24 @@ class SecurityHeaders
         $response = $next($request);
 
         if ($request->is('api', 'api/*')) {
+            $response->headers->set('X-Content-Type-Options', 'nosniff');
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+            $response->headers->set('X-Frame-Options', 'DENY');
+            $this->applyHsts($request, $response);
+
             return $response;
         }
+
+        $cspHeader = (bool) config('security.csp.enforce', false)
+            ? 'Content-Security-Policy'
+            : 'Content-Security-Policy-Report-Only';
 
         $response->headers->add([
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
             'X-Frame-Options' => 'SAMEORIGIN',
             'Permissions-Policy' => 'camera=(), microphone=(), geolocation=()',
-            'Content-Security-Policy-Report-Only' => self::CSP,
+            $cspHeader => $this->cspPolicy(),
         ]);
 
         // Serwis nieindeksowany (staging) albo panel: nagłówek obejmuje też zasoby i strony bez układu.
@@ -38,11 +47,28 @@ class SecurityHeaders
             $response->headers->set('Cache-Control', 'no-store, private');
         }
 
+        $this->applyHsts($request, $response);
+
+        return $response;
+    }
+
+    private function applyHsts(Request $request, Response $response): void
+    {
         if ($request->isSecure() && app()->isProduction()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000');
         }
+    }
 
-        return $response;
+    private function cspPolicy(): string
+    {
+        $policy = self::CSP;
+        $reportUri = config('security.csp.report_uri');
+
+        if (is_string($reportUri) && trim($reportUri) !== '') {
+            $policy .= '; report-uri '.trim($reportUri);
+        }
+
+        return $policy;
     }
 
     private function isPrivate(Request $request): bool
