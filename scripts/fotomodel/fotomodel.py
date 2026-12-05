@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from datetime import datetime, timezone
 import glob
 from http import HTTPStatus
@@ -24,13 +25,24 @@ from urllib.parse import unquote, urlsplit
 
 DOMYSLNY_KATALOG_ROBOCZY = Path("E:/workspace/aqua/tools/tmp/fotomodel")
 DOMYSLNY_KATALOG_MODELI = "E:/workspace/aqua/tools/fotomodel-models"
-DOMYSLNY_MODEL_WYCINANIA = "isnet-general-use"
+DOMYSLNA_SESJA_WYCINANIA = "isnet-general-use"
+DOMYSLNY_MODEL_WYCINANIA = DOMYSLNA_SESJA_WYCINANIA
+DOZWOLONE_SESJE_WYCINANIA = (
+    "isnet-general-use",
+    "birefnet-general",
+    "birefnet-general-lite",
+)
 ROZSZERZENIA_OBRAZOW = {".jpg", ".jpeg", ".png", ".webp"}
 DOMYSLNY_PROG_ALFY = 128
+NISKI_PROG_ALFY = 16
+SIGMA_WYGLADZENIA_ALFY = 0.8
 PASMO_MIEKKIEJ_KRAWEDZI = 12
 DOMYSLNA_GRUBOSC = 0.12
 DOMYSLNA_LICZBA_TROJKATOW = 2500
 DOMYSLNY_LIMIT_KB = 60
+KOREKTA_NEUTRALNA = 128
+KOREKTA_DODAJ = 255
+KOREKTA_USUN = 0
 
 KATALOG_SKRYPTU = Path(__file__).resolve().parent
 KATALOG_WEB = KATALOG_SKRYPTU / "web"
@@ -334,10 +346,119 @@ def analizuj_maske_ryby(alfa_przed: Any, alfa_po: Any) -> tuple[str, list[dict[s
     return glowa_podpowiedz, ostrzezenia
 
 
+def sciezka_korekty(katalog: Path, slug: str) -> Path:
+    return katalog / "korekty" / f"{slug}.png"
+
+
+def wczytaj_maske_korekty(katalog: Path, slug: str, wysokosc: int, szerokosc: int) -> tuple[Any, Any]:
+    """Wczytuje warstwę korekty z korekty/<id>.png (255 = dodaj, 0 = usuń, 128 = bez zmiany)."""
+    import numpy as np
+    from PIL import Image
+
+    plik = sciezka_korekty(katalog, slug)
+    if not plik.is_file():
+        pusta = np.zeros((wysokosc, szerokosc), dtype=bool)
+        return pusta, pusta.copy()
+
+    with Image.open(plik) as obraz:
+        szary = obraz.convert("L")
+        if szary.size != (szerokosc, wysokosc):
+            szary = szary.resize((szerokosc, wysokosc), Image.Resampling.NEAREST)
+        tab = np.array(szary, dtype=np.uint8)
+
+    return tab > 191, tab < 64
+
+
+def zapisz_korekty_png(
+    katalog: Path,
+    slug: str,
+    dane_png: bytes,
+    oczekiwany_rozmiar: tuple[int, int] | None,
+) -> bool:
+    """Zapisuje warstwę korekty jako 8-bitowy PNG (0/128/255) lub usuwa plik, gdy warstwa jest pusta."""
+    import numpy as np
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(dane_png)) as obraz:
+            szary = obraz.convert("L")
+            rozmiar = szary.size
+            tab = np.array(szary, dtype=np.uint8)
+    except (UnidentifiedImageError, OSError, ValueError) as blad:
+        raise ValueError("Nieprawidłowy obraz PNG warstwy korekty.") from blad
+
+    if oczekiwany_rozmiar is not None and rozmiar != oczekiwany_rozmiar:
+        raise ValueError(
+            f"Wymiary korekty ({rozmiar[0]}x{rozmiar[1]}) nie zgadzają się "
+            f"ze zdjęciem ({oczekiwany_rozmiar[0]}x{oczekiwany_rozmiar[1]})."
+        )
+
+    znormalizowana = np.full(tab.shape, KOREKTA_NEUTRALNA, dtype=np.uint8)
+    znormalizowana[tab > 191] = KOREKTA_DODAJ
+    znormalizowana[tab < 64] = KOREKTA_USUN
+
+    plik = sciezka_korekty(katalog, slug)
+    ma_zmiany = bool((znormalizowana != KOREKTA_NEUTRALNA).any())
+    if not ma_zmiany:
+        if plik.is_file():
+            plik.unlink()
+        return False
+
+    plik.parent.mkdir(parents=True, exist_ok=True)
+    tymczasowy = plik.with_suffix(".png.tmp")
+    obraz_wyj = Image.fromarray(znormalizowana, mode="L")
+    with tymczasowy.open("wb") as uchwyt:
+        obraz_wyj.save(uchwyt, format="PNG", optimize=True)
+    os.replace(tymczasowy, plik)
+    return True
+
+
+def oblicz_miekka_alfe(
+    alfa_surowa: Any,
+    wypelnione_dziury: Any,
+    korekta_dodaj: Any,
+    korekta_usun: Any,
+) -> Any:
+    """Wyznacza miękką alfę tekstury z surowej maski (wygładzonej i obciętej poniżej niskiego progu) oraz korekty."""
+    import cv2
+    import numpy as np
+
+    alfa_gladka = cv2.GaussianBlur(
+        alfa_surowa.astype(np.float32),
+        (0, 0),
+        sigmaX=SIGMA_WYGLADZENIA_ALFY,
+        sigmaY=SIGMA_WYGLADZENIA_ALFY,
+    )
+    prog_niski = float(NISKI_PROG_ALFY)
+    skala = max(1.0, 255.0 - prog_niski)
+    alfa_miekka = np.where(
+        alfa_gladka >= prog_niski,
+        np.clip((alfa_gladka - prog_niski) / skala, 0.0, 1.0),
+        0.0,
+    )
+    alfa_miekka = np.where(wypelnione_dziury, 1.0, alfa_miekka)
+    alfa_miekka = np.where(korekta_dodaj, 1.0, alfa_miekka)
+    alfa_miekka = np.where(korekta_usun, 0.0, alfa_miekka)
+    return np.rint(np.clip(alfa_miekka, 0.0, 1.0) * 255.0).astype(np.uint8)
+
+
 def cmd_wytnij(args: argparse.Namespace) -> int:
     katalog = Path(args.katalog)
-    zdjecia = rozwin_sciezki_zdjec(args.zdjecia)
-    if not zdjecia:
+
+    tylko_lista: list[str] = []
+    if args.tylko:
+        for pozycja in args.tylko:
+            for fragment in str(pozycja).split(","):
+                czysty = fragment.strip()
+                if czysty and czysty not in tylko_lista:
+                    tylko_lista.append(czysty)
+
+    if not args.zdjecia and not tylko_lista:
+        print("Błąd: podaj ścieżki do zdjęć lub użyj --tylko <id...>.", file=sys.stderr)
+        return 1
+
+    zdjecia = rozwin_sciezki_zdjec(args.zdjecia) if args.zdjecia else []
+    if args.zdjecia and not zdjecia and not tylko_lista:
         print("Błąd: nie znaleziono żadnych plików graficznych do wycięcia.", file=sys.stderr)
         return 1
 
@@ -348,6 +469,7 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
         podkatalog.mkdir(parents=True, exist_ok=True)
 
     sciezka_indeksu = katalog / "indeks.json"
+    sciezka_decyzji = katalog / "decyzje.json"
     indeks = wczytaj_json(sciezka_indeksu, {"wersja": 1, "ryby": {}})
     ryby_indeks: dict[str, Any] = indeks.setdefault("ryby", {})
 
@@ -362,39 +484,104 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
         if isinstance(wpis, dict)
     }
 
-    do_wyciecia: list[tuple[Path, str]] = []
+    # Elementy: (sciezka_do_wczytania, slug, czy_ponowne)
+    do_wyciecia: list[tuple[Path, str, bool]] = []
     pominiete = 0
-    for sciezka_zdjecia in zdjecia:
-        klucz_zrodla = str(sciezka_zdjecia)
-        norm_zrodla = klucz_sciezki(klucz_zrodla)
-        if norm_zrodla in istniejace_zrodla:
-            slug = istniejace_zrodla[norm_zrodla]
-            if not args.od_nowa and czy_juz_wyciete(katalog, ryby_indeks.get(slug)):
-                pominiete += 1
-                continue
-        else:
-            bazowy_slug = bezpieczna_nazwa(sciezka_zdjecia.stem)
-            slug = bazowy_slug
-            licznik = 2
-            while slug in zajete_slugi and zajete_slugi[slug] != norm_zrodla:
-                sufiks = f"-{licznik}"
-                slug = f"{bazowy_slug[: 64 - len(sufiks)]}{sufiks}"
-                licznik += 1
-            zajete_slugi[slug] = norm_zrodla
-        do_wyciecia.append((sciezka_zdjecia, slug))
 
-    if not do_wyciecia:
+    if tylko_lista:
+        klucze_ci = {klucz.lower(): klucz for klucz in ryby_indeks.keys()}
+        zdjecia_wg_slugu: dict[str, Path] = {}
+        zdjecia_wg_nazwy: dict[str, Path] = {}
+        for p in zdjecia:
+            norm_p = klucz_sciezki(str(p))
+            if norm_p in istniejace_zrodla:
+                zdjecia_wg_slugu[istniejace_zrodla[norm_p]] = p
+            zdjecia_wg_nazwy.setdefault(bezpieczna_nazwa(p.stem).lower(), p)
+
+        widziane_slugi: set[str] = set()
+        for cel_id in tylko_lista:
+            dopasowany = cel_id if cel_id in ryby_indeks else klucze_ci.get(cel_id.lower())
+            if dopasowany is not None:
+                if dopasowany in widziane_slugi:
+                    continue
+                wpis = ryby_indeks.get(dopasowany, {})
+                zrodlo: Path | None = zdjecia_wg_slugu.get(dopasowany)
+                if zrodlo is None and isinstance(wpis, dict) and wpis.get("sciezka_zrodlowa"):
+                    kandydat_zrodlo = Path(str(wpis["sciezka_zrodlowa"]))
+                    if kandydat_zrodlo.is_file():
+                        zrodlo = kandydat_zrodlo
+                if zrodlo is None and isinstance(wpis, dict):
+                    rel_oryg = wpis.get("oryginal") or f"oryginaly/{dopasowany}.jpg"
+                    kandydat_oryg = katalog / str(rel_oryg)
+                    if kandydat_oryg.is_file():
+                        zrodlo = kandydat_oryg
+                if zrodlo is None:
+                    zrodlo = zdjecia_wg_nazwy.get(dopasowany.lower())
+                if zrodlo is None:
+                    print(
+                        f"Ostrzeżenie: brak pliku źródłowego i oryginału w katalogu roboczym dla '{dopasowany}'.",
+                        file=sys.stderr,
+                    )
+                    continue
+                widziane_slugi.add(dopasowany)
+                do_wyciecia.append((zrodlo, dopasowany, True))
+            else:
+                kandydat_plik = zdjecia_wg_nazwy.get(bezpieczna_nazwa(cel_id).lower())
+                if kandydat_plik is None:
+                    print(
+                        f"Ostrzeżenie: nie znaleziono ryby o ID '{cel_id}' w indeksie ani wśród podanych zdjęć.",
+                        file=sys.stderr,
+                    )
+                    continue
+                nowy_slug = bezpieczna_nazwa(kandydat_plik.stem)
+                if nowy_slug in widziane_slugi:
+                    continue
+                widziane_slugi.add(nowy_slug)
+                do_wyciecia.append((kandydat_plik, nowy_slug, nowy_slug in ryby_indeks))
+
+        if not do_wyciecia:
+            print("Błąd: żadne z podanych ID w --tylko nie nadaje się do wycięcia.", file=sys.stderr)
+            return 1
+    else:
+        for sciezka_zdjecia in zdjecia:
+            klucz_zrodla = str(sciezka_zdjecia)
+            norm_zrodla = klucz_sciezki(klucz_zrodla)
+            if norm_zrodla in istniejace_zrodla:
+                slug = istniejace_zrodla[norm_zrodla]
+                if not args.od_nowa and czy_juz_wyciete(katalog, ryby_indeks.get(slug)):
+                    pominiete += 1
+                    continue
+                czy_ponowne = True
+            else:
+                bazowy_slug = bezpieczna_nazwa(sciezka_zdjecia.stem)
+                slug = bazowy_slug
+                licznik = 2
+                while slug in zajete_slugi and zajete_slugi[slug] != norm_zrodla:
+                    sufiks = f"-{licznik}"
+                    slug = f"{bazowy_slug[: 64 - len(sufiks)]}{sufiks}"
+                    licznik += 1
+                zajete_slugi[slug] = norm_zrodla
+                czy_ponowne = False
+            do_wyciecia.append((sciezka_zdjecia, slug, czy_ponowne))
+
+        if not do_wyciecia:
+            print(
+                f"Wszystkie znalezione zdjęcia ({pominiete}) są już wycięte w katalogu: {katalog}. "
+                "Użyj --od-nowa lub --tylko <id...>, aby przetworzyć wybrane zdjęcia ponownie."
+            )
+            return 0
+
+    if tylko_lista:
         print(
-            f"Wszystkie znalezione zdjęcia ({pominiete}) są już wycięte w katalogu: {katalog}. "
-            "Użyj --od-nowa, aby przetworzyć je ponownie."
+            f"Ponowne wycinanie wybranych ryb (--tylko): {len(do_wyciecia)} szt., sesja: {args.sesja}.",
+            flush=True,
         )
-        return 0
-
-    print(
-        f"Znaleziono {len(zdjecia)} zdjęć: do wycięcia {len(do_wyciecia)}, "
-        f"pominięto już wyciętych {pominiete}.",
-        flush=True,
-    )
+    else:
+        print(
+            f"Znaleziono {len(zdjecia)} zdjęć: do wycięcia {len(do_wyciecia)}, "
+            f"pominięto już wyciętych {pominiete}, sesja: {args.sesja}.",
+            flush=True,
+        )
 
     os.environ.setdefault("U2NET_HOME", DOMYSLNY_KATALOG_MODELI)
 
@@ -403,10 +590,10 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
     from rembg import new_session, remove
 
     print(
-        f"Ładowanie sesji rembg ({args.model}, U2NET_HOME={os.environ['U2NET_HOME']})...",
+        f"Ładowanie sesji rembg ({args.sesja}, U2NET_HOME={os.environ['U2NET_HOME']})...",
         flush=True,
     )
-    sesja = new_session(args.model, providers=["CPUExecutionProvider"])
+    sesja = new_session(args.sesja, providers=["CPUExecutionProvider"])
 
     czas_start = time.monotonic()
     przetworzone = 0
@@ -414,8 +601,7 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
     lacznie = len(do_wyciecia)
 
     try:
-        for sciezka_zdjecia, slug in do_wyciecia:
-            klucz_zrodla = str(sciezka_zdjecia)
+        for sciezka_zdjecia, slug, czy_ponowne in do_wyciecia:
             with Image.open(sciezka_zdjecia) as obraz_wej:
                 orientacja = obraz_wej.getexif().get(274, 1)
                 transponowany = ImageOps.exif_transpose(obraz_wej)
@@ -428,7 +614,7 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
             alfa_przed = rgba[:, :, 3].copy()
             alfa = alfa_przed.copy()
 
-            wsparcie = alfa >= 16
+            wsparcie = alfa >= 10
             if wsparcie.any():
                 zachowana, wypelnione_dziury = oczysc_maske_binarna(wsparcie)
                 alfa[wypelnione_dziury] = 255
@@ -440,11 +626,27 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
 
             plik_oryginalu = f"{slug}.jpg"
             sciezka_oryginalu = katalog_oryginalow / plik_oryginalu
-            if sciezka_zdjecia.suffix.lower() in {".jpg", ".jpeg"} and orientacja == 1:
-                shutil.copy2(sciezka_zdjecia, sciezka_oryginalu)
-            else:
-                obraz_rgb.save(sciezka_oryginalu, format="JPEG", quality=95)
+            ten_sam_plik = (
+                sciezka_oryginalu.exists()
+                and sciezka_zdjecia.resolve() == sciezka_oryginalu.resolve()
+            )
+            if not ten_sam_plik:
+                if sciezka_zdjecia.suffix.lower() in {".jpg", ".jpeg"} and orientacja == 1:
+                    shutil.copy2(sciezka_zdjecia, sciezka_oryginalu)
+                else:
+                    obraz_rgb.save(sciezka_oryginalu, format="JPEG", quality=95)
 
+            stary_wpis = ryby_indeks.get(slug) if isinstance(ryby_indeks.get(slug), dict) else {}
+            if ten_sam_plik and stary_wpis:
+                nazwa_ryby = stary_wpis.get("nazwa", slug)
+                plik_zrodlowy = stary_wpis.get("plik_zrodlowy", sciezka_zdjecia.name)
+                sciezka_zrodlowa = stary_wpis.get("sciezka_zrodlowa", str(sciezka_zdjecia))
+            else:
+                nazwa_ryby = sciezka_zdjecia.stem
+                plik_zrodlowy = sciezka_zdjecia.name
+                sciezka_zrodlowa = str(sciezka_zdjecia)
+
+            # Zapisujemy 8-bitową miękką maskę (skala szarości), aby zachować przezroczyste płetwy
             plik_maski = f"{slug}.png"
             Image.fromarray(alfa, mode="L").save(katalog_masek / plik_maski, format="PNG")
 
@@ -454,12 +656,13 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
 
             ryby_indeks[slug] = {
                 "id": slug,
-                "nazwa": sciezka_zdjecia.stem,
-                "plik_zrodlowy": sciezka_zdjecia.name,
-                "sciezka_zrodlowa": klucz_zrodla,
+                "nazwa": nazwa_ryby,
+                "plik_zrodlowy": plik_zrodlowy,
+                "sciezka_zrodlowa": sciezka_zrodlowa,
                 "oryginal": f"oryginaly/{plik_oryginalu}",
                 "wycinek": f"wycinki/{plik_wycinka}",
                 "maska": f"maski/{plik_maski}",
+                "sesja": args.sesja,
                 "szerokosc": rozmiar[0],
                 "wysokosc": rozmiar[1],
                 "glowa_podpowiedz": glowa_podpowiedz,
@@ -467,6 +670,17 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
                 "wycieto": teraz_iso(),
             }
             zapisz_json_atomowo(sciezka_indeksu, indeks)
+
+            zresetowano_status = False
+            if czy_ponowne and sciezka_decyzji.is_file():
+                decyzje = wczytaj_json(sciezka_decyzji, {"wersja": 1, "ryby": {}})
+                ryby_dec = decyzje.get("ryby")
+                if isinstance(ryby_dec, dict) and isinstance(ryby_dec.get(slug), dict):
+                    if ryby_dec[slug].get("status") != "oczekuje":
+                        ryby_dec[slug]["status"] = "oczekuje"
+                        ryby_dec[slug]["zaktualizowano"] = teraz_iso()
+                        zapisz_json_atomowo(sciezka_decyzji, decyzje)
+                        zresetowano_status = True
 
             przetworzone += 1
             if ostrzezenia:
@@ -484,10 +698,12 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
             if ostrzezenia:
                 etykiety = ", ".join(o["etykieta"] for o in ostrzezenia)
                 ostrzezenia_opis = f" | UWAGA: {etykiety}"
+            status_opis = " | status -> Oczekuje" if zresetowano_status else ""
 
             print(
-                f"[{przetworzone}/{lacznie} | {procent}%] {sciezka_zdjecia.name} -> {slug} "
-                f"({rozmiar[0]}x{rozmiar[1]}, głowa: {glowa_podpowiedz}){ostrzezenia_opis} | {eta_opis}",
+                f"[{przetworzone}/{lacznie} | {procent}%] {plik_zrodlowy} -> {slug} "
+                f"({rozmiar[0]}x{rozmiar[1]}, sesja: {args.sesja}, głowa: {glowa_podpowiedz})"
+                f"{ostrzezenia_opis}{status_opis} | {eta_opis}",
                 flush=True,
             )
     except KeyboardInterrupt:
@@ -501,7 +717,7 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
     czas_caly = time.monotonic() - czas_start
     print(
         f"Gotowe w {formatuj_czas(czas_caly)}. Wycięto: {przetworzone}, "
-        f"pominięto: {pominiete}, z ostrzeżeniami: {z_ostrzezeniami}. Katalog: {katalog}"
+        f"pominięto: {pominiete}, z ostrzeżeniami: {z_ostrzezeniami}, sesja: {args.sesja}. Katalog: {katalog}"
     )
     return 0
 
@@ -555,6 +771,7 @@ def zbierz_wpisy_ryb(katalog: Path) -> list[dict[str, Any]]:
             else []
         )
 
+        ma_korekty = sciezka_korekty(katalog, slug).is_file()
         lista.append(
             {
                 "id": slug,
@@ -563,6 +780,9 @@ def zbierz_wpisy_ryb(katalog: Path) -> list[dict[str, Any]]:
                 "oryginal": meta.get("oryginal", f"oryginaly/{slug}.jpg"),
                 "wycinek": meta.get("wycinek", f"wycinki/{slug}.png"),
                 "maska": meta.get("maska", f"maski/{slug}.png"),
+                "korekta": f"korekty/{slug}.png" if ma_korekty else None,
+                "ma_korekty": ma_korekty,
+                "sesja": str(meta.get("sesja") or ""),
                 "szerokosc": meta.get("szerokosc"),
                 "wysokosc": meta.get("wysokosc"),
                 "status": dec.get("status", "oczekuje"),
@@ -657,6 +877,7 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
 
     sciezka_decyzji = katalog / "decyzje.json"
     blokada_decyzji = threading.Lock()
+    blokada_korekt = threading.Lock()
 
     class HandlerPrzegladu(BaseHTTPRequestHandler):
         def log_message(self, format: str, *log_args: Any) -> None:
@@ -673,6 +894,7 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                     {
                         "katalog": str(katalog),
                         "pasmo_krawedzi": PASMO_MIEKKIEJ_KRAWEDZI,
+                        "niski_prog_alfy": NISKI_PROG_ALFY,
                         "ryby": zbierz_wpisy_ryb(katalog),
                     },
                 )
@@ -687,11 +909,11 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
 
         def do_POST(self) -> None:
             sciezka_url = urlsplit(self.path).path
-            if sciezka_url not in ("/api/decyzje", "/api/decyzje-wsadowo"):
+            if sciezka_url not in ("/api/decyzje", "/api/decyzje-wsadowo", "/api/korekty"):
                 self.send_error(HTTPStatus.NOT_FOUND, "Nieznany punkt końcowy.")
                 return
 
-            maks_rozmiar = 5_000_000 if sciezka_url == "/api/decyzje-wsadowo" else 1_000_000
+            maks_rozmiar = 5_000_000 if sciezka_url in ("/api/decyzje-wsadowo", "/api/korekty") else 1_000_000
             try:
                 dlugosc = int(self.headers.get("Content-Length", "0"))
                 if dlugosc <= 0 or dlugosc > maks_rozmiar:
@@ -702,6 +924,69 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                     raise ValueError("Oczekiwano obiektu JSON.")
             except (ValueError, json.JSONDecodeError) as blad:
                 wyslij_json(self, {"blad": str(blad)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if sciezka_url == "/api/korekty":
+                slug = str(dane.get("id", "")).strip()
+                if not slug or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slug):
+                    wyslij_json(self, {"blad": "Nieprawidłowy identyfikator ryby."}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                indeks = wczytaj_json(katalog / "indeks.json", {"wersja": 1, "ryby": {}})
+                meta = indeks.get("ryby", {}).get(slug) if isinstance(indeks.get("ryby"), dict) else None
+                plik_maski_ryby = katalog / "maski" / f"{slug}.png"
+                if not isinstance(meta, dict) and not plik_maski_ryby.is_file():
+                    wyslij_json(self, {"blad": "Nie znaleziono ryby o podanym identyfikatorze."}, HTTPStatus.NOT_FOUND)
+                    return
+
+                if bool(dane.get("wyczysc")):
+                    with blokada_korekt:
+                        plik_kor = sciezka_korekty(katalog, slug)
+                        if plik_kor.is_file():
+                            plik_kor.unlink()
+                    wyslij_json(self, {"ok": True, "id": slug, "ma_korekty": False, "korekta": None})
+                    return
+
+                png_raw = dane.get("png")
+                if not isinstance(png_raw, str) or not png_raw.strip():
+                    wyslij_json(self, {"blad": "Brak danych obrazu korekty (pole 'png')."}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                tekst_b64 = png_raw.split(",", 1)[1] if png_raw.startswith("data:") and "," in png_raw else png_raw
+                try:
+                    bajty_png = base64.b64decode(tekst_b64, validate=True)
+                except ValueError:
+                    wyslij_json(self, {"blad": "Nieprawidłowe kodowanie base64 obrazu korekty."}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                oczekiwany_rozmiar: tuple[int, int] | None = None
+                if isinstance(meta, dict):
+                    szer_m = meta.get("szerokosc")
+                    wys_m = meta.get("wysokosc")
+                    if isinstance(szer_m, int) and isinstance(wys_m, int) and szer_m > 0 and wys_m > 0:
+                        oczekiwany_rozmiar = (szer_m, wys_m)
+                if oczekiwany_rozmiar is None and plik_maski_ryby.is_file():
+                    from PIL import Image
+
+                    with Image.open(plik_maski_ryby) as obr_m:
+                        oczekiwany_rozmiar = obr_m.size
+
+                try:
+                    with blokada_korekt:
+                        ma_korekty = zapisz_korekty_png(katalog, slug, bajty_png, oczekiwany_rozmiar)
+                except ValueError as blad:
+                    wyslij_json(self, {"blad": str(blad)}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                wyslij_json(
+                    self,
+                    {
+                        "ok": True,
+                        "id": slug,
+                        "ma_korekty": ma_korekty,
+                        "korekta": f"korekty/{slug}.png" if ma_korekty else None,
+                    },
+                )
                 return
 
             if sciezka_url == "/api/decyzje":
@@ -1096,7 +1381,6 @@ def zbuduj_jedna_rybe(
     import cv2
     import numpy as np
     from PIL import Image
-    from scipy.ndimage import binary_dilation
 
     slug = wpis["id"]
     sciezka_oryginalu = katalog / wpis["oryginal"]
@@ -1112,29 +1396,32 @@ def zbuduj_jedna_rybe(
     if rgb.shape[:2] != alfa_surowa.shape[:2]:
         raise ValueError(f"Niezgodne wymiary oryginału i maski dla {slug}.")
 
+    img_h, img_w = alfa_surowa.shape
+    korekta_dodaj, korekta_usun = wczytaj_maske_korekty(katalog, slug, img_h, img_w)
+
     if wpis["glowa"] == "lewo":
         rgb = np.ascontiguousarray(np.fliplr(rgb))
         alfa_surowa = np.ascontiguousarray(np.fliplr(alfa_surowa))
+        korekta_dodaj = np.ascontiguousarray(np.fliplr(korekta_dodaj))
+        korekta_usun = np.ascontiguousarray(np.fliplr(korekta_usun))
 
     prog = max(1, min(254, int(wpis["prog_alfy"])))
     grubosc = max(0.04, min(0.30, float(wpis["grubosc"])))
 
-    maska_bin = alfa_surowa >= prog
-    if not maska_bin.any():
-        raise ValueError(f"Maska po progu {prog} jest pusta dla {slug}.")
-    maska_bin, wypelnione_dziury = oczysc_maske_binarna(maska_bin)
-
-    lo = max(0, prog - PASMO_MIEKKIEJ_KRAWEDZI)
-    hi = min(255, prog + PASMO_MIEKKIEJ_KRAWEDZI)
-    if hi > lo:
-        alfa_miekka = np.clip((alfa_surowa.astype(np.float32) - lo) / float(hi - lo), 0.0, 1.0)
+    # Geometria: maska po progu + ręczna korekta (korekta ma pierwszeństwo przed maską)
+    maska_bazowa = alfa_surowa >= prog
+    if maska_bazowa.any():
+        maska_bazowa, wypelnione_dziury = oczysc_maske_binarna(maska_bazowa)
     else:
-        alfa_miekka = maska_bin.astype(np.float32)
+        wypelnione_dziury = np.zeros_like(maska_bazowa, dtype=bool)
 
-    obszar_krawedzi = binary_dilation(maska_bin, iterations=4)
-    alfa_miekka = np.where(obszar_krawedzi, alfa_miekka, 0.0)
-    alfa_miekka = np.where(wypelnione_dziury, 1.0, alfa_miekka)
-    alfa_u8 = np.rint(alfa_miekka * 255.0).astype(np.uint8)
+    maska_bin = (maska_bazowa | korekta_dodaj) & (~korekta_usun)
+    wypelnione_dziury = wypelnione_dziury & (~korekta_usun)
+    if not maska_bin.any():
+        raise ValueError(f"Maska po progu {prog} i korekcie jest pusta dla {slug}.")
+
+    # Alfa tekstury: miękka surowa maska wygładzona i obcięta poniżej niskiego progu + korekta
+    alfa_u8 = oblicz_miekka_alfe(alfa_surowa, wypelnione_dziury, korekta_dodaj, korekta_usun)
 
     ys_bin, xs_bin = np.nonzero(maska_bin)
     fx0, fx1 = int(xs_bin.min()), int(xs_bin.max())
@@ -1151,9 +1438,8 @@ def zbuduj_jedna_rybe(
         math.sqrt(float(pole_maski) / max(1.0, (float(cel_trojkatow) / 4.0) * 0.80)),
     )
 
-    ys_alfa, xs_alfa = np.nonzero(alfa_u8 > 0)
+    ys_alfa, xs_alfa = np.nonzero(maska_pelna)
     margines = max(8, int(math.ceil(krok_wstepny * 2.0)))
-    img_h, img_w = alfa_u8.shape
     cx0 = max(0, int(xs_alfa.min()) - margines)
     cy0 = max(0, int(ys_alfa.min()) - margines)
     cx1 = min(img_w, int(xs_alfa.max()) + margines + 1)
@@ -1407,16 +1693,32 @@ def zbuduj_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="polecenie", required=True)
 
     p_wytnij = sub.add_parser("wytnij", help="Wycina tło ze zdjęć ryb i zapisuje wycinki oraz maski.")
-    p_wytnij.add_argument("zdjecia", nargs="+", help="Ścieżki do zdjęć, katalogów lub wzorce glob.")
+    p_wytnij.add_argument(
+        "zdjecia",
+        nargs="*",
+        help="Ścieżki do zdjęć, katalogów lub wzorce glob (opcjonalne przy użyciu --tylko dla ryb z indeksu).",
+    )
     p_wytnij.add_argument(
         "--katalog",
         default=str(DOMYSLNY_KATALOG_ROBOCZY),
         help=f"Katalog roboczy (domyślnie: {DOMYSLNY_KATALOG_ROBOCZY}).",
     )
     p_wytnij.add_argument(
+        "--sesja",
         "--model",
-        default=DOMYSLNY_MODEL_WYCINANIA,
-        help=f"Nazwa sesji rembg (domyślnie: {DOMYSLNY_MODEL_WYCINANIA}).",
+        dest="sesja",
+        choices=DOZWOLONE_SESJE_WYCINANIA,
+        default=DOMYSLNA_SESJA_WYCINANIA,
+        help=(
+            f"Nazwa sesji wycinania rembg (domyślnie: {DOMYSLNA_SESJA_WYCINANIA}; "
+            f"dozwolone: {', '.join(DOZWOLONE_SESJE_WYCINANIA)})."
+        ),
+    )
+    p_wytnij.add_argument(
+        "--tylko",
+        nargs="+",
+        metavar="ID",
+        help="Ponownie wycina tylko wskazane ID ryb (korekty i parametry decyzji zostają, status wraca na Oczekuje).",
     )
     p_wytnij.add_argument(
         "--od-nowa",
