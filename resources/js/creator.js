@@ -440,7 +440,7 @@ export function aquariumCreator(config = {}) {
                     if (unknownCount > 0) {
                         this.draftStatusNote = `Katalog został zaktualizowany. Liczba pozycji ze szkicu spoza aktualnego katalogu: ${unknownCount}. Zestaw został przeliczony na nowym pakiecie.`;
                     }
-                    if (!new URLSearchParams(location.search).has('zestaw')) this.scheduleSave();
+                    if (!new URLSearchParams(window.location.search).has('zestaw')) this.scheduleSave();
                 } else if (unknownCount > 0) {
                     this.draftStatusNote = `W szkicu znajduje się ${unknownCount} poz. spoza aktualnego katalogu.`;
                 }
@@ -476,6 +476,10 @@ export function aquariumCreator(config = {}) {
 
         acceptSharedSet(focus = true) {
             if (!this.incomingSet || this.openedPlanId !== null || this.planSaving) return;
+            if (this.saveTimer) {
+                window.clearTimeout(this.saveTimer);
+                this.saveTimer = null;
+            }
             const { tank, items, layout, draftSnapshot } = this.incomingSet;
             if (readStoredDraft(this.openedPlanId) !== draftSnapshot) {
                 this.draftStorageConflict = true;
@@ -513,6 +517,7 @@ export function aquariumCreator(config = {}) {
         },
 
         async shareSet() {
+            if (this.layoutUnsupported) return;
             const url = new URL(window.location.pathname, window.location.origin);
             const draft = JSON.parse(this.draftSnapshot());
             const geometry = sceneGeometry(draft.tank);
@@ -2053,6 +2058,7 @@ export function registerCreatorComponent() {
 }
 
 if (typeof window !== 'undefined') {
+    window.__creatorModuleLoaded = true;
     if (window.Alpine) registerCreatorComponent();
     document.addEventListener('alpine:init', registerCreatorComponent);
 }

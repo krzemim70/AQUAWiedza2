@@ -1172,3 +1172,375 @@ test('błąd starszego żądania ofert nie nadpisuje nowszego żądania', async 
     assert.equal(creator.offersLoading, false);
     assert.deepEqual(creator.offersResult, { groups: [], missing: [] });
 });
+
+function sharedBundleFixture() {
+    const band = { code: 'medium', index: 0, label: 'Średnie', volume: 175, maxLiters: 250 };
+    return {
+        version: '7-test',
+        batchId: 7,
+        assets: {},
+        dicts: {
+            tankTypes: ['Ogólne / Towarzyskie', 'Roślinne'],
+            tankBands: [band],
+            fishBands: ['Małe'],
+            tempBands: [],
+            phBands: [],
+            temperaments: [],
+            zones: ['Dno', 'Środek', 'Góra'],
+            co2Needs: [],
+        },
+        rules: {
+            weights: [4, 3, 2, 1],
+            maxFishGap: 3,
+            fitThresholds: [50, 70, 85],
+            searchMinChars: 3,
+            compatSeverity: {},
+            compatChecks: [],
+            tankBands: [band],
+            limits: { volume_l: { min: 1, max: 1000 }, dimension_cm: { min: 1, max: 200 } },
+            equipmentCategories: ['Filtracja'],
+            equipmentMissingSpecsNote: 'Brak danych.',
+            careGroups: {
+                startTaskCategory: 'Start',
+                fishFoodDomain: 'Ryby',
+                shrimpFoodDomain: 'Krewetki',
+                plantDomains: [],
+                testingTaskKind: 'Test',
+                snailFoodMissingText: 'Brak danych.',
+            },
+        },
+        fauna: [{ id: 'FN0001', name: 'Neon', kind: 'Ryba', size: 0, temp: null, ph: [], tankSizes: [0], tankTypes: [0], temperament: null, zone: 1 }],
+        flora: [],
+        equipment: [],
+        care: [],
+        decorations: [{ id: 'DK0001', name: 'Skała testowa', kind: 'Skały' }],
+    };
+}
+
+async function openWithRealBundle(bundleData, url, config = {}) {
+    window.location = new URL(url, 'https://test.example');
+    const creator = aquariumCreator({
+        ...switches,
+        hasCatalog: true,
+        bundleUrl: '/pakiet.json',
+        shareLimits: { length: 7000, items: 500, quantity: 9999 },
+        ...config,
+    });
+    creator.$nextTick = callback => callback?.();
+    creator.$refs = { shareButton: { focus() {} } };
+    globalThis.fetch = async () => new Response(JSON.stringify(bundleData), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+    });
+    await creator.init();
+    return creator;
+}
+
+test('import z linku wiąże zgodę z konkretnym szkicem: odmowa, druga karta i zapis planu', async t => {
+    const originalFetch = globalThis.fetch;
+    t.after(() => { globalThis.fetch = originalFetch; });
+    const bundleData = sharedBundleFixture();
+
+    const sender = await openWithRealBundle(bundleData, '/kreator-akwarium');
+    sender.items = [{ area: 'decorations', id: 'DK0001', qty: 1 }];
+    sender.syncScene();
+    Object.assign(sender.sceneLayout, {
+        backdrop: { kind: 'navy', sides: true },
+        ground: 'gravel',
+        objects: [{ instanceId: 'jan@example.com — prywatny', area: 'decorations', catalogId: 'DK0001', x: 0.35, z: 0.6, rotationDeg: 90 }],
+    });
+    await sender.shareSet();
+    assert.ok(sender.sharedUrl.includes('?zestaw='));
+    const rawToken = new URL(sender.sharedUrl).searchParams.get('zestaw');
+    assert.doesNotMatch(Buffer.from(rawToken, 'base64url').toString('utf8'), /jan@example\.com|prywatny/);
+
+    // 1. Odbiorca bez szkicu wczytuje zestaw automatycznie.
+    storage.clear();
+    const fresh = await openWithRealBundle(bundleData, sender.sharedUrl);
+    assert.equal(fresh.incomingSet, null);
+    assert.equal(window.location.searchParams.has('zestaw'), false);
+    assert.deepEqual(fresh.items, [{ area: 'decorations', id: 'DK0001', qty: 1 }]);
+    assert.deepEqual(fresh.sceneLayout.backdrop, { kind: 'navy', sides: true });
+    assert.deepEqual(fresh.sceneLayout.objects, [{ instanceId: 'anchor-1', area: 'decorations', catalogId: 'DK0001', x: 0.35, z: 0.6, rotationDeg: 90 }]);
+
+    // 2. Odmowa zachowuje istniejący szkic odbiorcy i przenosi fokus na przycisk udostępnienia.
+    const ownDraft = JSON.stringify({
+        schema: 1, batchId: 7, step: 2, planName: 'Mój szkic', offersCity: null,
+        tank: { mode: 'band', sizeBand: 'medium', type: 'Ogólne / Towarzyskie', shape: 'cuboid' },
+        items: [{ area: 'fauna', id: 'FN0001', qty: 3 }],
+        scene_layout: null,
+    });
+    storage.set(key, ownDraft);
+    const refusing = await openWithRealBundle(bundleData, sender.sharedUrl);
+    let focusedShare = false;
+    refusing.$refs = { shareButton: { focus() { focusedShare = true; } } };
+    assert.notEqual(refusing.incomingSet, null);
+    refusing.dismissSharedSet();
+    assert.equal(refusing.incomingSet, null);
+    assert.equal(window.location.searchParams.has('zestaw'), false);
+    assert.equal(focusedShare, true);
+    assert.equal(storage.get(key), ownDraft);
+    assert.deepEqual(refusing.items, [{ area: 'fauna', id: 'FN0001', qty: 3 }]);
+
+    // 3. Zmiana w drugiej karcie blokuje zastąpienie i nie nadpisuje nowszego szkicu.
+    storage.set(key, ownDraft);
+    const firstTab = await openWithRealBundle(bundleData, sender.sharedUrl);
+    assert.notEqual(firstTab.incomingSet, null);
+    const secondTabDraft = JSON.stringify({ ...JSON.parse(ownDraft), planName: 'Zmiana z drugiej karty' });
+    storage.set(key, secondTabDraft);
+    firstTab.acceptSharedSet();
+    assert.equal(firstTab.draftStorageConflict, true);
+    assert.equal(firstTab.incomingSet, null);
+    assert.equal(storage.get(key), secondTabDraft);
+
+    // 4. Zapis planu na koncie zamyka pytanie i uniemożliwia późniejsze nadpisanie szkicu gościa.
+    storage.set(key, ownDraft);
+    const savingUser = await openWithRealBundle(bundleData, sender.sharedUrl, { savePlanUrl: '/plany' });
+    assert.notEqual(savingUser.incomingSet, null);
+    let finishSave;
+    savingUser.postJson = () => new Promise(resolve => { finishSave = resolve; });
+    const savePromise = savingUser.savePlan();
+    assert.equal(savingUser.planSaving, true);
+    savingUser.acceptSharedSet();
+    assert.notEqual(savingUser.incomingSet, null);
+    finishSave({ ok: true, data: { planId: 12, planRevision: 'rev-1', sceneLayoutSaved: true, creatorUrl: '/kreator-akwarium?plan=12' } });
+    await savePromise;
+    assert.equal(savingUser.incomingSet, null);
+    assert.equal(savingUser.openedPlanId, 12);
+    assert.equal(window.location.searchParams.get('plan'), '12');
+    assert.equal(storage.has(key), false);
+    savingUser.acceptSharedSet();
+    assert.equal(storage.has(key), false);
+
+    // 5. Akceptacja przy niezmienionym szkicu gościa podmienia szkic na zestaw z linku.
+    storage.set(key, ownDraft);
+    const accepting = await openWithRealBundle(bundleData, sender.sharedUrl);
+    accepting.acceptSharedSet();
+    assert.equal(accepting.incomingSet, null);
+    assert.equal(accepting.draftStorageConflict, false);
+    assert.equal(accepting.shareStatus, 'Wczytano udostępniony zestaw.');
+    assert.deepEqual(accepting.items, [{ area: 'decorations', id: 'DK0001', qty: 1 }]);
+    assert.deepEqual(JSON.parse(storage.get(key)).scene_layout.backdrop, { kind: 'navy', sides: true });
+});
+
+test('udostępnienie i odczyt zachowują tło, pozycję i obrót również po wyłączeniu flag sceny', async t => {
+    const originalFetch = globalThis.fetch;
+    t.after(() => { globalThis.fetch = originalFetch; });
+    const bundleData = sharedBundleFixture();
+
+    const active = await openWithRealBundle(bundleData, '/kreator-akwarium');
+    active.items = [{ area: 'decorations', id: 'DK0001', qty: 1 }];
+    active.syncScene();
+    Object.assign(active.sceneLayout, {
+        backdrop: { kind: 'navy', sides: true },
+        ground: 'gravel',
+        objects: [{ instanceId: 'sekret@example.com', area: 'decorations', catalogId: 'DK0001', x: 0.25, z: 0.7, rotationDeg: 135 }],
+    });
+    active.persistNow();
+
+    const disabled = await openWithRealBundle(bundleData, '/kreator-akwarium', { extended: false, stage3d: false });
+    assert.equal(disabled.scene, null);
+    await disabled.shareSet();
+    assert.ok(disabled.sharedUrl.includes('?zestaw='));
+    const rawToken = new URL(disabled.sharedUrl).searchParams.get('zestaw');
+    assert.doesNotMatch(Buffer.from(rawToken, 'base64url').toString('utf8'), /sekret@example\.com/);
+
+    storage.clear();
+    const receivedOff = await openWithRealBundle(bundleData, disabled.sharedUrl, { extended: false, stage3d: false });
+    assert.equal(receivedOff.shareStatus, 'Wczytano udostępniony zestaw.');
+    assert.deepEqual(receivedOff.sceneLayout.backdrop, { kind: 'navy', sides: true });
+    assert.deepEqual(receivedOff.sceneLayout.objects, [{ instanceId: 'anchor-1', area: 'decorations', catalogId: 'DK0001', x: 0.25, z: 0.7, rotationDeg: 135 }]);
+
+    const reopenedOn = await openWithRealBundle(bundleData, '/kreator-akwarium', { extended: true, stage3d: true });
+    assert.deepEqual(reopenedOn.backdrop, { kind: 'navy', sides: true });
+    assert.equal(reopenedOn.scene.ground, 'gravel');
+    assert.deepEqual(reopenedOn.scene.objects, [{ instanceId: 'anchor-1', area: 'decorations', catalogId: 'DK0001', x: 0.25, z: 0.7, rotationDeg: 135 }]);
+});
+
+test('eksport PNG używa czytelnych licencji, ponawia po przejściowym błędzie zasobu, zgłasza przepełnienie i ładuje lekkie tekstury 768 WebP', async t => {
+    const originalFetch = globalThis.fetch;
+    const originalRequest = globalThis.Request;
+    const loadedImages = [];
+    const fetchedUrls = [];
+    const drawnLines = [];
+    const downloads = [];
+    let fishAttempts = 0;
+
+    const hdrHeader = new TextEncoder().encode('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n');
+    const hdrBytes = new Uint8Array(hdrHeader.length + 4);
+    hdrBytes.set(hdrHeader);
+    hdrBytes.set([128, 128, 128, 128], hdrHeader.length);
+    const manifest = [
+        { id: 'studio_small_09', authors: ['Sergej Majboroda'], source: 'https://polyhaven.com/a/studio_small_09', licence: 'CC0' },
+        { id: 'Ground092A', authors: ['ambientCG (Lennart Demes)'], source: 'https://ambientcg.com/view?id=Ground092A', licence: 'CC0' },
+    ];
+
+    globalThis.Request = class {
+        constructor(url, init = {}) {
+            this.url = String(url);
+            Object.assign(this, init);
+        }
+    };
+    globalThis.fetch = async input => {
+        const url = typeof input === 'string' ? input : input.url;
+        fetchedUrls.push(url);
+        if (url.endsWith('manifest.json')) {
+            return new Response(JSON.stringify(manifest), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        if (url.endsWith('.hdr')) {
+            return new Response(hdrBytes, { status: 200 });
+        }
+        return new Response('', { status: 404 });
+    };
+
+    const reduced = Object.assign(new EventTarget(), { matches: false });
+    const canvas = Object.assign(new EventTarget(), {
+        remove() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400 }),
+    });
+    globalThis.document = Object.assign(new EventTarget(), {
+        createElement(tag) {
+            if (tag === 'canvas') {
+                return {
+                    width: 0,
+                    height: 0,
+                    getContext: () => ({
+                        font: '',
+                        fillStyle: '',
+                        measureText: text => ({ width: text.length * 10 }),
+                        drawImage() {},
+                        fillRect() {},
+                        fillText(line) { drawnLines.push(line); },
+                    }),
+                    toBlob: callback => callback(new Blob(['png'], { type: 'image/png' })),
+                };
+            }
+            if (tag === 'a') {
+                return {
+                    href: '',
+                    download: '',
+                    click() { downloads.push({ href: this.href, download: this.download }); },
+                };
+            }
+            return { style: {}, dataset: {}, remove() {} };
+        },
+        createElementNS() {
+            return Object.assign(new class extends EventTarget {
+                set src(url) {
+                    loadedImages.push(url);
+                    const fail = url === '/storage/creator/fish.webp' && fishAttempts++ === 0;
+                    queueMicrotask(() => this.dispatchEvent(new Event(fail ? 'error' : 'load')));
+                }
+            }(), { width: 100, height: 50 });
+        },
+    });
+    const globals = {
+        matchMedia: () => reduced,
+        IntersectionObserver: class {
+            constructor(callback) { this.callback = callback; }
+            observe() { this.callback([{ isIntersecting: true }]); }
+            disconnect() {}
+        },
+        ResizeObserver: class { observe() {} disconnect() {} },
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {},
+    };
+    Object.assign(globalThis, globals);
+    window.setTimeout = callback => { callback(); return 0; };
+
+    const renderer = {
+        domElement: canvas,
+        extensions: { has: () => false },
+        setPixelRatio() {},
+        getPixelRatio: () => 1,
+        setSize() {},
+        getSize: target => target.set(800, 400),
+        getContext: () => ({ isContextLost: () => false }),
+        dispose() {},
+        shadowMap: {},
+        info: { render: { triangles: 23000 } },
+        render() {},
+    };
+
+    const creator = await open();
+    Object.assign(creator.tank, { mode: 'dimensions', shape: 'cuboid', length: 80, width: 35, height: 40 });
+    creator.bundle = { assets: {} };
+    const stage = stageFor(creator, async () => ({
+        mount: (viewport, list, onFailure, onAsset, onMove, _, onPlace) =>
+            mount(viewport, list, onFailure, onAsset, onMove, renderer, onPlace),
+    }));
+    stage.$nextTick = async callback => callback?.();
+    stage.$refs = {
+        viewport: { append() {}, contains: () => false, closest: () => null, clientWidth: 800, clientHeight: 400, dataset: {} },
+        sceneList: { querySelectorAll: () => [] },
+    };
+    t.after(() => {
+        stage.destroy();
+        globalThis.fetch = originalFetch;
+        globalThis.Request = originalRequest;
+        for (const name of Object.keys(globals)) delete globalThis[name];
+    });
+
+    await stage.init();
+    stage.refresh();
+    await new Promise(resolve => setImmediate(resolve));
+
+    // Pusty zbiornik pobiera wyłącznie 3 lekkie tekstury 768 WebP bez plików 2K ani dekoracji GLTF.
+    assert.deepEqual(loadedImages.slice(0, 3).sort(), [
+        '/creator-materials/ground092a/Ground092A_768-AO-Roughness.webp',
+        '/creator-materials/ground092a/Ground092A_768-Color.webp',
+        '/creator-materials/ground092a/Ground092A_768-NormalGL.webp',
+    ]);
+    assert.equal(loadedImages.some(url => /2K|\.jpg$/i.test(url)), false);
+    assert.equal(fetchedUrls.some(url => /\.gltf$|\.glb$/i.test(url)), false);
+
+    // Przejściowy błąd fotokarty -> komunikat i udane ponowienie z czytelnymi licencjami i „wycięto tło”.
+    creator.items = [
+        { area: 'fauna', id: 'FN0001', qty: 1 },
+        { area: 'decorations', id: 'DK0009', qty: 1 },
+    ];
+    creator.recordsByKey = {
+        'fauna:FN0001': { name: 'Neon', kind: 'Ryba' },
+        'decorations:DK0009': { name: 'Piasek kwarcowy', kind: 'Podłoża' },
+    };
+    creator.bundle = {
+        assets: {
+            FN0001: { alpha: { url: '/storage/creator/fish.webp', scaleCm: 4, author: 'Jan Kowalski', source: 'Archiwum', licence: 'cc_by_4', attributionRequired: true } },
+            DK0009: { sand: { url: '/storage/creator/sand.webp', author: 'Producent', source: 'Katalog', licence: 'manufacturer_consent', attributionRequired: true } },
+        },
+    };
+    creator.syncScene();
+    stage.refresh();
+
+    await stage.downloadPng();
+    assert.equal(stage.pngStatus, 'Nie udało się pobrać kadru PNG. Sprawdź dostępność zasobów i podglądu 3D, a potem ponów próbę.');
+    assert.equal(downloads.length, 0);
+
+    await stage.downloadPng();
+    assert.equal(stage.pngStatus, 'Kadr PNG jest gotowy.');
+    assert.equal(downloads.length, 1);
+    assert.equal(downloads[0].download, 'akwarium.png');
+    const creditsText = drawnLines.join('\n');
+    assert.match(creditsText, /Jan Kowalski · Archiwum · CC BY 4\.0 · wycięto tło/);
+    assert.match(creditsText, /Producent · Katalog · Zgoda producenta/);
+    assert.doesNotMatch(creditsText, /cc_by_4|manufacturer_consent/);
+
+    // Przepełnienie podpisów zwraca komunikat o liczbie podpisów, a nie o błędzie WebGL.
+    const manyItems = [];
+    const manyRecords = {};
+    const manyAssets = {};
+    for (let i = 1; i <= 32; i++) {
+        const id = 'FN' + String(i).padStart(4, '0');
+        manyItems.push({ area: 'fauna', id, qty: 1 });
+        manyRecords['fauna:' + id] = { name: 'Ryba ' + i, kind: 'Ryba' };
+        manyAssets[id] = { alpha: { url: '/storage/creator/fish-' + i + '.webp', scaleCm: 4, author: 'Autor ' + i, source: 'Źródło ' + i, licence: 'cc_by_4', attributionRequired: true } };
+    }
+    creator.items = manyItems;
+    creator.recordsByKey = manyRecords;
+    creator.bundle = { assets: manyAssets };
+    creator.syncScene();
+    stage.refresh();
+
+    await stage.downloadPng();
+    assert.equal(stage.pngStatus, 'Podpisy zasobów nie mieszczą się w kadrze. Zmniejsz liczbę różnych zasobów.');
+});

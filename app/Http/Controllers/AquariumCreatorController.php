@@ -72,7 +72,7 @@ class AquariumCreatorController
             if ($needsConsents) {
                 return redirect()->guest(route('consents'));
             }
-            $initialPlan = DB::transaction(function () use ($aquarium, $user, $id, $extended, $stage3d): array {
+            $initialPlan = DB::transaction(function () use ($aquarium, $user, $id): array {
                 $plan = $aquarium->plan($user, $id)->load('items');
                 $unsupported = SceneLayout::unsupported($plan->scene_layout);
 
@@ -105,11 +105,16 @@ class AquariumCreatorController
         }
 
         $built = $bundle->ensureBuilt();
-        $hasCatalog = $built['version'] !== 'empty';
+        $hasCatalog = ! in_array($built['version'], ['empty', 'empty-simulation'], true);
         $guestOffersDecision = $access->handle(null, Feature::CreatorOffers);
         $userOffersDecision = $access->handle($user, Feature::CreatorOffers);
 
         $simulation = $extended && $stage3d && $settings->get(SettingKey::CreatorSimulation) === true;
+        $openingImage = is_file(public_path('creator-materials/kadr-startowy.webp'))
+            ? '/creator-materials/kadr-startowy.webp'
+            : (is_file(public_path('creator-materials/kadr-startowy.jpg'))
+                ? '/creator-materials/kadr-startowy.jpg'
+                : null);
 
         return view('creator.show', [
             'bundleUrl' => $built['url'],
@@ -119,6 +124,7 @@ class AquariumCreatorController
             'extendedStage' => $extended && $stage3d,
             'simulation' => $simulation,
             'shopping' => $shopping,
+            'openingImage' => $openingImage,
             'config' => [
                 'bundleUrl' => $built['url'],
                 'bundleVersion' => $built['version'],

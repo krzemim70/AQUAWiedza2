@@ -21,12 +21,11 @@
         "source":  "https://ambientcg.com/view?id=Ground092A",
         "licence":  "CC0",
         "files":  [
-                      "Ground092A_768-JPG_Color.jpg",
-                      "Ground092A_768-JPG_NormalGL.jpg",
-                      "Ground092A_768-JPG_Roughness.jpg",
-                      "Ground092A_768-JPG_AmbientOcclusion.jpg"
+                      "Ground092A_768-Color.webp",
+                      "Ground092A_768-NormalGL.webp",
+                      "Ground092A_768-AO-Roughness.webp"
                   ],
-        "bytes":  249331
+        "bytes":  87054
     },
     {
         "id":  "river_small_rocks",

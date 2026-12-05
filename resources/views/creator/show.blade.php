@@ -2,7 +2,7 @@
 
 @section('title', 'Kreator akwarium — Aikwarium')
 @section('description', 'Kreator akwarium: dobierz litraż, ryby i bezkręgowce, rośliny, sprzęt oraz pielęgnację z porównaniem zgodności na podstawie bazy wiedzy Aikwarium.')
-@section('image', '/creator-materials/kadr-startowy.webp')
+@section('image', '/creator-materials/kadr-startowy.jpg')
 @section('main', 'creator-page')
 @if (request()->query->has('plan') || request()->query->has('zestaw'))
     @section('noindex', 'true')
@@ -11,8 +11,8 @@
 @push('head')
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta property="og:image:alt" content="Pusty szklany zbiornik z jasnym piaskiem">
-    @if ($hasCatalog && $stage3d)
-        <link rel="preload" href="{{ asset('creator-materials/kadr-startowy.webp') }}" as="image" fetchpriority="high">
+    @if ($hasCatalog && $stage3d && $openingImage !== null)
+        <link rel="preload" href="{{ asset(ltrim($openingImage, '/')) }}" as="image" fetchpriority="high">
     @elseif ($hasCatalog)
         <link rel="preload" href="{{ $bundleUrl }}" as="fetch" crossorigin>
     @endif
@@ -124,24 +124,62 @@
         <script>
             (function () {
                 var message = document.getElementById('creator-browser-support');
+                if (!message) return;
                 function unsupported() {
-                    message.previousElementSibling.hidden = true;
+                    if (message.previousElementSibling) message.previousElementSibling.hidden = true;
                     message.hidden = false;
                 }
                 if (!('noModule' in document.createElement('script'))) {
                     unsupported();
                     return;
                 }
-                var scripts = document.getElementById('creator-scripts').content.querySelectorAll('script');
-                function start(index) {
-                    if (index === scripts.length) {
-                        if (!message.closest('.creator-layout').hasAttribute('data-creator-started')) unsupported();
+                var layout = message.closest ? message.closest('.creator-layout') : null;
+                var template = document.getElementById('creator-scripts');
+                var scripts = template && template.content ? template.content.querySelectorAll('script') : [];
+                function verify() {
+                    if (!layout || !layout.hasAttribute('data-creator-started')) unsupported();
+                }
+                function finish() {
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', verify, { once: true });
                         return;
                     }
+                    if (window.Livewire && typeof window.Livewire.start === 'function' && layout && !layout.hasAttribute('data-creator-started')) {
+                        try {
+                            window.Livewire.start();
+                        } catch (e) {
+                            unsupported();
+                            return;
+                        }
+                    }
+                    verify();
+                }
+                var hadModule = false;
+                function start(index) {
+                    if (index === scripts.length) {
+                        if (hadModule && !window.__creatorModuleLoaded) {
+                            unsupported();
+                            return;
+                        }
+                        finish();
+                        return;
+                    }
+                    var source = scripts[index];
+                    if (source.type !== 'module' && hadModule && !window.__creatorModuleLoaded) {
+                        unsupported();
+                        return;
+                    }
+                    if (source.type === 'module') hadModule = true;
                     var script = document.createElement('script');
-                    var attributes = scripts[index].attributes;
+                    var attributes = source.attributes;
                     for (var i = 0; i < attributes.length; i++) {
                         script.setAttribute(attributes[i].name, attributes[i].value);
+                    }
+                    if (!source.hasAttribute('src')) {
+                        script.textContent = source.textContent;
+                        document.head.appendChild(script);
+                        start(index + 1);
+                        return;
                     }
                     script.onload = function () { start(index + 1); };
                     script.onerror = unsupported;
@@ -149,6 +187,10 @@
                 }
                 var opening = document.getElementById('creator-opening');
                 function afterOpening() {
+                    if (document.hidden) {
+                        start(0);
+                        return;
+                    }
                     requestAnimationFrame(function () {
                         requestAnimationFrame(function () { start(0); });
                     });

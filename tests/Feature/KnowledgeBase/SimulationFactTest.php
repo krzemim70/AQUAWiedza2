@@ -69,12 +69,14 @@ it('guards the editor, moderation and bundle projection with the rollout setting
     $save = app(SaveSimulationFact::class);
     $review = app(ReviewSimulationFact::class);
     $data = simulationFactForm();
+    shopSetting(SettingKey::CreatorSimulation, false);
     Filament::setCurrentPanel('admin');
     $this->actingAs($admin, 'admin');
     Livewire::test(ManageSimulationFacts::class)->assertForbidden();
     expect(fn () => $save->handle($admin, $data))->toThrow(AuthorizationException::class)
         ->and(app(ExportCreatorBundle::class)->handle())->not->toHaveKey('simulationFacts');
 
+    $this->travel(2)->seconds();
     shopSetting(SettingKey::CreatorSimulation, true);
     $this->actingAs($reader, 'admin');
     Livewire::test(ManageSimulationFacts::class)->assertForbidden();

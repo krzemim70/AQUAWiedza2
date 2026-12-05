@@ -1,3 +1,10 @@
+const licenceLabels = {
+    cc0: 'CC0',
+    cc_by_4: 'CC BY 4.0',
+    own_photo: 'Zdjęcie własne',
+    manufacturer_consent: 'Zgoda producenta',
+};
+
 export async function exportPng(render, caption, credits) {
     const canvas = document.createElement('canvas');
     const width = canvas.width = 1920;
@@ -37,10 +44,3 @@ export async function exportPng(render, caption, credits) {
         else reject(new Error('Nie udało się zakodować pliku PNG.'));
     }, 'image/png'));
 }
-const licenceLabels = {
-    cc0: 'CC0',
-    cc_by_4: 'CC BY 4.0',
-    own_photo: 'Zdjęcie własne',
-    manufacturer_consent: 'Zgoda producenta',
-};
-

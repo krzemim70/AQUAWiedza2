@@ -55,3 +55,31 @@ test('odrzuca nadmiarowy, uszkodzony, obcy i niepoprawny zestaw', () => {
         assert.equal(decode(Buffer.from(JSON.stringify(data)).toString('base64url')), null);
     }
 });
+
+test('nadaje kotwicom neutralne identyfikatory przy zapisie i odtwarzaniu linku', () => {
+    const privateDraft = {
+        ...draft,
+        scene_layout: {
+            ...draft.scene_layout,
+            objects: [
+                { instanceId: 'jan@example.com — Mój prywatny plan', area: 'fauna', catalogId: 'FN0001', x: 0.4, z: 0.7, rotationDeg: 90 },
+                { instanceId: 'Tajna notatka', area: 'fauna', catalogId: 'FN0001', x: 0.5, z: 0.5, rotationDeg: 180 },
+            ],
+        },
+    };
+    const encoded = encodeSharedSet(privateDraft);
+    const raw = Buffer.from(encoded, 'base64url').toString('utf8');
+    assert.doesNotMatch(raw, /jan@example\.com|prywatny|Tajna/);
+
+    const restored = decode(encoded);
+    assert.deepEqual(restored.layout.objects, [
+        { instanceId: 'anchor-1', area: 'fauna', catalogId: 'FN0001', x: 0.4, z: 0.7, rotationDeg: 90 },
+        { instanceId: 'anchor-2', area: 'fauna', catalogId: 'FN0001', x: 0.5, z: 0.5, rotationDeg: 180 },
+    ]);
+
+    const tampered = JSON.parse(Buffer.from(encoded, 'base64url'));
+    tampered[4][7][0][0] = 'klient@example.com';
+    tampered[4][7][1][0] = 'Nazwa prywatna';
+    const fromTampered = decode(Buffer.from(JSON.stringify(tampered)).toString('base64url'));
+    assert.deepEqual(fromTampered.layout.objects.map(object => object.instanceId), ['anchor-1', 'anchor-2']);
+});

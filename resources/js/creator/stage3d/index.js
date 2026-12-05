@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { insideFloor } from '../scene-layout.js';
 import { CYLINDER_FRONT_ARC, dimensions } from './layout.js';
 import { composeDecoration, decorationExample } from './decor.js';
@@ -109,10 +106,29 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
     const objects3d = new THREE.Group();
     const ghost = footprint();
     scene.add(round.group, objects3d, ghost);
-    const loader = new GLTFLoader();
-    const ktx = new KTX2Loader().setTranscoderPath('/creator-basis/').detectSupport(renderer);
-    loader.setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
     const textures = new THREE.TextureLoader();
+    let ktxPromise;
+    let gltfPromise;
+    function getKtx() {
+        return ktxPromise ??= import('three/addons/loaders/KTX2Loader.js')
+            .then(({ KTX2Loader }) => new KTX2Loader().setTranscoderPath('/creator-basis/').detectSupport(renderer))
+            .catch(error => {
+                ktxPromise = null;
+                throw error;
+            });
+    }
+    function getGltf() {
+        return gltfPromise ??= Promise.all([
+            import('three/addons/loaders/GLTFLoader.js'),
+            import('three/addons/libs/meshopt_decoder.module.js'),
+            getKtx(),
+        ]).then(([{ GLTFLoader }, { MeshoptDecoder }, ktx]) =>
+            new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder))
+            .catch(error => {
+                gltfPromise = null;
+                throw error;
+            });
+    }
     const cache = new Map();
     const decorationMaterials = new Map();
     const entries = new Map();
@@ -172,11 +188,15 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
 
     function shared(url, gltf) {
         if (!cache.has(url)) {
-            const textureLoader = /\.ktx2(?:\?|$)/i.test(url) ? ktx : textures;
-            const pending = (gltf ? loader.loadAsync(url).then(file => file.scene) : textureLoader.loadAsync(url).then(texture => {
-                texture.colorSpace = THREE.SRGBColorSpace;
-                return texture;
-            })).catch(error => {
+            const pending = (gltf
+                ? getGltf().then(loader => loader.loadAsync(url)).then(file => file.scene)
+                : (/\.ktx2(?:\?|$)/i.test(url) ? getKtx() : Promise.resolve(textures))
+                    .then(textureLoader => textureLoader.loadAsync(url))
+                    .then(texture => {
+                        texture.colorSpace = THREE.SRGBColorSpace;
+                        return texture;
+                    })
+            ).catch(error => {
                 cache.delete(url);
                 throw error;
             });
@@ -639,7 +659,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         decorationMaterials.forEach(material => material.dispose());
         scene.environment?.dispose();
         cache.forEach(promise => promise.then(resource => resource.isTexture ? resource.dispose() : release([resource])).catch(() => {}));
-        ktx.dispose();
+        ktxPromise?.then(ktx => ktx.dispose()).catch(() => {});
         renderer.dispose();
         canvas.remove();
     }
@@ -715,7 +735,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                 const asset = manifest.find(entry => entry.id === id);
                 return { author: asset.authors.join(', '), source: asset.source, licence: asset.licence };
             });
-            if (current.sandUrl) credits.push(sandCredit);
+            if (current.sandUrl && sandCredit) credits.push(sandCredit);
             for (const entry of selected) if (entry.credit) credits.push(entry.credit);
             const missing = new Set(selected.map(entry => entry.missing).filter(Boolean));
             if (selected.some(entry => entry.card && entry.object.zone == null)) missing.add('zachowanie ryb');

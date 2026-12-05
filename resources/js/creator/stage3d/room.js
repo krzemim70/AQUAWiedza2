@@ -330,11 +330,10 @@ function makeBed() {
     if (!maps.has(kind)) {
       const loader = sand
         ? Promise.all([
-          load('ground092a/Ground092A_768-JPG_Color.jpg', true, 1),
-          load('ground092a/Ground092A_768-JPG_NormalGL.jpg', false, 1),
-          load('ground092a/Ground092A_768-JPG_Roughness.jpg', false, 1),
-          load('ground092a/Ground092A_768-JPG_AmbientOcclusion.jpg', false, 1),
-        ])
+          load('ground092a/Ground092A_768-Color.webp', true, 1),
+          load('ground092a/Ground092A_768-NormalGL.webp', false, 1),
+          load('ground092a/Ground092A_768-AO-Roughness.webp', false, 1),
+        ]).then(([map, normalMap, aoRough]) => [map, normalMap, aoRough, aoRough])
         : Promise.all([
           load('river_small_rocks/textures/river_small_rocks_diff_1k.jpg', true, 1.1),
           load('river_small_rocks/textures/river_small_rocks_nor_gl_1k.jpg', false, 1.1),
@@ -364,7 +363,7 @@ function makeBed() {
     };
   }
   function disposeGround() {
-    for (const promise of maps.values()) promise.then(textures => textures.forEach(texture => texture?.dispose())).catch(() => {});
+    for (const promise of maps.values()) promise.then(textures => new Set(textures).forEach(texture => texture?.dispose())).catch(() => {});
     maps.clear();
   }
   return { bed, setGround, disposeGround };

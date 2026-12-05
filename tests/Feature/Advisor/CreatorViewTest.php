@@ -18,6 +18,9 @@ it('serves /kreator-akwarium publicly for guests and logged-in users with SEO me
     publishedOffer($owner, $shop, $location, 'FN0001');
 
     $bundleUrl = app(CreatorBundle::class)->ensureBuilt()['url'];
+    $openingImage = is_file(public_path('creator-materials/kadr-startowy.webp'))
+        ? '/creator-materials/kadr-startowy.webp'
+        : '/creator-materials/kadr-startowy.jpg';
 
     DB::flushQueryLog();
     DB::enableQueryLog();
@@ -28,7 +31,8 @@ it('serves /kreator-akwarium publicly for guests and logged-in users with SEO me
     $guest->assertOk()
         ->assertSee('<meta name="description"', false)
         ->assertSee('<meta property="og:image" content="'.url('/creator-materials/kadr-startowy.jpg').'">', false)
-        ->assertSee('<link rel="preload" href="'.e($bundleUrl).'" as="fetch" crossorigin>', false);
+        ->assertSee('<link rel="preload" href="'.e(asset(ltrim($openingImage, '/'))).'" as="image" fetchpriority="high">', false)
+        ->assertSee('id="creator-opening"', false);
 
     foreach ($queries as $sql) {
         expect($sql)->not->toContain('shop_offers')
@@ -38,16 +42,24 @@ it('serves /kreator-akwarium publicly for guests and logged-in users with SEO me
     $this->actingAs(aquarist())
         ->get(route('creator.show'))
         ->assertOk()
+        ->assertSee('<link rel="preload" href="'.e(asset(ltrim($openingImage, '/'))).'" as="image" fetchpriority="high">', false);
+
+    shopSetting(SettingKey::CreatorStage3d, false);
+    $this->get(route('creator.show'))
+        ->assertOk()
         ->assertSee('<link rel="preload" href="'.e($bundleUrl).'" as="fetch" crossorigin>', false);
 });
 
-it('enables the optional scene only through its versioned setting', function () {
+it('enables the 3D scene by default and allows disabling it through its versioned setting', function () {
     app(ImportPackage::class)->handle(kbPackage());
 
+    $this->get(route('creator.show'))->assertOk()
+        ->assertSee('x-data="creatorStage"', false)
+        ->assertSee('Elementy sceny')
+        ->assertSee('Wstrzymaj ruch');
+
+    shopSetting(SettingKey::CreatorStage3d, false);
     $this->get(route('creator.show'))->assertOk()->assertDontSee('x-data="creatorStage"', false);
-    shopSetting(SettingKey::CreatorStage3d, true);
-    $this->get(route('creator.show'))->assertOk()->assertSee('x-data="creatorStage"', false)
-        ->assertSee('Elementy sceny')->assertSee('Wstrzymaj ruch');
 });
 
 it('provides material sources and the fish asset credit independently of the thumbnail in basic 3D', function () {
@@ -146,15 +158,9 @@ it('renders all 6 steps, dialog, aria-live region, reduced-motion styles and hon
     expect($html)->not->toMatch('/potrzebn|obowi[aą]zkow/iu');
 });
 
-it('shows simulation inputs only when the simulation setting is enabled', function () {
+it('shows simulation inputs by default and hides them when the simulation setting is disabled', function () {
     app(ImportPackage::class)->handle(kbPackage());
-    shopSetting(SettingKey::CreatorStage3d, true);
-    shopSetting(SettingKey::CreatorExtended, true);
-    $this->get(route('creator.show'))->assertOk()
-        ->assertDontSee('Stan początkowy i warunki')
-        ->assertDontSee('Warunki zastosowania')
-        ->assertDontSee('Wysokość w kadrze');
-    shopSetting(SettingKey::CreatorSimulation, true);
+
     $this->get(route('creator.show'))->assertOk()
         ->assertSeeInOrder([
             '<option value="today">Dziś</option>',
@@ -171,4 +177,23 @@ it('shows simulation inputs only when the simulation setting is enabled', functi
         ->assertSee('Partia')
         ->assertSee('Warunki zastosowania')
         ->assertSee('x-ref="sceneList"', false);
+
+    shopSetting(SettingKey::CreatorSimulation, false);
+    $this->get(route('creator.show'))->assertOk()
+        ->assertDontSee('Stan początkowy i warunki')
+        ->assertDontSee('Warunki zastosowania')
+        ->assertDontSee('Wysokość w kadrze');
+});
+
+it('renders compatibility fallback for failed module startup and static opening frame', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+
+    $this->get(route('creator.show'))->assertOk()
+        ->assertSee('id="creator-browser-support" hidden', false)
+        ->assertSee('Ta przeglądarka nie obsługuje kreatora. Otwórz go w aktualnej przeglądarce.')
+        ->assertSee('<template id="creator-scripts">', false)
+        ->assertSee('__creatorModuleLoaded', false)
+        ->assertSee('data-creator-started', false)
+        ->assertSee('window.Livewire.start', false)
+        ->assertSee('id="creator-opening"', false);
 });

@@ -5,9 +5,11 @@
             @include('creator._scene-library')
         @endif
         <div class="creator-stage" :class="{ 'creator-stage-ready': ready }">
-            <div class="creator-scene-frame">
-                <img id="creator-opening" class="creator-stage-opening" src="{{ asset('creator-materials/kadr-startowy.webp') }}"
-                    width="960" height="600" alt="Pusty szklany zbiornik z jasnym piaskiem" fetchpriority="high" elementtiming="creator-opening">
+            <div class="creator-scene-frame" x-show="!(failed && (scene?.objects.length || cards.length))">
+                @if ($openingImage !== null)
+                    <img id="creator-opening" class="creator-stage-opening" src="{{ asset(ltrim($openingImage, '/')) }}"
+                        width="960" height="600" alt="Pusty szklany zbiornik z jasnym piaskiem" fetchpriority="high" elementtiming="creator-opening">
+                @endif
                 <div x-ref="viewport" class="creator-stage-viewport" aria-hidden="true" x-show="ready"></div>
                 @if ($extendedStage)
                     <div class="creator-scene-inspector" x-show="selectedAnchor && ready && !admire" x-cloak>
