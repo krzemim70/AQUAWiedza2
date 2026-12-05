@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { Box3, Vector3 } from 'three';
 import { aquariumCreator, registerCreatorComponent } from '../../resources/js/creator.js';
 import { insideFloor } from '../../resources/js/creator/scene-layout.js';
-import { mount, stageCardRows } from '../../resources/js/creator/stage3d/index.js';
+import { mount } from '../../resources/js/creator/stage3d/index.js';
 import { anchoredCardPosition, dimensions, plantHeightScale, swimmingZone } from '../../resources/js/creator/stage3d/layout.js';
 import { tank } from '../../resources/js/creator/stage3d/room.js';
 
@@ -42,6 +42,18 @@ async function open(config = {}) {
 
 function stageFor(creator, loadStage) {
     return Object.setPrototypeOf(stageComponent(loadStage), creator);
+}
+
+async function observeStageUpdate(creator) {
+    let update;
+    const stage = stageFor(creator, async () => ({
+        mount: () => ({ update: (...args) => { update = args; } }),
+    }));
+    stage.$refs = {};
+    await stage.init();
+    assert.equal(stage.ready, true);
+    stage.refresh();
+    return { stage, update };
 }
 
 test('otwarcie biblioteki przenosi fokus do panelu, a zamknięcie przywraca przycisk i zakładkę', async () => {
@@ -125,6 +137,24 @@ test('podpis zatwierdzonej fotokarty jest dostępny niezależnie od formatu mini
     asset.url = '/storage/creator/fish.webp?v=2';
     assert.equal(stage.scenePhoto('FN0001'), asset);
     assert.equal(stage.sceneAsset('FN0002'), undefined);
+});
+
+test('prosty widok 3D otrzymuje fotokartę KTX2 z podpisem bez miniatury', async () => {
+    const creator = await open({ extended: false });
+    creator.items = [{ area: 'fauna', id: 'FN0001', qty: 2 }];
+    creator.recordsByKey['fauna:FN0001'] = { kind: 'Ryba' };
+    const asset = {
+        url: '/storage/creator/fish.ktx2?v=1', licence: 'cc_by_4', attributionRequired: true,
+        author: 'Autor', source: 'Źródło',
+    };
+    creator.bundle = { assets: { FN0001: { alpha: asset } } };
+    const { stage, update } = await observeStageUpdate(creator);
+    assert.equal(stage.scene, null);
+    assert.equal(update[5][0].kind, 'Ryba');
+    assert.equal(update[5][0].catalogId, 'FN0001');
+    assert.equal(stage.sceneAsset(stage.cards[0].id), update[6].FN0001.alpha);
+    assert.equal(stage.sceneAsset(stage.cards[0].id), asset);
+    assert.equal(stage.cardPhoto(stage.cards[0], []), null);
 });
 
 test('obrót ryby nie zmienia kotwicy ani historii, a obrót korzenia nadal działa', async () => {
@@ -424,15 +454,11 @@ test('lista pokazuje obie dekoracje, a renderer pobiera tylko jedną kotwicę', 
     storage.set(key, JSON.stringify({ ...oldDraft, items: [...items, second] }));
     const creator = await open({ sceneAutoAnchors: 1 });
     assert.equal(creator.sceneLayout.objects.length, 1);
-    const stage = stageFor(creator);
+    const { stage, update } = await observeStageUpdate(creator);
     assert.deepEqual(stage.cards, [items[0], { ...second, qty: 2 }]);
-    const anchors = stage.scene.objects.map(object => ({ id: object.catalogId, 'data-area': object.area, 'data-stage-card': '' }));
-    const rows = [...anchors, ...stage.cards.map(item => ({ id: item.id, 'data-area': item.area }))];
-    assert.deepEqual(new Set(rows.map(row => row.id)), new Set(['DK0001', 'DK0002']));
-    const root = {
-        querySelectorAll: selector => rows.filter(row => Object.hasOwn(row, selector.slice(3, -1))),
-    };
-    assert.deepEqual(stageCardRows(root), anchors);
+    assert.deepEqual(update[5].map(object => [object.instanceId, object.catalogId]), [
+        [stage.scene.objects[0].instanceId, second.id],
+    ]);
 });
 
 test('po odrzuceniu punktu poza dnem zapis odpowiada wartości widocznej w edytorze', async () => {
@@ -828,6 +854,13 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     assert.ok(plantLabels().every(label => label.hidden));
     assert.deepEqual(snapshot(), before);
 
+    creator.config.simulation = false;
+    refresh();
+    assert.deepEqual(frame(), baseline);
+    assert.ok(plantLabels().every(label => !label.hidden));
+    assert.equal(stage.scene.period, 'year');
+    creator.config.simulation = true;
+
     stage.setPresentation('period', 'today');
     refresh();
     assert.equal(stage.scene.period, 'today');
@@ -1086,6 +1119,38 @@ test('zakupy folii do walca uwzględniają odsłonięty łuk z przodu', async ()
     assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium — czarna, 78.5 × 40 cm');
     stage.selectBackdrop('black', true);
     assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium — czarna, 141.1 × 40 cm');
+});
+
+test('lista zakupów liczy samą folię jako jedną pozycję i jedną sztukę', async () => {
+    const creator = await open();
+    const stage = stageFor(creator);
+    assert.deepEqual(creator.items, []);
+    assert.equal(creator.shoppingQuantityLabel, '1 poz. (1 szt.)');
+    stage.selectBackdrop('clear', false);
+    assert.equal(creator.shoppingQuantityLabel, '0 poz. (0 szt.)');
+});
+
+test('opis pustej sceny zmienia się z piasku na żwir', async () => {
+    const stage = stageFor(await open());
+    assert.equal(stage.emptySceneLabel, 'Pusty zbiornik z piaskiem');
+    stage.setFinish('ground', 'gravel');
+    assert.equal(stage.emptySceneLabel, 'Pusty zbiornik ze żwirem');
+    assert.equal(stage.scene.objects.length, 0);
+    assert.equal(stage.cards.length, 0);
+});
+
+test('otwarcie zapisu Za rok bez symulacji przekazuje do sceny okres edycji', async () => {
+    const creator = await open({ simulation: true });
+    creator.items = [{ area: 'flora', id: 'FL0001', qty: 1 }];
+    creator.syncScene();
+    stageFor(creator).setPresentation('period', 'year');
+
+    const reopened = await open({ simulation: false });
+    const { stage, update } = await observeStageUpdate(reopened);
+    assert.equal(stage.scene.period, 'year');
+    assert.equal(update[5][0].catalogId, 'FL0001');
+    assert.equal(update[7].period, 'today');
+    assert.equal(JSON.parse(storage.get(key)).scene_layout.period, 'year');
 });
 
 test('błąd starszego żądania ofert nie nadpisuje nowszego żądania', async () => {

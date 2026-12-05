@@ -8,7 +8,6 @@ import { CYLINDER_FRONT_ARC, dimensions } from './layout.js';
 import { composeDecoration, decorationExample } from './decor.js';
 import { backdropSpecs, floorHeight, footprint, lightLevels, makeRoom, materialsUrl, tank, waterClock } from './room.js';
 
-export const stageCardRows = root => root.querySelectorAll('li[data-stage-card]');
 
 const poses = { front: [0, 0.07], perspective: [0.32, 0.22], top: [0, 1.53] };
 const { clamp, lerp } = THREE.MathUtils;

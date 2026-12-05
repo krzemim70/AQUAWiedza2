@@ -20,7 +20,7 @@
             </div>
             <div>
                 <dt>Pozycji na liście</dt>
-                <dd class="tabular-nums" x-text="totalSelectedSpecies + ' poz. (' + totalSelectedUnits + ' szt.)'"></dd>
+                <dd class="tabular-nums" x-text="shoppingQuantityLabel"></dd>
             </div>
             <div>
                 <dt>Zgodność</dt>
