@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fotomodel — przegląd wycinków ryb</title>
+  <style>
+    :root {
+      --tlo: #f6f5f0;
+      --karta: #ffffff;
+      --ramka: #c7cfd2;
+      --tekst: #172226;
+      --tekst-cichy: #445258;
+      --akcent: #134e5e;
+      --akcent-hover: #0d3b47;
+      --fokus: #0b5cab;
+      --ok-tlo: #145c3e;
+      --ok-hover: #0e462f;
+      --ok-etykieta-tlo: #e3f3ea;
+      --ok-etykieta-tekst: #104d33;
+      --odrzuc-tlo: #992626;
+      --odrzuc-hover: #781d1d;
+      --odrzuc-etykieta-tlo: #fbeaea;
+      --odrzuc-etykieta-tekst: #7d1d1d;
+      --czek-etykieta-tlo: #eef2f4;
+      --czek-etykieta-tekst: #2d3d44;
+      --woda-ciemna: #0a151b;
+      --tlo-jasne: #f3f1eb;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+      color: var(--tekst);
+      background: var(--tlo);
+    }
+
+    .pomin {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      padding: 0.75rem 1rem;
+      background: var(--akcent);
+      color: #ffffff;
+      font-weight: 600;
+      text-decoration: none;
+      z-index: 100;
+    }
+
+    .pomin:focus {
+      left: 0.5rem;
+      top: 0.5rem;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--fokus);
+      outline-offset: 2px;
+    }
+
+    .naglowek {
+      background: var(--karta);
+      border-bottom: 1px solid var(--ramka);
+      padding: 1rem;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .kontener {
+      max-width: 1220px;
+      margin: 0 auto;
+    }
+
+    .naglowek-gora {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+      margin-bottom: 0.75rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      line-height: 1.25;
+    }
+
+    .sciezka {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--tekst-cichy);
+      word-break: break-all;
+    }
+
+    .pasek-narzedzi {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .filtry {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .filtr-btn {
+      min-height: 44px;
+      padding: 0.45rem 0.85rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--ramka);
+      background: var(--karta);
+      color: var(--tekst);
+      font: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filtr-btn[aria-pressed="true"] {
+      background: var(--akcent);
+      border-color: var(--akcent);
+      color: #ffffff;
+    }
+
+    .szukaj-pole {
+      min-height: 44px;
+      min-width: 0;
+      flex: 1 1 200px;
+      max-width: 320px;
+      padding: 0.45rem 0.75rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--ramka);
+      background: var(--karta);
+      color: var(--tekst);
+      font: inherit;
+    }
+
+    main {
+      padding: 1rem;
+    }
+
+    .lista {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .komunikat-pusty {
+      padding: 2rem 1rem;
+      text-align: center;
+      background: var(--karta);
+      border: 1px solid var(--ramka);
+      border-radius: 0.75rem;
+      color: var(--tekst-cichy);
+    }
+
+    .karta {
+      background: var(--karta);
+      border: 1px solid var(--ramka);
+      border-radius: 0.75rem;
+      padding: 1rem;
+      box-shadow: 0 1px 3px rgba(23, 34, 38, 0.06);
+    }
+
+    .karta[data-status="zatwierdzona"] {
+      border-left: 5px solid var(--ok-tlo);
+    }
+
+    .karta[data-status="odrzucona"] {
+      border-left: 5px solid var(--odrzuc-tlo);
+    }
+
+    .karta-naglowek {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .karta-tytul {
+      margin: 0;
+      font-size: 1.15rem;
+      word-break: break-word;
+    }
+
+    .karta-meta {
+      font-size: 0.85rem;
+      color: var(--tekst-cichy);
+      margin-top: 0.15rem;
+    }
+
+    .status-etykieta {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .status-oczekuje {
+      background: var(--czek-etykieta-tlo);
+      color: var(--czek-etykieta-tekst);
+      border-color: #b8c4ca;
+    }
+
+    .status-zatwierdzona {
+      background: var(--ok-etykieta-tlo);
+      color: var(--ok-etykieta-tekst);
+      border-color: #8bc4a6;
+    }
+
+    .status-odrzucona {
+      background: var(--odrzuc-etykieta-tlo);
+      color: var(--odrzuc-etykieta-tekst);
+      border-color: #e0a3a3;
+    }
+
+    .podglady {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    @media (max-width: 820px) {
+      .podglady {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .podglad-kafelek {
+      margin: 0;
+      border: 1px solid var(--ramka);
+      border-radius: 0.5rem;
+      overflow: hidden;
+      background: var(--karta);
+    }
+
+    .podglad-rama {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      aspect-ratio: 3 / 2;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .podglad-rama.oryginal {
+      background: #e4e7e8;
+    }
+
+    .podglad-rama.ciemne {
+      background: var(--woda-ciemna);
+    }
+
+    .podglad-rama.jasne {
+      background: var(--tlo-jasne);
+    }
+
+    .podglad-rama img,
+    .podglad-rama canvas {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+
+    .podglad-kafelek figcaption {
+      padding: 0.4rem 0.6rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--tekst-cichy);
+      border-top: 1px solid var(--ramka);
+      background: #fafaf8;
+    }
+
+    .sterowanie {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.85rem 1rem;
+      align-items: start;
+      margin-bottom: 0.9rem;
+    }
+
+    @media (max-width: 820px) {
+      .sterowanie {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .pole {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .pole label,
+    .pole legend {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--tekst);
+    }
+
+    .wartosc-suwaka {
+      font-variant-numeric: tabular-nums;
+      color: var(--akcent);
+      font-weight: 700;
+    }
+
+    .podpowiedz {
+      font-size: 0.82rem;
+      color: var(--tekst-cichy);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      min-height: 44px;
+      accent-color: var(--akcent);
+      cursor: pointer;
+    }
+
+    fieldset.kierunek {
+      border: 0;
+      padding: 0;
+      margin: 0;
+    }
+
+    .przelacznik-grupa {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.45rem;
+      margin-top: 0.35rem;
+    }
+
+    .radio-kafelek {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0.4rem 0.6rem;
+      border: 1px solid var(--ramka);
+      border-radius: 0.5rem;
+      background: var(--karta);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .radio-kafelek input {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+    }
+
+    .radio-kafelek:has(input:checked) {
+      background: var(--akcent);
+      border-color: var(--akcent);
+      color: #ffffff;
+    }
+
+    .radio-kafelek:has(input:focus-visible) {
+      outline: 3px solid var(--fokus);
+      outline-offset: 2px;
+    }
+
+    .dol-karty {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: flex-end;
+    }
+
+    .pole-uwagi {
+      flex: 1 1 240px;
+      min-width: 0;
+    }
+
+    .pole-uwagi textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 0.55rem 0.7rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--ramka);
+      font: inherit;
+      color: var(--tekst);
+      resize: vertical;
+    }
+
+    .akcje {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .btn {
+      min-height: 44px;
+      min-width: 120px;
+      padding: 0.55rem 1rem;
+      border: 0;
+      border-radius: 0.5rem;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-zatwierdz {
+      background: var(--ok-tlo);
+      color: #ffffff;
+    }
+
+    .btn-zatwierdz:hover {
+      background: var(--ok-hover);
+    }
+
+    .btn-odrzuc {
+      background: var(--odrzuc-tlo);
+      color: #ffffff;
+    }
+
+    .btn-odrzuc:hover {
+      background: var(--odrzuc-hover);
+    }
+
+    .zapis-status {
+      min-height: 1.3em;
+      font-size: 0.85rem;
+      color: var(--tekst-cichy);
+      margin-top: 0.4rem;
+    }
+
+    .zapis-status.blad {
+      color: var(--odrzuc-tlo);
+      font-weight: 600;
+    }
+
+    .tylko-czytnik {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <a class="pomin" href="#lista-ryb">Przejdź do listy ryb</a>
+
+  <header class="naglowek">
+    <div class="kontener">
+      <div class="naglowek-gora">
+        <div>
+          <h1>Fotomodel — przegląd wycinków ryb</h1>
+          <p class="sciezka" id="katalog-info">Ładowanie listy…</p>
+        </div>
+        <div id="podsumowanie" class="sciezka" aria-live="polite"></div>
+      </div>
+
+      <div class="pasek-narzedzi">
+        <div class="filtry" role="group" aria-label="Filtruj według statusu">
+          <button type="button" class="filtr-btn" data-filtr="wszystkie" aria-pressed="true">Wszystkie (0)</button>
+          <button type="button" class="filtr-btn" data-filtr="oczekuje" aria-pressed="false">Oczekujące (0)</button>
+          <button type="button" class="filtr-btn" data-filtr="zatwierdzona" aria-pressed="false">Zatwierdzone (0)</button>
+          <button type="button" class="filtr-btn" data-filtr="odrzucona" aria-pressed="false">Odrzucone (0)</button>
+        </div>
+        <label class="tylko-czytnik" for="szukaj">Szukaj gatunku</label>
+        <input id="szukaj" class="szukaj-pole" type="search" placeholder="Szukaj po nazwie…" autocomplete="off">
+      </div>
+    </div>
+  </header>
+
+  <main class="kontener" id="lista-ryb">
+    <div id="lista" class="lista">
+      <p class="komunikat-pusty">Wczytywanie ryb z katalogu roboczego…</p>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const listaEl = document.getElementById('lista');
+      const katalogInfoEl = document.getElementById('katalog-info');
+      const podsumowanieEl = document.getElementById('podsumowanie');
+      const szukajEl = document.getElementById('szukaj');
+      const przyciskiFiltrow = [...document.querySelectorAll('.filtr-btn')];
+
+      let pasmoKrawedzi = 12;
+      let ryby = [];
+      let aktywnyFiltr = 'wszystkie';
+      const stanKart = new Map();
+
+      const ETYKIETY_STATUSU = {
+        oczekuje: 'Oczekuje',
+        zatwierdzona: 'Zatwierdzona',
+        odrzucona: 'Odrzucona',
+      };
+
+      const obserwator = new IntersectionObserver(
+        (wpisy) => {
+          for (const wpis of wpisy) {
+            if (!wpis.isIntersecting) continue;
+            const id = wpis.target.dataset.id;
+            obserwator.unobserve(wpis.target);
+            inicjalizujPodglad(id);
+          }
+        },
+        { rootMargin: '320px 0px' },
+      );
+
+      function formatLiczby(wartosc) {
+        return Number(wartosc).toFixed(2).replace('.', ',');
+      }
+
+      function bezpiecznyTekst(t) {
+        return String(t ?? '');
+      }
+
+      function wczytajObraz(url) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.decoding = 'async';
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('Nie udało się wczytać obrazu: ' + url));
+          img.src = url;
+        });
+      }
+
+      function wyciagnijPiksele(img) {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, c.width, c.height);
+      }
+
+      function rysujPodglad(id) {
+        const karta = stanKart.get(id);
+        if (!karta || !karta.origData || !karta.maskData) return;
+
+        const { origData, maskData, canvasCiemny, canvasJasny, prog } = karta;
+        const w = origData.width;
+        const h = origData.height;
+        const orig = origData.data;
+        const mask = maskData.data;
+        const wynik = new Uint8ClampedArray(orig.length);
+
+        const lo = Math.max(0, prog - pasmoKrawedzi);
+        const hi = Math.min(255, prog + pasmoKrawedzi);
+        const rozpietosc = hi - lo;
+
+        for (let i = 0; i < orig.length; i += 4) {
+          const a = mask[i];
+          let outA;
+          if (rozpietosc > 0) {
+            if (a <= lo) outA = 0;
+            else if (a >= hi) outA = 255;
+            else outA = Math.round(((a - lo) / rozpietosc) * 255);
+          } else {
+            outA = a >= prog ? 255 : 0;
+          }
+          wynik[i] = orig[i];
+          wynik[i + 1] = orig[i + 1];
+          wynik[i + 2] = orig[i + 2];
+          wynik[i + 3] = outA;
+        }
+
+        const obrazek = new ImageData(wynik, w, h);
+        for (const canvas of [canvasCiemny, canvasJasny]) {
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, w, h);
+          ctx.putImageData(obrazek, 0, 0);
+        }
+      }
+
+      async function inicjalizujPodglad(id) {
+        const karta = stanKart.get(id);
+        if (!karta || karta.zaladowano || karta.ladowanie) return;
+        karta.ladowanie = true;
+        try {
+          const [origImg, maskImg] = await Promise.all([
+            wczytajObraz('/pliki/' + encodeURI(karta.ryba.oryginal)),
+            wczytajObraz('/pliki/' + encodeURI(karta.ryba.maska)),
+          ]);
+          karta.origData = wyciagnijPiksele(origImg);
+          karta.maskData = wyciagnijPiksele(maskImg);
+          karta.zaladowano = true;
+          rysujPodglad(id);
+        } catch (blad) {
+          karta.statusZapisuEl.textContent = blad.message;
+          karta.statusZapisuEl.classList.add('blad');
+        } finally {
+          karta.ladowanie = false;
+        }
+      }
+
+      function aktualizujLiczniki() {
+        const liczniki = { wszystkie: ryby.length, oczekuje: 0, zatwierdzona: 0, odrzucona: 0 };
+        for (const r of ryby) {
+          if (liczniki[r.status] !== undefined) liczniki[r.status]++;
+        }
+        const nazwy = {
+          wszystkie: 'Wszystkie',
+          oczekuje: 'Oczekujące',
+          zatwierdzona: 'Zatwierdzone',
+          odrzucona: 'Odrzucone',
+        };
+        for (const btn of przyciskiFiltrow) {
+          const klucz = btn.dataset.filtr;
+          btn.textContent = `${nazwy[klucz]} (${liczniki[klucz]})`;
+          btn.setAttribute('aria-pressed', String(klucz === aktywnyFiltr));
+        }
+        podsumowanieEl.textContent =
+          `Zatwierdzonych: ${liczniki.zatwierdzona} z ${liczniki.wszystkie}`;
+      }
+
+      function zastosujFiltry() {
+        const fraza = szukajEl.value.trim().toLowerCase();
+        let widoczne = 0;
+        for (const r of ryby) {
+          const karta = stanKart.get(r.id);
+          if (!karta) continue;
+          const pasujeStatus = aktywnyFiltr === 'wszystkie' || r.status === aktywnyFiltr;
+          const pasujeFraza = !fraza
+            || r.nazwa.toLowerCase().includes(fraza)
+            || r.id.toLowerCase().includes(fraza)
+            || r.plik_zrodlowy.toLowerCase().includes(fraza);
+          const pokaz = pasujeStatus && pasujeFraza;
+          karta.el.hidden = !pokaz;
+          if (pokaz) widoczne++;
+        }
+
+        let pusty = document.getElementById('brak-wynikow');
+        if (widoczne === 0) {
+          if (!pusty) {
+            pusty = document.createElement('p');
+            pusty.id = 'brak-wynikow';
+            pusty.className = 'komunikat-pusty';
+            listaEl.append(pusty);
+          }
+          pusty.textContent = ryby.length === 0
+            ? 'Brak wyciętych ryb w katalogu roboczym. Uruchom najpierw polecenie wytnij.'
+            : 'Brak ryb spełniających wybrane kryteria filtra.';
+        } else if (pusty) {
+          pusty.remove();
+        }
+      }
+
+      async function zapiszDecyzje(id, nowyStatus) {
+        const karta = stanKart.get(id);
+        if (!karta) return;
+
+        const r = karta.ryba;
+        const status = nowyStatus ?? r.status;
+        const cialo = {
+          id: r.id,
+          status,
+          prog_alfy: karta.prog,
+          glowa: karta.glowa,
+          grubosc: karta.grubosc,
+          uwagi: karta.uwagiEl.value.trim(),
+        };
+
+        karta.statusZapisuEl.classList.remove('blad');
+        karta.statusZapisuEl.textContent = 'Zapisywanie…';
+
+        try {
+          const odp = await fetch('/api/decyzje', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cialo),
+          });
+          const dane = await odp.json();
+          if (!odp.ok || !dane.ok) {
+            throw new Error(dane.blad || 'Błąd zapisu decyzji.');
+          }
+          r.status = dane.decyzja.status;
+          r.prog_alfy = dane.decyzja.prog_alfy;
+          r.glowa = dane.decyzja.glowa;
+          r.grubosc = dane.decyzja.grubosc;
+          r.uwagi = dane.decyzja.uwagi;
+
+          karta.el.dataset.status = r.status;
+          karta.badgeEl.className = 'status-etykieta status-' + r.status;
+          karta.badgeEl.textContent = ETYKIETY_STATUSU[r.status] || r.status;
+          karta.statusZapisuEl.textContent = 'Zapisano do decyzje.json (' + ETYKIETY_STATUSU[r.status] + ').';
+          aktualizujLiczniki();
+          zastosujFiltry();
+        } catch (blad) {
+          karta.statusZapisuEl.textContent = 'Nie zapisano: ' + blad.message;
+          karta.statusZapisuEl.classList.add('blad');
+        }
+      }
+
+      function utworzKarte(ryba) {
+        const art = document.createElement('article');
+        art.className = 'karta';
+        art.dataset.id = ryba.id;
+        art.dataset.status = ryba.status;
+
+        const wymiary = ryba.szerokosc && ryba.wysokosc
+          ? `${ryba.szerokosc} × ${ryba.wysokosc} px`
+          : 'wymiary nieznane';
+
+        const nazwaGlowy = 'glowa-' + ryba.id;
+        const idProgu = 'prog-' + ryba.id;
+        const idGrubosci = 'grubosc-' + ryba.id;
+        const idUwag = 'uwagi-' + ryba.id;
+
+        art.innerHTML = `
+          <div class="karta-naglowek">
+            <div>
+              <h2 class="karta-tytul"></h2>
+              <div class="karta-meta"></div>
+            </div>
+            <span class="status-etykieta status-${ryba.status}">${ETYKIETY_STATUSU[ryba.status] || ryba.status}</span>
+          </div>
+
+          <div class="podglady">
+            <figure class="podglad-kafelek">
+              <div class="podglad-rama oryginal">
+                <img alt="" loading="lazy">
+              </div>
+              <figcaption>Oryginał</figcaption>
+            </figure>
+            <figure class="podglad-kafelek">
+              <div class="podglad-rama ciemne">
+                <canvas aria-label="Wycinek na ciemnym tle"></canvas>
+              </div>
+              <figcaption>Wycinek — ciemne tło</figcaption>
+            </figure>
+            <figure class="podglad-kafelek">
+              <div class="podglad-rama jasne">
+                <canvas aria-label="Wycinek na jasnym tle"></canvas>
+              </div>
+              <figcaption>Wycinek — jasne tło</figcaption>
+            </figure>
+          </div>
+
+          <div class="sterowanie">
+            <div class="pole">
+              <label for="${idProgu}">Próg alfy: <span class="wartosc-suwaka" data-out="prog">${ryba.prog_alfy}</span></label>
+              <input id="${idProgu}" type="range" min="1" max="254" step="1" value="${ryba.prog_alfy}">
+              <span class="podpowiedz">Wyższy próg usuwa jasną obwódkę; niższy zachowuje delikatne płetwy.</span>
+            </div>
+
+            <fieldset class="pole kierunek">
+              <legend>Kierunek głowy na zdjęciu</legend>
+              <div class="przelacznik-grupa">
+                <label class="radio-kafelek">
+                  <input type="radio" name="${nazwaGlowy}" value="prawo" ${ryba.glowa === 'prawo' ? 'checked' : ''}>
+                  <span>Głowa w prawo →</span>
+                </label>
+                <label class="radio-kafelek">
+                  <input type="radio" name="${nazwaGlowy}" value="lewo" ${ryba.glowa === 'lewo' ? 'checked' : ''}>
+                  <span>← Głowa w lewo</span>
+                </label>
+              </div>
+              <span class="podpowiedz" data-out="glowa-opis"></span>
+            </fieldset>
+
+            <div class="pole">
+              <label for="${idGrubosci}">Grubość (ułamek wysokości): <span class="wartosc-suwaka" data-out="grubosc">${formatLiczby(ryba.grubosc)}</span> na stronę</label>
+              <input id="${idGrubosci}" type="range" min="0.04" max="0.30" step="0.01" value="${ryba.grubosc}">
+              <span class="podpowiedz">Płaska ~0,08 · typowa ~0,12 · korpulentna ~0,18.</span>
+            </div>
+          </div>
+
+          <div class="dol-karty">
+            <div class="pole pole-uwagi">
+              <label for="${idUwag}">Uwagi (opcjonalnie)</label>
+              <textarea id="${idUwag}" rows="1" placeholder="Np. znak wodny w rogu, ucięta płetwa, rozmyte krawędzie…"></textarea>
+            </div>
+            <div class="akcje">
+              <button type="button" class="btn btn-zatwierdz" data-akcja="zatwierdzona">Zatwierdź</button>
+              <button type="button" class="btn btn-odrzuc" data-akcja="odrzucona">Odrzuć</button>
+            </div>
+          </div>
+          <div class="zapis-status" aria-live="polite"></div>
+        `;
+
+        art.querySelector('.karta-tytul').textContent = bezpiecznyTekst(ryba.nazwa);
+        art.querySelector('.karta-meta').textContent =
+          `ID: ${ryba.id} · plik: ${ryba.plik_zrodlowy || '—'} · ${wymiary}`;
+
+        const imgOryg = art.querySelector('.podglad-rama.oryginal img');
+        imgOryg.src = '/pliki/' + encodeURI(ryba.oryginal);
+        imgOryg.alt = `Oryginalne zdjęcie ryby ${ryba.nazwa}`;
+
+        const canvasCiemny = art.querySelector('.podglad-rama.ciemne canvas');
+        const canvasJasny = art.querySelector('.podglad-rama.jasne canvas');
+        const suwakProgu = art.querySelector('#' + CSS.escape(idProgu));
+        const suwakGrubosci = art.querySelector('#' + CSS.escape(idGrubosci));
+        const outProg = art.querySelector('[data-out="prog"]');
+        const outGrubosc = art.querySelector('[data-out="grubosc"]');
+        const outGlowaOpis = art.querySelector('[data-out="glowa-opis"]');
+        const uwagiEl = art.querySelector('#' + CSS.escape(idUwag));
+        const badgeEl = art.querySelector('.status-etykieta');
+        const statusZapisuEl = art.querySelector('.zapis-status');
+
+        uwagiEl.value = ryba.uwagi || '';
+
+        const aktualizujOpisGlowy = (kierunek) => {
+          outGlowaOpis.textContent = kierunek === 'lewo'
+            ? 'Przy budowaniu GLB tekstura zostanie odbita, aby głowa wskazywała +X.'
+            : 'Głowa jest już po prawej — zgodna z osią +X modelu GLB.';
+        };
+        aktualizujOpisGlowy(ryba.glowa);
+
+        const rekord = {
+          ryba,
+          el: art,
+          canvasCiemny,
+          canvasJasny,
+          uwagiEl,
+          badgeEl,
+          statusZapisuEl,
+          prog: ryba.prog_alfy,
+          glowa: ryba.glowa,
+          grubosc: ryba.grubosc,
+          origData: null,
+          maskData: null,
+          zaladowano: false,
+          ladowanie: false,
+        };
+        stanKart.set(ryba.id, rekord);
+
+        suwakProgu.addEventListener('input', () => {
+          rekord.prog = Number(suwakProgu.value);
+          outProg.textContent = String(rekord.prog);
+          rysujPodglad(ryba.id);
+        });
+
+        suwakGrubosci.addEventListener('input', () => {
+          rekord.grubosc = Number(suwakGrubosci.value);
+          outGrubosc.textContent = formatLiczby(rekord.grubosc);
+        });
+
+        for (const radio of art.querySelectorAll(`input[name="${CSS.escape(nazwaGlowy)}"]`)) {
+          radio.addEventListener('change', () => {
+            if (!radio.checked) return;
+            rekord.glowa = radio.value;
+            aktualizujOpisGlowy(rekord.glowa);
+          });
+        }
+
+        for (const btn of art.querySelectorAll('[data-akcja]')) {
+          btn.addEventListener('click', () => {
+            zapiszDecyzje(ryba.id, btn.dataset.akcja);
+          });
+        }
+
+        obserwator.observe(art);
+        return art;
+      }
+
+      for (const btn of przyciskiFiltrow) {
+        btn.addEventListener('click', () => {
+          aktywnyFiltr = btn.dataset.filtr;
+          aktualizujLiczniki();
+          zastosujFiltry();
+        });
+      }
+
+      szukajEl.addEventListener('input', zastosujFiltry);
+
+      async function start() {
+        try {
+          const odp = await fetch('/api/dane');
+          if (!odp.ok) throw new Error('Błąd pobierania danych (' + odp.status + ').');
+          const dane = await odp.json();
+          pasmoKrawedzi = Number(dane.pasmo_krawedzi ?? 12);
+          ryby = Array.isArray(dane.ryby) ? dane.ryby : [];
+          katalogInfoEl.textContent = 'Katalog roboczy: ' + bezpiecznyTekst(dane.katalog);
+
+          listaEl.innerHTML = '';
+          const fragment = document.createDocumentFragment();
+          for (const ryba of ryby) {
+            fragment.append(utworzKarte(ryba));
+          }
+          listaEl.append(fragment);
+          aktualizujLiczniki();
+          zastosujFiltry();
+        } catch (blad) {
+          listaEl.innerHTML = '';
+          const p = document.createElement('p');
+          p.className = 'komunikat-pusty';
+          p.textContent = 'Nie udało się wczytać danych: ' + blad.message;
+          listaEl.append(p);
+        }
+      }
+
+      start();
+    })();
+  </script>
+</body>
+</html>
