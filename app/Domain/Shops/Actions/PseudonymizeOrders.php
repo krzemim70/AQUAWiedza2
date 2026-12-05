@@ -34,6 +34,12 @@ class PseudonymizeOrders
                 }
                 $order->contact()->delete();
                 DB::table('shop_order_invoices')->where('order_id', $id)->delete();
+                $order->messages()->update([
+                    'body' => null,
+                    'author_id' => null,
+                    'pseudonymized_at' => now(),
+                ]);
+                DB::table('shop_order_message_notices')->where('order_id', $id)->delete();
                 $order->events()->update(['reason' => null]);
                 $order->events()->where('actor_id', $order->user_id)->update(['actor_id' => null]);
                 // Opinia pozostaje przypisana do konta na potrzeby eksportu i usunięcia danych.

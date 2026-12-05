@@ -109,6 +109,7 @@ enum SettingKey: string
     case ShopDpaTerms = 'shops.dpa.terms';
     case ShopLocalDelivery = 'shops.local_delivery';
     case ShopIntegrationApi = 'shops.integration.api';
+    case ShopOrderMessages = 'shops.orders.messages';
 
     public function default(): mixed
     {
@@ -672,6 +673,23 @@ TEXT,
                     'value.webhook_backoff_seconds.*' => self::int(1, 86400),
                 ],
                 'Integracja API sklepów: limity zapytań, idempotencja, próby kodu odbioru i webhooki', $shops,
+            ],
+            self::ShopOrderMessages => [
+                [
+                    'max_length' => 1000,
+                    'after_finish_days' => 14,
+                    'rate_limit_max' => 20,
+                    'rate_limit_window_minutes' => 60,
+                    'notify_throttle_minutes' => 15,
+                ],
+                self::obj([
+                    'max_length' => self::int(50, 5000),
+                    'after_finish_days' => self::int(0, 365),
+                    'rate_limit_max' => self::int(1, 500),
+                    'rate_limit_window_minutes' => self::int(1, 1440),
+                    'notify_throttle_minutes' => self::int(1, 1440),
+                ]),
+                'Wiadomości w zamówieniu: maks. długość, dni po zakończeniu, limit wysyłki i odstęp powiadomień', $shops,
             ],
         };
     }

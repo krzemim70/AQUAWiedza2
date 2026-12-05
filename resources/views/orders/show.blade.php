@@ -268,6 +268,59 @@
         <p class="{{ $isDelivery ? 'mt-1' : 'mt-4' }} mb-0"><strong>Suma: {{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong></p>
     </x-card>
 
+    <x-card id="wiadomosci" class="mb-6" role="region" aria-labelledby="order-messages-heading">
+        <h2 id="order-messages-heading">Wiadomości ze sklepem</h2>
+        <div class="order-messages-list" role="log" aria-live="polite" aria-relevant="additions text">
+            @if ($order->messages->isEmpty())
+                <p class="text-muted">Brak wiadomości w tym zamówieniu. Możesz zadać pytanie sklepowi poniżej.</p>
+            @else
+                <ol class="order-messages-thread">
+                    @foreach ($order->messages as $message)
+                        <li class="order-message-item order-message-{{ $message->author_role->value }}">
+                            <p class="order-message-meta">
+                                <strong>{{ $message->author_role === \App\Domain\Shops\Models\OrderMessageAuthor::Customer ? 'Ty' : ($message->author_role === \App\Domain\Shops\Models\OrderMessageAuthor::Shop ? $sellerName : 'System') }}</strong>
+                                · <time datetime="{{ $message->created_at->toIso8601String() }}">{{ $message->created_at->timezone($tz)->format('d.m.Y H:i') }}</time>
+                                @if ($message->author_role === \App\Domain\Shops\Models\OrderMessageAuthor::Customer)
+                                    · <span>{{ $message->read_at !== null ? 'Przeczytano przez sklep' : 'Wysłano' }}</span>
+                                @endif
+                            </p>
+                            @if ($message->bodyVisible($order))
+                                <p class="order-message-body">{{ $message->body }}</p>
+                            @else
+                                <p class="order-message-body text-muted"><em>Treść wiadomości usunięta po okresie przechowywania.</em></p>
+                            @endif
+                        </li>
+                    @endforeach
+                </ol>
+            @endif
+        </div>
+
+        @if ($canSendMessage ?? false)
+            <form method="POST" action="{{ route('orders.messages.store', $order->id) }}" class="mt-4">
+                @csrf
+                <div class="field">
+                    <label for="order-message-body">Napisz wiadomość do sklepu</label>
+                    <textarea
+                        id="order-message-body"
+                        name="body"
+                        rows="3"
+                        maxlength="{{ $messageMaxLength ?? 1000 }}"
+                        required
+                        aria-describedby="order-message-help{{ $errors->has('body') ? ' order-message-error' : '' }}"
+                        @error('body') aria-invalid="true" @enderror
+                    >{{ old('body') }}</textarea>
+                    <p id="order-message-help"><small>Maksymalnie {{ $messageMaxLength ?? 1000 }} znaków. Linki wyświetlają się jako zwykły tekst.</small></p>
+                    @error('body')
+                        <p id="order-message-error" class="field-error" role="alert">{{ $message }}</p>
+                    @enderror
+                </div>
+                <x-button type="submit">Wyślij wiadomość</x-button>
+            </form>
+        @else
+            <p class="mt-4 mb-0 text-muted">{{ $sendMessageReason ?? 'Wysyłanie nowych wiadomości jest zablokowane. Wątek jest dostępny wyłącznie do odczytu.' }}</p>
+        @endif
+    </x-card>
+
     <x-card class="mb-6">
         <h2>Przebieg</h2>
         <ol>

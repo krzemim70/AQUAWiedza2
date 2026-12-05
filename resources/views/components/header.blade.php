@@ -17,7 +17,13 @@
                 <a href="{{ route('aquarium.index') }}" @if(request()->routeIs('aquarium.index', 'aquarium.tank', 'plans.*')) aria-current="page" @endif>Moje akwarium</a>
                 <a href="{{ route('calculators.index') }}" @if(request()->routeIs('calculators.*')) aria-current="page" @endif>Kalkulatory</a>
                 <a href="{{ route('cart.show') }}" @if(request()->routeIs('cart.*')) aria-current="page" @endif>Koszyk</a>
-                <a href="{{ route('orders.index') }}" @if(request()->routeIs('orders.*')) aria-current="page" @endif>Moje zamówienia</a>
+                @php($unreadOrderMessages = app(\App\Domain\Shops\OrderMessages::class)->unreadCountForCustomer((int) auth()->id()))
+                <a href="{{ route('orders.index') }}" @if(request()->routeIs('orders.*')) aria-current="page" @endif>
+                    Moje zamówienia
+                    @if ($unreadOrderMessages > 0)
+                        <span class="nav-badge" aria-label="{{ $unreadOrderMessages }} nieprzeczytanych wiadomości">{{ $unreadOrderMessages }}</span>
+                    @endif
+                </a>
                 <a href="{{ route('aquarium.redfield') }}" @if(request()->routeIs('aquarium.redfield')) aria-current="page" @endif>Kalkulator Redfielda</a>
                 <a href="{{ route('account') }}" @if(request()->routeIs('account*')) aria-current="page" @endif>Moje konto</a>
                 <form method="POST" action="{{ route('logout') }}">@csrf<button class="nav-logout" type="submit">Wyloguj</button></form>

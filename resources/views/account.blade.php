@@ -86,6 +86,31 @@
         </section>
     @endif
 
+    <section class="account-order-messages-prefs" aria-labelledby="order-messages-prefs-heading">
+        <h2 id="order-messages-prefs-heading">Powiadomienia o wiadomościach w zamówieniach</h2>
+        <p id="order-messages-prefs-hint"><small>Wysyłamy zbiorcze powiadomienia o nowych wiadomościach w zamówieniu (bez treści wiadomości w temacie e-maila).</small></p>
+        <form method="POST" action="{{ route('account.order-messages-preferences') }}">
+            @csrf
+            <input type="hidden" name="order_messages_email" value="0">
+            <p>
+                <label class="flex min-h-11 cursor-pointer items-center gap-2">
+                    <input type="checkbox" name="order_messages_email" value="1" @checked($orderMessagesEmailEnabled) aria-describedby="order-messages-prefs-hint">
+                    Otrzymuj e-maile o nowych wiadomościach w zamówieniach
+                </label>
+            </p>
+            @if ($canPush)
+                <input type="hidden" name="order_messages_push" value="0">
+                <p>
+                    <label class="flex min-h-11 cursor-pointer items-center gap-2">
+                        <input type="checkbox" name="order_messages_push" value="1" @checked($orderMessagesPushEnabled) aria-describedby="order-messages-prefs-hint">
+                        Otrzymuj powiadomienia push o nowych wiadomościach w zamówieniach
+                    </label>
+                </p>
+            @endif
+            <p><x-button type="submit" variant="secondary">Zapisz powiadomienia</x-button></p>
+        </form>
+    </section>
+
     <h2>Hasło</h2>
     <form method="POST" action="{{ route('account.password') }}">
         @csrf

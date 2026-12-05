@@ -168,6 +168,12 @@ class Order extends Model
         return $this->hasMany(OrderEvent::class)->orderBy('id');
     }
 
+    /** @return HasMany<OrderMessage, $this> */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(OrderMessage::class, 'order_id')->orderBy('id');
+    }
+
     /** @return HasOne<OrderContact, $this> */
     public function contact(): HasOne
     {
