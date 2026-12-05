@@ -1655,6 +1655,8 @@ export function registerCreatorComponent() {
         let stage;
         let removed = false;
         let focusBeforeAdmire;
+        let libraryOpener;
+        let tabBeforeLibrary;
 
         return {
             ready: false,
@@ -1671,15 +1673,26 @@ export function registerCreatorComponent() {
             libraryOpen: false,
             admire: false,
             libraryQuery: '',
-            openLibrary(category = this.category) {
+            openLibrary(category, button) {
+                libraryOpener = button;
+                tabBeforeLibrary = this.sceneTab;
                 if (this.category !== category) this.libraryQuery = '';
                 this.category = category;
                 this.libraryOpen = true;
                 this.sceneTab = 'add';
+                this.$nextTick(() => this.$refs.closeLibrary?.focus());
             },
-            openSceneTab(tab) {
+            closeLibrary() {
+                this.libraryOpen = false;
+                this.sceneTab = tabBeforeLibrary;
+                this.$nextTick(() => libraryOpener?.focus());
+            },
+            openSceneTab(tab, button) {
+                if (tab === 'add') {
+                    this.openLibrary(this.category, button);
+                    return;
+                }
                 this.sceneTab = tab;
-                if (tab === 'add') this.openLibrary();
                 if (tab === 'shopping' || tab === 'save') {
                     this.goToStep(6, tab === 'save' ? 'creator-step6-plan-name' : undefined);
                 }
@@ -1847,7 +1860,8 @@ export function registerCreatorComponent() {
                     stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.scene?.ground === 'gravel' ? null : this.sand?.url, this.scene?.light ?? 'auto', objects, this.bundle?.assets ?? {}, {
                         backdrop: this.backdrop, ground: this.scene?.ground, period: this.scene?.period,
                         periodWithData: this.simulationRows.some(row => row.value !== null && ['growth', 'maturation', 'population'].includes(row.feature)),
-                        admire: this.admire, opening: !this.libraryOpen,
+                        admire: this.admire,
+                        opening: !(this.selectedAnchor || this.sceneTab === 'scene' || (this.sceneTab === 'add' && this.libraryOpen)),
                     });
                 }
             },

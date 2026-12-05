@@ -45,14 +45,14 @@
                 <nav class="creator-scene-tabs" x-show="!admire" aria-label="Narzędzia kreatora">
                     @foreach (['add' => 'Dodaj', 'scene' => 'Scena', 'compare' => 'Porównaj', 'shopping' => 'Zakupy', 'save' => 'Zapisz'] as $key => $label)
                         <button type="button" class="creator-pill" :aria-pressed="sceneTab === '{{ $key }}'"
-                            @if ($key === 'add') x-ref="openLibrary" @endif @click="openSceneTab('{{ $key }}')">{{ $label }}</button>
+                            @click="openSceneTab('{{ $key }}', $el)">{{ $label }}</button>
                     @endforeach
                 </nav>
                 <div class="creator-scene-start" x-show="!libraryOpen && !admire && sceneTab === 'add'" x-cloak>
                     <strong x-show="!(scene?.objects.length || cards.length)">Dodaj pierwszy element</strong>
                     <div class="creator-scene-categories">
                         <template x-for="(label, key) in categories" :key="key">
-                            <button type="button" class="creator-pill" @click="openLibrary(key)" x-text="label"></button>
+                            <button type="button" class="creator-pill" @click="openLibrary(key, $el)" x-text="label"></button>
                         </template>
                     </div>
                 </div>
@@ -163,7 +163,7 @@
                 <button type="button" class="creator-pill min-h-11" :disabled="!historyPast.length" @click="restoreEdit(historyPast, historyFuture)">Cofnij</button>
                 <button type="button" class="creator-pill min-h-11" :disabled="!historyFuture.length" @click="restoreEdit(historyFuture, historyPast)">Ponów</button>
             </div>
-            <button type="button" x-ref="addFirst" class="creator-pill min-h-11" @click="openLibrary('decorations'); $nextTick(() => document.getElementById('creator-scene-search')?.focus())">Dodaj pierwszy element</button>
+            <button type="button" x-ref="addFirst" class="creator-pill min-h-11" @click="openLibrary('decorations', $el)">Dodaj pierwszy element</button>
         @endif
         <p x-show="!(scene?.objects.length || cards.length)">Pusty zbiornik z piaskiem</p>
         <p x-show="scene" x-text="'Tło: ' + backdropLabels[backdrop.kind] + (backdrop.sides ? ' · także boczne szyby' : '')"></p>
@@ -267,8 +267,22 @@
             </details>
             <details>
                 <summary>Wyposażenie</summary>
-                <p x-text="equipmentResult.hints.heating.text ?? 'Ogrzewanie — brak danych'"></p>
-                <p x-text="equipmentResult.hints.co2.text ?? 'CO₂ — brak danych'"></p>
+                @foreach (['heating' => 'Ogrzewanie', 'co2' => 'CO₂'] as $key => $label)
+                    <div>
+                        <p>{{ $label }} · <span x-text="equipmentResult.hints.{{ $key }}.text ?? 'brak danych'"></span></p>
+                        <details class="why" x-show="equipmentResult.hints.{{ $key }}.evidence.length">
+                            <summary>Dlaczego?</summary>
+                            <ul>
+                                <template x-for="(evidence, index) in equipmentResult.hints.{{ $key }}.evidence" :key="index">
+                                    <li>
+                                        <span x-text="evidence.text"></span>
+                                        <small x-show="evidence.batch !== null" x-text="'(partia bazy ' + evidence.batch + ')'"></small>
+                                    </li>
+                                </template>
+                            </ul>
+                        </details>
+                    </div>
+                @endforeach
                 <button type="button" class="creator-pill" @click="goToStep(4)">Sprawdź wyposażenie</button>
             </details>
             <details>

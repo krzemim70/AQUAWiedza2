@@ -5,6 +5,7 @@ import { aquariumCreator, registerCreatorComponent } from '../../resources/js/cr
 import { insideFloor } from '../../resources/js/creator/scene-layout.js';
 import { mount, stageCardRows } from '../../resources/js/creator/stage3d/index.js';
 import { anchoredCardPosition, dimensions, plantHeightScale, swimmingZone } from '../../resources/js/creator/stage3d/layout.js';
+import { tank } from '../../resources/js/creator/stage3d/room.js';
 
 const key = 'aikwarium.creator.v1';
 const items = [{ area: 'decorations', id: 'DK0001', qty: 2 }];
@@ -42,6 +43,35 @@ async function open(config = {}) {
 function stageFor(creator, loadStage) {
     return Object.setPrototypeOf(stageComponent(loadStage), creator);
 }
+
+test('otwarcie biblioteki przenosi fokus do panelu, a zamknięcie przywraca przycisk i zakładkę', async () => {
+    const stage = stageFor(await open());
+    let focused;
+    const button = name => ({ focus() { focused = name; } });
+    stage.$refs = { closeLibrary: button('zamknij') };
+    stage.$nextTick = queueMicrotask;
+
+    for (const [tab, name, openLibrary] of [
+        ['add', 'Dodaj', opener => stage.openSceneTab('add', opener)],
+        ['add', 'Tło', opener => stage.openLibrary('backdrop', opener)],
+        ['scene', 'Dodaj pierwszy element', opener => stage.openLibrary('decorations', opener)],
+    ]) {
+        stage.sceneTab = tab;
+        const opener = button(name);
+        opener.focus();
+        openLibrary(opener);
+        await Promise.resolve();
+        assert.equal(stage.sceneTab, 'add');
+        assert.equal(stage.libraryOpen, true);
+        assert.equal(focused, 'zamknij');
+
+        stage.closeLibrary();
+        await Promise.resolve();
+        assert.equal(stage.sceneTab, tab);
+        assert.equal(stage.libraryOpen, false);
+        assert.equal(focused, name);
+    }
+});
 
 function savedPlan(payload, revision, id = 7) {
     return { id, revision, name: payload.name, editable: true, items: payload.items,
@@ -584,14 +614,14 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
         { area: 'fauna', id: 'FN0001', qty: 2 },
     ];
     creator.syncScene();
-    creator.recordsByKey['fauna:FN0001'] = { zone: 0 };
+    creator.recordsByKey['fauna:FN0001'] = { zone: 0, kind: 'Ryba' };
     creator.recordsByKey['flora:FL0001'] = { plantSize: '5 cm' };
     creator.recordsByKey['flora:FL0002'] = { plantSize: '5 cm' };
     creator.offersResult = { totalPriceCents: 1300 };
     const asset = { url: '/roslina.webp', scaleCm: 5 };
     const fact = { batchId: 7, period: 'threeMonths', initial: {}, conditions: {}, source: 'Źródło testowe', quote: 'Cytat testowy' };
     creator.bundle = {
-        batchId: 7, dicts: { zones: ['Dno'] }, assets: { FL0001: { alpha: asset }, FL0002: { alpha: asset } },
+        batchId: 7, dicts: { zones: ['Dno'] }, assets: { FN0001: { alpha: { url: '/ryba.webp', scaleCm: 5 } } },
         simulationFacts: [
             { ...fact, id: 1, subject: 'flora:FL0001', feature: 'growth', value: { min: 8, max: 12 },
                 initial: { stage: 'sadzonka', size_cm: 5 }, conditions: { light_hours: { min: 7, max: 8 }, co2: false, water_change: true, filter_type: 'gąbkowy' },
@@ -602,6 +632,7 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
         ],
     };
     let rendered;
+    let camera;
     let scheduled;
     const labels = new Map();
     const plantLabels = () => [...labels.values()];
@@ -633,11 +664,12 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     Object.assign(globalThis, globals);
     const renderer = {
         domElement: canvas, extensions: { has: () => false },
-        setPixelRatio() {}, dispose() {}, shadowMap: {},
-        render(scene) { rendered = scene; },
+        setPixelRatio() {}, getPixelRatio: () => 1, dispose() {}, shadowMap: {},
+        render(scene, view) { rendered = scene; camera = view; },
     };
     const updateCalls = [];
     const placements = [];
+    let opening;
     let moveAnchor;
     const stage = stageFor(creator, async () => ({
         mount(viewport, list, onFailure, onAsset, onMove) {
@@ -647,6 +679,7 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
             return {
                 ...mounted,
                 update(...args) {
+                    opening = args[7].opening;
                     updateCalls.push(['FL0001', 'FL0002'].map(id => args[5].find(object => object.catalogId === id)?.heightCm));
                     mounted.update(...args);
                 },
@@ -685,24 +718,43 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
         creator.updateSimulation();
         stage.refresh();
     };
+    const meshFor = id => {
+        const object = creator.scene.objects.find(entry => entry.catalogId === id);
+        return rendered.children.flatMap(group => group.children).find(group => group.userData.instanceId === object.instanceId);
+    };
     const frame = () => {
         draw();
-        return ['FL0001', 'FL0002'].map(id => {
-            const object = creator.scene.objects.find(entry => entry.catalogId === id);
-            const mesh = rendered.children.flatMap(group => group.children).find(group => group.userData.instanceId === object.instanceId);
-            return Number(new Box3().setFromObject(mesh).getSize(new Vector3()).y.toFixed(5));
-        });
+        return ['FL0001', 'FL0002'].map(id => Number(new Box3().setFromObject(meshFor(id)).getSize(new Vector3()).y.toFixed(5)));
     };
     stage.libraryOpen = true;
     refresh();
     await new Promise(resolve => setImmediate(resolve));
     const baseline = frame();
-    assert.equal(labels.size, 2);
+    assert.equal(plantLabels().length, 2);
     assert.ok(plantLabels().every(label => !label.hidden));
     assert.deepEqual(baseline, [0.75, 0.75]);
     assert.deepEqual(updateCalls.at(-1), [5, 5]);
     assert.equal(stage.scene.period, 'today');
     assert.equal(stage.simulationStatus, 'Dziś · Dane dla 0 z 8 cech.');
+    const fish = meshFor('FN0001');
+    const [card] = fish.children;
+    const restingPosition = fish.position.clone();
+    const restingOrientation = card.quaternion.clone();
+    draw(66);
+    assert.ok(fish.position.equals(restingPosition));
+    assert.ok(card.quaternion.equals(restingOrientation));
+
+    stage.libraryOpen = false;
+    stage.refresh();
+    frame();
+    assert.equal(opening, true);
+    assert.ok(plantLabels().every(label => label.hidden));
+    stage.openSceneTab('scene');
+    stage.selectedId = creator.scene.objects.find(object => object.catalogId === 'FL0001').instanceId;
+    stage.refresh();
+    frame();
+    assert.equal(opening, false);
+    assert.ok(plantLabels().every(label => !label.hidden));
 
     stage.setPresentation('period', 'threeMonths');
     refresh();
@@ -741,6 +793,21 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     assert.deepEqual(updateCalls.at(-1), [8, 5]);
     assert.deepEqual(frame(), [1.2, 0.75]);
     assert.ok(plantLabels().every(label => label.hidden));
+    const directions = new Set();
+    let narrowing = false;
+    for (let i = 1; i <= 300; i++) {
+        const previousX = fish.position.x;
+        draw(16 + i * 50);
+        const dx = fish.position.x - previousX;
+        const facing = new Vector3(1, 0, 0).applyQuaternion(card.quaternion).applyQuaternion(camera.quaternion.clone().invert()).x;
+        if (Math.abs(facing) < 0.25) narrowing = true;
+        if (i > 1 && Math.abs(facing) > 0.9 && Math.abs(dx) > 0.001) {
+            assert.equal(Math.sign(facing), Math.sign(dx));
+            directions.add(Math.sign(dx));
+        }
+    }
+    assert.deepEqual(directions, new Set([-1, 1]));
+    assert.ok(narrowing);
     creator.simulationEnds['flora:FL0001'] = 'max';
     stage.refresh();
     assert.deepEqual(updateCalls.at(-1), [12, 5]);
@@ -774,6 +841,18 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     stage.refresh();
     draw();
     assert.equal(scheduled, null);
+    Object.assign(creator.tank, { shape: 'cylinder', diameter: 80 });
+    stage.setPresentation('camera', 'top');
+    stage.refresh();
+    draw();
+    const cylinder = rendered.children.find(group => group.visible && group.children.some(mesh => mesh.geometry?.type === 'TorusGeometry'));
+    const surface = cylinder.children.find(mesh => mesh.geometry?.type === 'CircleGeometry');
+    assert.equal(surface.position.y, tank.water);
+    assert.equal(surface.rotation.x, -Math.PI / 2);
+    assert.equal(surface.geometry.parameters.radius, tank.width / 2);
+    assert.equal(surface.material.depthWrite, false);
+    Object.assign(creator.tank, { shape: 'cuboid' });
+    stage.setPresentation('camera', 'front');
     stage.paused = false;
     reduced.matches = true;
     reduced.dispatchEvent(new Event('change'));

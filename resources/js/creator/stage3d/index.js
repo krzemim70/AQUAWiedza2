@@ -66,6 +66,13 @@ function roundTank(room) {
     const sides = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.031, radius + 0.031, tank.height, 96, 1, true, CYLINDER_FRONT_ARC / 2, Math.PI * 2 - CYLINDER_FRONT_ARC), room.backdrop.sideMat);
     rear.position.y = sides.position.y = tank.height / 2;
     group.add(rear, sides);
+    const surface = new THREE.Mesh(new THREE.CircleGeometry(radius, 96), new THREE.MeshBasicMaterial({
+        color: '#d3e2d9', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    surface.rotation.x = -Math.PI / 2;
+    surface.position.y = tank.water;
+    surface.renderOrder = 2;
+    group.add(surface);
     for (const [y, color, width] of [[0.02, '#7da89e', 0.026], [tank.height, '#7da89e', 0.025], [tank.water, '#d3e2d9', 0.012]]) {
         const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, width, 6, 96), new THREE.MeshBasicMaterial({ color }));
         rim.rotation.x = Math.PI / 2;
@@ -459,8 +466,8 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             const object = entry === drag?.entry && drag.position ? { ...entry.object, ...drag.position } : entry.object;
             let x = (object.x - 0.5) * width, y = bottom(object), z = (0.5 - object.z) * depth;
             if (object.area === 'fauna') {
-                const swimming = object.zone != null;
-                if (swimming) {
+                let turn = 0;
+                if (object.zone != null) {
                     const shoal = schools.get(object.catalogId);
                     const grouped = shoal?.length > 1;
                     if (grouped) {
@@ -468,6 +475,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                         z = lerp((0.5 - shoal[0].z) * depth, z, 0.38);
                     }
                     const phase = seconds * 0.45 + (grouped ? shoal[0].x : object.x) * Math.PI * 2;
+                    turn = (1 - Math.tanh(Math.cos(phase) * 4.5)) * Math.PI / 2;
                     const distance = Math.min(width * 0.19, Math.max(0, width * 0.48 - Math.abs(x)));
                     const nextX = x + Math.sin(phase) * distance;
                     const nextZ = z + Math.cos(phase) * Math.min(depth * 0.17, Math.max(0, depth * 0.48 - Math.abs(z)));
@@ -481,6 +489,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                     const screenPixels = entry.cardWidth * w * renderer.getPixelRatio() / (camera.right - camera.left);
                     entry.card.scale.setScalar(Math.min(1, entry.pixels / screenPixels));
                     entry.card.quaternion.copy(camera.quaternion);
+                    entry.card.rotateY(turn);
                 }
             } else if (settle?.id === object.instanceId) y += 0.27 * (1 - settleT) ** 2;
             entry.group.position.set(x, y, z);

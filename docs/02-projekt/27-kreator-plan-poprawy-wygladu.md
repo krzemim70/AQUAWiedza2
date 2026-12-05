@@ -68,4 +68,6 @@ W układzie sceny w wersji 2 pole `backdrop` zawiera rodzaj folii i przełączni
 
 W walcu folia na tył i boki pozostawia z przodu odsłonięty łuk 0,64 radiana. Lista zakupów podaje długość folii dla pozostałej części obwodu. Z listy sceny można odczytać podpis zatwierdzonej fotokarty także wtedy, gdy jej format nie pozwala wyświetlić miniatury.
 
+Walec ma kołową taflę na wysokości menisku. Fotokarta ryby z zatwierdzoną strefą obraca się płynnie podczas nawrotu. Wybranie obiektu na liście „Scena” zachowuje kadr edycji i etykietę rośliny także przy zamkniętej bibliotece. Otwarcie biblioteki przenosi fokus do panelu, a zamknięcie zwraca go na przycisk, który ją otworzył. W gotowości akwarium ogrzewanie i CO₂ mają osobne podpisy i dowody w „Dlaczego?”.
+
 Znacznik rośliny pokazuje wysokość tylko wtedy, gdy jest podana w centymetrach w rekordzie lub zwrócona przez silnik z zatwierdzonego faktu. Pasmo katalogowe wyznacza granicę znacznika. Dla przedziału lub wartości „powyżej” jest to dolna granica, a dla „poniżej” górna. Lista pokazuje pełną wartość z rekordu. Przy braku wymiarów akwarium widoczny jest sam owal. Fotokarty ryb korzystają z zatwierdzonych kart alfa ze skalą zapisaną w katalogu. Zasoby CC0 do pokoju, dna i poglądowych dekoracji oraz ich autorzy są w manifeście `public/creator-materials/manifest.json`.

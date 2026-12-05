@@ -2,7 +2,7 @@
     <div class="flex items-center justify-between gap-2">
         <h2 class="m-0 text-lg font-bold">Biblioteka</h2>
         <button type="button" class="creator-pill min-h-11 min-w-11" aria-label="Zamknij bibliotekę"
-            @click="libraryOpen = false; $nextTick(() => $refs.openLibrary?.focus())">×</button>
+            x-ref="closeLibrary" @click="closeLibrary()">×</button>
     </div>
     <div class="creator-scene-categories" role="group" aria-label="Kategorie biblioteki">
         <template x-for="(label, key) in categories" :key="key">

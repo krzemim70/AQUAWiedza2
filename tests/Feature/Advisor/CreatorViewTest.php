@@ -3,6 +3,7 @@
 use App\Domain\Advisor\CreatorBundle;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
 use App\Domain\Settings\SettingKey;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -53,6 +54,27 @@ it('renders empty state with HTTP 200 when no active catalog batch exists', func
         ->assertOk()
         ->assertSee('Katalog w przygotowaniu')
         ->assertSee('empty-state');
+});
+
+it('labels both equipment hints and connects their evidence in aquarium readiness', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+    shopSetting(SettingKey::CreatorStage3d, true);
+    shopSetting(SettingKey::CreatorExtended, true);
+
+    $html = $this->get(route('creator.show'))->assertOk()->getContent();
+    $document = HTMLDocument::createFromString($html);
+    $readiness = $document->querySelector('[aria-label="Gotowość akwarium"]');
+
+    foreach (['heating' => 'Ogrzewanie', 'co2' => 'CO₂'] as $key => $label) {
+        $value = $readiness->querySelector('span[x-text^="equipmentResult.hints.'.$key.'.text"]');
+        $evidence = $value->parentNode->parentNode->querySelector('details');
+
+        expect($value->parentNode->textContent)->toContain($label)
+            ->and($value->getAttribute('x-text'))->toEndWith("?? 'brak danych'")
+            ->and($evidence->querySelector('summary')->textContent)->toBe('Dlaczego?')
+            ->and($evidence->getAttribute('x-show'))->toBe('equipmentResult.hints.'.$key.'.evidence.length')
+            ->and($evidence->querySelector('template')->getAttribute('x-for'))->toEndWith('equipmentResult.hints.'.$key.'.evidence');
+    }
 });
 
 it('binds scene attribution to the registered asset and hides rotation controls for fauna', function () {
