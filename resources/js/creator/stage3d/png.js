@@ -14,8 +14,8 @@ export async function exportPng(render, caption, credits) {
     const lineHeight = 24;
     context.font = '18px sans-serif';
 
-    const lines = [...caption, ...credits.map(({ author, source, licence, cutout }) =>
-        [author, source, licenceLabels[licence] ?? licence, cutout ? 'wycięto tło' : null].filter(Boolean).join(' · '))]
+    const lines = [...caption, ...credits.map(({ author, source, licence, cutout, kind }) =>
+        [author, source, licenceLabels[licence] ?? licence, kind ?? (cutout ? 'wycięto tło' : null)].filter(Boolean).join(' · '))]
         .flatMap(text => {
             const wrapped = [];
             let line = '';

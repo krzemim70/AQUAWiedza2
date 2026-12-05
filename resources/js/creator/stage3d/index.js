@@ -8,7 +8,38 @@ import { exportPng } from './png.js';
 
 
 const poses = { front: [0, 0.07], perspective: [0.32, 0.22], top: [0, 1.53] };
+const DEFAULT_FISH_TRIANGLE_LIMIT = 60000;
 const { clamp, lerp } = THREE.MathUtils;
+
+function meshTriangles(root) {
+    let total = 0;
+    root.traverse(node => {
+        if (!node.isMesh || !node.geometry) return;
+        const geometry = node.geometry;
+        if (geometry.index) total += Math.floor(geometry.index.count / 3);
+        else if (geometry.attributes?.position) total += Math.floor(geometry.attributes.position.count / 3);
+    });
+    return total;
+}
+
+function attachFishWave(material, clock) {
+    if (!material || material.userData?.fishClock === clock) return;
+    const baseCompile = material.userData?.fishBaseCompile ?? material.onBeforeCompile;
+    material.userData = { ...material.userData, fishWave: true, fishClock: clock, fishBaseCompile: baseCompile };
+    material.onBeforeCompile = (shader, renderer) => {
+        baseCompile?.call(material, shader, renderer);
+        shader.uniforms.uFishClock = clock;
+        shader.vertexShader = 'uniform float uFishClock;\n' + shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            float fishWaveActive = step(0.0001, abs(uFishClock));
+            float fishBody = clamp(0.5 - transformed.x, 0.0, 1.0);
+            transformed.z += sin(uFishClock - fishBody * 5.2) * (0.004 + 0.066 * fishBody * fishBody) * fishWaveActive;`,
+        );
+    };
+    material.customProgramCacheKey = () => 'fish-swim-wave';
+    material.needsUpdate = true;
+}
 
 function release(roots) {
     const resources = new Set();
@@ -80,7 +111,7 @@ function roundTank(room) {
 }
 
 export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove = () => {},
-    renderer, onPlace = () => {}) {
+    renderer, onPlace = () => {}, gltfLoader = null) {
     if (typeof IntersectionObserver !== 'function' || typeof ResizeObserver !== 'function') {
         throw new Error('Brak obsługi obserwatorów.');
     }
@@ -130,6 +161,8 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             });
     }
     const cache = new Map();
+    const modelTriangles = new Map();
+    const fishClock = { value: 0 };
     const decorationMaterials = new Map();
     const entries = new Map();
     const schools = new Map();
@@ -150,7 +183,8 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
     let sy = 1;
     let view = 'front', fromPose = poses.front, pose = poses.front, poseStart = -Infinity;
     let light = 0, targetLight = 0, fromLight = 0, lightStart = -Infinity;
-    let previous = 0, seconds = 0, fly = 0, frame = 0;
+    let previous = 0, seconds = 0, fly = 0, frame = 0, fishWavePhase = 0;
+    let fishTriangleLimit = DEFAULT_FISH_TRIANGLE_LIMIT;
     let visible = false, disposed = false, paused = false, admire = false, opening = true, future = false;
     let groundRequest, environment, latestAssets, nextAssets;
     let drag = null, settle = null, pendingPlacement = null;
@@ -189,7 +223,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
     function shared(url, gltf) {
         if (!cache.has(url)) {
             const pending = (gltf
-                ? getGltf().then(loader => loader.loadAsync(url)).then(file => file.scene)
+                ? (gltfLoader ? Promise.resolve(gltfLoader) : getGltf()).then(loader => loader.loadAsync(url)).then(file => file.scene)
                 : (/\.ktx2(?:\?|$)/i.test(url) ? getKtx() : Promise.resolve(textures))
                     .then(textureLoader => textureLoader.loadAsync(url))
                     .then(texture => {
@@ -230,6 +264,54 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         room.tankGroup.getObjectByName('rear-upper-edge').visible = !dark;
     }
 
+    function currentFishTriangles(exclude = null) {
+        let total = 0;
+        for (const entry of entries.values()) {
+            if (entry !== exclude && entry.object.area === 'fauna' && entry.triangles > 0) {
+                total += entry.triangles;
+            }
+        }
+        return total;
+    }
+
+    function mountFishCard(entry, object, alphaAsset, texture) {
+        const image = texture.image;
+        entry.pixels = image.width;
+        entry.cardWidth = object.lengthCm * width / size.width;
+        const card = new THREE.Mesh(new THREE.PlaneGeometry(entry.cardWidth, entry.cardWidth * image.height / image.width),
+            new THREE.MeshStandardMaterial({ map: texture, alphaTest: 0.5, depthWrite: true, side: THREE.DoubleSide, roughness: 0.82 }));
+        card.receiveShadow = true;
+        entry.card = card;
+        entry.triangles = 2;
+        entry.credit = { ...alphaAsset, cutout: true };
+        entry.group.add(card);
+        label(entry, 'Zachowanie — brak danych');
+        shadowsDirty = true;
+        onAsset(object.instanceId, 'ready');
+        schedule();
+    }
+
+    function mountFishModel(entry, object, glbAsset, resource, tris) {
+        const model = resource.clone(true);
+        const worldLength = object.lengthCm * width / size.width;
+        model.scale.setScalar(worldLength);
+        model.traverse(node => {
+            if (!node.isMesh) return;
+            node.receiveShadow = true;
+            node.castShadow = false;
+            for (const material of [].concat(node.material ?? [])) attachFishWave(material, fishClock);
+        });
+        entry.fishModel = model;
+        entry.fishLength = worldLength;
+        entry.triangles = tris;
+        entry.credit = { ...glbAsset, cutout: false, kind: 'model ze zdjęcia' };
+        entry.group.add(model);
+        label(entry, 'Zachowanie — brak danych');
+        shadowsDirty = true;
+        onAsset(object.instanceId, 'ready');
+        schedule();
+    }
+
     function updateObjects(objects, assets) {
         const ids = new Set();
         schools.clear();
@@ -240,14 +322,50 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                 if (!schools.has(catalogId)) schools.set(catalogId, []);
                 schools.get(catalogId).push(object);
             }
-            if (!(area === 'flora' || area === 'decorations' || (area === 'fauna' && kind === 'Ryba'))) continue;
-            const registered = area === 'decorations' ? assets[catalogId]?.glb : area === 'fauna' ? assets[catalogId]?.alpha : null;
+            if (area === 'flora' || area === 'decorations' || (area === 'fauna' && kind === 'Ryba')) {
+                ids.add(instanceId);
+            }
+        }
+        for (const [id, entry] of entries) if (!ids.has(id)) {
+            removeEntry(entry);
+            entries.delete(id);
+            onAsset(id, null);
+        }
+        let fishBudgetUsed = 0;
+        for (const object of objects) {
+            const { instanceId, area, catalogId, kind } = object;
+            if (!ids.has(instanceId)) continue;
+            const fish = area === 'fauna';
+            const fishGlb = fish ? assets[catalogId]?.glb : null;
+            const fishAlpha = fish ? assets[catalogId]?.alpha : null;
+            let fishMode = null;
+            let registered = null;
+            if (fish) {
+                if (fishGlb?.url) {
+                    const knownTris = modelTriangles.get(fishGlb.url);
+                    // Gdy suma trójkątów ryb przekroczy próg, kolejne egzemplarze tego samego gatunku używają karty alpha zamiast modelu 3D.
+                    if (knownTris !== undefined && fishBudgetUsed + knownTris > fishTriangleLimit && fishAlpha?.url) {
+                        fishMode = 'alpha';
+                        registered = fishAlpha;
+                        fishBudgetUsed += 2;
+                    } else {
+                        fishMode = 'glb';
+                        registered = fishGlb;
+                        if (knownTris !== undefined) fishBudgetUsed += knownTris;
+                    }
+                } else if (fishAlpha?.url) {
+                    fishMode = 'alpha';
+                    registered = fishAlpha;
+                    fishBudgetUsed += 2;
+                }
+            } else if (area === 'decorations') {
+                registered = assets[catalogId]?.glb ?? null;
+            }
             const example = area === 'decorations' && !registered?.url
                 ? decorationExample(kind, object.name)
                 : null;
             const url = registered?.url ?? example?.url;
-            const key = JSON.stringify([area, url, example?.id, registered?.scaleCm, object.heightCm, object.lengthCm, size]);
-            ids.add(instanceId);
+            const key = JSON.stringify([area, fishMode, url, example?.id, registered?.scaleCm, object.heightCm, object.lengthCm, size]);
             let entry = entries.get(instanceId);
             if (entry?.key === key && !entry.failed) {
                 entry.object = object;
@@ -268,44 +386,49 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                 onAsset(instanceId, 'ready');
                 continue;
             }
-            const fish = area === 'fauna';
             if (!url || (fish && (!size.measured || !(object.lengthCm > 0)))) {
                 entry.missing = url ? 'skala' : 'zasób sceny';
                 if (fish) label(entry, url ? 'Skala — brak danych' : 'Zdjęcie sceny — brak danych');
                 onAsset(instanceId, 'missing');
                 continue;
             }
-            entry.pending = shared(url, !fish).then(resource => {
+            const loadGltf = !fish || fishMode === 'glb';
+            entry.pending = shared(url, loadGltf).then(resource => {
                 if (disposed || entries.get(instanceId) !== entry) return;
-                if (fish) {
-                    const image = resource.image;
-                    entry.pixels = image.width;
-                    entry.cardWidth = object.lengthCm * width / size.width;
-                    const card = new THREE.Mesh(new THREE.PlaneGeometry(entry.cardWidth, entry.cardWidth * image.height / image.width),
-                        new THREE.MeshStandardMaterial({ map: resource, alphaTest: 0.5, depthWrite: true, side: THREE.DoubleSide, roughness: 0.82 }));
-                    card.receiveShadow = true;
-                    entry.card = card;
-                    group.add(card);
-                    label(entry, 'Zachowanie — brak danych');
-                } else {
-                    const mesh = example ? composeDecoration(example, resource, decorationMaterials) : resource.clone(true);
-                    const holder = new THREE.Group();
-                    holder.add(mesh);
-                    const bounds = new THREE.Box3().setFromObject(holder);
-                    const extent = bounds.getSize(new THREE.Vector3());
-                    const max = Math.max(extent.x, extent.y, extent.z);
-                    if (!max) throw new Error('Pusta geometria');
-                    const center = bounds.getCenter(new THREE.Vector3());
-                    mesh.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
-                    const worldScale = (size.measured && registered?.scaleCm ? registered.scaleCm * width / size.width : width * (example ? example.width / tank.width : 0.2)) / max;
-                    holder.scale.setScalar(worldScale);
-                    holder.traverse(node => { if (node.isMesh) node.castShadow = node.receiveShadow = true; });
-                    group.add(holder);
+                if (fish && fishMode === 'glb') {
+                    const tris = meshTriangles(resource);
+                    modelTriangles.set(url, tris);
+                    if (currentFishTriangles(entry) + tris > fishTriangleLimit && fishAlpha?.url) {
+                        entry.key = JSON.stringify([area, 'alpha', fishAlpha.url, null, fishAlpha.scaleCm, object.heightCm, object.lengthCm, size]);
+                        return shared(fishAlpha.url, false).then(texture => {
+                            if (disposed || entries.get(instanceId) !== entry) return;
+                            mountFishCard(entry, object, fishAlpha, texture);
+                        });
+                    }
+                    mountFishModel(entry, object, registered, resource, tris);
+                    return;
                 }
-                if (registered) entry.credit = { ...registered, cutout: fish };
+                if (fish) {
+                    mountFishCard(entry, object, registered, resource);
+                    return;
+                }
+                const mesh = example ? composeDecoration(example, resource, decorationMaterials) : resource.clone(true);
+                const holder = new THREE.Group();
+                holder.add(mesh);
+                const bounds = new THREE.Box3().setFromObject(holder);
+                const extent = bounds.getSize(new THREE.Vector3());
+                const max = Math.max(extent.x, extent.y, extent.z);
+                if (!max) throw new Error('Pusta geometria');
+                const center = bounds.getCenter(new THREE.Vector3());
+                mesh.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
+                const worldScale = (size.measured && registered?.scaleCm ? registered.scaleCm * width / size.width : width * (example ? example.width / tank.width : 0.2)) / max;
+                holder.scale.setScalar(worldScale);
+                holder.traverse(node => { if (node.isMesh) node.castShadow = node.receiveShadow = true; });
+                group.add(holder);
+                if (registered) entry.credit = { ...registered, cutout: false };
                 entry.materialId = example?.url.split('/')[2];
                 if (example) entry.missing = 'dekoracja przykładowa';
-                else if (!fish && (!size.measured || !registered?.scaleCm)) entry.missing = 'skala';
+                else if (!size.measured || !registered?.scaleCm) entry.missing = 'skala';
                 shadowsDirty = true;
                 onAsset(instanceId, example ? 'example' : 'ready');
                 schedule();
@@ -313,11 +436,6 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                 entry.failed = true;
                 if (!disposed && entries.get(instanceId) === entry) onAsset(instanceId, 'failed');
             });
-        }
-        for (const [id, entry] of entries) if (!ids.has(id)) {
-            removeEntry(entry);
-            entries.delete(id);
-            onAsset(id, null);
         }
     }
 
@@ -513,7 +631,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             }
         }
         probePrevious = now;
-        if (viewport.dataset) {
+        if (viewport.dataset && renderer.info?.render) {
             const triangles = String(renderer.info.render.triangles);
             if (viewport.dataset.triangles !== triangles) viewport.dataset.triangles = triangles;
         }
@@ -540,11 +658,15 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         fit(w, h);
 
         const settleT = moving && settle ? clamp((now - settle.started) / 250, 0, 1) : 1;
+        let fishSpeedSum = 0;
+        let fishSpeedCount = 0;
         for (const entry of entries.values()) {
             const object = entry === drag?.entry && drag.position ? { ...entry.object, ...drag.position } : entry.object;
             let x = (object.x - 0.5) * width, y = bottom(object), z = (0.5 - object.z) * depth;
             if (object.area === 'fauna') {
                 let turn = 0;
+                let heading = 0;
+                let speed = 0;
                 if (object.zone != null) {
                     const shoal = schools.get(object.catalogId);
                     const grouped = shoal?.length > 1;
@@ -554,12 +676,19 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                     }
                     const phase = seconds * 0.45 + (grouped ? shoal[0].x : object.x) * Math.PI * 2;
                     turn = (1 - Math.tanh(Math.cos(phase) * 4.5)) * Math.PI / 2;
-                    const distance = Math.min(width * 0.19, Math.max(0, width * 0.48 - Math.abs(x)));
-                    const nextX = x + Math.sin(phase) * distance;
-                    const nextZ = z + Math.cos(phase) * Math.min(depth * 0.17, Math.max(0, depth * 0.48 - Math.abs(z)));
+                    const distanceX = Math.min(width * 0.19, Math.max(0, width * 0.48 - Math.abs(x)));
+                    const distanceZ = Math.min(depth * 0.17, Math.max(0, depth * 0.48 - Math.abs(z)));
+                    const nextX = x + Math.sin(phase) * distanceX;
+                    const nextZ = z + Math.cos(phase) * distanceZ;
                     if (insideFloor(nextX / width + 0.5, 0.5 - nextZ / depth, size.cylinder ? 'cylinder' : 'cuboid')) {
                         x = nextX;
                         z = nextZ;
+                        const vx = Math.cos(phase) * distanceX * 0.45;
+                        const vz = -Math.sin(phase) * distanceZ * 0.45;
+                        speed = Math.hypot(vx, vz);
+                        if (distanceX > 0 || distanceZ > 0) {
+                            heading = Math.atan2(Math.sin(phase) * Math.max(distanceZ, distanceX * 0.25), Math.cos(phase) * distanceX);
+                        }
                     }
                 }
                 y = height * ([0.29, 0.49, 0.72][object.zone] ?? 0.49);
@@ -568,16 +697,30 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                     entry.card.scale.setScalar(Math.min(1, entry.pixels / screenPixels));
                     entry.card.quaternion.copy(camera.quaternion);
                     entry.card.rotateY(turn);
+                } else if (entry.fishModel) {
+                    entry.fishModel.rotation.y = heading;
+                    fishSpeedSum += speed;
+                    fishSpeedCount += 1;
                 }
             } else if (settle?.id === object.instanceId) y += 0.27 * (1 - settleT) ** 2;
             entry.group.position.set(x, y, z);
             entry.group.rotation.y = object.area === 'fauna' ? 0 : -THREE.MathUtils.degToRad(object.rotationDeg);
             if (entry.label) {
-                entry.label.hidden = (object.area === 'flora' && (opening || admire || future)) || Boolean(entry.card && object.zone != null);
+                entry.label.hidden = (object.area === 'flora' && (opening || admire || future)) || Boolean((entry.card || entry.fishModel) && object.zone != null);
                 point.set(x, y + (object.area === 'flora' && size.measured ? (object.heightCm || 0) * height / size.height : 0) + 0.16, z).project(camera);
                 entry.label.style.left = clamp((point.x + 1) * 50, 20, 80) + '%';
                 entry.label.style.top = clamp((1 - point.y) * 50, 12, 95) + '%';
             }
+        }
+        if (freeze || reduced.matches) {
+            fishClock.value = 0;
+        } else {
+            if (moving && dt > 0 && fishSpeedCount > 0) {
+                const avgSpeed = fishSpeedSum / fishSpeedCount;
+                const waveFreq = avgSpeed > 0 ? 2.4 + clamp(avgSpeed * 2.5, 0, 9.6) : 1.4;
+                fishWavePhase += dt * waveFreq;
+            }
+            fishClock.value = fishWavePhase;
         }
         ghost.visible = Boolean(drag?.position);
         if (ghost.visible) {
@@ -698,6 +841,9 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             admire = Boolean(options.admire);
             opening = options.opening ?? true;
             future = (options.period ?? 'today') !== 'today';
+            fishTriangleLimit = Number.isFinite(options.fishTriangleLimit) && options.fishTriangleLimit >= 0
+                ? options.fishTriangleLimit
+                : DEFAULT_FISH_TRIANGLE_LIMIT;
             setBackdrop(options.backdrop);
             nextAssets = { kind: options.ground ?? 'sand', sandUrl, objects, assets };
             latestAssets = nextAssets;
@@ -738,7 +884,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             if (current.sandUrl && sandCredit) credits.push(sandCredit);
             for (const entry of selected) if (entry.credit) credits.push(entry.credit);
             const missing = new Set(selected.map(entry => entry.missing).filter(Boolean));
-            if (selected.some(entry => entry.card && entry.object.zone == null)) missing.add('zachowanie ryb');
+            if (selected.some(entry => (entry.card || entry.fishModel) && entry.object.zone == null)) missing.add('zachowanie ryb');
             if (current.objects.some(object => !entries.has(object.instanceId))) missing.add('zasób sceny');
             if (missing.size) caption.push('Braki w kadrze · ' + [...missing].join(', '));
 
@@ -756,7 +902,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                     renderer.setSize(oldSize.x, oldSize.y, false);
                     schedule();
                 }
-            }, caption, [...new Map(credits.map(credit => [JSON.stringify([credit.author, credit.source, credit.licence, Boolean(credit.cutout)]), credit])).values()]);
+            }, caption, [...new Map(credits.map(credit => [JSON.stringify([credit.author, credit.source, credit.licence, Boolean(credit.cutout), credit.kind ?? null]), credit])).values()]);
         },
         dispose,
     };

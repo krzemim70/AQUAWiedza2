@@ -5,6 +5,6 @@
             <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
         </template>
         <span x-text="{ cc0: 'CC0', own_photo: 'Zdjęcie własne', manufacturer_consent: 'Zgoda producenta' }[{{ $asset }}.licence]"></span>
-        · wycięto tło
+        · <span x-text="{{ $kind ?? "'wycięto tło'" }}"></span>
     </p>
 </template>

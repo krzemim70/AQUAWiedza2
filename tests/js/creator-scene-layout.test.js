@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { Box3, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { aquariumCreator, registerCreatorComponent } from '../../resources/js/creator.js';
 import { insideFloor } from '../../resources/js/creator/scene-layout.js';
 import { mount } from '../../resources/js/creator/stage3d/index.js';
@@ -1543,4 +1543,450 @@ test('eksport PNG używa czytelnych licencji, ponawia po przejściowym błędzie
 
     await stage.downloadPng();
     assert.equal(stage.pngStatus, 'Podpisy zasobów nie mieszczą się w kadrze. Zmniejsz liczbę różnych zasobów.');
+});
+
+function minimalFishGlb(triangles = 200) {
+    const positions = new Float32Array(triangles * 9);
+    for (let i = 0; i < triangles; i++) {
+        const x0 = -0.5 + (i / triangles);
+        const x1 = -0.5 + ((i + 1) / triangles);
+        const o = i * 9;
+        positions[o] = x0;
+        positions[o + 1] = -0.15;
+        positions[o + 2] = 0;
+        positions[o + 3] = x1;
+        positions[o + 4] = -0.15;
+        positions[o + 5] = 0;
+        positions[o + 6] = (x0 + x1) / 2;
+        positions[o + 7] = 0.15;
+        positions[o + 8] = 0;
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(positions, 3));
+    const material = new MeshStandardMaterial({ transparent: true });
+    const mesh = new Mesh(geometry, material);
+    const scene = new Group();
+    scene.add(mesh);
+    return { scene, mesh, geometry, material };
+}
+
+function countVisibleTriangles(root) {
+    let total = 0;
+    root.traverse(node => {
+        if (!node.isMesh || !node.geometry) return;
+        for (let current = node; current; current = current.parent) {
+            if (!current.visible) return;
+        }
+        const geometry = node.geometry;
+        if (geometry.index) total += Math.floor(geometry.index.count / 3);
+        else if (geometry.attributes?.position) total += Math.floor(geometry.attributes.position.count / 3);
+    });
+    return total;
+}
+
+async function flushMicrotasks(rounds = 6) {
+    for (let i = 0; i < rounds; i++) {
+        await new Promise(resolve => setImmediate(resolve));
+    }
+}
+
+function createFishStageHarness(t, glbModels, { onRender } = {}) {
+    const originalFetch = globalThis.fetch;
+    const originalRequest = globalThis.Request;
+    const labels = [];
+    const drawnLines = [];
+    const gltfCalls = new Map();
+    let renderedScene = null;
+    let scheduled = null;
+
+    const hdrHeader = new TextEncoder().encode('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n');
+    const hdrBytes = new Uint8Array(hdrHeader.length + 4);
+    hdrBytes.set(hdrHeader);
+    hdrBytes.set([128, 128, 128, 128], hdrHeader.length);
+    const manifest = [
+        { id: 'studio_small_09', authors: ['Sergej Majboroda'], source: 'https://polyhaven.com/a/studio_small_09', licence: 'CC0' },
+        { id: 'Ground092A', authors: ['ambientCG (Lennart Demes)'], source: 'https://ambientcg.com/view?id=Ground092A', licence: 'CC0' },
+    ];
+
+    globalThis.Request = class {
+        constructor(url, init = {}) {
+            this.url = String(url);
+            Object.assign(this, init);
+        }
+    };
+    globalThis.fetch = async input => {
+        const url = typeof input === 'string' ? input : input.url;
+        if (url.endsWith('manifest.json')) {
+            return new Response(JSON.stringify(manifest), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        if (url.endsWith('.hdr')) {
+            return new Response(hdrBytes, { status: 200 });
+        }
+        return new Response('', { status: 404 });
+    };
+
+    const reduced = Object.assign(new EventTarget(), { matches: false });
+    const canvas = Object.assign(new EventTarget(), {
+        remove() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400 }),
+    });
+    globalThis.document = Object.assign(new EventTarget(), {
+        createElement(tag) {
+            if (tag === 'canvas') {
+                return {
+                    width: 0,
+                    height: 0,
+                    getContext: () => ({
+                        font: '',
+                        fillStyle: '',
+                        measureText: text => ({ width: text.length * 10 }),
+                        drawImage() {},
+                        fillRect() {},
+                        fillText(line) { drawnLines.push(line); },
+                    }),
+                    toBlob: callback => callback(new Blob(['png'], { type: 'image/png' })),
+                };
+            }
+            if (tag === 'a') {
+                return { href: '', download: '', click() {} };
+            }
+            const node = { style: {}, dataset: {}, textContent: '', hidden: false, remove() { node.removed = true; } };
+            return node;
+        },
+        createElementNS() {
+            return Object.assign(new class extends EventTarget {
+                set src() { queueMicrotask(() => this.dispatchEvent(new Event('load'))); }
+            }(), { width: 120, height: 60 });
+        },
+    });
+    const globals = {
+        matchMedia: () => reduced,
+        IntersectionObserver: class {
+            constructor(callback) { this.callback = callback; }
+            observe() { this.callback([{ isIntersecting: true }]); }
+            disconnect() {}
+        },
+        ResizeObserver: class { observe() {} disconnect() {} },
+        requestAnimationFrame: callback => { scheduled = callback; return 1; },
+        cancelAnimationFrame: () => { scheduled = null; },
+    };
+    Object.assign(globalThis, globals);
+    window.setTimeout = callback => { callback(); return 0; };
+
+    const renderer = {
+        domElement: canvas,
+        extensions: { has: () => false },
+        setPixelRatio() {},
+        getPixelRatio: () => 1,
+        setSize() {},
+        getSize: target => target.set(800, 400),
+        getContext: () => ({ isContextLost: () => false }),
+        dispose() {},
+        shadowMap: {},
+        info: { render: { triangles: 0 } },
+        render(scene, camera) {
+            renderedScene = scene;
+            this.info.render.triangles = countVisibleTriangles(scene);
+            onRender?.(scene, camera);
+        },
+    };
+    const gltfLoader = {
+        async loadAsync(url) {
+            gltfCalls.set(url, (gltfCalls.get(url) ?? 0) + 1);
+            const fixture = glbModels[url];
+            if (!fixture) throw new Error('Brak modelu ' + url);
+            return { scene: fixture.scene };
+        },
+    };
+    const viewport = {
+        append(node) { if (node !== canvas) labels.push(node); },
+        contains: () => false,
+        closest: () => null,
+        clientWidth: 800,
+        clientHeight: 400,
+        dataset: {},
+    };
+    const draw = (now = 16) => {
+        const callback = scheduled;
+        scheduled = null;
+        if (callback) callback(now);
+    };
+    t.after(() => {
+        globalThis.fetch = originalFetch;
+        globalThis.Request = originalRequest;
+        for (const name of Object.keys(globals)) delete globalThis[name];
+    });
+    return {
+        reduced,
+        renderer,
+        gltfLoader,
+        viewport,
+        labels,
+        drawnLines,
+        gltfCalls,
+        draw,
+        scene: () => renderedScene,
+        mountStage: (vp, list, onFailure, onAsset, onMove, _, onPlace) =>
+            mount(vp, list, onFailure, onAsset, onMove, renderer, onPlace, gltfLoader),
+    };
+}
+
+test('ryba wybiera glb przed alpha i brakiem, skaluje z lengthCm, współdzieli zasoby i zgłasza model ze zdjęcia', async t => {
+    const fishModel = minimalFishGlb(200);
+    const harness = createFishStageHarness(t, {
+        '/storage/creator/fn1.glb': fishModel,
+        '/storage/creator/fn4.glb': minimalFishGlb(150),
+    });
+
+    const creator = await open({ fishTriangleLimit: 60000 });
+    Object.assign(creator.tank, { mode: 'dimensions', shape: 'cuboid', length: 80, width: 35, height: 40 });
+    creator.items = [
+        { area: 'fauna', id: 'FN0001', qty: 2 },
+        { area: 'fauna', id: 'FN0002', qty: 1 },
+        { area: 'fauna', id: 'FN0003', qty: 1 },
+        { area: 'fauna', id: 'FN0004', qty: 1 },
+    ];
+    creator.recordsByKey = {
+        'fauna:FN0001': { name: 'Bojownik', kind: 'Ryba' },
+        'fauna:FN0002': { name: 'Neon', kind: 'Ryba' },
+        'fauna:FN0003': { name: 'Brak zasobu', kind: 'Ryba' },
+        'fauna:FN0004': { name: 'Brak skali', kind: 'Ryba' },
+    };
+    creator.bundle = {
+        assets: {
+            FN0001: {
+                glb: { url: '/storage/creator/fn1.glb', scaleCm: 6, author: 'Autor modelu', source: 'Sesja', licence: 'cc_by_4', attributionRequired: true },
+                alpha: { url: '/storage/creator/fn1.webp', scaleCm: 6, author: 'Autor karty', source: 'Archiwum', licence: 'cc_by_4', attributionRequired: true },
+            },
+            FN0002: {
+                alpha: { url: '/storage/creator/fn2.webp', scaleCm: 4, author: 'Autor karty', source: 'Archiwum', licence: 'own_photo', attributionRequired: true },
+            },
+            FN0004: {
+                glb: { url: '/storage/creator/fn4.glb', scaleCm: null, author: 'Autor modelu', source: 'Sesja', licence: 'own_photo', attributionRequired: true },
+            },
+        },
+    };
+    creator.syncScene();
+
+    const stage = stageFor(creator, async () => ({ mount: harness.mountStage }));
+    stage.$nextTick = async callback => callback?.();
+    stage.$refs = { viewport: harness.viewport, sceneList: { querySelectorAll: () => [] } };
+    t.after(() => stage.destroy());
+
+    await stage.init();
+    stage.refresh();
+    await flushMicrotasks();
+    harness.draw(16);
+
+    const groupFor = id => harness.scene().children.flatMap(g => g.children).filter(g => {
+        const anchor = creator.scene.objects.find(o => o.instanceId === g.userData.instanceId);
+        return anchor?.catalogId === id;
+    });
+    const fn1Groups = groupFor('FN0001');
+    assert.equal(fn1Groups.length, 2);
+    assert.equal(harness.gltfCalls.get('/storage/creator/fn1.glb'), 1);
+
+    const fn1Meshes = fn1Groups.map(group => {
+        const meshes = [];
+        group.traverse(node => { if (node.isMesh) meshes.push(node); });
+        return meshes[0];
+    });
+    assert.equal(fn1Meshes[0].geometry, fishModel.geometry);
+    assert.equal(fn1Meshes[1].geometry, fishModel.geometry);
+    assert.equal(fn1Meshes[0].material, fishModel.material);
+    assert.equal(fn1Meshes[1].material, fishModel.material);
+    assert.equal(fn1Meshes[0].receiveShadow, true);
+    assert.equal(fn1Meshes[0].castShadow, false);
+    assert.equal(Number(fn1Groups[0].children[0].scale.x.toFixed(4)), 0.9);
+
+    const [fn2Group] = groupFor('FN0002');
+    assert.equal(fn2Group.children[0].geometry.type, 'PlaneGeometry');
+    assert.equal(Number(fn2Group.children[0].geometry.parameters.width.toFixed(4)), 0.6);
+
+    const fn3Id = creator.scene.objects.find(o => o.catalogId === 'FN0003').instanceId;
+    const fn4Id = creator.scene.objects.find(o => o.catalogId === 'FN0004').instanceId;
+    assert.equal(stage.assetStates[fn3Id], 'missing');
+    assert.equal(stage.assetStates[fn4Id], 'missing');
+    assert.ok(harness.labels.some(l => l.textContent.includes('Brak zasobu') && l.textContent.includes('Zdjęcie sceny — brak danych')));
+    assert.ok(harness.labels.some(l => l.textContent.includes('Brak skali') && l.textContent.includes('Skala — brak danych')));
+
+    assert.equal(stage.sceneAsset('FN0001'), creator.bundle.assets.FN0001.glb);
+    assert.equal(stage.sceneAssetKind('FN0001'), 'model ze zdjęcia');
+    assert.equal(stage.sceneAssetKind('FN0002'), 'wycięto tło');
+    assert.ok(stage.sceneSources.some(s => s.name === 'Bojownik' && s.kind === 'model ze zdjęcia' && s.author === 'Autor modelu'));
+    assert.ok(Number(harness.viewport.dataset.triangles) >= 402);
+});
+
+test('próg trójkątów przełącza kolejne egzemplarze gatunku na kartę alpha i wlicza ryby do data-triangles', async t => {
+    const fishModel = minimalFishGlb(200);
+    const glbOnlyModel = minimalFishGlb(200);
+    const harness = createFishStageHarness(t, {
+        '/storage/creator/fn1.glb': fishModel,
+        '/storage/creator/fn2.glb': glbOnlyModel,
+    });
+
+    const creator = await open({ fishTriangleLimit: 300 });
+    Object.assign(creator.tank, { mode: 'dimensions', shape: 'cuboid', length: 80, width: 35, height: 40 });
+    creator.recordsByKey = {
+        'fauna:FN0001': { name: 'Neon', kind: 'Ryba' },
+        'fauna:FN0002': { name: 'Bojownik bez karty', kind: 'Ryba' },
+    };
+    creator.bundle = {
+        assets: {
+            FN0001: {
+                glb: { url: '/storage/creator/fn1.glb', scaleCm: 4, author: 'Autor', source: 'Sesja', licence: 'own_photo', attributionRequired: false },
+                alpha: { url: '/storage/creator/fn1.webp', scaleCm: 4, author: 'Autor', source: 'Archiwum', licence: 'own_photo', attributionRequired: false },
+            },
+            FN0002: {
+                glb: { url: '/storage/creator/fn2.glb', scaleCm: 5, author: 'Autor', source: 'Sesja', licence: 'own_photo', attributionRequired: false },
+            },
+        },
+    };
+    creator.syncScene();
+
+    const stage = stageFor(creator, async () => ({ mount: harness.mountStage }));
+    stage.$nextTick = async callback => callback?.();
+    stage.$refs = { viewport: harness.viewport, sceneList: { querySelectorAll: () => [] } };
+    t.after(() => stage.destroy());
+
+    await stage.init();
+    stage.refresh();
+    await flushMicrotasks();
+    harness.draw(16);
+    const emptyTriangles = Number(harness.viewport.dataset.triangles);
+
+    creator.items = [{ area: 'fauna', id: 'FN0001', qty: 3 }];
+    creator.syncScene();
+    stage.refresh();
+    await flushMicrotasks();
+    harness.draw(32);
+
+    const groups = creator.scene.objects.map(anchor =>
+        harness.scene().children.flatMap(g => g.children).find(g => g.userData.instanceId === anchor.instanceId));
+    const meshOf = group => {
+        const found = [];
+        group.traverse(node => { if (node.isMesh) found.push(node); });
+        return found[0];
+    };
+    assert.equal(meshOf(groups[0]).geometry, fishModel.geometry);
+    assert.equal(meshOf(groups[1]).geometry.type, 'PlaneGeometry');
+    assert.equal(meshOf(groups[2]).geometry.type, 'PlaneGeometry');
+    assert.equal(Number(harness.viewport.dataset.triangles) - emptyTriangles, 204);
+
+    // Brak karty alpha -> mimo przekroczenia progu egzemplarz nadal korzysta z modelu 3D.
+    creator.items = [
+        { area: 'fauna', id: 'FN0001', qty: 3 },
+        { area: 'fauna', id: 'FN0002', qty: 1 },
+    ];
+    creator.syncScene();
+    stage.refresh();
+    await flushMicrotasks();
+    harness.draw(48);
+    const fn2Anchor = creator.scene.objects.find(o => o.catalogId === 'FN0002');
+    const fn2Group = harness.scene().children.flatMap(g => g.children).find(g => g.userData.instanceId === fn2Anchor.instanceId);
+    assert.equal(meshOf(fn2Group).geometry, glbOnlyModel.geometry);
+});
+
+test('fala w shaderze modelu ryby zależy od prędkości, wyłącza się przy reduced-motion i PNG oraz obraca głową w kierunku ruchu', async t => {
+    const fishModel = minimalFishGlb(120);
+    let clockDuringRender = null;
+    const harness = createFishStageHarness(t, {
+        '/storage/creator/fn1.glb': fishModel,
+    }, {
+        onRender() {
+            clockDuringRender = fishModel.material.userData?.fishClock?.value ?? null;
+        },
+    });
+
+    const creator = await open({ simulation: true, fishTriangleLimit: 60000 });
+    Object.assign(creator.tank, { mode: 'dimensions', shape: 'cuboid', length: 80, width: 35, height: 40 });
+    creator.items = [{ area: 'fauna', id: 'FN0001', qty: 1 }];
+    creator.recordsByKey = { 'fauna:FN0001': { name: 'Bojownik', kind: 'Ryba' } };
+    creator.bundle = {
+        batchId: 7,
+        assets: {
+            FN0001: {
+                glb: { url: '/storage/creator/fn1.glb', scaleCm: 6, author: 'Jan Kowalski', source: 'Sesja', licence: 'cc_by_4', attributionRequired: true },
+            },
+        },
+        simulationFacts: [
+            { id: 1, batchId: 7, subject: 'fauna:FN0001', feature: 'zone', period: 'today', value: 'środek', initial: {}, conditions: {}, source: 'Źródło', quote: 'Cytat' },
+        ],
+    };
+    creator.syncScene();
+    creator.updateSimulation();
+
+    const stage = stageFor(creator, async () => ({ mount: harness.mountStage }));
+    stage.$nextTick = async callback => callback?.();
+    stage.$refs = { viewport: harness.viewport, sceneList: { querySelectorAll: () => [] } };
+    t.after(() => stage.destroy());
+
+    await stage.init();
+    stage.refresh();
+    await flushMicrotasks();
+    harness.draw(16);
+
+    const fakeShader = { uniforms: {}, vertexShader: 'void main() {\n#include <begin_vertex>\n}' };
+    fishModel.material.onBeforeCompile(fakeShader);
+    assert.ok(fakeShader.uniforms.uFishClock);
+    assert.match(fakeShader.vertexShader, /uniform float uFishClock/);
+    assert.match(fakeShader.vertexShader, /0\.5 - transformed\.x/);
+    assert.match(fakeShader.vertexShader, /transformed\.z \+=/);
+
+    const anchor = creator.scene.objects[0];
+    const fishGroup = harness.scene().children.flatMap(g => g.children).find(g => g.userData.instanceId === anchor.instanceId);
+    const modelNode = fishGroup.children[0];
+
+    const clockBeforeSwim = fakeShader.uniforms.uFishClock.value;
+    harness.draw(66);
+    const swimmingDelta = fakeShader.uniforms.uFishClock.value - clockBeforeSwim;
+    assert.ok(swimmingDelta > 0);
+
+    // Orientacja głowy (+X lokalnie) podąża za kierunkiem ruchu z płynnym nawrotem.
+    const directions = new Set();
+    let turning = false;
+    for (let i = 2; i <= 260; i++) {
+        const previousX = fishGroup.position.x;
+        harness.draw(16 + i * 50);
+        const dx = fishGroup.position.x - previousX;
+        const facingX = Math.cos(modelNode.rotation.y);
+        if (Math.abs(facingX) < 0.25) turning = true;
+        if (Math.abs(facingX) > 0.85 && Math.abs(dx) > 0.001) {
+            assert.equal(Math.sign(facingX), Math.sign(dx));
+            directions.add(Math.sign(dx));
+        }
+    }
+    assert.deepEqual(directions, new Set([-1, 1]));
+    assert.ok(turning);
+
+    // Ryba bez strefy (stoi spokojnie, prędkość = 0) ma mniejszą częstotliwość fali niż płynąca.
+    creator.bundle.simulationFacts = [];
+    creator.updateSimulation();
+    stage.refresh();
+    const clockBeforeIdle = fakeShader.uniforms.uFishClock.value;
+    harness.draw(16 + 261 * 50);
+    const idleDelta = fakeShader.uniforms.uFishClock.value - clockBeforeIdle;
+    assert.ok(idleDelta > 0);
+    assert.ok(swimmingDelta > idleDelta);
+
+    // Przy prefers-reduced-motion fala jest wyłączona (poza bez fali).
+    harness.reduced.matches = true;
+    harness.reduced.dispatchEvent(new Event('change'));
+    stage.refresh();
+    harness.draw(16 + 262 * 50);
+    assert.equal(fakeShader.uniforms.uFishClock.value, 0);
+
+    // W eksporcie PNG poza jest bez fali, a podpis zawiera „model ze zdjęcia”.
+    harness.reduced.matches = false;
+    harness.reduced.dispatchEvent(new Event('change'));
+    stage.refresh();
+    harness.draw(16 + 263 * 50);
+    harness.draw(16 + 264 * 50);
+    assert.ok(fakeShader.uniforms.uFishClock.value > 0);
+
+    clockDuringRender = -1;
+    await stage.downloadPng();
+    assert.equal(stage.pngStatus, 'Kadr PNG jest gotowy.');
+    assert.equal(clockDuringRender, 0);
+    assert.match(harness.drawnLines.join('\n'), /Jan Kowalski · Sesja · CC BY 4\.0 · model ze zdjęcia/);
 });
