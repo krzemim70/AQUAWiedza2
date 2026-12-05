@@ -238,12 +238,6 @@ final class StocktakeCsvExporter
      */
     private static function line(array $fields): string
     {
-        return implode(';', array_map(static function (string $value): string {
-            if (str_contains($value, ';') || str_contains($value, '"') || str_contains($value, "\n") || str_contains($value, "\r")) {
-                return '"'.str_replace('"', '""', $value).'"';
-            }
-
-            return $value;
-        }, $fields));
+        return CsvFormatter::encodeRow($fields, preserveSignedNumbers: true);
     }
 }

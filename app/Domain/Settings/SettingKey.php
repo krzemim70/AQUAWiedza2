@@ -110,6 +110,7 @@ enum SettingKey: string
     case ShopLocalDelivery = 'shops.local_delivery';
     case ShopIntegrationApi = 'shops.integration.api';
     case ShopOrderMessages = 'shops.orders.messages';
+    case ShopArchiveExport = 'shops.archive.export';
 
     public function default(): mixed
     {
@@ -690,6 +691,17 @@ TEXT,
                     'notify_throttle_minutes' => self::int(1, 1440),
                 ]),
                 'Wiadomości w zamówieniu: maks. długość, dni po zakończeniu, limit wysyłki i odstęp powiadomień', $shops,
+            ],
+            self::ShopArchiveExport => [
+                [
+                    'retention_hours' => 24,
+                    'cooldown_minutes' => 60,
+                ],
+                self::obj([
+                    'retention_hours' => self::int(1, 168),
+                    'cooldown_minutes' => self::int(1, 1440),
+                ]),
+                'Eksport archiwum danych sklepu (ZIP): czas przechowywania pliku (h) i odstęp między generowaniami (min)', $shops,
             ],
         };
     }

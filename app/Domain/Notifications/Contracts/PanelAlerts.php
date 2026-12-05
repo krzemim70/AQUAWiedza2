@@ -19,4 +19,6 @@ interface PanelAlerts
     public function shopPhotoApproved(int $shopId, int $photoId, string $recordLabel): void;
 
     public function shopPhotoRejected(int $shopId, int $photoId, string $recordLabel, string $reason): void;
+
+    public function shopArchiveReady(int $shopId, int $archiveId, string $downloadUrl): void;
 }
