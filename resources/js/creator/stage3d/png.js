@@ -7,7 +7,8 @@ export async function exportPng(render, caption, credits) {
     const lineHeight = 24;
     context.font = '18px sans-serif';
 
-    const lines = [...caption, ...credits.map(credit => [credit.author, credit.source, credit.licence].join(' · '))]
+    const lines = [...caption, ...credits.map(({ author, source, licence, cutout }) =>
+        [author, source, licenceLabels[licence] ?? licence, cutout ? 'wycięto tło' : null].filter(Boolean).join(' · '))]
         .flatMap(text => {
             const wrapped = [];
             let line = '';
@@ -21,7 +22,11 @@ export async function exportPng(render, caption, credits) {
             return [...wrapped, line];
         });
     const sceneHeight = height - 2 * padding - lineHeight * lines.length;
-    if (sceneHeight < 360) throw new Error('Podpisy zasobów nie mieszczą się w kadrze. Zmniejsz liczbę różnych zasobów.');
+    if (sceneHeight < 360) {
+        const error = new Error('Podpisy zasobów nie mieszczą się w kadrze. Zmniejsz liczbę różnych zasobów.');
+        error.code = 'png-caption-overflow';
+        throw error;
+    }
     render(width, sceneHeight, source => context.drawImage(source, 0, 0));
     context.fillStyle = '#f5f2eb';
     context.fillRect(0, sceneHeight, width, height - sceneHeight);
@@ -32,3 +37,10 @@ export async function exportPng(render, caption, credits) {
         else reject(new Error('Nie udało się zakodować pliku PNG.'));
     }, 'image/png'));
 }
+const licenceLabels = {
+    cc0: 'CC0',
+    cc_by_4: 'CC BY 4.0',
+    own_photo: 'Zdjęcie własne',
+    manufacturer_consent: 'Zgoda producenta',
+};
+

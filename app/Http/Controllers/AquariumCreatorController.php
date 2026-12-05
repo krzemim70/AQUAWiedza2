@@ -95,7 +95,7 @@ class AquariumCreatorController
                         'id' => $item->catalog_id,
                         'qty' => $item->quantity,
                     ])->all(),
-                    'scene_layout' => $extended && $stage3d && ! $unsupported ? $plan->scene_layout : null,
+                    'scene_layout' => $unsupported ? null : $plan->scene_layout,
                 ];
             });
         }

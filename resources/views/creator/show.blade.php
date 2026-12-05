@@ -2,7 +2,7 @@
 
 @section('title', 'Kreator akwarium — Aikwarium')
 @section('description', 'Kreator akwarium: dobierz litraż, ryby i bezkręgowce, rośliny, sprzęt oraz pielęgnację z porównaniem zgodności na podstawie bazy wiedzy Aikwarium.')
-@section('image', '/creator-materials/kadr-startowy.jpg')
+@section('image', '/creator-materials/kadr-startowy.webp')
 @section('main', 'creator-page')
 @if (request()->query->has('plan') || request()->query->has('zestaw'))
     @section('noindex', 'true')
@@ -11,15 +11,12 @@
 @push('head')
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta property="og:image:alt" content="Pusty szklany zbiornik z jasnym piaskiem">
-    <link rel="preload" href="{{ $bundleUrl }}" as="fetch" crossorigin>
+    @if ($hasCatalog && $stage3d)
+        <link rel="preload" href="{{ asset('creator-materials/kadr-startowy.webp') }}" as="image" fetchpriority="high">
+    @elseif ($hasCatalog)
+        <link rel="preload" href="{{ $bundleUrl }}" as="fetch" crossorigin>
+    @endif
     @livewireStyles
-    @vite(['resources/js/creator.js'])
-    <script nomodule>
-        document.addEventListener('DOMContentLoaded', function () {
-            var message = document.getElementById('creator-browser-support');
-            if (message) message.hidden = false;
-        });
-    </script>
 @endpush
 
 @section('content')
@@ -120,7 +117,49 @@
                 @include('creator._live-preview')
             </div>
         </div>
+        <template id="creator-scripts">
+            @vite(['resources/js/creator.js'])
+            @livewireScripts
+        </template>
+        <script>
+            (function () {
+                var message = document.getElementById('creator-browser-support');
+                function unsupported() {
+                    message.previousElementSibling.hidden = true;
+                    message.hidden = false;
+                }
+                if (!('noModule' in document.createElement('script'))) {
+                    unsupported();
+                    return;
+                }
+                var scripts = document.getElementById('creator-scripts').content.querySelectorAll('script');
+                function start(index) {
+                    if (index === scripts.length) {
+                        if (!message.closest('.creator-layout').hasAttribute('data-creator-started')) unsupported();
+                        return;
+                    }
+                    var script = document.createElement('script');
+                    var attributes = scripts[index].attributes;
+                    for (var i = 0; i < attributes.length; i++) {
+                        script.setAttribute(attributes[i].name, attributes[i].value);
+                    }
+                    script.onload = function () { start(index + 1); };
+                    script.onerror = unsupported;
+                    document.head.appendChild(script);
+                }
+                var opening = document.getElementById('creator-opening');
+                function afterOpening() {
+                    requestAnimationFrame(function () {
+                        requestAnimationFrame(function () { start(0); });
+                    });
+                }
+                if (!opening) start(0);
+                else if (opening.complete) afterOpening();
+                else {
+                    opening.addEventListener('load', afterOpening, { once: true });
+                    opening.addEventListener('error', afterOpening, { once: true });
+                }
+            })();
+        </script>
     @endif
-
-    @livewireScripts
 @endsection

@@ -16,7 +16,7 @@ export function encodeSharedSet({ batchId, tank, items, scene_layout: layout }) 
     const frame = scene && [
         SCENE_VERSION, scene.camera, scene.light, scene.period, scene.backdrop?.kind ?? 'clear',
         scene.backdrop?.sides ?? false, scene.ground ?? 'sand',
-        scene.objects.map(object => [object.instanceId, lineIndexes.get(object.area + ':' + object.catalogId), object.x, object.z, object.rotationDeg]),
+        scene.objects.map((object, index) => ['anchor-' + (index + 1), lineIndexes.get(object.area + ':' + object.catalogId), object.x, object.z, object.rotationDeg]),
     ];
     const body = JSON.stringify([VERSION, batchId, tankFields.map(field => tank[field]), lines, frame]);
     const bytes = new TextEncoder().encode(body);
@@ -87,7 +87,7 @@ export function decodeSharedSet(token, bundle, records, limits) {
         if (!['fauna', 'flora', 'decorations'].includes(area) || records[area + ':' + id].kind === 'Podłoża') return null;
         seen.add(instanceId);
         quantities[line]--;
-        objects.push({ instanceId, area, catalogId: id, x, z, rotationDeg });
+        objects.push({ instanceId: 'anchor-' + (objects.length + 1), area, catalogId: id, x, z, rotationDeg });
     }
     return { tank, items, layout: { version: sceneVersion, tankGeometry, camera, light, period, backdrop: { kind, sides }, ground, objects } };
 }

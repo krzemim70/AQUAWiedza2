@@ -298,9 +298,9 @@ export function aquariumCreator(config = {}) {
 
         async init() {
             if (typeof TextDecoder !== 'function' || typeof Object.hasOwn !== 'function') {
-                document.getElementById('creator-browser-support').hidden = false;
                 return;
             }
+            this.$el?.setAttribute('data-creator-started', '');
             const plan = this.config.initialPlan;
             this.storedDraftSnapshot = readStoredDraft(this.openedPlanId);
             let stored = null;
@@ -453,34 +453,39 @@ export function aquariumCreator(config = {}) {
         },
 
         readSharedSet() {
-            const tokens = new URLSearchParams(location.search).getAll('zestaw');
+            const tokens = new URLSearchParams(window.location.search).getAll('zestaw');
             if (!tokens.length) return;
             const incoming = tokens.length === 1 && !this.config.initialPlan
                 ? decodeSharedSet(tokens[0], this.bundle, this.recordsByKey, this.config.shareLimits)
                 : null;
-            if (!incoming || (incoming.layout && !this.extendedStage)) {
+            if (!incoming) {
                 this.shareStatus = 'Nie można otworzyć zestawu. Link jest uszkodzony, za długi albo pochodzi z nieobsługiwanej wersji kreatora lub partii katalogu.';
                 return;
             }
-            this.incomingSet = incoming;
+            this.incomingSet = { ...incoming, draftSnapshot: this.storedDraftSnapshot };
             if (this.storedDraftSnapshot === null) this.acceptSharedSet(false);
         },
 
         dismissSharedSet(focus = true) {
-            const url = new URL(location.href);
+            const url = new URL(window.location.href);
             url.searchParams.delete('zestaw');
-            history.replaceState(history.state, '', url);
+            window.history.replaceState(window.history.state, '', url);
             this.incomingSet = null;
             if (focus) this.$nextTick(() => this.$refs.shareButton?.focus());
         },
 
         acceptSharedSet(focus = true) {
-            if (!this.incomingSet || this.draftChangedInStorage()) return;
-            const { tank, items, layout } = this.incomingSet;
+            if (!this.incomingSet || this.openedPlanId !== null || this.planSaving) return;
+            const { tank, items, layout, draftSnapshot } = this.incomingSet;
+            if (readStoredDraft(this.openedPlanId) !== draftSnapshot) {
+                this.draftStorageConflict = true;
+                this.dismissSharedSet(focus);
+                return;
+            }
             const snapshot = JSON.stringify({
                 ...JSON.parse(this.draftSnapshot()), step: 1, planName: '', offersCity: null, tank, items, scene_layout: layout,
             });
-            if (!writeStoredDraft(null, snapshot)) {
+            if (!writeStoredDraft(this.openedPlanId, snapshot)) {
                 this.shareStatus = 'Nie udało się zapisać zestawu w tej przeglądarce. Spróbuj ponownie.';
                 return;
             }
@@ -508,14 +513,14 @@ export function aquariumCreator(config = {}) {
         },
 
         async shareSet() {
-            const url = new URL(location.pathname, location.origin);
+            const url = new URL(window.location.pathname, window.location.origin);
             const draft = JSON.parse(this.draftSnapshot());
             const geometry = sceneGeometry(draft.tank);
             for (const field of ['liters', 'length', 'width', 'height', 'diameter', 'deduct']) {
                 draft.tank[field] = geometry[field] ?? null;
             }
             draft.tank.shape = geometry.shape;
-            const token = encodeSharedSet({ ...draft, scene_layout: this.scene });
+            const token = encodeSharedSet(draft);
             this.sharedUrl = '';
             if (!decodeSharedSet(token, this.bundle, this.recordsByKey, this.config.shareLimits)) {
                 this.shareStatus = token.length > this.config.shareLimits.length
@@ -1685,7 +1690,10 @@ export function aquariumCreator(config = {}) {
                 this.openedPlanId = data.planId;
                 this.planRevision = data.planRevision;
                 const moved = draftPlanId !== this.openedPlanId;
-                if (moved) this.storedDraftSnapshot = null;
+                if (moved) {
+                    if (this.incomingSet) this.dismissSharedSet(false);
+                    this.storedDraftSnapshot = null;
+                }
                 const stored = keepDraft && this.persistDraft(this.draftSnapshot());
                 if (!this.draftStorageConflict && (!keepDraft || (stored && moved))) {
                     removeStoredDraft(draftPlanId, previousSnapshot);
@@ -1970,8 +1978,9 @@ export function registerCreatorComponent() {
                     link.click();
                     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
                     this.pngStatus = 'Kadr PNG jest gotowy.';
-                } catch {
-                    this.pngStatus = 'Nie udało się pobrać kadru PNG. Sprawdź dostępność zasobów i podglądu 3D, a potem ponów próbę.';
+                } catch (error) {
+                    this.pngStatus = error?.code === 'png-caption-overflow' ? error.message
+                        : 'Nie udało się pobrać kadru PNG. Sprawdź dostępność zasobów i podglądu 3D, a potem ponów próbę.';
                 } finally {
                     this.exportingPng = false;
                 }

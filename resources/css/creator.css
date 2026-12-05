@@ -926,8 +926,11 @@
 .creator-scene-board { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage"; }
 .creator-scene-editing { grid-template-areas: "stage" "library"; }
 .creator-scene-board:not(.creator-scene-editing) > .creator-scene-library { display: none; }
-.creator-scene-frame { position: relative; }
-.creator-stage-viewport { position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; background: #d6cbb9; }
+.creator-scene-frame { position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: #d6cbb9; }
+.creator-stage-opening { display: block; width: 100%; height: 100%; object-fit: cover; }
+.creator-stage-viewport { position: absolute; inset: 0; opacity: 0; transition: opacity 250ms ease; }
+.creator-stage-viewport[data-triangles] { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .creator-stage-viewport { transition: none; } }
 .creator-stage-viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .creator-stage-label {
     position: absolute;
@@ -984,7 +987,7 @@
 
 @media (min-width: 900px) {
     .creator-scene-editing { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); grid-template-areas: "library stage"; }
-    .creator-stage-viewport { aspect-ratio: 1.54; max-height: 69vh; }
+    .creator-scene-frame { aspect-ratio: 1.54; max-height: 69vh; }
     .creator-scene-inspector {
         position: absolute;
         bottom: 0.55rem;

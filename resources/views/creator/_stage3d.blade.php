@@ -6,10 +6,9 @@
         @endif
         <div class="creator-stage" :class="{ 'creator-stage-ready': ready }">
             <div class="creator-scene-frame">
+                <img id="creator-opening" class="creator-stage-opening" src="{{ asset('creator-materials/kadr-startowy.webp') }}"
+                    width="960" height="600" alt="Pusty szklany zbiornik z jasnym piaskiem" fetchpriority="high" elementtiming="creator-opening">
                 <div x-ref="viewport" class="creator-stage-viewport" aria-hidden="true" x-show="ready"></div>
-                <p x-show="failed" x-cloak role="status" class="creator-notice">
-                    Widok statyczny. <span x-text="failureReason"></span>
-                </p>
                 @if ($extendedStage)
                     <div class="creator-scene-inspector" x-show="selectedAnchor && ready && !admire" x-cloak>
                         <strong x-text="sceneRecord(selectedAnchor ?? {})?.name ?? selectedAnchor?.catalogId"></strong>
@@ -19,6 +18,9 @@
                     </div>
                 @endif
             </div>
+            <p x-show="failed" x-cloak role="status" class="creator-notice">
+                Widok statyczny. <span x-text="failureReason"></span>
+            </p>
             <div x-show="ready" x-cloak class="creator-scene-toolbar" role="group" aria-label="Sterowanie sceną">
                 <label x-show="!admire">
                     <span class="sr-only">Widok</span>

@@ -282,7 +282,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                     holder.traverse(node => { if (node.isMesh) node.castShadow = node.receiveShadow = true; });
                     group.add(holder);
                 }
-                entry.credit = registered;
+                if (registered) entry.credit = { ...registered, cutout: fish };
                 entry.materialId = example?.url.split('/')[2];
                 if (example) entry.missing = 'dekoracja przykładowa';
                 else if (!fish && (!size.measured || !registered?.scaleCm)) entry.missing = 'skala';
@@ -736,7 +736,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                     renderer.setSize(oldSize.x, oldSize.y, false);
                     schedule();
                 }
-            }, caption, [...new Map(credits.map(credit => [JSON.stringify([credit.author, credit.source, credit.licence]), credit])).values()]);
+            }, caption, [...new Map(credits.map(credit => [JSON.stringify([credit.author, credit.source, credit.licence, Boolean(credit.cutout)]), credit])).values()]);
         },
         dispose,
     };
