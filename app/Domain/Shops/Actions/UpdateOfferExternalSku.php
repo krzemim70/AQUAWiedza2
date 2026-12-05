@@ -4,6 +4,7 @@ namespace App\Domain\Shops\Actions;
 
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Data\ShopApiActor;
+use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\Models\Offer;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -16,26 +17,37 @@ class UpdateOfferExternalSku
 {
     public function __construct(private Access $access) {}
 
-    public function handle(User|ShopApiActor $actor, Offer $offer, ?string $externalSku): Offer
-    {
+    public function handle(
+        User|ShopApiActor $actor,
+        Offer $offer,
+        ?string $externalSku,
+        bool $updateExternalSku = true,
+        ?string $ean = null,
+        bool $updateEan = false,
+    ): Offer {
         $this->authorize($actor, $offer->shop_id);
 
         $normalized = $externalSku !== null ? trim($externalSku) : null;
         if ($normalized === '') {
             $normalized = null;
         }
+        $normalizedEan = EanNumber::normalizeBarcode($ean);
 
-        Validator::make(['external_sku' => $normalized], [
+        Validator::make([
+            'external_sku' => $updateExternalSku ? $normalized : null,
+            'ean' => $updateEan ? $normalizedEan : null,
+        ], [
             'external_sku' => ['nullable', 'string', 'max:64', 'regex:/^[\x21-\x7E]+$/'],
+            'ean' => ['nullable', 'string', EanNumber::validationRule()],
         ], [
             'external_sku.regex' => 'Identyfikator external_sku może zawierać wyłącznie drukowalne znaki ASCII bez spacji.',
-        ], ['external_sku' => 'external_sku'])->validate();
+        ], ['external_sku' => 'external_sku', 'ean' => 'kod kreskowy'])->validate();
 
-        return DB::transaction(function () use ($actor, $offer, $normalized): Offer {
+        return DB::transaction(function () use ($actor, $offer, $normalized, $updateExternalSku, $normalizedEan, $updateEan): Offer {
             $locked = Offer::where('shop_id', $offer->shop_id)->lockForUpdate()->findOrFail($offer->id);
             $this->authorize($actor, $locked->shop_id);
 
-            if ($normalized !== null) {
+            if ($updateExternalSku && $normalized !== null) {
                 $conflict = Offer::query()
                     ->where('shop_id', $locked->shop_id)
                     ->where('location_id', $locked->location_id)
@@ -50,19 +62,29 @@ class UpdateOfferExternalSku
                 }
             }
 
-            $previous = $locked->external_sku;
-            if ($previous !== $normalized) {
-                $locked->forceFill([
-                    'external_sku' => $normalized,
-                    'version' => $locked->version + 1,
-                ])->save();
+            $previousSku = $locked->external_sku;
+            $previousEan = $locked->ean;
+            $skuChanged = $updateExternalSku && $previousSku !== $normalized;
+            $eanChanged = $updateEan && $previousEan !== $normalizedEan;
+
+            if ($skuChanged || $eanChanged) {
+                $updates = ['version' => $locked->version + 1];
+                if ($skuChanged) {
+                    $updates['external_sku'] = $normalized;
+                }
+                if ($eanChanged) {
+                    $updates['ean'] = $normalizedEan;
+                }
+                $locked->forceFill($updates)->save();
 
                 $entry = activity()
                     ->performedOn($locked)
                     ->withProperties([
                         'shop_id' => $locked->shop_id,
-                        'old_external_sku' => $previous,
-                        'new_external_sku' => $normalized,
+                        'old_external_sku' => $previousSku,
+                        'new_external_sku' => $locked->external_sku,
+                        'old_ean' => $previousEan,
+                        'new_ean' => $locked->ean,
                         ...($actor instanceof ShopApiActor ? [
                             'token_id' => $actor->tokenId,
                             'token_name' => $actor->tokenName,
@@ -73,7 +95,7 @@ class UpdateOfferExternalSku
                     $entry->causedBy($actor);
                 }
 
-                $entry->log('Zaktualizowano mapowanie external_sku oferty.');
+                $entry->log('Zaktualizowano mapowanie oferty.');
             }
 
             return $locked->refresh();

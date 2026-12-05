@@ -3,6 +3,7 @@
 namespace App\Domain\Shops;
 
 use App\Domain\Shops\Models\Location;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -58,6 +59,22 @@ class EanNumber
         return $digits.self::checkDigit($digits);
     }
 
+    public static function normalizeBarcode(?string $code): ?string
+    {
+        if ($code === null) {
+            return null;
+        }
+
+        $trimmed = trim($code);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+
+    public static function isBarcodeCandidate(string $code): bool
+    {
+        return preg_match('/^(?:[0-9]{8}|[0-9]{12}|[0-9]{13})$/', trim($code)) === 1;
+    }
+
     public static function isValidEan13(string $code): bool
     {
         if (preg_match('/^[0-9]{13}$/', $code) !== 1) {
@@ -65,6 +82,58 @@ class EanNumber
         }
 
         return (int) $code[12] === self::checkDigit(substr($code, 0, 12));
+    }
+
+    public static function isValidEan8(string $code): bool
+    {
+        if (preg_match('/^[0-9]{8}$/', $code) !== 1) {
+            return false;
+        }
+
+        return (int) $code[7] === self::checkDigitFor(substr($code, 0, 7));
+    }
+
+    public static function isValidUpcA(string $code): bool
+    {
+        if (preg_match('/^[0-9]{12}$/', $code) !== 1) {
+            return false;
+        }
+
+        return (int) $code[11] === self::checkDigitFor(substr($code, 0, 11));
+    }
+
+    public static function isValidBarcode(string $code): bool
+    {
+        return self::isValidEan13($code) || self::isValidEan8($code) || self::isValidUpcA($code);
+    }
+
+    public static function barcodeFormat(string $code): ?string
+    {
+        return match (true) {
+            self::isValidEan13($code) => 'EAN-13',
+            self::isValidEan8($code) => 'EAN-8',
+            self::isValidUpcA($code) => 'UPC-A',
+            default => null,
+        };
+    }
+
+    public static function barcodeValidationMessage(): string
+    {
+        return 'Podaj poprawny kod kreskowy EAN-13 (13 cyfr), EAN-8 (8 cyfr) lub UPC-A (12 cyfr) z prawidłową cyfrą kontrolną.';
+    }
+
+    /** @return Closure(string, mixed, Closure(string): void): void */
+    public static function validationRule(): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+
+            if (! is_string($value) || ! self::isValidBarcode(trim($value))) {
+                $fail(self::barcodeValidationMessage());
+            }
+        };
     }
 
     public static function isStockItemEan(string $code): bool
@@ -91,9 +160,17 @@ class EanNumber
     /** Cyfra kontrolna z 12 cyfr: wagi 1 i 3 od lewej. */
     public static function checkDigit(string $digits12): int
     {
+        return self::checkDigitFor($digits12);
+    }
+
+    /** Cyfra kontrolna GS1 dla ciągu cyfr danych (EAN-13: 12, UPC-A: 11, EAN-8: 7): wagi 3 i 1 od prawej. */
+    public static function checkDigitFor(string $dataDigits): int
+    {
         $sum = 0;
-        foreach (str_split($digits12) as $i => $digit) {
-            $sum += (int) $digit * ($i % 2 === 0 ? 1 : 3);
+        $length = strlen($dataDigits);
+        for ($i = 0; $i < $length; $i++) {
+            $digit = (int) $dataDigits[$length - 1 - $i];
+            $sum += $digit * ($i % 2 === 0 ? 3 : 1);
         }
 
         return (10 - $sum % 10) % 10;

@@ -98,7 +98,7 @@ class OfferResource extends Resource
     /** @return array<string> */
     public static function getGloballySearchableAttributes(): array
     {
-        return ['legacy_id', 'variant'];
+        return ['legacy_id', 'variant', 'ean'];
     }
 
     /** @return Builder<Offer> */
@@ -174,6 +174,11 @@ class OfferResource extends Resource
                     ->placeholder('—')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('ean')
+                    ->label('Kod EAN')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('variant')
                     ->label('Wariant')
                     ->placeholder('—')
@@ -219,6 +224,7 @@ class OfferResource extends Resource
                         ->fillForm(fn (Offer $r): array => [
                             'variant' => $r->variant,
                             'external_sku' => $r->external_sku,
+                            'ean' => $r->ean,
                             'price' => $r->price_grosze / 100,
                             'valid_from' => $r->valid_from,
                             'valid_to' => $r->valid_to,
@@ -442,6 +448,7 @@ class OfferResource extends Resource
         return [
             TextInput::make('variant')->label('Wariant')->maxLength(120)->helperText('Np. rozmiar lub opakowanie. Może być puste.'),
             TextInput::make('external_sku')->label('SKU zewnętrzne (API)')->maxLength(64)->helperText('Opcjonalny symbol towaru z programu sklepu do synchronizacji przez API.'),
+            TextInput::make('ean')->label('Kod kreskowy (EAN-13 / EAN-8 / UPC-A)')->maxLength(13)->helperText('Opcjonalny kod z opakowania (8, 12 lub 13 cyfr z cyfrą kontrolną). Przy powiązaniu z kartoteką przejmowany automatycznie.'),
             TextInput::make('price')->label('Cena (zł)')->numeric()->minValue(0.01)->step(0.01)->required(),
             DateTimePicker::make('valid_from')->label('Ważna od')->required()->default(now())->timezone((string) config('app.display_timezone')),
             DateTimePicker::make('valid_to')->label('Ważna do')->required()->after('valid_from')->timezone((string) config('app.display_timezone')),
@@ -464,6 +471,8 @@ class OfferResource extends Resource
             (int) ($data['free_qty'] ?? 0),
             externalSku: array_key_exists('external_sku', $data) && $data['external_sku'] !== null ? (string) $data['external_sku'] : null,
             updateExternalSku: array_key_exists('external_sku', $data),
+            ean: array_key_exists('ean', $data) && $data['ean'] !== null ? (string) $data['ean'] : null,
+            updateEan: array_key_exists('ean', $data),
         );
     }
 

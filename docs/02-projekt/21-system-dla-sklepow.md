@@ -304,9 +304,11 @@ flowchart LR
 
 ## 8. Kody kreskowe i aplikacja mobilna sklepu (ustalenie z 05.12.2026)
 
-Docelowa aplikacja mobilna dla sklepu ma zamienić telefon w skaner kodów produktów: przyjęcie dostawy, sprzedaż z lady, spis z natury, wyszukanie pozycji kartoteki i oferty. Przygotowanie już teraz, bez czekania na aplikację:
+Stan: **wdrożone w repozytorium (SK5)** — przygotowanie serwerowe i przeglądarkowe gotowe pod przyszłą aplikację mobilną sklepu.
 
-- **Kod kreskowy przy ofercie.** Oferta ma pole kodu (EAN-13/EAN-8/UPC-A, walidacja cyfry kontrolnej), domyślnie przejmowane z powiązanej pozycji kartoteki (`shop_stock_items.ean`), z możliwością ręcznego wpisu w panelu sklepu, imporcie CSV i API.
-- **Wyszukiwanie po kodzie dla użytkowników.** Publiczna wyszukiwarka rozpoznaje wpisany lub zeskanowany kod i prowadzi do rekordu bazy wiedzy oraz ofert z tym kodem; brak dopasowania → „Nie znaleziono produktu o tym kodzie”, bez zgadywania.
-- **Skanowanie w przeglądarce.** W panelu sklepu (lada, dostawa, spis) przycisk „Skanuj aparatem” korzysta z wbudowanego w przeglądarkę wykrywania kodów; tam, gdzie przeglądarka go nie ma, zostaje pole tekstowe obsługiwane czytnikiem USB.
-- **API pod aplikację.** Endpoint wyszukania po kodzie w API sklepu (Sanctum, uprawnienie odczytu kartoteki) zwraca pozycję kartoteki, ofertę i stan — ten sam kontrakt wykorzysta aplikacja mobilna.
+Docelowa aplikacja mobilna dla sklepu ma zamienić telefon w skaner kodów produktów: przyjęcie dostawy, sprzedaż z lady, spis z natury, wyszukanie pozycji kartoteki i oferty. Zrealizowane elementy:
+
+- **Kod kreskowy przy ofercie (`shop_offers.ean`).** Oferta posiada pole kodu kreskowego walidowane jedną klasą `EanNumber` (EAN-13, EAN-8 i UPC-A z cyfrą kontrolną GS1). Przy powiązaniu oferty z pozycją kartoteki (`LinkOfferToStockItem`) poprawny kod `shop_stock_items.ean` jest przejmowany domyślnie; kod można edytować w panelu sklepu (`OfferResource`), przekazywać w opcjonalnej kolumnie `ean` importu CSV ofert oraz w API (`PATCH /offers/{offerId}/mapping`, `POST /stock/batch`, `GET /offers`).
+- **Wyszukiwanie po kodzie dla użytkowników (`/szukaj` oraz `FindProduct`).** Publiczna wyszukiwarka rozpoznaje ciąg 8/12/13 cyfr z poprawną cyfrą kontrolną i szuka wyłącznie w aktywnych, publicznych ofertach (`PublicOffers::forEan`) oraz zweryfikowanych `catalog_record_specs` (`StructuredSpecs::findByEan`); wynik prowadzi do rekordu bazy wiedzy i ofert, a brak dopasowania wyświetla komunikat „Nie znaleziono produktu o tym kodzie.” bez zgadywania i bez ujawniania prywatnych pozycji kartoteki sklepu.
+- **Skanowanie w przeglądarce (`resources/js/barcode-scanner.js`).** W panelu sklepu na ekranach spisu z natury (`CountStocktake`), sprzedaży z lady (`CounterSalePage`) oraz przyjęcia dostawy ze skanerem (`ReceiveDeliveryPage`) przycisk „Skanuj aparatem” korzysta z tego samego modułu `BarcodeDetector` + `getUserMedia`; w przeglądarkach bez wsparcia pozostaje pole tekstowe obsługiwane czytnikiem USB.
+- **API pod aplikację (`GET /api/v1/shop/stock/by-code/{code}`).** Endpoint w API sklepu (Sanctum, zakres uprawnień `stock:read`) obsługuje `ean` oraz `internal_ean13` (`29…`) i zwraca pozycję kartoteki, powiązane oferty oraz stan (wolny, zarezerwowany, kwarantanna) z pełną izolacją między sklepami (`404`).

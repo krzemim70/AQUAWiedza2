@@ -66,6 +66,7 @@
             <h2>Sprawdź plik CSV</h2>
             <p id="import-format" class="import-meta">
                 Wpisz ID rekordu lub jego dokładną nazwę w kolumnie <code>id_rekordu</code>.
+                Możesz dodać opcjonalną kolumnę <code>ean</code> (kod EAN-13, EAN-8 lub UPC-A z cyfrą kontrolną).
                 Użyj średnika lub przecinka jako separatora. Daty podaj w formacie RRRR-MM-DD.
                 Maksymalnie {{ number_format($limits['max_rows'], 0, ',', ' ') }} wierszy i
                 {{ number_format($limits['max_bytes'], 0, ',', ' ') }} bajtów.
@@ -144,6 +145,7 @@
                             <th scope="col">Rekord</th>
                             <th scope="col">Placówka</th>
                             <th scope="col">Wariant</th>
+                            <th scope="col">EAN</th>
                             <th scope="col">Cena</th>
                             <th scope="col">Dostępna ilość</th>
                             <th scope="col">Ważność</th>
@@ -161,6 +163,7 @@
                                     <td>{{ ($row['record'] ?? '') ?: '—' }}</td>
                                     <td>{{ ($row['location'] ?? '') ?: '—' }}</td>
                                     <td>{{ ($row['variant'] ?? '') !== '' ? $row['variant'] : '—' }}</td>
+                                    <td>{{ ($row['ean'] ?? '') !== '' ? $row['ean'] : '—' }}</td>
                                     <td>
                                         @if (isset($row['price']))
                                             @if (isset($row['previous_price']) && $row['previous_price'] !== $row['price'])

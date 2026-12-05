@@ -12,6 +12,7 @@ use App\Http\Api\ShopApiException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ShopOfferController
 {
@@ -31,6 +32,7 @@ class ShopOfferController
             'location_id' => ['nullable', 'integer', 'min:1'],
             'state' => ['nullable', 'string', Rule::in(array_map(static fn (OfferState $s): string => $s->value, OfferState::cases()))],
             'external_sku' => ['nullable', 'string', 'max:64'],
+            'ean' => ['nullable', 'string', 'max:13'],
         ]);
 
         $perPage = (int) ($validated['per_page'] ?? 50);
@@ -53,6 +55,9 @@ class ShopOfferController
         if (isset($validated['external_sku'])) {
             $query->where('external_sku', trim((string) $validated['external_sku']));
         }
+        if (isset($validated['ean'])) {
+            $query->where('ean', trim((string) $validated['ean']));
+        }
 
         $fetched = $query->limit($perPage + 1)->get();
         $hasMore = $fetched->count() > $perPage;
@@ -65,6 +70,7 @@ class ShopOfferController
             'offer_id' => $offer->id,
             'location_id' => $offer->location_id,
             'external_sku' => $offer->external_sku,
+            'ean' => $offer->ean,
             'area' => $offer->area->value,
             'legacy_id' => $offer->legacy_id,
             'variant' => $offer->variant,
@@ -104,18 +110,36 @@ class ShopOfferController
             throw new ShopApiException(404, 'resource_not_found', 'Nie znaleziono wskazanej oferty.');
         }
 
-        /** @var array{external_sku: string|null} $validated */
+        /** @var array<string, mixed> $validated */
         $validated = $request->validate([
-            'external_sku' => ['present', 'nullable', 'string', 'max:64'],
+            'external_sku' => ['nullable', 'string', 'max:64'],
+            'ean' => ['nullable', 'string', 'max:32'],
         ]);
 
-        $updated = $this->updateSku->handle($actor, $offer, $validated['external_sku']);
+        $hasSku = $request->exists('external_sku');
+        $hasEan = $request->exists('ean');
+
+        if (! $hasSku && ! $hasEan) {
+            throw ValidationException::withMessages([
+                'external_sku' => 'Podaj pole external_sku lub ean.',
+            ]);
+        }
+
+        $updated = $this->updateSku->handle(
+            actor: $actor,
+            offer: $offer,
+            externalSku: $hasSku && is_string($validated['external_sku'] ?? null) ? $validated['external_sku'] : null,
+            updateExternalSku: $hasSku,
+            ean: $hasEan && is_string($validated['ean'] ?? null) ? $validated['ean'] : null,
+            updateEan: $hasEan,
+        );
 
         return new JsonResponse([
             'data' => [
                 'offer_id' => $updated->id,
                 'location_id' => $updated->location_id,
                 'external_sku' => $updated->external_sku,
+                'ean' => $updated->ean,
                 'version' => $updated->version,
             ],
         ]);

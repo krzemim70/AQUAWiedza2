@@ -50,6 +50,7 @@ final readonly class PublicOffer
         public ?int $deliveryFreeFromGrosze = null,
         public ?float $locationLatitude = null,
         public ?float $locationLongitude = null,
+        public ?string $ean = null,
     ) {}
 
     public function offersDelivery(): bool

@@ -106,7 +106,7 @@ class ApplyOfferImport
     }
 
     /**
-     * @param  array{location_id: int, area: string, record_id: string, variant: string, price: int, qty: int, from: string, to: string, publish: bool, offer_id: int|null, version: int|null}  $row
+     * @param  array{location_id: int, area: string, record_id: string, variant: string, price: int, qty: int, from: string, to: string, publish: bool, offer_id: int|null, version: int|null, ean?: string|null, update_ean?: bool}  $row
      */
     private function writeRow(User $actor, Shop $shop, array $row): string
     {
@@ -130,6 +130,8 @@ class ApplyOfferImport
         $data = new OfferData(
             $row['location_id'], $area, $row['record_id'], $row['variant'], $row['price'],
             Carbon::parse($row['from'], 'UTC'), Carbon::parse($row['to'], 'UTC'), $row['qty'],
+            ean: $row['ean'] ?? null,
+            updateEan: (bool) ($row['update_ean'] ?? false),
         );
         $status = ImportRow::status($offer, $data, $row['publish']);
         $now = now();

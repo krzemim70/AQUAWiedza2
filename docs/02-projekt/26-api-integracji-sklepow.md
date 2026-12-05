@@ -40,7 +40,8 @@ Stosujemy zasadę najmniejszych uprawnień — np. prosty skrypt synchronizując
 
 | Zakres (`ability`) | Do czego uprawnia | Zasada minimalizacji ryzyka |
 |---|---|---|
-| `stock:write` | `GET /status`, `GET /offers`, `PATCH /offers/{offerId}/mapping`, `POST /stock/batch` | Pozwala utrzymać ceny, mapowanie `external_sku` i status „Na stanie” bez dostępu do zamówień i danych osobowych klientów. |
+| `stock:read` | `GET /status`, `GET /stock/by-code/{code}` | Tylko odczyt pozycji kartoteki sklepu (po `ean` i `internal_ean13`), stanów (wolny, zarezerwowany, kwarantanna) i powiązanych ofert — bez mutacji i bez danych klientów. |
+| `stock:write` | `GET /status`, `GET /offers`, `PATCH /offers/{offerId}/mapping`, `POST /stock/batch` | Pozwala utrzymać ceny, mapowanie `external_sku` / `ean` i status „Na stanie” bez dostępu do zamówień i danych osobowych klientów. |
 | `orders:read` | `GET /status`, `GET /orders`, `GET /orders/{publicId}` | Tylko odczyt zamówień i danych niezbędnych do przygotowania towaru oraz wystawienia paragonu/faktury. |
 | `orders:write` | Operacje zmiany stanu zamówienia: `prepare`, `ready`, `confirm-pickup`, `cancel` oraz (dla „Do potwierdzenia”) `approve`, `reject` | Wymaga świadomego nadania przez właściciela systemowi realizującemu wydania i zwroty. |
 | `webhooks:manage` | `GET /webhooks/endpoint`, `PUT /webhooks/endpoint`, `POST /webhooks/rotate-secret`, `POST /webhooks/ping`, `GET /webhooks/deliveries` | Administracja adresem docelowym i sekretami kryptograficznymi webhooków. |
@@ -88,9 +89,10 @@ Każde żądanie `POST` zmieniające stan biznesowy wymaga nagłówka `Idempoten
 | Metoda i ścieżka | Wymagany zakres | Idempotencja | Przeznaczenie |
 |---|---|---|---|
 | `GET /api/v1/shop/status` | dowolny ważny token | — | Stan sklepu, lista placówek, kwalifikacja „Na stanie”, wskaźnik anulowań, próg świeżości i uprawnienia tokenu. |
-| `GET /api/v1/shop/offers` | `stock:write` | — | Kursorowa lista ofert sklepu (`offer_id`, `external_sku`, `area`, `legacy_id`, ceny, `free_qty`, `reserved_qty`, `in_stock`). |
-| `PATCH /api/v1/shop/offers/{offerId}/mapping` | `stock:write` | natywna (`PATCH`) | Przypisanie lub usunięcie identyfikatora `external_sku` z systemu sklepu na ofercie placówki. |
-| `POST /api/v1/shop/stock/batch` | `stock:write` | `Idempotency-Key` | Wsadowa aktualizacja stanów magazynowych i cen regularnych ofert (zasila status „Na stanie”). |
+| `GET /api/v1/shop/stock/by-code/{code}` | `stock:read` | — | Wyszukanie pozycji kartoteki sklepu po fabrycznym `ean` lub wewnętrznym `internal_ean13` (`29…`); zwraca pozycję kartoteki, powiązane oferty oraz stany (`sellable_qty`, `reserved_qty`, `quarantine_qty`, `total_qty`). Opcjonalny filtr `?location_id=`. |
+| `GET /api/v1/shop/offers` | `stock:write` | — | Kursorowa lista ofert sklepu (`offer_id`, `external_sku`, `ean`, `area`, `legacy_id`, ceny, `free_qty`, `reserved_qty`, `in_stock`), z opcjonalnym filtrem `ean`. |
+| `PATCH /api/v1/shop/offers/{offerId}/mapping` | `stock:write` | natywna (`PATCH`) | Przypisanie lub usunięcie identyfikatora `external_sku` i/lub kodu kreskowego `ean` (EAN-13/EAN-8/UPC-A z cyfrą kontrolną) na ofercie placówki. |
+| `POST /api/v1/shop/stock/batch` | `stock:write` | `Idempotency-Key` | Wsadowa aktualizacja stanów magazynowych, cen regularnych oraz opcjonalnie `ean` ofert (zasila status „Na stanie”). |
 | `GET /api/v1/shop/orders` | `orders:read` | — | Kursorowa lista zamówień sklepu z filtrem `state`, `fulfilment_mode`, `location_id`, `updated_since`. |
 | `GET /api/v1/shop/orders/{publicId}` | `orders:read` | — | Szczegóły zamówienia, pozycje, kontakt klienta i dane faktury z NIP (bez kodu odbioru klienta). |
 | `POST /api/v1/shop/orders/{publicId}/prepare` | `orders:write` | `Idempotency-Key` | Oznaczenie rozpoczęcia kompletacji (`Preparing`). |

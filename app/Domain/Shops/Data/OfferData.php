@@ -19,5 +19,7 @@ final readonly class OfferData
         public int $freeQty = 0,
         public ?string $externalSku = null,
         public bool $updateExternalSku = false,
+        public ?string $ean = null,
+        public bool $updateEan = false,
     ) {}
 }

@@ -163,8 +163,38 @@
             outline: 3px solid #2f8f88;
             outline-offset: 2px;
         }
+        .pos-camera-panel {
+            background: #0b2523;
+            border-radius: .85rem;
+            color: #fff;
+            display: grid;
+            gap: .75rem;
+            padding: 1rem;
+        }
+        .pos-camera-video {
+            aspect-ratio: 16 / 9;
+            background: #000;
+            border-radius: .65rem;
+            max-height: 20rem;
+            object-fit: cover;
+            width: 100%;
+        }
     </style>
 @endpush
+
+@php
+    $viteHot = \Illuminate\Support\Facades\Vite::isRunningHot();
+    $manifestPath = public_path('build/manifest.json');
+    $hasBuiltScanner = false;
+    if (! $viteHot && is_file($manifestPath)) {
+        $manifest = json_decode((string) file_get_contents($manifestPath), true);
+        $hasBuiltScanner = is_array($manifest) && array_key_exists('resources/js/barcode-scanner.js', $manifest);
+    }
+@endphp
+
+@if ($viteHot || $hasBuiltScanner)
+    @vite(['resources/js/barcode-scanner.js'])
+@endif
 
 <x-filament-panels::page>
     <div class="pos-wrap">
@@ -188,7 +218,7 @@
 
         <div class="pos-grid">
             <div class="grid gap-5 min-w-0">
-                <section class="pos-card" aria-labelledby="scanner-heading">
+                <section class="pos-card" aria-labelledby="scanner-heading" data-barcode-scanner wire:ignore.self>
                     <h2 id="scanner-heading" class="text-base font-semibold">Skaner kodów kreskowych i placówka</h2>
 
                     <div class="pos-row">
@@ -202,7 +232,7 @@
                         </div>
                     </div>
 
-                    <form wire:submit="scanBarcode" class="pos-row">
+                    <form wire:submit="scanBarcode" class="pos-row" data-barcode-form>
                         <div class="pos-field">
                             <label for="pos-barcode">Zeskanuj lub wpisz kod EAN (towar `29…`, fabryczny EAN albo zamówienie `20..28`)</label>
                             <input
@@ -212,10 +242,38 @@
                                 class="pos-input"
                                 placeholder="Np. 2900000000012 lub 5901234567893"
                                 autocomplete="off"
+                                data-barcode-input
                             >
                         </div>
                         <button type="submit" class="pos-btn">Zastosuj kod</button>
+                        <button
+                            type="button"
+                            class="pos-btn pos-btn-secondary"
+                            hidden
+                            wire:ignore
+                            aria-expanded="false"
+                            aria-controls="pos-camera-panel"
+                            data-barcode-trigger
+                        >
+                            Skanuj aparatem
+                        </button>
                     </form>
+
+                    <div
+                        id="pos-camera-panel"
+                        class="pos-camera-panel"
+                        hidden
+                        wire:ignore
+                        data-barcode-panel
+                    >
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <strong>Podgląd aparatu — skieruj na kod kreskowy</strong>
+                            <button type="button" class="pos-btn pos-btn-secondary" data-barcode-close>Zamknij aparat</button>
+                        </div>
+                        <video class="pos-camera-video" playsinline muted data-barcode-video></video>
+                    </div>
+
+                    <div role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-barcode-live></div>
 
                     <div aria-live="polite" aria-atomic="true">
                         @if ($scanError !== null)

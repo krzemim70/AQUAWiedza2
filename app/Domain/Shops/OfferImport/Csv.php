@@ -6,11 +6,11 @@ use InvalidArgumentException;
 
 final class Csv
 {
-    public const HEADERS = ['id_rekordu', 'wariant', 'cena', 'ilosc', 'placowka', 'wazna_od', 'wazna_do', 'publikuj'];
+    public const HEADERS = ['id_rekordu', 'wariant', 'cena', 'ilosc', 'placowka', 'wazna_od', 'wazna_do', 'publikuj', 'ean'];
 
     public static function template(): string
     {
-        return implode(';', self::HEADERS)."\nFN0001;Mały;15,00;5;;;;tak\nSP0046;;129,90;2;;;;tak\nCH0047;;27,50;0;;;;nie\n";
+        return implode(';', self::HEADERS)."\nFN0001;Mały;15,00;5;;;;tak;\nSP0046;;129,90;2;;;;tak;5901234567893\nCH0047;;27,50;0;;;;nie;\n";
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Domain\Shops\Data\SyncShopStockBatchData;
 use App\Domain\Shops\Data\SyncShopStockBatchResult;
 use App\Domain\Shops\Data\SyncShopStockItemData;
 use App\Domain\Shops\Data\SyncShopStockItemResult;
+use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\EffectivePrice;
 use App\Domain\Shops\InStockEligibility;
 use App\Domain\Shops\Models\Offer;
@@ -225,12 +226,31 @@ class SyncShopStockBatch
                     }
                 }
 
+                $normalizedEan = null;
+                if ($item->hasEan) {
+                    $normalizedEan = EanNumber::normalizeBarcode($item->ean);
+                    if ($normalizedEan !== null && ! EanNumber::isValidBarcode($normalizedEan)) {
+                        $failedCount++;
+                        $results[] = new SyncShopStockItemResult(
+                            index: $item->index,
+                            offerId: $offer->id,
+                            externalSku: $offer->external_sku,
+                            status: 'failed',
+                            errorCode: 'invalid_ean',
+                            message: EanNumber::barcodeValidationMessage(),
+                        );
+
+                        continue;
+                    }
+                }
+
                 $processedOfferIds[$offer->id] = true;
 
                 $previousFree = $offer->free_qty;
                 $previousPrice = $offer->price_grosze;
                 $qtyChanged = $previousFree !== $newFreeQty;
                 $priceChanged = $item->priceGrosze !== null && $previousPrice !== $item->priceGrosze;
+                $eanChanged = $item->hasEan && $offer->ean !== $normalizedEan;
                 $sourceChanged = $offer->stock_source !== StockSource::Integration;
 
                 $updates = [
@@ -247,7 +267,11 @@ class SyncShopStockBatch
                     $updates['terms_version'] = $offer->terms_version + 1;
                 }
 
-                if ($qtyChanged || $priceChanged || $sourceChanged) {
+                if ($eanChanged) {
+                    $updates['ean'] = $normalizedEan;
+                }
+
+                if ($qtyChanged || $priceChanged || $eanChanged || $sourceChanged) {
                     $updates['version'] = $offer->version + 1;
                 }
 
@@ -283,7 +307,7 @@ class SyncShopStockBatch
                     merchantVerified: $merchantVerified,
                 )->eligible;
 
-                $status = ($qtyChanged || $priceChanged) ? 'updated' : 'unchanged';
+                $status = ($qtyChanged || $priceChanged || $eanChanged) ? 'updated' : 'unchanged';
                 if ($status === 'updated') {
                     $updatedCount++;
                 } else {
@@ -299,6 +323,7 @@ class SyncShopStockBatch
                     reservedQty: $offer->reserved_qty,
                     priceGrosze: $offer->price_grosze,
                     inStock: $inStock,
+                    ean: $offer->ean,
                 );
             }
 

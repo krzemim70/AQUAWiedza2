@@ -8,6 +8,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Data\OfferData;
+use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
@@ -44,6 +45,7 @@ class SaveOffer
         if ($normalizedSku === '') {
             $normalizedSku = null;
         }
+        $normalizedEan = EanNumber::normalizeBarcode($data->ean);
         Validator::make([
             'price' => $data->priceGrosze,
             'variant' => $data->variant,
@@ -51,6 +53,7 @@ class SaveOffer
             'valid_to' => $data->validTo,
             'qty' => $data->freeQty,
             'external_sku' => $normalizedSku,
+            'ean' => $normalizedEan,
         ], [
             'price' => ['required', 'integer', 'min:'.max($minPrice, 1), 'max:'.$bounds['max_price_grosze']],
             'variant' => ['nullable', 'string', 'max:120'],
@@ -58,11 +61,12 @@ class SaveOffer
             'valid_to' => ['required', 'date', 'after:valid_from'],
             'qty' => ['integer', 'min:0', 'max:'.$bounds['max_qty']],
             'external_sku' => ['nullable', 'string', 'max:64', 'regex:/^[\x21-\x7E]+$/'],
+            'ean' => ['nullable', 'string', EanNumber::validationRule()],
         ], [
             'external_sku.regex' => 'Identyfikator external_sku może zawierać wyłącznie drukowalne znaki ASCII bez spacji.',
-        ], ['price' => 'cena', 'valid_to' => 'ważna do', 'valid_from' => 'ważna od', 'qty' => 'dostępna ilość', 'external_sku' => 'external_sku'])->validate();
+        ], ['price' => 'cena', 'valid_to' => 'ważna do', 'valid_from' => 'ważna od', 'qty' => 'dostępna ilość', 'external_sku' => 'external_sku', 'ean' => 'kod kreskowy'])->validate();
 
-        return DB::transaction(function () use ($actor, $shop, $data, $offer, $normalizedSku) {
+        return DB::transaction(function () use ($actor, $shop, $data, $offer, $normalizedSku, $normalizedEan) {
             Shop::lockForUpdate()->findOrFail($shop->id);
             $variantKey = Str::lower(Str::squish($data->variant));
 
@@ -102,6 +106,7 @@ class SaveOffer
 
             $new = ! $offer->exists;
             $shouldSetSku = $new ? ($normalizedSku !== null) : $data->updateExternalSku;
+            $shouldSetEan = $new ? ($normalizedEan !== null) : $data->updateEan;
             if ($shouldSetSku && $normalizedSku !== null) {
                 $skuTaken = Offer::where('shop_id', $shop->id)
                     ->where('location_id', $offer->location_id)
@@ -117,7 +122,7 @@ class SaveOffer
             $offer->forceFill([
                 'variant' => trim($data->variant), 'variant_key' => $variantKey, 'price_grosze' => $data->priceGrosze,
                 'valid_from' => $data->validFrom, 'valid_to' => $data->validTo,
-            ] + ($new ? ['free_qty' => $data->freeQty] : []) + ($shouldSetSku ? ['external_sku' => $normalizedSku] : []))->save();
+            ] + ($new ? ['free_qty' => $data->freeQty] : []) + ($shouldSetSku ? ['external_sku' => $normalizedSku] : []) + ($shouldSetEan ? ['ean' => $normalizedEan] : []))->save();
 
             if ($priceChanged && $offer->state === OfferState::Published) {
                 $this->history->changeRegular($offer);

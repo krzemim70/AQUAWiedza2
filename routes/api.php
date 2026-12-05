@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\Shop\ShopOfferController;
 use App\Http\Controllers\Api\V1\Shop\ShopOrderController;
 use App\Http\Controllers\Api\V1\Shop\ShopStatusController;
+use App\Http\Controllers\Api\V1\Shop\ShopStockController;
 use App\Http\Controllers\Api\V1\Shop\ShopWebhookController;
 use App\Http\Controllers\Api\V1\Shop\StockBatchController;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +15,12 @@ Route::prefix('v1/shop')
         Route::get('/status', ShopStatusController::class)
             ->middleware('shop.api.rate:default')
             ->name('status');
+
+        Route::middleware(['shop.api.ability:stock:read', 'shop.api.rate:default'])->group(function (): void {
+            Route::get('/stock/by-code/{code}', [ShopStockController::class, 'byCode'])
+                ->where('code', '[A-Za-z0-9_-]+')
+                ->name('stock.by-code');
+        });
 
         Route::middleware('shop.api.ability:stock:write')->group(function (): void {
             Route::get('/offers', [ShopOfferController::class, 'index'])
