@@ -24,9 +24,11 @@ use App\Domain\Shops\Actions\EvaluateShop;
 use App\Domain\Shops\Contracts\MerchantVerification;
 use App\Domain\Shops\Contracts\PaymentGateway;
 use App\Domain\Shops\DatabaseMerchantVerification;
+use App\Domain\Shops\Gateways\DisabledPaymentGateway;
 use App\Domain\Shops\Gateways\FakePaymentGateway;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\OnlinePayments;
 use App\Domain\Shops\Webhooks\SystemWebhookDnsResolver;
 use App\Domain\Shops\Webhooks\WebhookDnsResolver;
 use App\Filament\Notifications\FilamentPanelAlerts;
@@ -51,10 +53,19 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(WebhookDnsResolver::class, SystemWebhookDnsResolver::class);
         $this->app->singleton(FakePaymentGateway::class);
         $this->app->bind(PaymentGateway::class, function ($app): PaymentGateway {
-            return match ((string) config('payments.driver', 'fake')) {
-                'fake' => $app->make(FakePaymentGateway::class),
-                default => throw new InvalidArgumentException('Nieobsługiwany sterownik operatora płatności: '.(string) config('payments.driver')),
-            };
+            $driver = OnlinePayments::driver();
+
+            if ($driver === '' || $driver === 'disabled') {
+                return $app->make(DisabledPaymentGateway::class);
+            }
+
+            if ($driver === 'fake') {
+                return OnlinePayments::fakeAllowed()
+                    ? $app->make(FakePaymentGateway::class)
+                    : $app->make(DisabledPaymentGateway::class);
+            }
+
+            throw new InvalidArgumentException('Nieobsługiwany sterownik operatora płatności: '.$driver);
         });
     }
 

@@ -62,10 +62,12 @@
                     <p>Termin opłacenia: <strong>{{ $order->payment_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong> (po upływie terminu rezerwacja zostanie zwolniona).</p>
                 @endif
                 <div class="my-4 flex flex-wrap gap-3">
-                    <form method="POST" action="{{ route('orders.pay', $order->id) }}">
-                        @csrf
-                        <x-button type="submit">Opłać zamówienie online</x-button>
-                    </form>
+                    @if ($canPayOnline ?? false)
+                        <form method="POST" action="{{ route('orders.pay', $order->id) }}">
+                            @csrf
+                            <x-button type="submit">Opłać zamówienie online</x-button>
+                        </form>
+                    @endif
                     <form method="POST" action="{{ route('orders.close', $order->id) }}">
                         @csrf
                         <x-button type="submit" variant="secondary">Rezygnuję z zamówienia</x-button>
@@ -120,14 +122,15 @@
         @if ($order->ean13 && $order->state !== \App\Domain\Shops\Models\OrderState::Rejected)
             @if ($isAtPickup)
                 <p>Numer rezerwacji (EAN-13): <strong id="order-number">{{ $order->ean13 }}</strong>
-                    <x-button type="button" variant="secondary" onclick="navigator.clipboard?.writeText('{{ $order->ean13 }}').then(() => { const el = document.getElementById('copy-order-status'); if (el) el.textContent = 'Skopiowano numer zamówienia.'; })">Kopiuj numer zamówienia</x-button>
+                    <x-button type="button" variant="secondary" data-copy-text="{{ $order->ean13 }}" data-copy-status="copy-order-status" data-copy-message="Skopiowano numer zamówienia.">Kopiuj numer zamówienia</x-button>
                 </p>
                 <p id="copy-order-status" class="sr-only" role="status" aria-live="polite"></p>
                 <p class="mb-0">Kwota do zapłaty przy odbiorze: <strong>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong>. Sprzedawca: {{ $sellerName }}.</p>
             @else
                 <p>Numer zamówienia i tytuł przelewu: <strong id="order-number">{{ $order->ean13 }}</strong>
-                    <x-button type="button" variant="secondary" onclick="navigator.clipboard?.writeText('{{ $order->ean13 }}')">Kopiuj tytuł przelewu</x-button>
+                    <x-button type="button" variant="secondary" data-copy-text="{{ $order->ean13 }}" data-copy-status="copy-order-status" data-copy-message="Skopiowano tytuł przelewu.">Kopiuj tytuł przelewu</x-button>
                 </p>
+                <p id="copy-order-status" class="sr-only" role="status" aria-live="polite"></p>
                 <p class="mb-0">Kwota: <strong>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong>. Odbiorca: {{ $sellerName }}.</p>
             @endif
         @endif
@@ -280,9 +283,9 @@
     </x-card>
 
     @if ($order->state === \App\Domain\Shops\Models\OrderState::New)
-        <form method="POST" action="{{ route('orders.close', $order->id) }}">
+        <form method="POST" action="{{ route('orders.close', $order->id) }}" data-confirm="Wycofać to zamówienie?">
             @csrf
-            <x-button variant="secondary" onclick="return confirm('Wycofać to zamówienie?')">Wycofaj zamówienie</x-button>
+            <x-button type="submit" variant="secondary">Wycofaj zamówienie</x-button>
         </form>
     @endif
 @endsection

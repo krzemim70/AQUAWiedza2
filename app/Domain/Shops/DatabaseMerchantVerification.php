@@ -24,11 +24,11 @@ class DatabaseMerchantVerification implements MerchantVerification
         }
 
         $result = array_fill_keys($ids, false);
-        if (! Schema::hasTable('shop_merchant_accounts')) {
+        if (! OnlinePayments::isAvailable() || ! Schema::hasTable('shop_merchant_accounts')) {
             return $result;
         }
 
-        $provider = (string) config('payments.driver', 'fake');
+        $provider = OnlinePayments::driver();
 
         $verified = DB::table('shop_merchant_accounts')
             ->whereIn('shop_id', $ids)

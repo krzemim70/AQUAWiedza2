@@ -10,6 +10,7 @@ use App\Domain\Shops\Contracts\MerchantVerification;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
+use App\Domain\Shops\OnlinePayments;
 use App\Domain\Shops\Policies\ReviewPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,7 +33,8 @@ class CustomerOrderController
             ->where('user_id', $request->user()->id)
             ->findOrFail($order);
 
-        $canPayOnline = $order->payment_mode === PaymentMode::Online
+        $canPayOnline = OnlinePayments::isAvailable()
+            && $order->payment_mode === PaymentMode::Online
             && $order->state === OrderState::Confirmed
             && $order->paid_grosze === 0
             && ($merchants->verifiedByShopIds([$order->shop_id])[$order->shop_id] ?? false);
@@ -47,7 +49,7 @@ class CustomerOrderController
     public function pay(Request $request, CreatePaymentIntent $createIntent, int $order): RedirectResponse
     {
         $orderModel = Order::where('user_id', $request->user()->id)->findOrFail($order);
-        $provider = (string) config('payments.driver', 'fake');
+        $provider = OnlinePayments::driver();
 
         $intent = $createIntent->handle(
             actor: $request->user(),

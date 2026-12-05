@@ -43,6 +43,10 @@ class InStockEligibility
     ): InStockDecision {
         $now = $at === null ? now() : Carbon::instance($at);
 
+        if (! OnlinePayments::isAvailable()) {
+            return new InStockDecision(false, 'online_payments_disabled');
+        }
+
         if ($offer->state !== OfferState::Published) {
             return new InStockDecision(false, 'offer_not_published');
         }

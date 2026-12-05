@@ -69,8 +69,4 @@
             @endif
         </details>
     </div>
-
-    <script>
-        document.getElementById('advisor-step')?.focus({ preventScroll: true });
-    </script>
 @endsection
