@@ -208,6 +208,10 @@ export function aquariumCreator(config = {}) {
                 ? Number(rear.toFixed(1)) + ' × ' + height + ' cm' + (sides && !cylinder ? ' + 2 × (' + depth + ' × ' + height + ' cm)' : '')
                 : 'wymiary — brak danych');
         },
+        get shoppingQuantityLabel() {
+            const foil = this.foilShoppingLabel ? 1 : 0;
+            return (this.totalSelectedSpecies + foil) + ' poz. (' + (this.totalSelectedUnits + foil) + ' szt.)';
+        },
         openedPlanId: config.initialPlan?.id ?? null,
         planRevision: config.initialPlan?.revision ?? null,
         draftConflict: false,
@@ -1858,7 +1862,7 @@ export function registerCreatorComponent() {
                         };
                     });
                     stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.scene?.ground === 'gravel' ? null : this.sand?.url, this.scene?.light ?? 'auto', objects, this.bundle?.assets ?? {}, {
-                        backdrop: this.backdrop, ground: this.scene?.ground, period: this.scene?.period,
+                        backdrop: this.backdrop, ground: this.scene?.ground, period: this.futurePreview ? this.scene.period : 'today',
                         periodWithData: this.simulationRows.some(row => row.value !== null && ['growth', 'maturation', 'population'].includes(row.feature)),
                         admire: this.admire,
                         opening: !(this.selectedAnchor || this.sceneTab === 'scene' || (this.sceneTab === 'add' && this.libraryOpen)),
@@ -1870,6 +1874,9 @@ export function registerCreatorComponent() {
                 if (!size.measured) return 'Wymiary — brak danych. Proporcje poglądowe.';
                 if (size.cylinder) return 'Średnica ' + size.width + ' cm · wysokość wody ' + size.height + ' cm';
                 return 'Długość ' + size.width + ' cm · szerokość ' + size.depth + ' cm · wysokość wody ' + size.height + ' cm';
+            },
+            get emptySceneLabel() {
+                return this.scene?.ground === 'gravel' ? 'Pusty zbiornik ze żwirem' : 'Pusty zbiornik z piaskiem';
             },
             get sand() {
                 const id = this.items.find(item => item.area === 'decorations' && this.bundle?.assets?.[item.id]?.sand)?.id;

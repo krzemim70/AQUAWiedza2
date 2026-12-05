@@ -165,7 +165,7 @@
             </div>
             <button type="button" x-ref="addFirst" class="creator-pill min-h-11" @click="openLibrary('decorations', $el)">Dodaj pierwszy element</button>
         @endif
-        <p x-show="!(scene?.objects.length || cards.length)">Pusty zbiornik z piaskiem</p>
+        <p x-show="!(scene?.objects.length || cards.length)" x-text="emptySceneLabel"></p>
         <p x-show="scene" x-text="'Tło: ' + backdropLabels[backdrop.kind] + (backdrop.sides ? ' · także boczne szyby' : '')"></p>
         <ul class="space-y-2" x-ref="sceneList">
             @if ($extendedStage)
@@ -196,16 +196,7 @@
                                 <img :src="scenePhoto(object.catalogId).url" alt="" loading="lazy" decoding="async" x-on:error="failedUrl = $el.getAttribute('src')">
                             </div>
                         </template>
-                        <template x-if="sceneAsset(object.catalogId)?.attributionRequired">
-                            <p class="text-sm">
-                                <span x-text="[sceneAsset(object.catalogId).author, sceneAsset(object.catalogId).source].filter(Boolean).join(' · ')"></span>
-                                · <template x-if="sceneAsset(object.catalogId).licence === 'cc_by_4'">
-                                    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
-                                </template>
-                                <span x-text="{ cc0: 'CC0', own_photo: 'Zdjęcie własne', manufacturer_consent: 'Zgoda producenta' }[sceneAsset(object.catalogId).licence]"></span>
-                                · wycięto tło
-                            </p>
-                        </template>
+                        @include('creator._scene-photo-credit', ['asset' => 'sceneAsset(object.catalogId)', 'showCredit' => 'sceneAsset(object.catalogId)?.attributionRequired'])
                         <span x-show="!sceneAsset(object.catalogId)">Zdjęcie sceny — brak danych</span>
                     </li>
                 </template>
@@ -219,7 +210,7 @@
                     @else
                         <span x-show="item.area === 'fauna'" x-text="' · Strefa pływania — ' + (bundle?.dicts.zones[item.zone] ?? 'brak danych')"></span>
                     @endif
-                    @include('creator._card-photo')
+                    @include('creator._card-photo', ['sceneCard' => true])
                 </li>
             </template>
         </ul>
@@ -297,14 +288,16 @@
                 <p>Brak danych</p>
             </details>
         </section>
-        <details x-show="!admire" class="creator-material-sources">
-            <summary>Źródła materiałów</summary>
-            <ul>
-                @foreach (json_decode(file_get_contents(public_path('creator-materials/manifest.json')), true, flags: JSON_THROW_ON_ERROR) as $material)
-                    <li><a href="{{ $material['source'] }}">{{ $material['name'] }}</a> · {{ implode(', ', $material['authors']) }} · {{ $material['licence'] }}</li>
-                @endforeach
-            </ul>
-            <p>Bryły CC0 przy dekoracjach katalogowych pokazują przykładowy kształt.</p>
-        </details>
     @endif
+    <details x-show="!admire" class="creator-material-sources">
+        <summary>Źródła materiałów</summary>
+        <ul>
+            @foreach (json_decode(file_get_contents(public_path('creator-materials/manifest.json')), true, flags: JSON_THROW_ON_ERROR) as $material)
+                <li><a href="{{ $material['source'] }}">{{ $material['name'] }}</a> · {{ implode(', ', $material['authors']) }} · {{ $material['licence'] }}</li>
+            @endforeach
+        </ul>
+        @if ($extendedStage)
+            <p>Bryły CC0 przy dekoracjach katalogowych pokazują przykładowy kształt.</p>
+        @endif
+    </details>
 </section>

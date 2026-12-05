@@ -49,6 +49,31 @@ it('enables the optional scene only through its versioned setting', function () 
         ->assertSee('Elementy sceny')->assertSee('Wstrzymaj ruch');
 });
 
+it('provides material sources and the fish asset credit independently of the thumbnail in basic 3D', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+    shopSetting(SettingKey::CreatorStage3d, true);
+    shopSetting(SettingKey::CreatorExtended, false);
+
+    $html = $this->get(route('creator.show'))->assertOk()
+        ->assertSee('Źródła materiałów')->assertSee('CC0')
+        ->assertDontSee('Narzędzia kreatora')->getContent();
+
+    expect($html)
+        ->toContain('x-if="'.e("!scene && item.kind === 'Ryba' && sceneAsset(item.id)?.attributionRequired && !photo?.attributionRequired").'"')
+        ->toContain('sceneAsset(item.id).author, sceneAsset(item.id).source')
+        ->toContain('href="https://creativecommons.org/licenses/by/4.0/"');
+});
+
+it('binds the empty scene description and shopping quantities to the current draft', function () {
+    app(ImportPackage::class)->handle(kbPackage());
+    shopSetting(SettingKey::CreatorStage3d, true);
+    shopSetting(SettingKey::CreatorExtended, true);
+
+    $this->get(route('creator.show'))->assertOk()
+        ->assertSee('x-text="emptySceneLabel"', false)
+        ->assertSee('x-text="shoppingQuantityLabel"', false);
+});
+
 it('renders empty state with HTTP 200 when no active catalog batch exists', function () {
     $this->get(route('creator.show'))
         ->assertOk()
