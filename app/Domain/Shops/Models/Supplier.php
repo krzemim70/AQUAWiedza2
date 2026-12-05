@@ -52,4 +52,10 @@ class Supplier extends Model
     {
         return $this->hasMany(Delivery::class, 'supplier_id')->latest('received_at');
     }
+
+    /** @return HasMany<SupplierItemMapping, $this> */
+    public function itemMappings(): HasMany
+    {
+        return $this->hasMany(SupplierItemMapping::class, 'supplier_id');
+    }
 }

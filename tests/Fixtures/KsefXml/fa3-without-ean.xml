@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fa:Faktura xmlns:fa="http://crd.gov.pl/wzor/2025/06/25/13775/">
+    <fa:Naglowek>
+        <fa:KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</fa:KodFormularza>
+        <fa:WariantFormularza>3</fa:WariantFormularza>
+        <fa:DataWytworzeniaFa>2026-12-02T11:00:00Z</fa:DataWytworzeniaFa>
+    </fa:Naglowek>
+    <fa:Podmiot1>
+        <fa:DaneIdentyfikacyjne>
+            <fa:NIP>1234563218</fa:NIP>
+            <fa:Nazwa>Hodowla Tropik</fa:Nazwa>
+        </fa:DaneIdentyfikacyjne>
+    </fa:Podmiot1>
+    <fa:Podmiot2>
+        <fa:DaneIdentyfikacyjne>
+            <fa:NIP>5260250274</fa:NIP>
+            <fa:Nazwa>Sklep Akwarystyczny</fa:Nazwa>
+        </fa:DaneIdentyfikacyjne>
+    </fa:Podmiot2>
+    <fa:Fa>
+        <fa:KodWaluty>PLN</fa:KodWaluty>
+        <fa:P_1>2026-12-02</fa:P_1>
+        <fa:P_2>FV/HT/2026/045</fa:P_2>
+        <fa:P_15>333.90</fa:P_15>
+        <fa:RodzajFaktury>VAT</fa:RodzajFaktury>
+        <fa:FaWiersz>
+            <fa:NrWierszaFa>1</fa:NrWierszaFa>
+            <fa:P_7>Neon Innesa M (worek hodowlany)</fa:P_7>
+            <fa:P_8A>szt.</fa:P_8A>
+            <fa:P_8B>20</fa:P_8B>
+            <fa:P_9A>3.50</fa:P_9A>
+            <fa:P_11>70.00</fa:P_11>
+            <fa:P_12>8</fa:P_12>
+        </fa:FaWiersz>
+        <fa:FaWiersz>
+            <fa:NrWierszaFa>2</fa:NrWierszaFa>
+            <fa:P_7>Korzeń Red Moor naturalny</fa:P_7>
+            <fa:P_8A>kg</fa:P_8A>
+            <fa:P_8B>5</fa:P_8B>
+            <fa:P_9A>42.00</fa:P_9A>
+            <fa:P_11>210.00</fa:P_11>
+            <fa:P_12>23</fa:P_12>
+        </fa:FaWiersz>
+        <fa:Platnosc>
+            <fa:TerminPlatnosci>
+                <fa:Termin>2026-12-16</fa:Termin>
+            </fa:TerminPlatnosci>
+        </fa:Platnosc>
+    </fa:Fa>
+</fa:Faktura>

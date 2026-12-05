@@ -11,6 +11,7 @@ use App\Domain\Shops\Models\Delivery;
 use App\Domain\Shops\Models\DeliverySource;
 use App\Domain\Shops\Models\StockItem;
 use App\Domain\Shops\Models\VatRate;
+use App\Filament\Shop\Pages\ImportKsefDeliveryPage;
 use App\Filament\Shop\Resources\Deliveries\DeliveryResource;
 use App\Filament\Shop\Support;
 use Filament\Actions\Action;
@@ -46,6 +47,7 @@ class ListDeliveries extends ListRecords
         $unpaid = (clone $base)->whereNull('paid_at')->count();
         $dueSoon = (clone $base)->whereNull('paid_at')->whereNotNull('due_on')->where('due_on', '<=', $cutoff)->count();
         $csvCount = (clone $base)->where('source', DeliverySource::Csv->value)->count();
+        $ksefCount = (clone $base)->where('source', DeliverySource::KsefXml->value)->count();
 
         return [
             'all' => Tab::make('Wszystkie')->badge($total),
@@ -64,6 +66,10 @@ class ListDeliveries extends ListRecords
                 ->badge($csvCount)
                 ->badgeColor('info')
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('source', DeliverySource::Csv->value)),
+            'ksef_xml' => Tab::make('Z faktury KSeF XML')
+                ->badge($ksefCount)
+                ->badgeColor('info')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('source', DeliverySource::KsefXml->value)),
         ];
     }
 
@@ -255,6 +261,13 @@ class ListDeliveries extends ListRecords
                     });
                 })
                 ->successNotificationTitle('Zaimportowano dostawę CSV'),
+
+            Action::make('importKsefXml')
+                ->label('Wczytaj fakturę XML')
+                ->icon(Heroicon::OutlinedDocumentArrowUp)
+                ->color('gray')
+                ->visible(fn (): bool => Support::canWriteBackoffice())
+                ->url(fn (): string => ImportKsefDeliveryPage::getUrl(tenant: Support::shop())),
 
             Action::make('templateCsv')
                 ->label('Wzór CSV')
