@@ -1,5 +1,5 @@
-import { dimensions, plantHeightScale, swimmingZone } from './creator/stage3d/layout.js';
-import { insideFloor, reconcileScene, sceneGeometry, sceneTank, unsupportedScene } from './creator/scene-layout.js';
+import { cardPosition, CYLINDER_FRONT_ARC, dimensions, swimmingZone } from './creator/stage3d/layout.js';
+import { backdropLabels, groundLabels, insideFloor, reconcileScene, SCENE_VERSION, sceneGeometry, sceneTank, unsupportedScene } from './creator/scene-layout.js';
 import { ambiguousSimulationConditions, periodLabels, simulationConstraints, simulationFields, simulationReason, simulationValue } from './creator/simulation.js';
 import {
     calculateVolume,
@@ -196,6 +196,18 @@ export function aquariumCreator(config = {}) {
         tank: defaultTank(),
         items: [],
         sceneLayout: null,
+        backdropLabels,
+        get backdrop() { return this.scene?.backdrop ?? { kind: 'clear', sides: false }; },
+        get foilShoppingLabel() {
+            const { kind, sides } = this.backdrop;
+            if (kind === 'clear') return null;
+            const { width, height, depth, cylinder, measured } = dimensions(this.tank);
+            const colour = { black: 'czarna', navy: 'granatowa', frosted: 'mleczna' }[kind];
+            const rear = cylinder ? width / 2 * (sides ? 2 * Math.PI - CYLINDER_FRONT_ARC : Math.PI) : width;
+            return 'Folia tła akwarium — ' + colour + ', ' + (measured
+                ? Number(rear.toFixed(1)) + ' × ' + height + ' cm' + (sides && !cylinder ? ' + 2 × (' + depth + ' × ' + height + ' cm)' : '')
+                : 'wymiary — brak danych');
+        },
         openedPlanId: config.initialPlan?.id ?? null,
         planRevision: config.initialPlan?.revision ?? null,
         draftConflict: false,
@@ -309,6 +321,7 @@ export function aquariumCreator(config = {}) {
                     this.tank = { ...local.tank, ...sceneTank(saved.scene_layout) };
                 }
                 this.loadedDraftBatchId = draft.batchId;
+                this.syncScene(0, this.sceneLayout ?? { version: 1 });
             }
 
             const urlParams = new URLSearchParams(window.location.search);
@@ -645,13 +658,13 @@ export function aquariumCreator(config = {}) {
             return this.layoutUnsupported || this.config.initialPlan?.editable === false || Boolean(this.convertedTank);
         },
 
-        syncScene() {
+        syncScene(autoAnchorLimit = this.config.sceneAutoAnchors, layout = this.sceneLayout) {
             if (!this.extendedStage || this.layoutUnsupported) return;
             const tank = Object.fromEntries(Object.entries(this.tank).map(([field, value]) => [
                 field, ['liters', 'length', 'width', 'height', 'diameter', 'deduct'].includes(field) ? toNullableNumber(value) : value,
             ]));
             const geometry = sceneGeometry(tank);
-            this.sceneLayout = reconcileScene(this.sceneLayout, geometry, this.items, this.config.sceneAutoAnchors, line =>
+            this.sceneLayout = reconcileScene(layout, geometry, this.items, autoAnchorLimit, line =>
                 ['fauna', 'flora', 'decorations'].includes(line.area)
                 && this.recordsByKey[line.area + ':' + line.id]?.kind !== 'Podłoża');
         },
@@ -668,10 +681,16 @@ export function aquariumCreator(config = {}) {
             this.scheduleSave();
         },
 
-        goToStep(nextStep) {
+        goToStep(nextStep, focusId) {
             const target = clamp(Math.floor(Number(nextStep) || 1), 1, 6);
+            const focus = () => {
+                if (this.step !== target) return;
+                const field = focusId && document.getElementById(focusId);
+                if (field) field.focus();
+                else this.focusStepHeading(target);
+            };
             if (target === this.step) {
-                this.focusStepHeading(target);
+                focus();
                 if (target === 6) {
                     this.loadCities();
                     this.maybeAutoFetchOffers();
@@ -697,7 +716,7 @@ export function aquariumCreator(config = {}) {
 
                         return this.$nextTick();
                     });
-                    transition.finished.finally(() => this.focusStepHeading(target));
+                    transition.finished.then(focus, focus);
 
                     return;
                 } catch {
@@ -706,7 +725,7 @@ export function aquariumCreator(config = {}) {
             }
 
             apply();
-            this.$nextTick(() => this.focusStepHeading(target));
+            this.$nextTick(focus);
         },
 
         focusStepHeading(stepNumber) {
@@ -750,24 +769,30 @@ export function aquariumCreator(config = {}) {
 
         historyPast: [],
         historyFuture: [],
+        editSnapshot() {
+            const { objects, backdrop, ground } = this.sceneLayout;
+            return JSON.stringify({ items: this.items, objects, backdrop, ground });
+        },
         rememberEdit() {
             if (!this.extendedStage || !this.sceneLayout) return;
-            this.historyPast.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
+            this.historyPast.push(this.editSnapshot());
             this.historyFuture = [];
         },
         restoreEdit(from, to) {
             if (!from.length) return;
-            this.editToday();
-            to.push(JSON.stringify({ items: this.items, scene: this.sceneLayout }));
+            to.push(this.editSnapshot());
             const state = JSON.parse(from.pop());
             if (JSON.stringify(this.items) !== JSON.stringify(state.items)) this.invalidateOffers();
             this.items = state.items;
-            this.sceneLayout = state.scene;
-            this.editToday();
+            this.sceneLayout.objects = state.objects;
+            if (this.sceneLayout.version === SCENE_VERSION) {
+                this.sceneLayout.backdrop = state.backdrop ?? { kind: 'clear', sides: false };
+                this.sceneLayout.ground = state.ground ?? 'sand';
+            }
             this.recompute();
             this.persistNow();
         },
-        setQty(area, id, qty) {
+        setQty(area, id, qty, placement) {
             const nextQty = Math.max(0, Math.min(9999, Math.floor(Number(qty) || 0)));
             if (nextQty === this.qtyOf(area, id)) return;
             this.editToday();
@@ -784,6 +809,14 @@ export function aquariumCreator(config = {}) {
             }
             this.invalidateOffers();
             this.recompute();
+            if (placement && this.scene) {
+                const anchors = this.scene.objects.filter(object => object.area === area && object.catalogId === id);
+                const anchor = anchors.at(-1);
+                if (anchor && !placement.previous.has(anchor.instanceId)) {
+                    Object.assign(anchor, { x: placement.x, z: placement.z });
+                    placement.id = anchor.instanceId;
+                }
+            }
             this.scheduleSave();
         },
 
@@ -1062,7 +1095,9 @@ export function aquariumCreator(config = {}) {
             }
             this.simulationResults = results;
             const covered = rows.filter(row => row.value !== null).length;
-            this.simulationStatus = periodLabels[this.scene?.period] + ' · Dane dla ' + covered + ' z ' + rows.length + ' cech.';
+            this.simulationStatus = covered || !this.futurePreview
+                ? periodLabels[this.scene?.period] + ' · Dane dla ' + covered + ' z ' + rows.length + ' cech.'
+                : 'Brak danych dla tego okresu';
         },
         simulationName(subject) {
             return subject === 'tank' ? 'Zbiornik' : (this.recordsByKey[subject]?.name ?? subject);
@@ -1193,7 +1228,7 @@ export function aquariumCreator(config = {}) {
             if (alpha?.url.split('?')[0].endsWith('.webp') && !failedUrls.includes(alpha.url)) {
                 return alpha;
             }
-            if (item.thumb && item.thumbIsTest && !failedUrls.includes(item.thumb)) {
+            if (item.area !== 'flora' && item.thumb && item.thumbIsTest && !failedUrls.includes(item.thumb)) {
                 return { url: item.thumb, isTest: true, shopName: item.thumbShopName ?? null };
             }
 
@@ -1619,6 +1654,9 @@ export function registerCreatorComponent() {
     window.Alpine.data('creatorStage', (loadStage = () => import('./creator/stage3d/index.js')) => {
         let stage;
         let removed = false;
+        let focusBeforeAdmire;
+        let libraryOpener;
+        let tabBeforeLibrary;
 
         return {
             ready: false,
@@ -1628,6 +1666,82 @@ export function registerCreatorComponent() {
             selectedId: '',
             anchorStatus: '',
             assetStates: {},
+            category: 'decorations',
+            categories: { decorations: 'Dekoracje', flora: 'Rośliny', fauna: 'Ryby', ground: 'Dno', backdrop: 'Tło' },
+            groundLabels,
+            sceneTab: 'add',
+            libraryOpen: false,
+            admire: false,
+            libraryQuery: '',
+            openLibrary(category, button) {
+                libraryOpener = button;
+                tabBeforeLibrary = this.sceneTab;
+                if (this.category !== category) this.libraryQuery = '';
+                this.category = category;
+                this.libraryOpen = true;
+                this.sceneTab = 'add';
+                this.$nextTick(() => this.$refs.closeLibrary?.focus());
+            },
+            closeLibrary() {
+                this.libraryOpen = false;
+                this.sceneTab = tabBeforeLibrary;
+                this.$nextTick(() => libraryOpener?.focus());
+            },
+            openSceneTab(tab, button) {
+                if (tab === 'add') {
+                    this.openLibrary(this.category, button);
+                    return;
+                }
+                this.sceneTab = tab;
+                if (tab === 'shopping' || tab === 'save') {
+                    this.goToStep(6, tab === 'save' ? 'creator-step6-plan-name' : undefined);
+                }
+            },
+            get libraryItems() {
+                const query = foldText(this.libraryQuery);
+                const area = this.category === 'ground' ? 'decorations' : this.category;
+                return (this.bundle?.[area] ?? []).filter(item =>
+                    (area !== 'decorations' || (item.kind === 'Podłoża') === (this.category === 'ground'))
+                    && (area !== 'fauna' || item.kind === 'Ryba')
+                    && (!query || foldText(item.name + ' ' + (item.latin ?? '')).includes(query))
+                ).map(item => ({ ...item, area }));
+            },
+            setFinish(field, value) {
+                if (!this.scene) return;
+                if (JSON.stringify(this.scene[field]) === JSON.stringify(value)) return;
+                this.rememberEdit();
+                Object.assign(this.scene, { version: SCENE_VERSION, backdrop: this.backdrop, ground: this.scene.ground ?? 'sand', [field]: value });
+                this.persistNow();
+            },
+            selectBackdrop(kind, sides = this.backdrop.sides) {
+                this.setFinish('backdrop', { kind, sides: kind !== 'clear' && sides });
+            },
+            placeFromLibrary(area, id, x, z) {
+                const previous = new Set(this.scene?.objects.map(object => object.instanceId));
+                const placement = { x, z, previous };
+                this.setQty(area, id, this.qtyOf(area, id) + 1, x == null ? null : placement);
+                const placed = this.scene?.objects.find(object => !previous.has(object.instanceId) && object.area === area && object.catalogId === id);
+                if (placed) {
+                    this.selectedId = placed.instanceId;
+                    stage?.settle(placed.instanceId, placed);
+                }
+            },
+            startAdmire(button) {
+                this.admire = true;
+                this.$nextTick(() => this.$refs.admireReturn?.focus());
+                focusBeforeAdmire = button;
+            },
+            stopAdmire() {
+                if (!this.admire) return;
+                this.admire = false;
+                this.$nextTick(() => focusBeforeAdmire?.focus());
+            },
+            recordPlantHeight(record) {
+                const raw = record?.plantSize?.trim() ?? '';
+                const size = /\(([^()]*)\)$/.exec(raw)?.[1] ?? raw;
+                const match = /^([<>])?\s*(\d+(?:[,.]\d+)?)(?:\s*[-–]\s*\d+(?:[,.]\d+)?)?\s*cm$/i.exec(size);
+                return match ? toNullableNumber(match[2]) : null;
+            },
             previewHeight(subject) {
                 if (this.scene?.period === 'today') return null;
                 return this.simulationResults[subject]?.growth?.[this.simulationEnds[subject] ?? 'min'] ?? null;
@@ -1635,8 +1749,7 @@ export function registerCreatorComponent() {
             growthPreviewNote(row) {
                 if (this.scene?.period === 'today') return 'Wysokość wyjściowa.';
                 if (row.value === null) return 'Wysokość wyjściowa bez zmian.';
-                const asset = this.bundle?.assets?.[row.subject.split(':')[1]]?.alpha;
-                if (!plantHeightScale(dimensions(this.tank), asset, row.value.min)) return 'Skala rośliny — brak danych. Wysokość wyjściowa bez zmian.';
+                if (!dimensions(this.tank).measured) return 'Skala rośliny — brak danych. Wysokość wyjściowa bez zmian.';
                 const anchors = this.scene.objects.filter(object => object.area + ':' + object.catalogId === row.subject);
                 if (!anchors.length) return 'Roślina nie jest rozmieszczona w kadrze.';
                 if (!this.ready || anchors.every(object => ['failed', 'missing'].includes(this.assetStates[object.instanceId]))) return 'Podgląd wysokości w kadrze jest niedostępny.';
@@ -1658,7 +1771,7 @@ export function registerCreatorComponent() {
             },
             setAnchor(field, input) {
                 const anchor = this.selectedAnchor;
-                if (!anchor) return;
+                if (!anchor || (field === 'rotationDeg' && anchor.area === 'fauna')) return;
                 const value = input.valueAsNumber;
                 const next = { ...anchor, [field]: value };
                 const valid = insideFloor(next.x, next.z, this.scene.tankGeometry.shape)
@@ -1687,9 +1800,10 @@ export function registerCreatorComponent() {
                 if (item && --item.qty === 0) this.items = this.items.filter(entry => entry !== item);
                 if (item) this.invalidateOffers();
                 this.selectedId = '';
+                this.sceneTab = 'scene';
                 this.recompute();
                 this.persistNow();
-                this.$nextTick(() => (this.$refs.sceneList?.querySelector('button') ?? this.$refs.addFirst)?.focus());
+                this.$nextTick(() => (this.$refs.sceneList?.querySelector('li[data-stage-card] > button') ?? this.$refs.addFirst)?.focus());
             },
             anchorLabel(object, index) {
                 return (this.sceneRecord(object)?.name ?? object.catalogId) + ' · ' + (index + 1);
@@ -1704,6 +1818,11 @@ export function registerCreatorComponent() {
                     stage = mount(this.$refs.viewport, this.$refs.sceneList, () => {
                         this.ready = false;
                         this.failed = true;
+                        if (this.admire) {
+                            this.admire = false;
+                            this.sceneTab = 'scene';
+                            this.$nextTick(() => this.$refs.sceneListHeading?.focus());
+                        }
                     }, (id, status) => { if (status === null) delete this.assetStates[id]; else this.assetStates = { ...this.assetStates, [id]: status }; }, (id, x, z, start) => {
                         this.selectedId = id;
                         const anchor = this.selectedAnchor;
@@ -1712,8 +1831,9 @@ export function registerCreatorComponent() {
                         if (start) this.rememberEdit();
                         anchor.x = x;
                         anchor.z = z;
+                        stage?.settle(id, anchor);
                         this.persistNow();
-                    });
+                    }, undefined, (area, id, x, z) => this.placeFromLibrary(area, id, x, z));
                     this.ready = true;
                 } catch {
                     this.failed = true;
@@ -1721,10 +1841,28 @@ export function registerCreatorComponent() {
             },
             refresh() {
                 if (this.ready) {
-                    const objects = this.scene?.objects ?? [];
-                    const heights = new Map(objects.filter(object => object.area === 'flora').map(object =>
-                        [object.catalogId, this.previewHeight('flora:' + object.catalogId)]));
-                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.sand?.url, this.scene?.light ?? 'auto', objects, this.bundle?.assets ?? {}, heights);
+                    if (this.extendedStage && !this.scene && this.loading) return;
+                    const legacyCards = this.scene ? [] : this.cards;
+                    const anchors = this.scene?.objects ?? legacyCards.map((item, index) => {
+                        const { x, z } = cardPosition(index, legacyCards.length, item.area, null, 0);
+                        return { instanceId: item.area + ':' + item.id, area: item.area, catalogId: item.id, x: x + 0.5, z: 0.5 - z, rotationDeg: 0 };
+                    });
+                    const objects = anchors.map(object => {
+                        const record = this.sceneRecord(object);
+                        return {
+                            ...object, kind: record?.kind, name: record?.name ?? object.catalogId,
+                            heightCm: object.area === 'flora' ? this.previewHeight('flora:' + object.catalogId) ?? this.recordPlantHeight(record) : null,
+                            lengthCm: object.area === 'fauna' ? this.bundle?.assets?.[object.catalogId]?.alpha?.scaleCm : null,
+                            zone: object.area === 'fauna' ? this.fishZone(object.catalogId) : null,
+                            schooling: this.simulationResults['fauna:' + object.catalogId]?.schooling,
+                        };
+                    });
+                    stage.update(this.tank, this.scene?.camera ?? this.view, this.paused, this.scene?.ground === 'gravel' ? null : this.sand?.url, this.scene?.light ?? 'auto', objects, this.bundle?.assets ?? {}, {
+                        backdrop: this.backdrop, ground: this.scene?.ground, period: this.scene?.period,
+                        periodWithData: this.simulationRows.some(row => row.value !== null && ['growth', 'maturation', 'population'].includes(row.feature)),
+                        admire: this.admire,
+                        opening: !(this.selectedAnchor || this.sceneTab === 'scene' || (this.sceneTab === 'add' && this.libraryOpen)),
+                    });
                 }
             },
             get dimensionLabel() {
@@ -1734,9 +1872,7 @@ export function registerCreatorComponent() {
                 return 'Długość ' + size.width + ' cm · szerokość ' + size.depth + ' cm · wysokość wody ' + size.height + ' cm';
             },
             get sand() {
-                const id = this.bundle?.decorations?.find(entry =>
-                    entry.kind === 'Podłoża' && this.bundle.assets?.[entry.id]?.sand
-                )?.id;
+                const id = this.items.find(item => item.area === 'decorations' && this.bundle?.assets?.[item.id]?.sand)?.id;
                 return this.bundle?.assets?.[id]?.sand;
             },
             get cards() {
@@ -1752,8 +1888,11 @@ export function registerCreatorComponent() {
                     qty: line.qty - (placed.get(line.area + ':' + line.id) ?? 0),
                 })).filter(item => item.qty > 0);
             },
+            sceneAsset(id) {
+                return this.bundle?.assets?.[id]?.alpha;
+            },
             scenePhoto(id) {
-                const alpha = this.bundle?.assets?.[id]?.alpha;
+                const alpha = this.sceneAsset(id);
                 return alpha?.url.split('?')[0].endsWith('.webp') ? alpha : null;
             },
             destroy() {

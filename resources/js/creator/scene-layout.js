@@ -1,4 +1,7 @@
-export const SCENE_VERSION = 1;
+export const SCENE_VERSION = 2;
+
+export const backdropLabels = { clear: 'Przezroczyste', black: 'Czarne', navy: 'Granatowe', frosted: 'Mleczne' };
+export const groundLabels = { sand: 'Jasny piasek', gravel: 'Drobny żwir' };
 
 const cameras = ['front', 'perspective', 'top'];
 const lights = ['auto', 'day', 'night'];
@@ -6,7 +9,7 @@ const periods = ['today', 'threeMonths', 'year'];
 const key = (area, id) => JSON.stringify([area, id]);
 
 export function unsupportedScene(layout) {
-    return layout != null && layout.version !== SCENE_VERSION;
+    return layout != null && ![1, SCENE_VERSION].includes(layout.version);
 }
 
 export function insideFloor(x, z, shape) {
@@ -83,7 +86,14 @@ export function reconcileScene(layout, tankGeometry, items, autoAnchorLimit, can
     }
 
     return {
-        version: SCENE_VERSION,
+        version: layout?.version ?? SCENE_VERSION,
+        ...(layout?.version === 1 ? {} : {
+            backdrop: {
+                kind: Object.hasOwn(backdropLabels, layout?.backdrop?.kind) ? layout.backdrop.kind : layout ? 'clear' : 'black',
+                sides: layout?.backdrop?.sides === true && layout.backdrop.kind !== 'clear',
+            },
+            ground: Object.hasOwn(groundLabels, layout?.ground) ? layout.ground : 'sand',
+        }),
         tankGeometry,
         camera: cameras.includes(layout?.camera) ? layout.camera : 'front',
         light: lights.includes(layout?.light) ? layout.light : 'auto',

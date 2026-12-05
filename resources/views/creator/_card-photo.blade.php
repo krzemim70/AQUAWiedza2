@@ -1,4 +1,4 @@
-<figure class="m-0" x-data="{ failedUrls: [], get photo() { return this.cardPhoto(this.item, this.failedUrls) } }">
+<figure class="m-0" x-data="{ failedUrls: [], get photo() { return this.cardPhoto({ ...this.item, area: '{{ $photoArea ?? '' }}' || this.item.area }, this.failedUrls) } }">
     <div class="creator-card-media">
         <template x-if="photo">
             <img :src="photo.url" :alt="item.name" loading="lazy" decoding="async" x-on:error="failedUrls.push($el.getAttribute('src'))">

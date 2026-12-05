@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 final class SceneLayout
 {
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     /**
      * @param  array<string, int>  $quantities
@@ -19,7 +19,7 @@ final class SceneLayout
      */
     public static function validate(mixed $layout, ?int $liters, array $quantities, CalculatorLimits $limits): array
     {
-        if (! is_array($layout) || ($layout['version'] ?? null) !== self::VERSION) {
+        if (! is_array($layout) || ! in_array($layout['version'] ?? null, [1, self::VERSION], true)) {
             throw ValidationException::withMessages(['scene_layout' => 'Nieobsługiwana wersja układu sceny.']);
         }
 
@@ -39,8 +39,9 @@ final class SceneLayout
             default => [],
         };
 
+        $current = $layout['version'] === self::VERSION;
         $rules = [
-            'scene_layout' => ['array:version,tankGeometry,camera,light,period,objects'],
+            'scene_layout' => ['array:version,tankGeometry,camera,light,period,objects'.($current ? ',backdrop,ground' : '')],
             'scene_layout.tankGeometry' => ['required', 'array:'.implode(',', ['mode', 'shape', ...$fields])],
             'scene_layout.tankGeometry.mode' => ['required', 'string', 'in:band,liters,dimensions'],
             'scene_layout.tankGeometry.shape' => ['required', 'string', $mode === 'dimensions' ? 'in:cuboid,cylinder' : 'in:cuboid'],
@@ -56,6 +57,12 @@ final class SceneLayout
             'scene_layout.objects.*.z' => ['required', $number, 'numeric', 'between:0,1'],
             'scene_layout.objects.*.rotationDeg' => ['required', $number, 'numeric', 'between:0,360'],
         ];
+        if ($current) {
+            $rules['scene_layout.backdrop'] = ['required', 'array:kind,sides'];
+            $rules['scene_layout.backdrop.kind'] = ['required', 'string', 'in:clear,black,navy,frosted'];
+            $rules['scene_layout.backdrop.sides'] = ['present', 'boolean:strict'];
+            $rules['scene_layout.ground'] = ['sometimes', 'required', 'string', 'in:sand,gravel'];
+        }
         foreach ($dimensions as $dimension) {
             $rules['scene_layout.tankGeometry.'.$dimension] = [...$limits->rules('dimension_cm'), $number];
         }
@@ -92,12 +99,16 @@ final class SceneLayout
             }
         }
 
+        if ($current && $validated['backdrop']['kind'] === 'clear') {
+            $validated['backdrop']['sides'] = false;
+        }
+
         return $validated;
     }
 
     /** @param array<string, mixed>|null $layout */
     public static function unsupported(?array $layout): bool
     {
-        return $layout !== null && ($layout['version'] ?? null) !== self::VERSION;
+        return $layout !== null && ! in_array($layout['version'] ?? null, [1, self::VERSION], true);
     }
 }

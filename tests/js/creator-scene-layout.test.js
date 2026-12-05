@@ -5,6 +5,7 @@ import { aquariumCreator, registerCreatorComponent } from '../../resources/js/cr
 import { insideFloor } from '../../resources/js/creator/scene-layout.js';
 import { mount, stageCardRows } from '../../resources/js/creator/stage3d/index.js';
 import { anchoredCardPosition, dimensions, plantHeightScale, swimmingZone } from '../../resources/js/creator/stage3d/layout.js';
+import { tank } from '../../resources/js/creator/stage3d/room.js';
 
 const key = 'aikwarium.creator.v1';
 const items = [{ area: 'decorations', id: 'DK0001', qty: 2 }];
@@ -43,6 +44,35 @@ function stageFor(creator, loadStage) {
     return Object.setPrototypeOf(stageComponent(loadStage), creator);
 }
 
+test('otwarcie biblioteki przenosi fokus do panelu, a zamknięcie przywraca przycisk i zakładkę', async () => {
+    const stage = stageFor(await open());
+    let focused;
+    const button = name => ({ focus() { focused = name; } });
+    stage.$refs = { closeLibrary: button('zamknij') };
+    stage.$nextTick = queueMicrotask;
+
+    for (const [tab, name, openLibrary] of [
+        ['add', 'Dodaj', opener => stage.openSceneTab('add', opener)],
+        ['add', 'Tło', opener => stage.openLibrary('backdrop', opener)],
+        ['scene', 'Dodaj pierwszy element', opener => stage.openLibrary('decorations', opener)],
+    ]) {
+        stage.sceneTab = tab;
+        const opener = button(name);
+        opener.focus();
+        openLibrary(opener);
+        await Promise.resolve();
+        assert.equal(stage.sceneTab, 'add');
+        assert.equal(stage.libraryOpen, true);
+        assert.equal(focused, 'zamknij');
+
+        stage.closeLibrary();
+        await Promise.resolve();
+        assert.equal(stage.sceneTab, tab);
+        assert.equal(stage.libraryOpen, false);
+        assert.equal(focused, name);
+    }
+});
+
 function savedPlan(payload, revision, id = 7) {
     return { id, revision, name: payload.name, editable: true, items: payload.items,
         tank: { mode: payload.liters == null ? 'band' : 'liters', liters: payload.liters },
@@ -58,6 +88,86 @@ test('stary szkic zachowuje ilości, a dwie dekoracje otrzymują odrębne kotwic
     assert.notEqual(first.x, second.x);
     assert.equal(first.catalogId, 'DK0001');
     assert.equal(second.catalogId, 'DK0001');
+});
+
+test('stary szkic udostępnia kompletną scenę przy opóźnionym katalogu', async () => {
+    storage.set(key, JSON.stringify(oldDraft));
+    const creator = aquariumCreator({ ...switches, hasCatalog: true, bundleUrl: '/pakiet.json' });
+    let respond;
+    creator.loadBundle = async () => {
+        await new Promise(resolve => { respond = resolve; });
+        creator.syncScene();
+    };
+    const loading = creator.init();
+    const stage = stageFor(creator);
+    assert.equal(stage.selectedAnchor, null);
+    assert.deepEqual(stage.scene, {
+        version: 1, tankGeometry: { mode: 'band', shape: 'cuboid' },
+        camera: 'front', light: 'auto', period: 'today', objects: [],
+    });
+    assert.deepEqual(stage.backdrop, { kind: 'clear', sides: false });
+    assert.equal(stage.cards[0].qty, 2);
+    respond();
+    await loading;
+    assert.equal(stage.scene.objects.length, 2);
+});
+
+test('podpis zatwierdzonej fotokarty jest dostępny niezależnie od formatu miniatury', async () => {
+    const creator = await open();
+    const asset = {
+        url: '/storage/creator/fish.ktx2?v=1', licence: 'cc_by_4', attributionRequired: true,
+        author: 'Autor', source: 'Źródło',
+    };
+    creator.bundle = { assets: { FN0001: { alpha: asset } } };
+    const stage = stageFor(creator);
+    assert.equal(stage.sceneAsset('FN0001'), asset);
+    assert.equal(stage.scenePhoto('FN0001'), null);
+    asset.url = '/storage/creator/fish.webp?v=2';
+    assert.equal(stage.scenePhoto('FN0001'), asset);
+    assert.equal(stage.sceneAsset('FN0002'), undefined);
+});
+
+test('obrót ryby nie zmienia kotwicy ani historii, a obrót korzenia nadal działa', async () => {
+    const creator = await open();
+    creator.items = [...items, { area: 'fauna', id: 'FN0001', qty: 1 }];
+    creator.syncScene();
+    const stage = stageFor(creator);
+    stage.selectedId = stage.scene.objects.find(object => object.area === 'fauna').instanceId;
+    stage.setAnchor('rotationDeg', { valueAsNumber: 45 });
+    assert.equal(stage.selectedAnchor.rotationDeg, 0);
+    assert.equal(stage.historyPast.length, 0);
+    stage.selectedId = stage.scene.objects.find(object => object.area === 'decorations').instanceId;
+    stage.setAnchor('rotationDeg', { valueAsNumber: 45 });
+    assert.equal(stage.selectedAnchor.rotationDeg, 45);
+    assert.equal(stage.historyPast.length, 1);
+});
+
+test('Zapisz ustawia fokus pola nazwy po przejściu widoku, a Zakupy na nagłówku', async () => {
+    const creator = await open();
+    const stage = stageFor(creator);
+    stage.scheduleSave = stage.loadCities = stage.maybeAutoFetchOffers = () => {};
+    stage.$nextTick = async callback => callback?.();
+    const focused = [];
+    stage.$refs = { stepHeading6: { focus: () => focused.push('heading') } };
+    document.getElementById = id => id === 'creator-step6-plan-name' ? {
+        focus: () => { if (stage.step === 6) focused.push('name'); },
+    } : null;
+    window.matchMedia = () => ({ matches: true });
+    let apply, finish;
+    document.startViewTransition = update => {
+        apply = update;
+        return { finished: new Promise(resolve => { finish = resolve; }) };
+    };
+    stage.openSceneTab('save');
+    assert.equal(stage.step, 1);
+    await apply();
+    assert.deepEqual(focused, []);
+    finish();
+    await Promise.resolve();
+    assert.deepEqual(focused, ['name']);
+    stage.openSceneTab('save');
+    stage.openSceneTab('shopping');
+    assert.deepEqual(focused, ['name', 'name', 'heading']);
 });
 
 test('odświeżenie i nowa sesja zachowują współrzędne, prezentację i geometrię', async () => {
@@ -105,7 +215,7 @@ test('walec zachowuje kotwice w kole i usuwa nadmiar po zmniejszeniu ilości', a
 });
 
 test('lokalny układ nowszej wersji jest zachowany i blokuje zapis', async () => {
-    const newer = { version: 2, data: { points: [1, 2] } };
+    const newer = { version: 99, data: { points: [1, 2] } };
     storage.set(key, JSON.stringify({ ...oldDraft, scene_layout: newer }));
     const creator = await open({ savePlanUrl: '/plany' });
     creator.postJson = async () => assert.fail('Nowsza wersja blokuje wysłanie zapisu.');
@@ -118,7 +228,7 @@ test('lokalny układ nowszej wersji jest zachowany i blokuje zapis', async () =>
 test('zmiana kroku przy innej rewizji nie nadpisuje nowszego układu', async () => {
     const seed = await open();
     const plan = savedPlan({ name: oldDraft.planName, items, scene_layout: seed.sceneLayout }, 'aktualna');
-    const newer = { version: 2, data: { points: [1, 2] } };
+    const newer = { version: 99, data: { points: [1, 2] } };
     const planKey = key + '.plan.7';
     const snapshot = JSON.stringify({ ...oldDraft, planRevision: 'inna', scene_layout: newer });
     storage.set(planKey, snapshot);
@@ -353,8 +463,12 @@ test('po odrzuceniu punktu poza dnem zapis odpowiada wartości widocznej w edyto
 test('historia i odswiezenie zachowuja sklad i kotwice', async () => {
     const creator = await open();
     const stage = stageFor(creator);
-    let focused = false;
-    stage.$refs = { addFirst: { focus: () => { focused = true; } }, sceneList: { querySelector: () => null } };
+    let focused;
+    stage.$refs = {
+        addFirst: { focus: () => { focused = 'dodaj'; } },
+        sceneList: { querySelector: selector => selector === 'li[data-stage-card] > button' && stage.scene.objects.length
+            ? { focus: () => { focused = stage.scene.objects[0].instanceId; } } : null },
+    };
     stage.$nextTick = callback => callback();
     creator.setQty('decorations', 'DK0001', 1);
     creator.syncScene();
@@ -371,8 +485,8 @@ test('historia i odswiezenie zachowuja sklad i kotwice', async () => {
     stage.removeAnchor();
     assert.equal(stage.offersStale, true);
     assert.equal(stage.items[0].qty, 1);
-    assert.equal(focused, true);
-    focused = false;
+    assert.equal(focused, first.instanceId);
+    focused = null;
     stage.offersStale = false;
     stage.restoreEdit(stage.historyPast, stage.historyFuture);
     assert.equal(stage.offersStale, true);
@@ -388,7 +502,7 @@ test('historia i odswiezenie zachowuja sklad i kotwice', async () => {
     assert.deepEqual(refreshed.items, stage.items);
     stage.selectedId = first.instanceId;
     stage.removeAnchor();
-    assert.equal(focused, true);
+    assert.equal(focused, 'dodaj');
     stage.clearDraft();
     assert.equal(stage.historyPast.length, 0);
     assert.equal(stage.historyFuture.length, 0);
@@ -500,12 +614,14 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
         { area: 'fauna', id: 'FN0001', qty: 2 },
     ];
     creator.syncScene();
-    creator.recordsByKey['fauna:FN0001'] = { zone: 0 };
+    creator.recordsByKey['fauna:FN0001'] = { zone: 0, kind: 'Ryba' };
+    creator.recordsByKey['flora:FL0001'] = { plantSize: '5 cm' };
+    creator.recordsByKey['flora:FL0002'] = { plantSize: '5 cm' };
     creator.offersResult = { totalPriceCents: 1300 };
     const asset = { url: '/roslina.webp', scaleCm: 5 };
     const fact = { batchId: 7, period: 'threeMonths', initial: {}, conditions: {}, source: 'Źródło testowe', quote: 'Cytat testowy' };
     creator.bundle = {
-        batchId: 7, dicts: { zones: ['Dno'] }, assets: { FL0001: { alpha: asset }, FL0002: { alpha: asset } },
+        batchId: 7, dicts: { zones: ['Dno'] }, assets: { FN0001: { alpha: { url: '/ryba.webp', scaleCm: 5 } } },
         simulationFacts: [
             { ...fact, id: 1, subject: 'flora:FL0001', feature: 'growth', value: { min: 8, max: 12 },
                 initial: { stage: 'sadzonka', size_cm: 5 }, conditions: { light_hours: { min: 7, max: 8 }, co2: false, water_change: true, filter_type: 'gąbkowy' },
@@ -516,10 +632,17 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
         ],
     };
     let rendered;
+    let camera;
     let scheduled;
+    const labels = new Map();
+    const plantLabels = () => [...labels.values()];
     const reduced = Object.assign(new EventTarget(), { matches: false });
-    const canvas = Object.assign(new EventTarget(), { remove() {} });
+    const canvas = Object.assign(new EventTarget(), {
+        remove() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400 }),
+    });
     document = Object.assign(new EventTarget(), {
+        createElement() { return { style: {}, dataset: {}, remove() {} }; },
         createElementNS() {
             return Object.assign(new class extends EventTarget {
                 set src(url) { queueMicrotask(() => this.dispatchEvent(new Event('load'))); }
@@ -541,26 +664,35 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     Object.assign(globalThis, globals);
     const renderer = {
         domElement: canvas, extensions: { has: () => false },
-        setPixelRatio() {}, dispose() {},
-        render(scene) { rendered = scene; },
+        setPixelRatio() {}, getPixelRatio: () => 1, dispose() {}, shadowMap: {},
+        render(scene, view) { rendered = scene; camera = view; },
     };
     const updateCalls = [];
+    const placements = [];
+    let opening;
     let moveAnchor;
     const stage = stageFor(creator, async () => ({
         mount(viewport, list, onFailure, onAsset, onMove) {
             moveAnchor = onMove;
-            const mounted = mount(viewport, list, onFailure, onAsset, onMove, renderer);
+            const mounted = mount(viewport, list, onFailure, onAsset, onMove, renderer,
+                (area, id, x, z) => placements.push(z));
             return {
                 ...mounted,
                 update(...args) {
-                    updateCalls.push([args[7].get('FL0001'), args[7].get('FL0002')]);
+                    opening = args[7].opening;
+                    updateCalls.push(['FL0001', 'FL0002'].map(id => args[5].find(object => object.catalogId === id)?.heightCm));
                     mounted.update(...args);
                 },
             };
         },
     }));
     stage.$refs = {
-        viewport: { append() {}, parentElement: { style: { setProperty() {} } }, clientWidth: 800, clientHeight: 400 },
+        viewport: {
+            append(node) { if (node.dataset?.anchorId) labels.set(node.dataset.anchorId, node); },
+            contains: node => Boolean(node),
+            closest: () => ({ contains: () => true }),
+            parentElement: { style: { setProperty() {} } }, clientWidth: 800, clientHeight: 400,
+        },
         sceneList: { querySelectorAll: () => [] },
     };
     t.after(() => {
@@ -586,21 +718,43 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
         creator.updateSimulation();
         stage.refresh();
     };
+    const meshFor = id => {
+        const object = creator.scene.objects.find(entry => entry.catalogId === id);
+        return rendered.children.flatMap(group => group.children).find(group => group.userData.instanceId === object.instanceId);
+    };
     const frame = () => {
         draw();
-        return ['FL0001', 'FL0002'].map(id => {
-            const object = creator.scene.objects.find(entry => entry.catalogId === id);
-            const mesh = rendered.children.at(-1).children.find(group => group.userData.instanceId === object.instanceId);
-            return Number(new Box3().setFromObject(mesh).getSize(new Vector3()).y.toFixed(5));
-        });
+        return ['FL0001', 'FL0002'].map(id => Number(new Box3().setFromObject(meshFor(id)).getSize(new Vector3()).y.toFixed(5)));
     };
+    stage.libraryOpen = true;
     refresh();
     await new Promise(resolve => setImmediate(resolve));
     const baseline = frame();
-    assert.deepEqual(baseline, [0.0625, 0.0625]);
-    assert.deepEqual(updateCalls.at(-1), [null, null]);
+    assert.equal(plantLabels().length, 2);
+    assert.ok(plantLabels().every(label => !label.hidden));
+    assert.deepEqual(baseline, [0.75, 0.75]);
+    assert.deepEqual(updateCalls.at(-1), [5, 5]);
     assert.equal(stage.scene.period, 'today');
     assert.equal(stage.simulationStatus, 'Dziś · Dane dla 0 z 8 cech.');
+    const fish = meshFor('FN0001');
+    const [card] = fish.children;
+    const restingPosition = fish.position.clone();
+    const restingOrientation = card.quaternion.clone();
+    draw(66);
+    assert.ok(fish.position.equals(restingPosition));
+    assert.ok(card.quaternion.equals(restingOrientation));
+
+    stage.libraryOpen = false;
+    stage.refresh();
+    frame();
+    assert.equal(opening, true);
+    assert.ok(plantLabels().every(label => label.hidden));
+    stage.openSceneTab('scene');
+    stage.selectedId = creator.scene.objects.find(object => object.catalogId === 'FL0001').instanceId;
+    stage.refresh();
+    frame();
+    assert.equal(opening, false);
+    assert.ok(plantLabels().every(label => !label.hidden));
 
     stage.setPresentation('period', 'threeMonths');
     refresh();
@@ -636,12 +790,28 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     assert.equal(stage.fishBehavior('FN0001'), 'Strefa pływania — dno · Stadność — brak danych');
     assert.deepEqual(creator.selectedZones, [['dno', 2]]);
     assert.equal(stage.fishZone('FN0001'), 0);
-    assert.deepEqual(updateCalls.at(-1), [8, null]);
-    assert.deepEqual(frame(), [0.1, 0.0625]);
+    assert.deepEqual(updateCalls.at(-1), [8, 5]);
+    assert.deepEqual(frame(), [1.2, 0.75]);
+    assert.ok(plantLabels().every(label => label.hidden));
+    const directions = new Set();
+    let narrowing = false;
+    for (let i = 1; i <= 300; i++) {
+        const previousX = fish.position.x;
+        draw(16 + i * 50);
+        const dx = fish.position.x - previousX;
+        const facing = new Vector3(1, 0, 0).applyQuaternion(card.quaternion).applyQuaternion(camera.quaternion.clone().invert()).x;
+        if (Math.abs(facing) < 0.25) narrowing = true;
+        if (i > 1 && Math.abs(facing) > 0.9 && Math.abs(dx) > 0.001) {
+            assert.equal(Math.sign(facing), Math.sign(dx));
+            directions.add(Math.sign(dx));
+        }
+    }
+    assert.deepEqual(directions, new Set([-1, 1]));
+    assert.ok(narrowing);
     creator.simulationEnds['flora:FL0001'] = 'max';
     stage.refresh();
-    assert.deepEqual(updateCalls.at(-1), [12, null]);
-    assert.deepEqual(frame(), [0.15, 0.0625]);
+    assert.deepEqual(updateCalls.at(-1), [12, 5]);
+    assert.deepEqual(frame(), [1.8, 0.75]);
     assert.equal(plantHeightScale(size, {}, 12), null);
     assert.equal(plantHeightScale(dimensions({ mode: 'band' }), asset, 12), null);
     assert.deepEqual(snapshot(), before);
@@ -649,26 +819,40 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     stage.setPresentation('period', 'year');
     refresh();
     assert.equal(stage.scene.period, 'year');
-    assert.equal(stage.simulationStatus, 'Za rok · Dane dla 0 z 8 cech.');
+    assert.equal(stage.simulationStatus, 'Brak danych dla tego okresu');
     assert.equal(growth().reason, 'noFact');
     assert.match(stage.fishBehavior('FN0001'), /Strefa pływania — brak danych/);
     assert.deepEqual(creator.selectedZones, [['brak danych', 2]]);
-    assert.deepEqual(updateCalls.at(-1), [null, null]);
+    assert.deepEqual(updateCalls.at(-1), [5, 5]);
     assert.deepEqual(frame(), baseline);
+    assert.ok(plantLabels().every(label => label.hidden));
     assert.deepEqual(snapshot(), before);
 
     stage.setPresentation('period', 'today');
     refresh();
     assert.equal(stage.scene.period, 'today');
     assert.equal(stage.simulationStatus, 'Dziś · Dane dla 0 z 8 cech.');
-    assert.deepEqual(updateCalls.at(-1), [null, null]);
+    assert.deepEqual(updateCalls.at(-1), [5, 5]);
     assert.deepEqual(frame(), baseline);
+    assert.ok(plantLabels().every(label => !label.hidden));
     assert.deepEqual(snapshot(), before);
 
     stage.paused = true;
     stage.refresh();
     draw();
     assert.equal(scheduled, null);
+    Object.assign(creator.tank, { shape: 'cylinder', diameter: 80 });
+    stage.setPresentation('camera', 'top');
+    stage.refresh();
+    draw();
+    const cylinder = rendered.children.find(group => group.visible && group.children.some(mesh => mesh.geometry?.type === 'TorusGeometry'));
+    const surface = cylinder.children.find(mesh => mesh.geometry?.type === 'CircleGeometry');
+    assert.equal(surface.position.y, tank.water);
+    assert.equal(surface.rotation.x, -Math.PI / 2);
+    assert.equal(surface.geometry.parameters.radius, tank.width / 2);
+    assert.equal(surface.material.depthWrite, false);
+    Object.assign(creator.tank, { shape: 'cuboid' });
+    stage.setPresentation('camera', 'front');
     stage.paused = false;
     reduced.matches = true;
     reduced.dispatchEvent(new Event('change'));
@@ -676,10 +860,58 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     draw();
     assert.equal(scheduled, null);
 
+    creator.items.push(items[0]);
+    creator.syncScene();
+    stage.refresh();
+    draw();
+    const root = stage.scene.objects.find(object => object.area === 'decorations');
+    const initial = { x: root.x, z: root.z };
+    const grab = { dataset: { anchorId: root.instanceId } };
+    const pointer = (type, y) => document.dispatchEvent(Object.assign(new Event(type), {
+        pointerId: 1, isPrimary: true, button: 0, pointerType: 'mouse',
+        clientX: 400, clientY: y,
+    }));
+    document.closest = selector => selector.startsWith('.creator-stage-label') ? grab : null;
+    pointer('pointerdown', 200);
+    pointer('pointermove', 180);
+    pointer('pointermove', 160);
+    assert.equal(root.z, initial.z);
+    pointer('pointerup', 160);
+    assert.equal(root.x, initial.x);
+    assert.equal(root.z, initial.z + 0.1);
+    assert.equal(stage.historyPast.length, 1);
+    stage.recompute = () => stage.syncScene();
+    stage.restoreEdit(stage.historyPast, stage.historyFuture);
+    assert.equal(stage.selectedAnchor.z, initial.z);
+
+    const libraryCard = { dataset: { creatorPlace: 'decorations', catalogId: root.catalogId } };
+    document.closest = selector => selector === '[data-creator-place]' ? libraryCard : null;
+    for (const y of [220, 180]) {
+        pointer('pointerdown', 320);
+        pointer('pointermove', y);
+        pointer('pointerup', y);
+    }
+    assert.equal(placements.length, 2);
+    assert.ok(placements[1] > placements[0]);
+
+    let focused;
+    stage.$refs.admireReturn = { focus: () => { focused = 'return'; } };
+    stage.$refs.sceneListHeading = { focus: () => { focused = 'scene'; } };
+    stage.$nextTick = callback => queueMicrotask(callback);
+    stage.startAdmire({ focus: () => { focused = 'admire'; } });
+    await Promise.resolve();
+    assert.equal(focused, 'return');
+    stage.refresh();
+    draw();
+    assert.ok(plantLabels().every(label => label.hidden));
     canvas.dispatchEvent(new Event('webglcontextlost'));
+    await Promise.resolve();
     assert.equal(stage.ready, false);
     assert.equal(stage.failed, true);
-    assert.equal(stage.scene.objects.length, 4);
+    assert.equal(stage.admire, false);
+    assert.equal(stage.sceneTab, 'scene');
+    assert.equal(focused, 'scene');
+    assert.equal(stage.scene.objects.length, 6);
 
     const anchor = stage.scene.objects[0];
     stage.setPresentation('period', 'year');
@@ -818,4 +1050,60 @@ test('warunek o dwóch znaczeniach nie korzysta ze wspólnej wartości', async (
     creator.scene.period = 'year';
     creator.updateSimulation();
     assert.equal(creator.simulationResults['flora:FL0002'].zone, null);
+});
+
+test('folia z bocznymi szybami zapisuje się i cofa bez zmiany widoku, światła i okresu', async () => {
+    const creator = await open({ simulation: true });
+    const stage = stageFor(creator);
+    assert.deepEqual(stage.backdrop, { kind: 'black', sides: false });
+    assert.equal(stage.recordPlantHeight({ plantSize: 'Średnia (10-30 cm)' }), 10);
+    assert.equal(stage.recordPlantHeight({ plantSize: 'Wysoka (>30 cm)' }), 30);
+    assert.equal(stage.recordPlantHeight({ plantSize: 'B. mała (< 5 cm)' }), 5);
+    assert.equal(stage.recordPlantHeight({ plantSize: 'Wysoka' }), null);
+    stage.selectBackdrop('navy', true);
+    stage.setPresentation('camera', 'top');
+    stage.setPresentation('light', 'night');
+    stage.setPresentation('period', 'year');
+    const reopened = await open({ simulation: true });
+    assert.deepEqual(reopened.backdrop, { kind: 'navy', sides: true });
+    stage.restoreEdit(stage.historyPast, stage.historyFuture);
+    assert.deepEqual(stage.backdrop, { kind: 'black', sides: false });
+    assert.deepEqual([stage.scene.camera, stage.scene.light, stage.scene.period], ['top', 'night', 'year']);
+    stage.restoreEdit(stage.historyFuture, stage.historyPast);
+    assert.deepEqual(stage.backdrop, { kind: 'navy', sides: true });
+
+    storage.set(key, JSON.stringify(oldDraft));
+    const legacy = await open();
+    assert.deepEqual(legacy.backdrop, { kind: 'clear', sides: false });
+    assert.equal(legacy.foilShoppingLabel, null);
+});
+
+test('zakupy folii do walca uwzględniają odsłonięty łuk z przodu', async () => {
+    const creator = await open();
+    Object.assign(creator.tank, { mode: 'dimensions', shape: 'cylinder', diameter: 50, height: 40 });
+    creator.syncScene();
+    const stage = stageFor(creator);
+    assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium — czarna, 78.5 × 40 cm');
+    stage.selectBackdrop('black', true);
+    assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium — czarna, 141.1 × 40 cm');
+});
+
+test('błąd starszego żądania ofert nie nadpisuje nowszego żądania', async () => {
+    storage.set(key, JSON.stringify(oldDraft));
+    const creator = await open({ offersUrl: '/oferty', isAuthenticated: true, canOffers: true });
+    let rejectOlder;
+    let resolveNewer;
+    creator.postJson = () => new Promise((resolve, reject) => { rejectOlder = reject; });
+    const older = creator.fetchOffers();
+    creator.postJson = () => new Promise(resolve => { resolveNewer = resolve; });
+    const newer = creator.fetchOffers();
+    rejectOlder(new Error('Brak połączenia'));
+    await older;
+    assert.equal(creator.offersLoading, true);
+    assert.equal(creator.offersError, null);
+
+    resolveNewer({ ok: true, data: { groups: [], missing: [] } });
+    await newer;
+    assert.equal(creator.offersLoading, false);
+    assert.deepEqual(creator.offersResult, { groups: [], missing: [] });
 });

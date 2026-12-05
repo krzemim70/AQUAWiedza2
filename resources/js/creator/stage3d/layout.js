@@ -1,3 +1,5 @@
+export const CYLINDER_FRONT_ARC = 0.64;
+
 export function dimensions(tank) {
     const cylinder = tank.mode === 'dimensions' && tank.shape === 'cylinder';
     const values = (cylinder

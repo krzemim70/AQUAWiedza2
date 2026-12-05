@@ -47,12 +47,15 @@
     <div class="creator-section-block">
         <h3 class="creator-section-title">Wybrane pozycje</h3>
 
-        <div class="empty-state" x-show="items.length === 0" x-cloak>
+        <div class="empty-state" x-show="items.length === 0 && !foilShoppingLabel" x-cloak>
             <p class="m-0 font-semibold">Twoja lista jest jeszcze pusta.</p>
             <p class="mt-2 text-sm">Przejdź do kroku 2, 3, 4 lub 5, aby dodać wybrane gatunki, rośliny, sprzęt, dekoracje albo preparaty.</p>
             <button type="button" class="creator-add-btn mt-3" @click="goToStep(2)">Przejdź do wyboru fauny</button>
         </div>
 
+        <div class="creator-summary-item" x-show="foilShoppingLabel" x-cloak>
+            <span x-text="foilShoppingLabel"></span>
+        </div>
         <template x-for="group in groupedSelectedItems" :key="group.area">
             <div class="creator-summary-group">
                 <h4 class="text-base font-bold text-ink" x-text="group.label + ' (' + group.items.length + ')'"></h4>

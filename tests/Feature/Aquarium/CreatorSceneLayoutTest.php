@@ -155,7 +155,7 @@ it('rejects invalid scene input without modifying the saved items or layout', fu
         ->and($plan->name)->toBe($payload['name'])
         ->and($plan->items()->value('quantity'))->toBe(2);
 })->with([
-    'wersja' => ['scene_layout.version', 2, 'scene_layout'],
+    'wersja' => ['scene_layout.version', 99, 'scene_layout'],
     'typ wersji' => ['scene_layout.version', '1', 'scene_layout'],
     'typ współrzędnej' => ['scene_layout.objects.0.x', '0.2', 'scene_layout.objects.0.x'],
     'obca ścieżka' => ['scene_layout.objects.0.url', '/creator/inna.webp', 'scene_layout.objects.0'],
@@ -178,7 +178,7 @@ it('checks round floor and protects future layouts even with the feature disable
     $this->postJson(route('creator.save-plan'), ['replace_plan_id' => $id, 'replace_plan_revision' => $created->json('planRevision')] + $payload)
         ->assertUnprocessable()->assertJsonValidationErrors('scene_layout.objects.0');
 
-    $future = ['version' => 2, 'other' => ['dane']];
+    $future = ['version' => 99, 'other' => ['dane']];
     $plan = TankPlan::findOrFail($id);
     $plan->update(['scene_layout' => $future]);
     $open = route('creator.show', ['plan' => $id]);
@@ -198,4 +198,20 @@ it('rejects a JSON number that overflows to infinity', function () {
         'CONTENT_TYPE' => 'application/json',
         'HTTP_ACCEPT' => 'application/json',
     ], $raw)->assertUnprocessable()->assertJsonValidationErrors('scene_layout.objects.0.x');
+});
+
+it('persists validated backdrop and substrate in the current layout', function () {
+    enableCreatorScene();
+    $this->actingAs(aquarist());
+    $payload = creatorScenePayload();
+    $payload['scene_layout']['version'] = 2;
+    $payload['scene_layout']['backdrop'] = ['kind' => 'navy', 'sides' => true];
+    $payload['scene_layout']['ground'] = 'gravel';
+    $created = $this->postJson(route('creator.save-plan'), $payload)->assertOk();
+    $this->get($created->json('creatorUrl'))->assertOk()
+        ->assertViewHas('config', fn (array $config): bool => $config['initialPlan']['scene_layout'] == $payload['scene_layout']);
+
+    $payload['scene_layout']['backdrop'] = ['kind' => 'green', 'sides' => 1];
+    $this->postJson(route('creator.save-plan'), $payload)->assertUnprocessable()
+        ->assertJsonValidationErrors(['scene_layout.backdrop.kind', 'scene_layout.backdrop.sides']);
 });
