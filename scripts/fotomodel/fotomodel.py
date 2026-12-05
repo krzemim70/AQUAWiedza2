@@ -593,7 +593,13 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
         f"Ładowanie sesji rembg ({args.sesja}, U2NET_HOME={os.environ['U2NET_HOME']})...",
         flush=True,
     )
-    sesja = new_session(args.sesja, providers=["CPUExecutionProvider"])
+    import onnxruntime as ort
+
+    # Pełny birefnet-general na CPU wymaga wyłączonej puli pamięci (inaczej „bad allocation”).
+    opcje = ort.SessionOptions()
+    opcje.enable_cpu_mem_arena = False
+    opcje.enable_mem_pattern = False
+    sesja = new_session(args.sesja, providers=["CPUExecutionProvider"], sess_opts=opcje)
 
     czas_start = time.monotonic()
     przetworzone = 0
