@@ -17,6 +17,7 @@ import re
 import shutil
 import sys
 import threading
+import time
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
@@ -28,7 +29,8 @@ ROZSZERZENIA_OBRAZOW = {".jpg", ".jpeg", ".png", ".webp"}
 DOMYSLNY_PROG_ALFY = 128
 PASMO_MIEKKIEJ_KRAWEDZI = 12
 DOMYSLNA_GRUBOSC = 0.12
-DOMYSLNY_LIMIT_KB = 150
+DOMYSLNA_LICZBA_TROJKATOW = 2500
+DOMYSLNY_LIMIT_KB = 60
 
 KATALOG_SKRYPTU = Path(__file__).resolve().parent
 KATALOG_WEB = KATALOG_SKRYPTU / "web"
@@ -163,18 +165,181 @@ def oczysc_maske_binarna(maska_bin: Any) -> Any:
     return zachowana, wypelnione_dziury
 
 
+def formatuj_czas(sekundy: float) -> str:
+    """Formatuje czas trwania po polsku w czytelnej postaci (s / min / godz)."""
+    cale = max(0, int(round(sekundy)))
+    if cale < 60:
+        return f"{cale} s"
+    minuty, sek = divmod(cale, 60)
+    if minuty < 60:
+        return f"{minuty} min {sek:02d} s"
+    godz, minuty = divmod(minuty, 60)
+    return f"{godz} godz {minuty:02d} min"
+
+
+def klucz_sciezki(sciezka_str: str) -> str:
+    return os.path.normcase(os.path.normpath(sciezka_str))
+
+
+def czy_juz_wyciete(katalog: Path, wpis: Any) -> bool:
+    if not isinstance(wpis, dict):
+        return False
+    for klucz in ("oryginal", "wycinek", "maska"):
+        rel = wpis.get(klucz)
+        if not rel or not (katalog / str(rel)).is_file():
+            return False
+    return True
+
+
+def analizuj_maske_ryby(alfa_przed: Any, alfa_po: Any) -> tuple[str, list[dict[str, str]]]:
+    """Wyznacza podpowiedź kierunku głowy oraz ostrzeżenia jakościowe z maski ryby."""
+    import cv2
+    import numpy as np
+
+    wys_img, szer_img = alfa_po.shape[:2]
+    pole_kadru = max(1, int(wys_img) * int(szer_img))
+    ostrzezenia: list[dict[str, str]] = []
+
+    # 1. Więcej niż jedna duża spójna część przed odcięciem mniejszych obiektów
+    surowa_bin = alfa_przed >= DOMYSLNY_PROG_ALFY
+    if not surowa_bin.any():
+        surowa_bin = alfa_przed >= 16
+
+    if surowa_bin.any():
+        liczba_cz, _, stat_cz, _ = cv2.connectedComponentsWithStats(
+            surowa_bin.astype(np.uint8),
+            connectivity=8,
+        )
+        if liczba_cz > 2:
+            pola_cz = sorted(
+                (int(stat_cz[idx, cv2.CC_STAT_AREA]) for idx in range(1, liczba_cz)),
+                reverse=True,
+            )
+            pole_glowne = pola_cz[0]
+            prog_duzej = max(int(round(pole_glowne * 0.12)), int(round(pole_kadru * 0.012)))
+            duze = [p for p in pola_cz if p >= prog_duzej]
+            if len(duze) >= 2:
+                ostrzezenia.append(
+                    {
+                        "kod": "wiele_obiektow",
+                        "etykieta": "Kilka obiektów",
+                        "opis": (
+                            f"Wykryto {len(duze)} duże spójne części — na zdjęciu może być "
+                            "kilka ryb lub duży element tła."
+                        ),
+                    }
+                )
+
+    maska_glowna = alfa_po >= DOMYSLNY_PROG_ALFY
+    if not maska_glowna.any():
+        maska_glowna = alfa_po >= 16
+
+    if not maska_glowna.any():
+        ostrzezenia.append(
+            {
+                "kod": "maly_udzial",
+                "etykieta": "Mała maska",
+                "opis": "Maska jest pusta (< 4% kadru) — nie udało się wyciąć ryby.",
+            }
+        )
+        return "prawo", ostrzezenia
+
+    maska_glowna, _ = oczysc_maske_binarna(maska_glowna)
+    pole_maski = int(maska_glowna.sum())
+    udzial = float(pole_maski) / float(pole_kadru)
+
+    # 2. Maska dotyka krawędzi zdjęcia (ryba ucięta)
+    dotkniete: list[str] = []
+    if int(maska_glowna[0, :].sum()) >= 2:
+        dotkniete.append("górnej")
+    if int(maska_glowna[-1, :].sum()) >= 2:
+        dotkniete.append("dolnej")
+    if int(maska_glowna[:, 0].sum()) >= 2:
+        dotkniete.append("lewej")
+    if int(maska_glowna[:, -1].sum()) >= 2:
+        dotkniete.append("prawej")
+    if dotkniete:
+        ostrzezenia.append(
+            {
+                "kod": "dotyka_krawedzi",
+                "etykieta": "Ryba ucięta",
+                "opis": (
+                    f"Maska dotyka krawędzi zdjęcia ({', '.join(dotkniete)}) — "
+                    "ryba może być ucięta."
+                ),
+            }
+        )
+
+    # 3. Bardzo mały udział maski (< 4% kadru)
+    if udzial < 0.04:
+        procent = f"{udzial * 100.0:.1f}".replace(".", ",")
+        ostrzezenia.append(
+            {
+                "kod": "maly_udzial",
+                "etykieta": "Mała maska",
+                "opis": (
+                    f"Maska zajmuje tylko {procent}% kadru (< 4%) — "
+                    "ryba może być zbyt mała lub źle wycięta."
+                ),
+            }
+        )
+
+    ys, xs = np.nonzero(maska_glowna)
+    y0, y1 = int(ys.min()), int(ys.max())
+    x0, x1 = int(xs.min()), int(xs.max())
+    wys_ryby = y1 - y0 + 1
+    szer_ryby = x1 - x0 + 1
+
+    # 1 px zerowego obramowania zapewnia pomiar odległości od wszystkich brzegów sylwetki
+    wycinek_bin = np.pad(
+        maska_glowna[y0 : y1 + 1, x0 : x1 + 1].astype(np.uint8),
+        pad_width=1,
+        mode="constant",
+        constant_values=0,
+    )
+    dist = cv2.distanceTransform(wycinek_bin, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)[1:-1, 1:-1]
+    d_max = float(dist.max())
+
+    # 4. Proporcje nietypowe dla widoku z boku (wysokość > szerokość × 1,6 bez wysokich płetw)
+    if szer_ryby > 0 and float(wys_ryby) > float(szer_ryby) * 1.6:
+        ma_wysokie_pletwy = False
+        if d_max > 0.0:
+            rdzen = dist >= (0.35 * d_max)
+            if rdzen.any():
+                ry, _ = np.nonzero(rdzen)
+                wys_rdzenia = int(ry.max()) - int(ry.min()) + 1
+                ma_wysokie_pletwy = (float(wys_rdzenia) / float(wys_ryby)) < 0.62
+        if not ma_wysokie_pletwy:
+            stosunek = f"{wys_ryby / float(szer_ryby):.2f}".replace(".", ",")
+            ostrzezenia.append(
+                {
+                    "kod": "nietypowe_proporcje",
+                    "etykieta": "Nietypowe proporcje",
+                    "opis": (
+                        f"Wysokość sylwetki przekracza szerokość × 1,6 ({stosunek}:1) "
+                        "bez wyraźnych wysokich płetw — może to być widok z przodu lub z góry."
+                    ),
+                }
+            )
+
+    # 5. Podpowiedź kierunku głowy: porównanie grubości ciała (mapa odległości) w skrajnych 20% długości
+    glowa_podpowiedz = "prawo"
+    if szer_ryby >= 5 and d_max > 0.0:
+        pas_len = max(1, int(round(szer_ryby * 0.20)))
+        max_d_kol = dist.max(axis=0)
+        grubosc_lewa = float(np.mean(max_d_kol[:pas_len]))
+        grubosc_prawa = float(np.mean(max_d_kol[szer_ryby - pas_len :]))
+        glowa_podpowiedz = "lewo" if grubosc_lewa > grubosc_prawa else "prawo"
+
+    return glowa_podpowiedz, ostrzezenia
+
+
 def cmd_wytnij(args: argparse.Namespace) -> int:
     katalog = Path(args.katalog)
     zdjecia = rozwin_sciezki_zdjec(args.zdjecia)
     if not zdjecia:
         print("Błąd: nie znaleziono żadnych plików graficznych do wycięcia.", file=sys.stderr)
         return 1
-
-    os.environ.setdefault("U2NET_HOME", DOMYSLNY_KATALOG_MODELI)
-
-    import numpy as np
-    from PIL import Image, ImageOps
-    from rembg import new_session, remove
 
     katalog_oryginalow = katalog / "oryginaly"
     katalog_wycinkow = katalog / "wycinki"
@@ -187,78 +352,157 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
     ryby_indeks: dict[str, Any] = indeks.setdefault("ryby", {})
 
     istniejace_zrodla = {
-        str(wpis.get("sciezka_zrodlowa", "")): klucz
+        klucz_sciezki(str(wpis.get("sciezka_zrodlowa", ""))): klucz
+        for klucz, wpis in ryby_indeks.items()
+        if isinstance(wpis, dict) and wpis.get("sciezka_zrodlowa")
+    }
+    zajete_slugi = {
+        klucz: klucz_sciezki(str(wpis.get("sciezka_zrodlowa", "")))
         for klucz, wpis in ryby_indeks.items()
         if isinstance(wpis, dict)
     }
 
-    print(f"Ładowanie sesji rembg ({args.model}, U2NET_HOME={os.environ['U2NET_HOME']})...")
-    sesja = new_session(args.model, providers=["CPUExecutionProvider"])
-
-    przetworzone = 0
+    do_wyciecia: list[tuple[Path, str]] = []
+    pominiete = 0
     for sciezka_zdjecia in zdjecia:
         klucz_zrodla = str(sciezka_zdjecia)
-        if klucz_zrodla in istniejace_zrodla:
-            slug = istniejace_zrodla[klucz_zrodla]
+        norm_zrodla = klucz_sciezki(klucz_zrodla)
+        if norm_zrodla in istniejace_zrodla:
+            slug = istniejace_zrodla[norm_zrodla]
+            if not args.od_nowa and czy_juz_wyciete(katalog, ryby_indeks.get(slug)):
+                pominiete += 1
+                continue
         else:
             bazowy_slug = bezpieczna_nazwa(sciezka_zdjecia.stem)
             slug = bazowy_slug
             licznik = 2
-            while slug in ryby_indeks and ryby_indeks[slug].get("sciezka_zrodlowa") != klucz_zrodla:
+            while slug in zajete_slugi and zajete_slugi[slug] != norm_zrodla:
                 sufiks = f"-{licznik}"
                 slug = f"{bazowy_slug[: 64 - len(sufiks)]}{sufiks}"
                 licznik += 1
+            zajete_slugi[slug] = norm_zrodla
+        do_wyciecia.append((sciezka_zdjecia, slug))
 
-        with Image.open(sciezka_zdjecia) as obraz_wej:
-            orientacja = obraz_wej.getexif().get(274, 1)
-            transponowany = ImageOps.exif_transpose(obraz_wej)
-            obraz_rgb = transponowany.convert("RGB")
-            rozmiar = obraz_rgb.size
+    if not do_wyciecia:
+        print(
+            f"Wszystkie znalezione zdjęcia ({pominiete}) są już wycięte w katalogu: {katalog}. "
+            "Użyj --od-nowa, aby przetworzyć je ponownie."
+        )
+        return 0
 
-        wyciety = remove(obraz_rgb, session=sesja).convert("RGBA")
-        rgba = np.array(wyciety, dtype=np.uint8)
-        rgb = np.array(obraz_rgb, dtype=np.uint8)
-        alfa = rgba[:, :, 3].copy()
+    print(
+        f"Znaleziono {len(zdjecia)} zdjęć: do wycięcia {len(do_wyciecia)}, "
+        f"pominięto już wyciętych {pominiete}.",
+        flush=True,
+    )
 
-        wsparcie = alfa >= 16
-        if wsparcie.any():
-            zachowana, wypelnione_dziury = oczysc_maske_binarna(wsparcie)
-            alfa[wypelnione_dziury] = 255
-            alfa[~zachowana] = 0
-        else:
-            print(f"Ostrzeżenie: pusta maska dla {sciezka_zdjecia.name}", file=sys.stderr)
+    os.environ.setdefault("U2NET_HOME", DOMYSLNY_KATALOG_MODELI)
 
-        plik_oryginalu = f"{slug}.jpg"
-        sciezka_oryginalu = katalog_oryginalow / plik_oryginalu
-        if sciezka_zdjecia.suffix.lower() in {".jpg", ".jpeg"} and orientacja == 1:
-            shutil.copy2(sciezka_zdjecia, sciezka_oryginalu)
-        else:
-            obraz_rgb.save(sciezka_oryginalu, format="JPEG", quality=95)
+    import numpy as np
+    from PIL import Image, ImageOps
+    from rembg import new_session, remove
 
-        plik_maski = f"{slug}.png"
-        Image.fromarray(alfa, mode="L").save(katalog_masek / plik_maski, format="PNG")
+    print(
+        f"Ładowanie sesji rembg ({args.model}, U2NET_HOME={os.environ['U2NET_HOME']})...",
+        flush=True,
+    )
+    sesja = new_session(args.model, providers=["CPUExecutionProvider"])
 
-        plik_wycinka = f"{slug}.png"
-        wycinek_rgba = np.dstack([rgb, alfa])
-        Image.fromarray(wycinek_rgba, mode="RGBA").save(katalog_wycinkow / plik_wycinka, format="PNG")
+    czas_start = time.monotonic()
+    przetworzone = 0
+    z_ostrzezeniami = 0
+    lacznie = len(do_wyciecia)
 
-        ryby_indeks[slug] = {
-            "id": slug,
-            "nazwa": sciezka_zdjecia.stem,
-            "plik_zrodlowy": sciezka_zdjecia.name,
-            "sciezka_zrodlowa": klucz_zrodla,
-            "oryginal": f"oryginaly/{plik_oryginalu}",
-            "wycinek": f"wycinki/{plik_wycinka}",
-            "maska": f"maski/{plik_maski}",
-            "szerokosc": rozmiar[0],
-            "wysokosc": rozmiar[1],
-            "wycieto": teraz_iso(),
-        }
-        przetworzone += 1
-        print(f"[{przetworzone}/{len(zdjecia)}] {sciezka_zdjecia.name} -> {slug} ({rozmiar[0]}x{rozmiar[1]})")
+    try:
+        for sciezka_zdjecia, slug in do_wyciecia:
+            klucz_zrodla = str(sciezka_zdjecia)
+            with Image.open(sciezka_zdjecia) as obraz_wej:
+                orientacja = obraz_wej.getexif().get(274, 1)
+                transponowany = ImageOps.exif_transpose(obraz_wej)
+                obraz_rgb = transponowany.convert("RGB")
+                rozmiar = obraz_rgb.size
 
-    zapisz_json_atomowo(sciezka_indeksu, indeks)
-    print(f"Gotowe. Zapisano {przetworzone} ryb w katalogu: {katalog}")
+            wyciety = remove(obraz_rgb, session=sesja).convert("RGBA")
+            rgba = np.array(wyciety, dtype=np.uint8)
+            rgb = np.array(obraz_rgb, dtype=np.uint8)
+            alfa_przed = rgba[:, :, 3].copy()
+            alfa = alfa_przed.copy()
+
+            wsparcie = alfa >= 16
+            if wsparcie.any():
+                zachowana, wypelnione_dziury = oczysc_maske_binarna(wsparcie)
+                alfa[wypelnione_dziury] = 255
+                alfa[~zachowana] = 0
+            else:
+                print(f"Ostrzeżenie: pusta maska dla {sciezka_zdjecia.name}", file=sys.stderr)
+
+            glowa_podpowiedz, ostrzezenia = analizuj_maske_ryby(alfa_przed, alfa)
+
+            plik_oryginalu = f"{slug}.jpg"
+            sciezka_oryginalu = katalog_oryginalow / plik_oryginalu
+            if sciezka_zdjecia.suffix.lower() in {".jpg", ".jpeg"} and orientacja == 1:
+                shutil.copy2(sciezka_zdjecia, sciezka_oryginalu)
+            else:
+                obraz_rgb.save(sciezka_oryginalu, format="JPEG", quality=95)
+
+            plik_maski = f"{slug}.png"
+            Image.fromarray(alfa, mode="L").save(katalog_masek / plik_maski, format="PNG")
+
+            plik_wycinka = f"{slug}.png"
+            wycinek_rgba = np.dstack([rgb, alfa])
+            Image.fromarray(wycinek_rgba, mode="RGBA").save(katalog_wycinkow / plik_wycinka, format="PNG")
+
+            ryby_indeks[slug] = {
+                "id": slug,
+                "nazwa": sciezka_zdjecia.stem,
+                "plik_zrodlowy": sciezka_zdjecia.name,
+                "sciezka_zrodlowa": klucz_zrodla,
+                "oryginal": f"oryginaly/{plik_oryginalu}",
+                "wycinek": f"wycinki/{plik_wycinka}",
+                "maska": f"maski/{plik_maski}",
+                "szerokosc": rozmiar[0],
+                "wysokosc": rozmiar[1],
+                "glowa_podpowiedz": glowa_podpowiedz,
+                "ostrzezenia": ostrzezenia,
+                "wycieto": teraz_iso(),
+            }
+            zapisz_json_atomowo(sciezka_indeksu, indeks)
+
+            przetworzone += 1
+            if ostrzezenia:
+                z_ostrzezeniami += 1
+
+            uplynelo = time.monotonic() - czas_start
+            procent = int(round((przetworzone / float(lacznie)) * 100.0))
+            if przetworzone < lacznie:
+                pozostalo = (uplynelo / float(przetworzone)) * float(lacznie - przetworzone)
+                eta_opis = f"pozostało ~{formatuj_czas(pozostalo)}"
+            else:
+                eta_opis = f"czas łączny {formatuj_czas(uplynelo)}"
+
+            ostrzezenia_opis = ""
+            if ostrzezenia:
+                etykiety = ", ".join(o["etykieta"] for o in ostrzezenia)
+                ostrzezenia_opis = f" | UWAGA: {etykiety}"
+
+            print(
+                f"[{przetworzone}/{lacznie} | {procent}%] {sciezka_zdjecia.name} -> {slug} "
+                f"({rozmiar[0]}x{rozmiar[1]}, głowa: {glowa_podpowiedz}){ostrzezenia_opis} | {eta_opis}",
+                flush=True,
+            )
+    except KeyboardInterrupt:
+        zapisz_json_atomowo(sciezka_indeksu, indeks)
+        print(
+            f"\nPrzerwano. Zapisano postęp: wycięto {przetworzone}/{lacznie}, pominięto {pominiete}.",
+            file=sys.stderr,
+        )
+        return 130
+
+    czas_caly = time.monotonic() - czas_start
+    print(
+        f"Gotowe w {formatuj_czas(czas_caly)}. Wycięto: {przetworzone}, "
+        f"pominięto: {pominiete}, z ostrzeżeniami: {z_ostrzezeniami}. Katalog: {katalog}"
+    )
     return 0
 
 
@@ -290,7 +534,27 @@ def zbierz_wpisy_ryb(katalog: Path) -> list[dict[str, Any]]:
     lista: list[dict[str, Any]] = []
     for slug in sorted(ryby_indeks.keys(), key=lambda s: s.lower()):
         meta = ryby_indeks[slug]
-        dec = ryby_decyzje.get(slug, {}) if isinstance(ryby_decyzje.get(slug), dict) else {}
+        dec_raw = ryby_decyzje.get(slug)
+        ma_decyzje = isinstance(dec_raw, dict)
+        dec = dec_raw if ma_decyzje else {}
+
+        glowa_podpowiedz = meta.get("glowa_podpowiedz")
+        if glowa_podpowiedz not in ("prawo", "lewo"):
+            glowa_podpowiedz = None
+        domyslna_glowa = glowa_podpowiedz or "prawo"
+        glowa = dec.get("glowa") if dec.get("glowa") in ("prawo", "lewo") else domyslna_glowa
+
+        surowe_ostrzezenia = meta.get("ostrzezenia", [])
+        ostrzezenia = (
+            [
+                o
+                for o in surowe_ostrzezenia
+                if isinstance(o, dict) and o.get("kod") and o.get("etykieta")
+            ]
+            if isinstance(surowe_ostrzezenia, list)
+            else []
+        )
+
         lista.append(
             {
                 "id": slug,
@@ -303,9 +567,12 @@ def zbierz_wpisy_ryb(katalog: Path) -> list[dict[str, Any]]:
                 "wysokosc": meta.get("wysokosc"),
                 "status": dec.get("status", "oczekuje"),
                 "prog_alfy": int(dec.get("prog_alfy", DOMYSLNY_PROG_ALFY)),
-                "glowa": dec.get("glowa", "prawo"),
+                "glowa": glowa,
+                "glowa_podpowiedz": glowa_podpowiedz,
+                "glowa_sprawdzona": ma_decyzje,
                 "grubosc": float(dec.get("grubosc", DOMYSLNA_GRUBOSC)),
                 "uwagi": str(dec.get("uwagi", "")),
+                "ostrzezenia": ostrzezenia,
                 "zaktualizowano": dec.get("zaktualizowano"),
             }
         )
@@ -344,6 +611,38 @@ def wyslij_json(handler: BaseHTTPRequestHandler, dane: Any, status: int = HTTPSt
     handler.send_header("Cache-Control", "no-store")
     handler.end_headers()
     handler.wfile.write(tresc)
+
+
+def parsuj_decyzje(dane: Any) -> tuple[str, dict[str, Any]]:
+    if not isinstance(dane, dict):
+        raise ValueError("Oczekiwano obiektu JSON.")
+
+    slug = str(dane.get("id", "")).strip()
+    if not slug or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slug):
+        raise ValueError("Nieprawidłowy identyfikator ryby.")
+
+    status = str(dane.get("status", "oczekuje"))
+    if status not in ("oczekuje", "zatwierdzona", "odrzucona"):
+        raise ValueError("Nieprawidłowy status decyzji.")
+
+    glowa = str(dane.get("glowa", "prawo"))
+    if glowa not in ("prawo", "lewo"):
+        raise ValueError("Nieprawidłowy kierunek głowy.")
+
+    try:
+        prog_alfy = max(1, min(254, int(dane.get("prog_alfy", DOMYSLNY_PROG_ALFY))))
+        grubosc = round(max(0.04, min(0.30, float(dane.get("grubosc", DOMYSLNA_GRUBOSC)))), 3)
+    except (TypeError, ValueError) as blad:
+        raise ValueError("Nieprawidłowe wartości liczbowe.") from blad
+
+    uwagi = str(dane.get("uwagi", "")).strip()[:500]
+    return slug, {
+        "status": status,
+        "prog_alfy": prog_alfy,
+        "glowa": glowa,
+        "grubosc": grubosc,
+        "uwagi": uwagi,
+    }
 
 
 def cmd_przeglad(args: argparse.Namespace) -> int:
@@ -388,13 +687,14 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
 
         def do_POST(self) -> None:
             sciezka_url = urlsplit(self.path).path
-            if sciezka_url != "/api/decyzje":
+            if sciezka_url not in ("/api/decyzje", "/api/decyzje-wsadowo"):
                 self.send_error(HTTPStatus.NOT_FOUND, "Nieznany punkt końcowy.")
                 return
 
+            maks_rozmiar = 5_000_000 if sciezka_url == "/api/decyzje-wsadowo" else 1_000_000
             try:
                 dlugosc = int(self.headers.get("Content-Length", "0"))
-                if dlugosc <= 0 or dlugosc > 1_000_000:
+                if dlugosc <= 0 or dlugosc > maks_rozmiar:
                     raise ValueError("Nieprawidłowy rozmiar żądania.")
                 cialo = self.rfile.read(dlugosc)
                 dane = json.loads(cialo.decode("utf-8"))
@@ -404,47 +704,60 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                 wyslij_json(self, {"blad": str(blad)}, HTTPStatus.BAD_REQUEST)
                 return
 
-            slug = str(dane.get("id", "")).strip()
-            if not slug or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slug):
-                wyslij_json(self, {"blad": "Nieprawidłowy identyfikator ryby."}, HTTPStatus.BAD_REQUEST)
+            if sciezka_url == "/api/decyzje":
+                try:
+                    slug, pola = parsuj_decyzje(dane)
+                except ValueError as blad:
+                    wyslij_json(self, {"blad": str(blad)}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                with blokada_decyzji:
+                    indeks = wczytaj_json(katalog / "indeks.json", {"wersja": 1, "ryby": {}})
+                    meta = indeks.get("ryby", {}).get(slug, {})
+                    decyzje = wczytaj_json(sciezka_decyzji, {"wersja": 1, "ryby": {}})
+                    wpis = {
+                        "nazwa": meta.get("nazwa", slug),
+                        "plik_zrodlowy": meta.get("plik_zrodlowy", ""),
+                        **pola,
+                        "zaktualizowano": teraz_iso(),
+                    }
+                    decyzje.setdefault("ryby", {})[slug] = wpis
+                    zapisz_json_atomowo(sciezka_decyzji, decyzje)
+                wyslij_json(self, {"ok": True, "id": slug, "decyzja": wpis})
                 return
 
-            status = str(dane.get("status", "oczekuje"))
-            if status not in ("oczekuje", "zatwierdzona", "odrzucona"):
-                wyslij_json(self, {"blad": "Nieprawidłowy status decyzji."}, HTTPStatus.BAD_REQUEST)
+            lista_decyzji = dane.get("decyzje")
+            if not isinstance(lista_decyzji, list) or not lista_decyzji:
+                wyslij_json(self, {"blad": "Brak listy decyzji do zapisania."}, HTTPStatus.BAD_REQUEST)
                 return
 
-            glowa = str(dane.get("glowa", "prawo"))
-            if glowa not in ("prawo", "lewo"):
-                wyslij_json(self, {"blad": "Nieprawidłowy kierunek głowy."}, HTTPStatus.BAD_REQUEST)
-                return
-
+            sparsowane: list[tuple[str, dict[str, Any]]] = []
             try:
-                prog_alfy = max(1, min(254, int(dane.get("prog_alfy", DOMYSLNY_PROG_ALFY))))
-                grubosc = round(max(0.04, min(0.30, float(dane.get("grubosc", DOMYSLNA_GRUBOSC)))), 3)
-            except (TypeError, ValueError):
-                wyslij_json(self, {"blad": "Nieprawidłowe wartości liczbowe."}, HTTPStatus.BAD_REQUEST)
+                for element in lista_decyzji:
+                    sparsowane.append(parsuj_decyzje(element))
+            except ValueError as blad:
+                wyslij_json(self, {"blad": str(blad)}, HTTPStatus.BAD_REQUEST)
                 return
 
-            uwagi = str(dane.get("uwagi", "")).strip()[:500]
-
+            zapisane: dict[str, dict[str, Any]] = {}
+            czas_teraz = teraz_iso()
             with blokada_decyzji:
                 indeks = wczytaj_json(katalog / "indeks.json", {"wersja": 1, "ryby": {}})
-                meta = indeks.get("ryby", {}).get(slug, {})
+                ryby_meta = indeks.get("ryby", {})
                 decyzje = wczytaj_json(sciezka_decyzji, {"wersja": 1, "ryby": {}})
-                wpis = {
-                    "nazwa": meta.get("nazwa", slug),
-                    "plik_zrodlowy": meta.get("plik_zrodlowy", ""),
-                    "status": status,
-                    "prog_alfy": prog_alfy,
-                    "glowa": glowa,
-                    "grubosc": grubosc,
-                    "uwagi": uwagi,
-                    "zaktualizowano": teraz_iso(),
-                }
-                decyzje.setdefault("ryby", {})[slug] = wpis
+                ryby_dec = decyzje.setdefault("ryby", {})
+                for slug, pola in sparsowane:
+                    meta = ryby_meta.get(slug, {}) if isinstance(ryby_meta, dict) else {}
+                    wpis = {
+                        "nazwa": meta.get("nazwa", slug),
+                        "plik_zrodlowy": meta.get("plik_zrodlowy", ""),
+                        **pola,
+                        "zaktualizowano": czas_teraz,
+                    }
+                    ryby_dec[slug] = wpis
+                    zapisane[slug] = wpis
                 zapisz_json_atomowo(sciezka_decyzji, decyzje)
-            wyslij_json(self, {"ok": True, "id": slug, "decyzja": wpis})
+            wyslij_json(self, {"ok": True, "zapisano": len(zapisane), "decyzje": zapisane})
 
     serwer = ThreadingHTTPServer(("127.0.0.1", args.port), HandlerPrzegladu)
     adres = f"http://127.0.0.1:{args.port}/"
@@ -488,7 +801,7 @@ def zbuduj_siatke_ryby(
     dlugosc_px: float,
     krok_s: float,
 ) -> tuple[Any, Any, Any, Any, int]:
-    """Tworzy regularną siatkę dwuarkuszową (przód +h, tył -h) obejmującą maskę + 2 komórki."""
+    """Tworzy regularną siatkę dwuarkuszową (przód +h, tył -h) obejmującą maskę + 1 komórkę marginesu."""
     import numpy as np
     from scipy.ndimage import binary_dilation, map_coordinates
 
@@ -518,7 +831,7 @@ def zbuduj_siatke_ryby(
             if kolumny_aktywne[c_start[j]:c_koniec[j]].any():
                 komorki_maska[i, j] = True
 
-    komorki_aktywne = binary_dilation(komorki_maska, structure=np.ones((5, 5), dtype=bool))
+    komorki_aktywne = binary_dilation(komorki_maska, structure=np.ones((3, 3), dtype=bool))
     ci, cj = np.nonzero(komorki_aktywne)
     if len(ci) == 0:
         raise ValueError("Siatka nie zawiera żadnych aktywnych komórek.")
@@ -777,6 +1090,7 @@ def spakuj_glb(
 def zbuduj_jedna_rybe(
     katalog: Path,
     wpis: dict[str, Any],
+    cel_trojkatow: int,
     limit_kb: int,
 ) -> dict[str, Any]:
     import cv2
@@ -828,13 +1142,17 @@ def zbuduj_jedna_rybe(
     dlugosc_px = float(max(1, fx1 - fx0 + 1))
     wysokosc_px = float(max(1, fy1 - fy0 + 1))
 
-    # Krok siatki dobrany pod ok. 100-140 komórek na długość i budżet rozmiaru GLB
-    proporcja = dlugosc_px / wysokosc_px
-    cel_nx = int(np.clip(round(math.sqrt(2050.0 * proporcja / 0.56)), 100, 140))
-    krok_s = max(1.0, dlugosc_px / float(cel_nx))
+    # Krok siatki dobrany bezpośrednio pod docelową liczbę trójkątów (4 trójkąty na komórkę)
+    cel_trojkatow = max(100, int(cel_trojkatow))
+    maska_pelna = maska_bin | (alfa_u8 > 0)
+    pole_maski = max(1, int(maska_pelna.sum()))
+    krok_wstepny = max(
+        1.0,
+        math.sqrt(float(pole_maski) / max(1.0, (float(cel_trojkatow) / 4.0) * 0.80)),
+    )
 
     ys_alfa, xs_alfa = np.nonzero(alfa_u8 > 0)
-    margines = max(8, int(math.ceil(krok_s * 3.0)))
+    margines = max(8, int(math.ceil(krok_wstepny * 2.0)))
     img_h, img_w = alfa_u8.shape
     cx0 = max(0, int(xs_alfa.min()) - margines)
     cy0 = max(0, int(ys_alfa.min()) - margines)
@@ -863,22 +1181,16 @@ def zbuduj_jedna_rybe(
     rgba_tekstura = np.dstack([rgb_rozlane, alfa_crop])
 
     jakosc_webp = 88
-    maks_bok: int | None = None
+    maks_bok = 1024 if max(rgb_crop.shape[:2]) > 1024 else None
     webp_dane = zakoduj_teksture_webp(rgba_tekstura, jakosc_webp, maks_bok)
     limit_bajtow = limit_kb * 1024
 
-    if len(webp_dane) > int(limit_bajtow * 0.45) and max(rgb_crop.shape[:2]) > 1024:
-        maks_bok = 1024
-        webp_dane = zakoduj_teksture_webp(rgba_tekstura, jakosc_webp, maks_bok)
-
     maska_siatki = bin_crop | (alfa_crop > 0)
-    aktualny_s = krok_s
+    aktualny_s = krok_wstepny
+    najlepsza_siatka: tuple[float, tuple[Any, Any, Any, Any, int]] | None = None
 
-    glb_dane = b""
-    trojkaty = 0
-    komorek_na_dlugosc = cel_nx
-    for _ in range(4):
-        pozycje, normalne, uv, indeksy, komorek_na_dlugosc = zbuduj_siatke_ryby(
+    for _ in range(6):
+        wynik_siatki = zbuduj_siatke_ryby(
             h_mapa=h_mapa,
             maska_aktywna=maska_siatki,
             cx=cx_lokalny,
@@ -886,22 +1198,22 @@ def zbuduj_jedna_rybe(
             dlugosc_px=dlugosc_px,
             krok_s=aktualny_s,
         )
-        glb_dane = spakuj_glb(slug, pozycje, normalne, uv, indeksy, webp_dane)
-        trojkaty = int(len(indeksy) // 3)
-        if len(glb_dane) <= limit_bajtow:
+        trojkaty_teraz = int(len(wynik_siatki[3]) // 3)
+        blad_wzgl = abs(trojkaty_teraz - cel_trojkatow) / float(cel_trojkatow)
+        if najlepsza_siatka is None or blad_wzgl < najlepsza_siatka[0]:
+            najlepsza_siatka = (blad_wzgl, wynik_siatki)
+        if blad_wzgl <= 0.05 or trojkaty_teraz <= 0:
             break
+        wsp = math.sqrt(float(trojkaty_teraz) / float(cel_trojkatow))
+        nowy_s = max(1.0, aktualny_s * wsp)
+        if abs(nowy_s - aktualny_s) < 1e-3:
+            break
+        aktualny_s = nowy_s
 
-        if jakosc_webp > 82 and len(webp_dane) > 30_000:
-            jakosc_webp = 82
-            webp_dane = zakoduj_teksture_webp(rgba_tekstura, jakosc_webp, maks_bok)
-            glb_dane = spakuj_glb(slug, pozycje, normalne, uv, indeksy, webp_dane)
-            if len(glb_dane) <= limit_bajtow:
-                break
-
-        bajty_siatki = max(1, len(glb_dane) - len(webp_dane))
-        budzet_siatki = max(16_384, limit_bajtow - len(webp_dane) - 2048)
-        wspolczynnik = math.sqrt(bajty_siatki / float(budzet_siatki)) * 1.04
-        aktualny_s *= max(1.05, wspolczynnik)
+    assert najlepsza_siatka is not None
+    pozycje, normalne, uv, indeksy, komorek_na_dlugosc = najlepsza_siatka[1]
+    glb_dane = spakuj_glb(slug, pozycje, normalne, uv, indeksy, webp_dane)
+    trojkaty = int(len(indeksy) // 3)
 
     katalog_glb = katalog / "glb"
     katalog_glb.mkdir(parents=True, exist_ok=True)
@@ -938,13 +1250,14 @@ def cmd_zbuduj(args: argparse.Namespace) -> int:
 
     for idx, wpis in enumerate(wpisy, start=1):
         try:
-            wynik = zbuduj_jedna_rybe(katalog, wpis, args.limit_kb)
+            wynik = zbuduj_jedna_rybe(katalog, wpis, args.trojkaty, args.limit_kb)
             zbudowane.append(wynik)
             znak = "OK" if wynik["w_limicie"] else f">{args.limit_kb} KB"
             print(
                 f"[{idx}/{len(wpisy)}] {wynik['id']}.glb — {wynik['rozmiar_kb']} KB "
                 f"(tekstura {wynik['tekstura_kb']} KB, {wynik['komorki_dlugosc']} kom./dł., "
-                f"{wynik['trojkaty']} trójk.) [{znak}]"
+                f"{wynik['trojkaty']} trójk.) [{znak}]",
+                flush=True,
             )
         except Exception as blad:
             bledy += 1
@@ -976,7 +1289,17 @@ def cmd_zbuduj(args: argparse.Namespace) -> int:
         {"wersja": 1, "zaktualizowano": teraz_iso(), "ryby": zbudowane},
     )
 
-    print(f"Zbudowano {len(zbudowane)} modeli GLB. Manifest szkicowy: {katalog / 'manifest-szkic.json'}")
+    if zbudowane:
+        sredni_kb = sum(p["rozmiar_kb"] for p in zbudowane) / float(len(zbudowane))
+        maks_kb = max(p["rozmiar_kb"] for p in zbudowane)
+        srednie_tr = int(round(sum(p["trojkaty"] for p in zbudowane) / float(len(zbudowane))))
+        print(
+            f"Zbudowano {len(zbudowane)} modeli GLB "
+            f"(śr. {sredni_kb:.1f} KB, maks. {maks_kb:.1f} KB, śr. {srednie_tr} trójk.). "
+            f"Manifest szkicowy: {katalog / 'manifest-szkic.json'}"
+        )
+    else:
+        print(f"Zbudowano 0 modeli GLB. Manifest szkicowy: {katalog / 'manifest-szkic.json'}")
     return 1 if bledy and not zbudowane else 0
 
 
@@ -1095,6 +1418,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
         default=DOMYSLNY_MODEL_WYCINANIA,
         help=f"Nazwa sesji rembg (domyślnie: {DOMYSLNY_MODEL_WYCINANIA}).",
     )
+    p_wytnij.add_argument(
+        "--od-nowa",
+        action="store_true",
+        help="Ponownie wycina także zdjęcia, które są już w katalogu roboczym.",
+    )
     p_wytnij.set_defaults(funkcja=cmd_wytnij)
 
     p_przeglad = sub.add_parser("przeglad", help="Uruchamia lokalną stronę ręcznego przeglądu i decyzji.")
@@ -1113,10 +1441,16 @@ def zbuduj_parser() -> argparse.ArgumentParser:
         help=f"Katalog roboczy (domyślnie: {DOMYSLNY_KATALOG_ROBOCZY}).",
     )
     p_zbuduj.add_argument(
+        "--trojkaty",
+        type=int,
+        default=DOMYSLNA_LICZBA_TROJKATOW,
+        help=f"Docelowa liczba trójkątów siatki na rybę (domyślnie: {DOMYSLNA_LICZBA_TROJKATOW}).",
+    )
+    p_zbuduj.add_argument(
         "--limit-kb",
         type=int,
         default=DOMYSLNY_LIMIT_KB,
-        help=f"Docelowy limit rozmiaru pliku GLB w KB (domyślnie: {DOMYSLNY_LIMIT_KB}).",
+        help=f"Docelowy próg rozmiaru pliku GLB w KB do raportowania (domyślnie: {DOMYSLNY_LIMIT_KB}).",
     )
     p_zbuduj.set_defaults(funkcja=cmd_zbuduj)
 

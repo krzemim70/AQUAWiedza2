@@ -35,11 +35,15 @@ Domyślny katalog roboczy to `E:/workspace/aqua/tools/tmp/fotomodel` (poza repoz
 E:\workspace\aqua\tools\fotomodel-venv\Scripts\python.exe scripts\fotomodel\fotomodel.py wytnij storage\app\public\kb\2026\10\*.jpg
 ```
 
+Polecenie automatycznie **pomija zdjęcia już wycięte** w katalogu roboczym (obecne w `indeks.json` z kompletem plików w `oryginaly/`, `wycinki/` i `maski/`). Aby wyciąć ponownie wszystkie podane pliki, dodaj flagę `--od-nowa`. Podczas pracy wypisywany jest postęp z szacowanym czasem pozostałym do końca, a `indeks.json` jest zapisywany po każdym zdjęciu (przerwane przetwarzanie można bezpiecznie wznowić).
+
 Co powstaje w katalogu roboczym:
 - `oryginaly/<Nazwa>.jpg` — kopie zdjęć źródłowych z uwzględnieniem orientacji EXIF,
 - `wycinki/<Nazwa>.png` — wycinki RGBA,
 - `maski/<Nazwa>.png` — miękkie maski alfy (zachowana największa spójna część, wypełnione małe zamknięte dziury, odcięte oderwane fragmenty tła i znaków wodnych),
-- `indeks.json` — lista przetworzonych zdjęć.
+- `indeks.json` — lista przetworzonych zdjęć wraz z:
+  - `glowa_podpowiedz` (`prawo` / `lewo`) — prosta heurystyka z mapy odległości maski porównująca grubość ciała w skrajnych 20% długości (koniec z wąską nasadą ogona i płetwą traktowany jest jako ogon),
+  - `ostrzezenia` — lista sygnałów do ręcznej weryfikacji (nie odrzucają ryby automatycznie): więcej niż jedna duża spójna część (kilka ryb), maska dotykająca krawędzi zdjęcia (ryba ucięta), udział maski poniżej 4% kadru, proporcje nietypowe dla widoku z boku (`wysokość > szerokość × 1,6` przy braku wyraźnych wysokich płetw).
 
 ### 2. Ręczny przegląd i decyzje (`przeglad`)
 
@@ -47,12 +51,13 @@ Co powstaje w katalogu roboczym:
 E:\workspace\aqua\tools\fotomodel-venv\Scripts\python.exe scripts\fotomodel\fotomodel.py przeglad
 ```
 
-Otwórz `http://127.0.0.1:8765/`. Dla każdej ryby:
-- sprawdź oryginał oraz wycinek na ciemnym i jasnym tle,
-- wyreguluj suwak **Próg alfy** (podgląd na żywo w `canvas`), aby usunąć ewentualną obwódkę bez zjadania płetw,
-- ustaw **Kierunek głowy na zdjęciu** (`w prawo` / `w lewo`),
-- dobierz **Grubość** jako ułamek wysokości ciała na jedną stronę (domyślnie `0,12`),
-- opcjonalnie wpisz uwagi i kliknij **Zatwierdź** lub **Odrzuć**.
+Otwórz `http://127.0.0.1:8765/`. Interfejs wspiera przegląd pojedynczy i wsadowy:
+- filtry: **Wszystkie**, **Oczekujące**, **Do sprawdzenia** (ryby z ostrzeżeniami z wycinania), **Zatwierdzone**, **Odrzucone** oraz wyszukiwanie po nazwie,
+- **ostrzeżenia** wyświetlane wyraźnie na karcie (bez automatycznego odrzucania),
+- **Kierunek głowy na zdjęciu** wstępnie ustawiony według podpowiedzi z maski z oznaczeniem **„podpowiedź — sprawdź”**,
+- podgląd na żywo **Progu alfy** na ciemnym i jasnym tle oraz regulacja **Grubości** (domyślnie `0,12` wysokości na stronę),
+- przycisk wsadowy **„Zatwierdź wszystkie bez ostrzeżeń z bieżącym filtrem”** z licznikiem i oknem potwierdzenia (obejmuje oczekujące ryby bez ostrzeżeń, nie nadpisuje wcześniej odrzuconych),
+- **skróty klawiszowe** z widoczną pomocą i przełącznikiem włączenia/wyłączenia (WCAG 2.2 AA): `Z` — zatwierdź aktywną kartę i przejdź dalej, `O` — odrzuć i przejdź dalej, `←` / `→` — poprzednia / następna karta (nie ingerują w pola tekstowe, suwaki ani przełączniki).
 
 Decyzje zapisują się na bieżąco w `<katalog>/decyzje.json`.
 
@@ -62,8 +67,12 @@ Decyzje zapisują się na bieżąco w `<katalog>/decyzje.json`.
 E:\workspace\aqua\tools\fotomodel-venv\Scripts\python.exe scripts\fotomodel\fotomodel.py zbuduj
 ```
 
+Parametry opcjonalne:
+- `--trojkaty` (domyślnie `2500`) — docelowa liczba trójkątów siatki na rybę; steruje bezpośrednio gęstością siatki (krawędź sylwetki nadal wyznacza alfa tekstury, a jakość i rozdzielczość tekstury pozostają bez zmian),
+- `--limit-kb` (domyślnie `60`) — docelowy próg rozmiaru pliku GLB w KB do raportowania (`[OK]` / `[>60 KB]`).
+
 Dla każdej **zatwierdzonej** ryby polecenie generuje:
-- `<katalog>/glb/<Nazwa>.glb` — dwuarkuszowy model 3D (długość wzdłuż osi `X = 1,0`, głowa w stronę `+X`, góra w stronę `+Y`, materiał PBR `alphaMode: BLEND`, `roughness: 0,45`, kolory tekstury rozlane pod przezroczyste piksele),
+- `<katalog>/glb/<Nazwa>.glb` — lekki dwuarkuszowy model 3D (ok. 2 500 trójkątów, cel rozmiaru ≤ 60 KB, długość wzdłuż osi `X = 1,0`, głowa w stronę `+X`, góra w stronę `+Y`, materiał PBR `alphaMode: BLEND`, `roughness: 0,45`, kolory tekstury rozlane pod przezroczyste piksele),
 - `<katalog>/manifest-szkic.json` — szkic manifestu w formacie `ImportVisualAssets` ze ścieżkami `creator/fauna/<Nazwa>.glb`.
 
 Pola `licence`, `author`, `source` są puste, a flagi `verified`, `publication`, `modification`, `frame_export` mają wartość `false`. Import przez `ImportVisualAssets` celowo zakończy się błędem walidacji, dopóki właściciel nie potwierdzi praw do każdego zdjęcia.
@@ -84,29 +93,29 @@ Do powtarzalnych zrzutów porównawczych służy parametr `?zrzut=1` (zatrzymuje
 ## Wybór formatu tekstury i geometrii w GLB
 
 W plikach GLB zastosowano dwa standardowe rozszerzenia glTF 2.0 obsługiwane natywnie przez `GLTFLoader` w Three.js bez dodatkowych dekoderów:
-- **`EXT_texture_webp`** (tekstura RGBA WebP bez duplikowania zapasowego PNG) — oszczędza ok. 50–90 KB na rybę względem PNG i pozwala utrzymać docelowy rozmiar pliku ≤ 150 KB przy rozlanych kolorach krawędzi.
-- **`KHR_mesh_quantization`** (`INT16` dla pozycji, `INT8` dla normalnych, `UINT16` dla UV) — zmniejsza rozmiar siatki o połowę względem nieskompresowanego `FLOAT32`, dzięki czemu siatka ok. 100–140 komórek na długość mieści się w limicie 150 KB.
+- **`EXT_texture_webp`** (tekstura RGBA WebP bez duplikowania zapasowego PNG, jakość 88) — zachowuje szczegółowość rysunku i płynną krawędź alfy przy niskiej wadze pliku.
+- **`KHR_mesh_quantization`** (`INT16` dla pozycji, `INT8` dla normalnych, `UINT16` dla UV) — zmniejsza rozmiar siatki o połowę względem nieskompresowanego `FLOAT32`, dzięki czemu siatka ok. 2 500 trójkątów razem z teksturą mieści się w docelowych ≤ 60 KB na rybę (do scen z wieloma rybami jednocześnie).
 
-## Kryteria akceptacji próbki
+## Kryteria akceptacji
 
-- Ryba ostra (w granicach rozdzielczości źródła), bez ząbkowanej krawędzi siatki.
+- Ryba ostra (w granicach rozdzielczości źródła), bez ząbkowanej krawędzi siatki (krawędź wyznacza alfa tekstury).
 - Brak jasnej ani ciemnej obwódki wokół płetw zarówno na ciemnej wodzie, jak i na jasnym tle testowym.
 - Brak fragmentów tła, znaków wodnych i uciętych płetw w sylwetce.
 - Poprawna orientacja: głowa skierowana w `+X`, grzbiet w `+Y`, długość sylwetki = `1,0`.
 - Naturalna wypukłość boków w widoku 3/4 bez ostrych załamań cieniowania wzdłuż linii grzbietu.
 - Płynna fala ogona w podglądzie 3D przy niemal nieruchomej głowie.
-- Rozmiar pliku GLB ≤ 150 KB na rybę.
+- Siatka ok. 2 500 trójkątów (domyślnie) i rozmiar pliku GLB ≤ 60 KB na rybę.
 
 ## Ograniczenia
 
 - **Zdjęcie z boku:** metoda wymaga ujęcia z profilu; ryby fotografowane pod dużym skosem, z przodu lub zwinięte w łuk należy odrzucić w przeglądzie.
-- **Rozdzielczość źródła:** obecne zdjęcia `450×300 px` ograniczają szczegółowość przy dużym zbliżeniu; po otrzymaniu plików pełnowymiarowych od dostawcy wystarczy ponownie przejść kroki `wytnij` → `przeglad` → `zbuduj`.
+- **Rozdzielczość źródła:** obecne zdjęcia `450×300 px` ograniczają szczegółowość przy dużym zbliżeniu; po otrzymaniu plików pełnowymiarowych od dostawcy wystarczy ponownie przejść kroki `wytnij --od-nowa` → `przeglad` → `zbuduj`.
 - **Symetria boków:** obie strony modelu korzystają z tego samego zdjęcia (nic nie jest dorysowywane).
 - **Licencja:** przed skopiowaniem GLB do zasobów kreatora i uruchomieniem `ImportVisualAssets` licencja zdjęcia źródłowego musi jawnie pozwalać na modyfikację (wycięcie i przetworzenie do bryły 3D), publikację oraz eksport kadru.
 
 ## Jak dodać kolejne ryby
 
-1. Uruchom `wytnij` ze ścieżkami tylko nowych zdjęć i tym samym `--katalog` (istniejące wpisy w `indeks.json` i dotychczasowe decyzje w `decyzje.json` pozostają nietknięte).
-2. Uruchom `przeglad`, przełącz filtr na **Oczekujące** i oceń wyłącznie nowe ryby.
+1. Uruchom `wytnij` z katalogiem zdjęć i tym samym `--katalog` — już wycięte zdjęcia zostaną automatycznie pominięte (istniejące wpisy w `indeks.json` i decyzje w `decyzje.json` pozostają nietknięte).
+2. Uruchom `przeglad`, sprawdź najpierw filtr **Do sprawdzenia**, a dla pozostałych użyj skrótów `Z`/`O`/`←`/`→` lub przycisku wsadowego w filtrze **Oczekujące**.
 3. Uruchom `zbuduj` — zaktualizuje pliki w `glb/` oraz `manifest-szkic.json`.
 4. Sprawdź efekt w `podglad`.
