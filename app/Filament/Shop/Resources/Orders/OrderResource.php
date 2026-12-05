@@ -17,14 +17,17 @@ use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderEvent;
 use App\Domain\Shops\Models\OrderItem;
+use App\Domain\Shops\Models\OrderMessageAuthor;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\StockSource;
+use App\Domain\Shops\OrderMessages;
 use App\Filament\Shop\Resources\Orders\Pages\ListOrders;
 use App\Filament\Shop\Resources\Orders\Pages\ViewOrder;
 use App\Filament\Shop\Support;
 use App\Filament\StatusBadges;
+use App\Livewire\Shop\OrderMessagesThread;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -37,11 +40,13 @@ use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Livewire as LivewireComponent;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
@@ -98,12 +103,46 @@ class OrderResource extends Resource
             return null;
         }
 
-        $count = Order::query()
+        $newCount = Order::query()
             ->where('shop_id', $shop->id)
             ->where('state', OrderState::New->value)
             ->count();
+        $unreadCount = app(OrderMessages::class)->unreadCountForShop($shop->id);
 
-        return $count > 0 ? (string) $count : null;
+        if ($newCount === 0 && $unreadCount === 0) {
+            return null;
+        }
+        if ($unreadCount === 0) {
+            return (string) $newCount;
+        }
+        if ($newCount === 0) {
+            return "{$unreadCount} wiad.";
+        }
+
+        return "{$newCount} · {$unreadCount} wiad.";
+    }
+
+    public static function getNavigationBadgeTooltip(): string|Htmlable|null
+    {
+        $shop = Filament::getTenant();
+        if (! $shop instanceof Shop) {
+            return static::$navigationBadgeTooltip;
+        }
+
+        $newCount = Order::query()
+            ->where('shop_id', $shop->id)
+            ->where('state', OrderState::New->value)
+            ->count();
+        $unreadCount = app(OrderMessages::class)->unreadCountForShop($shop->id);
+
+        if ($unreadCount === 0) {
+            return 'Nowe zamówienia czekające na decyzję';
+        }
+        if ($newCount === 0) {
+            return "Nieprzeczytane wiadomości od klientów: {$unreadCount}";
+        }
+
+        return "Nowe zamówienia: {$newCount}; nieprzeczytane wiadomości: {$unreadCount}";
     }
 
     /** @return string|array<string>|null */
@@ -153,7 +192,13 @@ class OrderResource extends Resource
     {
         return $table
             ->defaultSort('id', 'desc')
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['contact', 'location']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['contact', 'location'])->withCount([
+                'messages as unread_customer_messages_count' => static function ($q): void {
+                    $q->where('author_role', OrderMessageAuthor::Customer->value)
+                        ->whereNull('read_at')
+                        ->whereNull('pseudonymized_at');
+                },
+            ]))
             ->groups([
                 Group::make('state')
                     ->label('Status')
@@ -188,7 +233,29 @@ class OrderResource extends Resource
                 TextColumn::make('customer')
                     ->label('Klient')
                     ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->contact?->nick : null)
+                    ->description(function (Order $r): ?string {
+                        if (! $r->contactVisible()) {
+                            return null;
+                        }
+                        $count = (int) ($r->getAttribute('unread_customer_messages_count') ?? 0);
+
+                        return $count > 0 ? "Nieprzeczytane wiadomości: {$count}" : null;
+                    })
                     ->placeholder('—'),
+                TextColumn::make('unread_messages_count')
+                    ->label('Wiadomości')
+                    ->badge()
+                    ->getStateUsing(function (Order $r): ?string {
+                        if (! $r->contactVisible()) {
+                            return null;
+                        }
+                        $count = (int) ($r->getAttribute('unread_customer_messages_count') ?? 0);
+
+                        return $count > 0 ? "{$count} nowe" : null;
+                    })
+                    ->color('info')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('total_grosze')
                     ->label('Suma')
                     ->formatStateUsing(fn (int $state): string => Support::money($state))
@@ -230,6 +297,22 @@ class OrderResource extends Resource
                 SelectFilter::make('payment_mode')
                     ->label('Płatność')
                     ->options(collect(PaymentMode::cases())->mapWithKeys(fn (PaymentMode $p): array => [$p->value => $p->label()])->all()),
+                Filter::make('unread_messages')
+                    ->label('Nieprzeczytane wiadomości')
+                    ->query(function (Builder $query) {
+                        $now = now();
+
+                        return $query->whereNull('pseudonymized_at')
+                            ->where(static function ($q) use ($now): void {
+                                $q->whereNull('pseudonymize_at')
+                                    ->orWhere('pseudonymize_at', '>', $now);
+                            })
+                            ->whereHas('messages', static function ($q): void {
+                                $q->where('author_role', OrderMessageAuthor::Customer->value)
+                                    ->whereNull('read_at')
+                                    ->whereNull('pseudonymized_at');
+                            });
+                    }),
             ])
             ->recordActions([
                 Action::make('view')
@@ -344,6 +427,10 @@ class OrderResource extends Resource
                                             TextEntry::make('sum')->label('Wartość zamówiona'),
                                         ])
                                         ->columns(['default' => 1, 'sm' => 2, 'lg' => 5]),
+                                ]),
+                            Section::make('Wiadomości z klientem')
+                                ->schema([
+                                    LivewireComponent::make(OrderMessagesThread::class),
                                 ]),
                             Section::make('Historia zdarzeń')
                                 ->schema([

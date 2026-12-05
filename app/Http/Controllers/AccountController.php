@@ -38,6 +38,8 @@ class AccountController
             'pushEnabled' => $preferences->allowsPush($user->id, Topic::Reminders),
             'pushSubscriptionCount' => $pushSubscriptions->countFor($user->id),
             'vapidPublicKey' => trim((string) config('services.webpush.public_key', '')),
+            'orderMessagesEmailEnabled' => $preferences->allowsEmail($user->id, Topic::OrderMessages),
+            'orderMessagesPushEnabled' => $preferences->allowsPush($user->id, Topic::OrderMessages),
         ]);
     }
 

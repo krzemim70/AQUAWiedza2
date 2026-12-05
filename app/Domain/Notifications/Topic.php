@@ -8,4 +8,5 @@ enum Topic: string
     case Reminders = 'reminders';
     case Reviews = 'reviews';
     case LowStock = 'low_stock';
+    case OrderMessages = 'order_messages';
 }

@@ -5,12 +5,16 @@ namespace App\Http\Controllers;
 use App\Domain\Shops\Actions\AcceptOrderAdjustment;
 use App\Domain\Shops\Actions\CloseOrder;
 use App\Domain\Shops\Actions\CreatePaymentIntent;
+use App\Domain\Shops\Actions\MarkOrderMessagesRead;
 use App\Domain\Shops\Actions\ReorderOrder;
 use App\Domain\Shops\Contracts\MerchantVerification;
 use App\Domain\Shops\Models\Order;
+use App\Domain\Shops\Models\OrderMessageAuthor;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\OnlinePayments;
+use App\Domain\Shops\OrderMessages;
+use App\Domain\Shops\Policies\OrderMessagePolicy;
 use App\Domain\Shops\Policies\ReviewPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,18 +24,34 @@ use Illuminate\View\View;
 /** „Moje zamówienia”: lista i szczegóły własnych zamówień; klient może wycofać nowe lub korygowane zamówienie oraz zaakceptować korektę. */
 class CustomerOrderController
 {
-    public function index(Request $request): View
+    public function index(Request $request, OrderMessages $orderMessages): View
     {
+        $orders = Order::with('shop')->where('user_id', $request->user()->id)->latest('id')->get();
+        $orderIds = array_values(array_map('intval', $orders->pluck('id')->all()));
+        $unreadByOrder = $orderMessages->unreadCountsByOrderForCustomer($request->user()->id, $orderIds);
+
         return view('orders.index', [
-            'orders' => Order::with('shop')->where('user_id', $request->user()->id)->latest('id')->get(),
+            'orders' => $orders,
+            'unreadByOrder' => $unreadByOrder,
+            'totalUnreadMessages' => array_sum($unreadByOrder),
         ]);
     }
 
-    public function show(Request $request, ReviewPolicy $reviews, MerchantVerification $merchants, int $order): View
-    {
-        $order = Order::with(['shop', 'location', 'contact', 'items', 'events', 'invoice', 'refunds'])
+    public function show(
+        Request $request,
+        ReviewPolicy $reviews,
+        MerchantVerification $merchants,
+        OrderMessagePolicy $messagePolicy,
+        MarkOrderMessagesRead $markRead,
+        OrderMessages $orderMessages,
+        int $order,
+    ): View {
+        $order = Order::with(['shop', 'location', 'contact', 'items', 'events', 'invoice', 'refunds', 'messages'])
             ->where('user_id', $request->user()->id)
             ->findOrFail($order);
+
+        $markRead->handle($request->user(), $order, OrderMessageAuthor::Customer);
+        $order->load('messages');
 
         $canPayOnline = OnlinePayments::isAvailable()
             && $order->payment_mode === PaymentMode::Online
@@ -39,10 +59,15 @@ class CustomerOrderController
             && $order->paid_grosze === 0
             && ($merchants->verifiedByShopIds([$order->shop_id])[$order->shop_id] ?? false);
 
+        $sendMessageDecision = $messagePolicy->send($request->user(), $order, OrderMessageAuthor::Customer);
+
         return view('orders.show', [
             'order' => $order,
             'canReview' => $reviews->submit($request->user(), $order)->allowed(),
             'canPayOnline' => $canPayOnline,
+            'canSendMessage' => $sendMessageDecision->allowed(),
+            'sendMessageReason' => $sendMessageDecision->message(),
+            'messageMaxLength' => $orderMessages->maxLength(),
         ]);
     }
 

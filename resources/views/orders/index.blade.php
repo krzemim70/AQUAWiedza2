@@ -4,7 +4,12 @@
 
 @section('content')
     @php($tz = config('app.display_timezone'))
-    <h1>Moje zamówienia</h1>
+    <h1>
+        Moje zamówienia
+        @if (($totalUnreadMessages ?? 0) > 0)
+            <span class="order-unread-badge" aria-label="Nieprzeczytane wiadomości: {{ $totalUnreadMessages }}">Nieprzeczytane wiadomości: {{ $totalUnreadMessages }}</span>
+        @endif
+    </h1>
 
     @if (session('status'))
         <x-alert role="status" aria-live="polite">{{ session('status') }}</x-alert>
@@ -16,7 +21,7 @@
         <div class="table-scroll">
             <table>
                 <thead>
-                    <tr><th>Data</th><th>Sklep</th><th>Status</th><th>Płatność</th><th>Numer</th><th>Suma</th><th></th></tr>
+                    <tr><th>Data</th><th>Sklep</th><th>Status</th><th>Płatność</th><th>Numer</th><th>Wiadomości</th><th>Suma</th><th></th></tr>
                 </thead>
                 <tbody>
                     @foreach ($orders as $order)
@@ -38,6 +43,14 @@
                                 <br><small>{{ $order->fulfilment_method->label() }}</small>
                             </td>
                             <td>{{ $order->ean13 ?? '—' }}</td>
+                            <td>
+                                @php($unread = $unreadByOrder[$order->id] ?? 0)
+                                @if ($unread > 0)
+                                    <span class="order-unread-badge">{{ $unread }} nowe</span>
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</td>
                             <td><a href="{{ route('orders.show', $order->id) }}" class="inline-flex min-h-11 items-center">Szczegóły</a></td>
                         </tr>
