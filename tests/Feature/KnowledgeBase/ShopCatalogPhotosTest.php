@@ -104,7 +104,7 @@ it('requires declaration checkbox and saves shop, declaration timestamp, terms v
 
     expect($photo->shop_id)->toBe($shop->id)
         ->and($photo->shop_name)->toBe('Rybka Studio')
-        ->and($photo->shop_status)->toBe(ShopPhotoStatus::Approved)
+        ->and($photo->shop_status)->toBe(ShopPhotoStatus::Pending)
         ->and($photo->shop_description)->toBe('Zdjęcie z hodowli')
         ->and($photo->shop_declaration_text)->toBe(SubmitShopPhoto::DECLARATION_TEXT)
         ->and($photo->shop_declared_at)->not->toBeNull()
@@ -145,7 +145,9 @@ it('imports a shop photo from URL using the shared domain logic', function () {
         ->and($photo->is_test)->toBeFalse();
 });
 
-it('publishes shop photo immediately by default with shop caption and follows editorial > shop > test priority', function () {
+it('publishes shop photo immediately when approval is disabled with shop caption and follows editorial > shop > test priority', function () {
+    shopSetting(SettingKey::ShopPhotosRequireApproval, false);
+    shopSetting(SettingKey::ShowTestPhotos, true);
     [$shop, $owner] = activeShopWithTerms($this->admin, name: 'ZOO Wodne');
     $record = shopPhotoRecord();
 
@@ -317,13 +319,13 @@ it('allows eligible shop members to submit and list photos in shop panel and hid
         ->assertHasNoActionErrors();
 
     $photo = Photo::query()->fromShop($shop->id)->sole();
-    expect($photo->shop_status)->toBe(ShopPhotoStatus::Approved)
+    expect($photo->shop_status)->toBe(ShopPhotoStatus::Pending)
         ->and($photo->shop_description)->toBe('Samiec gupika');
 
     Livewire::test(CatalogPhotos::class)
         ->assertCanSeeTableRecords([$photo])
         ->assertSee('Gupik Pawie Oczko')
-        ->assertSee('Zatwierdzone');
+        ->assertSee('Oczekuje');
 
     // Brak zaznaczenia oświadczenia zatrzymuje wysłanie w formularzu panelu
     Livewire::test(CatalogPhotos::class)
@@ -397,6 +399,7 @@ it('removes shop photo with reason in admin, deletes file, notifies shop and sho
 });
 
 it('saves user photo report with throttle without hiding the photo and displays reports in admin', function () {
+    shopSetting(SettingKey::ShopPhotosRequireApproval, false);
     [$shop, $owner] = activeShopWithTerms($this->admin, name: 'Sklep Zgłoszenia');
     $record = shopPhotoRecord();
     $filePath = UploadedFile::fake()->image('zgloszone.jpg', 320, 240)->store('photos/species', 'public');

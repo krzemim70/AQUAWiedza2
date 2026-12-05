@@ -67,9 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
-    'dev_admin_email' => env('DEV_ADMIN_EMAIL'),
-    'dev_admin_password' => env('DEV_ADMIN_PASSWORD'),
-    'dev_test_password' => env('DEV_TEST_PASSWORD') ?: env('DEV_ADMIN_PASSWORD'),
+    'dev_admin_email' => in_array(env('APP_ENV', 'production'), ['local', 'testing'], true) ? env('DEV_ADMIN_EMAIL') : null,
+    'dev_admin_password' => in_array(env('APP_ENV', 'production'), ['local', 'testing'], true) ? env('DEV_ADMIN_PASSWORD') : null,
+    'dev_test_password' => in_array(env('APP_ENV', 'production'), ['local', 'testing'], true) ? (env('DEV_TEST_PASSWORD') ?: env('DEV_ADMIN_PASSWORD')) : null,
 
     'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'Europe/Warsaw'),
 

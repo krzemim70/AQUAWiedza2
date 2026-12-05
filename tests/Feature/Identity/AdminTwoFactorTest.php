@@ -24,12 +24,16 @@ it('allows optional two-factor setup and enforces the setting immediately after 
 
     $setupUrl = '/admin/multi-factor-authentication/set-up';
     $profileUrl = route('filament.admin.auth.profile');
+    $this->get('/admin')->assertRedirect($setupUrl);
+
+    shopSetting(SettingKey::AdminTwoFactorRequired, false);
+
     $this->get('/admin')->assertOk();
     $this->get($setupUrl)->assertOk()->assertSee('Skonfiguruj uwierzytelnianie dwuskładnikowe');
     $this->get($profileUrl)->assertOk()->assertSee('Aplikacja uwierzytelniająca');
 
     $key = SettingKey::AdminTwoFactorRequired;
-    $this->get('/admin/ustawienia')->assertOk()->assertSee($key->label())->assertSee('Włącz przed uruchomieniem produkcyjnym.');
+    $this->get('/admin/ustawienia')->assertOk()->assertSee($key->label())->assertSee('Domyślnie włączone na produkcji; wyłączaj wyłącznie lokalnie.');
     Livewire::test(SettingsPage::class)
         ->callTableAction('change', $key->value, [
             'value' => true,

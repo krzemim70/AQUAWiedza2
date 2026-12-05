@@ -88,6 +88,7 @@ enum SettingKey: string
     case PushNotifications = 'notifications.push';
     case MeasurementTrends = 'aquarium.measurements.trends';
     case TogetherSpeciesLimits = 'advisor.together.species_limits';
+    case CreatorEnabled = 'advisor.creator.enabled';
     case CreatorStage3d = 'advisor.creator.stage3d';
     case CreatorSimulation = 'advisor.creator.simulation';
     case CreatorShopping = 'advisor.creator.shopping';
@@ -133,7 +134,7 @@ enum SettingKey: string
     public function description(): ?string
     {
         return match ($this) {
-            self::AdminTwoFactorRequired => 'Włącz przed uruchomieniem produkcyjnym.',
+            self::AdminTwoFactorRequired => 'Domyślnie włączone na produkcji; wyłączaj wyłącznie lokalnie.',
             default => null,
         };
     }
@@ -179,7 +180,7 @@ enum SettingKey: string
                 'Limit zbiorników: Drop, Tank, Fishroom (null = bez limitu)', $aquarium,
             ],
             self::EmailVerificationRequired => [true, $bool, 'Wymagaj potwierdzenia adresu e-mail', $access],
-            self::AdminTwoFactorRequired => [false, $bool, 'Wymagaj uwierzytelniania dwuskładnikowego dla administratorów', $access],
+            self::AdminTwoFactorRequired => [true, $bool, 'Wymagaj uwierzytelniania dwuskładnikowego dla administratorów', $access],
             self::RegistrationTimer => [['min' => 3, 'max' => 3600], self::minMax(0, 86400), 'Rejestracja: dopuszczalny wiek formularza (s)', $access],
             self::RegistrationRate => [['max' => 5, 'window_seconds' => 900], $rate(), 'Rejestracja: limit prób na IP', $access],
             self::ActivationLifetime => [604800, ['value' => self::int()], 'Ważność tokenu aktywacji (s)', $access],
@@ -430,6 +431,7 @@ enum SettingKey: string
                 self::minMax(2, 50),
                 'Publiczne „Czy razem?”: minimalna i maksymalna liczba gatunków', $advisor,
             ],
+            self::CreatorEnabled => [true, $bool, 'Kreator akwarium włączony (globalny wyłącznik funkcji)', $advisor],
             self::CreatorStage3d => [false, $bool, 'Kreator: scena 3D (podgląd)', $advisor],
             self::CreatorSimulation => [false, $bool, 'Kreator: fakty symulacji', $advisor],
             self::CreatorShopping => [false, $bool, 'Kreator: realizacja akwarium i porównanie dostępności ofert', $advisor],
@@ -442,9 +444,9 @@ enum SettingKey: string
                 'Redakcja specyfikacji bazy: dozwolone rodzaje źródeł', $knowledgeBase,
             ],
             self::ShowTestPhotos => [
-                true,
+                false,
                 $bool,
-                'Pokazuj zdjęcia testowe na stronach publicznych (przed startem produkcyjnym wyłączyć)',
+                'Pokazuj zdjęcia testowe na stronach publicznych',
                 $knowledgeBase,
             ],
             self::SpeciesPhotoMaxMb => [
@@ -454,7 +456,7 @@ enum SettingKey: string
                 $knowledgeBase,
             ],
             self::ShopPhotosRequireApproval => [
-                false,
+                true,
                 $bool,
                 'Zdjęcia od sklepów wymagają zatwierdzenia',
                 $knowledgeBase,

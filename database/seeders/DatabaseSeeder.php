@@ -2,6 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
+use App\Domain\Settings\SettingVersion;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -19,5 +22,16 @@ class DatabaseSeeder extends Seeder
 
         $admin = User::updateOrCreate(['email' => $email], ['name' => 'Admin (lokalny)', 'password' => $password]);
         $admin->forceFill(['is_admin' => true, 'email_verified_at' => $admin->email_verified_at ?? now()])->save();
+
+        if (! SettingVersion::query()->where('key', SettingKey::AdminTwoFactorRequired->value)->exists()) {
+            SettingVersion::create([
+                'key' => SettingKey::AdminTwoFactorRequired->value,
+                'value' => false,
+                'effective_from' => now(),
+                'created_by' => $admin->id,
+                'reason' => 'Wyłączenie wymogu 2FA dla lokalnego środowiska deweloperskiego.',
+            ]);
+            app(Settings::class)->forget(SettingKey::AdminTwoFactorRequired);
+        }
     }
 }

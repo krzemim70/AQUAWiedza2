@@ -117,7 +117,10 @@ it('uploads a test photo via Filament action, preserves history and selects curr
         ->and(Storage::disk('public')->exists($firstTest->file_path))->toBeTrue()
         ->and(Storage::disk('public')->exists($testPhotos[1]->file_path))->toBeTrue();
 
-    // Bieżące zdjęcie to najnowsze testowe
+    // Zdjęcie testowe jest domyślnie ukryte; po włączeniu ustawienia bieżące zdjęcie to najnowsze testowe
+    expect(app(Catalog::class)->find(Area::Fauna, 'FN0001')?->photos)->toBe([]);
+
+    shopSetting(SettingKey::ShowTestPhotos, true);
     $card = app(Catalog::class)->find(Area::Fauna, 'FN0001');
     expect($card?->photos[0]['url'])->toBe($testPhotos[1]->publicUrl())
         ->and($card?->photos[0]['is_test'])->toBeTrue();
@@ -143,14 +146,37 @@ it('shows test photo with caption on public species card and creator bundle when
         isTest: true,
     ));
 
-    // Domyślnie ustawienie „Pokazuj zdjęcia testowe na stronach publicznych” jest włączone
+    // Domyślnie ustawienie „Pokazuj zdjęcia testowe na stronach publicznych” jest wyłączone
+    $this->get(route('catalog.show', ['flora', 'FL0001']))
+        ->assertOk()
+        ->assertDontSee($filePath)
+        ->assertSee('images/aikwarium-akwarium-800.jpg')
+        ->assertSee('Zdjęcie poglądowe akwarium z roślinami');
+
+    $bundle = app(CreatorBundle::class);
+    $versionDefaultDisabled = $bundle->currentVersion();
+    $payloadDefaultDisabled = $this->get(route('creator.bundle', ['version' => $versionDefaultDisabled]))->assertOk()->json();
+    $floraItemDefaultDisabled = collect($payloadDefaultDisabled['flora'])->firstWhere('id', 'FL0001');
+
+    expect($floraItemDefaultDisabled['thumb'])->toBeNull()
+        ->and($floraItemDefaultDisabled['thumbIsTest'])->toBeFalse();
+
+    // Włączenie ustawienia pokazuje zdjęcie testowe na karcie gatunku i w pakiecie kreatora
+    app(ChangeSetting::class)->handle(new ChangeSettingData(
+        actor: $this->admin,
+        key: SettingKey::ShowTestPhotos,
+        value: true,
+        reason: 'Podgląd roboczy zdjęć',
+        effectiveFrom: now()->subSeconds(5),
+    ));
+
     $this->get(route('catalog.show', ['flora', 'FL0001']))
         ->assertOk()
         ->assertSee($filePath)
         ->assertSee('Zdjęcie poglądowe');
 
-    $bundle = app(CreatorBundle::class);
     $versionEnabled = $bundle->currentVersion();
+    expect($versionEnabled)->not->toBe($versionDefaultDisabled);
     $payloadEnabled = $this->get(route('creator.bundle', ['version' => $versionEnabled]))->assertOk()->json();
     $floraItemEnabled = collect($payloadEnabled['flora'])->firstWhere('id', 'FL0001');
 
