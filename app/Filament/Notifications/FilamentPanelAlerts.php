@@ -3,6 +3,8 @@
 namespace App\Filament\Notifications;
 
 use App\Domain\Notifications\Contracts\PanelAlerts;
+use App\Domain\Shops\Models\Member;
+use App\Domain\Shops\Models\MemberRole;
 use App\Models\User;
 use Closure;
 use Filament\Actions\Action;
@@ -124,6 +126,25 @@ final class FilamentPanelAlerts implements PanelAlerts
         $this->sendAfterCommit(fn (): Collection => $this->shopMembers($shopId), $notification);
     }
 
+    public function shopArchiveReady(int $shopId, int $archiveId, string $downloadUrl): void
+    {
+        $notification = Notification::make()
+            ->title('Archiwum danych sklepu (ZIP) jest gotowe')
+            ->body("Paczka danych #{$archiveId} została wygenerowana i czeka na pobranie.")
+            ->icon(Heroicon::OutlinedArchiveBoxArrowDown)
+            ->iconColor('success')
+            ->actions([
+                Action::make('download')
+                    ->label('Pobierz archiwum ZIP')
+                    ->url($downloadUrl),
+                Action::make('open')
+                    ->label('Eksport danych')
+                    ->url(route('filament.shop.pages.eksport-danych', ['tenant' => $shopId])),
+            ]);
+
+        $this->sendAfterCommit(fn (): Collection => $this->shopOwners($shopId), $notification);
+    }
+
     /**
      * @param  Closure(): Collection<int, User>  $resolveRecipients
      */
@@ -161,6 +182,26 @@ final class FilamentPanelAlerts implements PanelAlerts
         return User::query()
             ->whereNull('suspended_at')
             ->whereHas('shops', static fn ($query) => $query->whereKey($shopId))
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    private function shopOwners(int $shopId): Collection
+    {
+        $ownerIds = Member::query()
+            ->where('shop_id', $shopId)
+            ->where('role', MemberRole::Owner->value)
+            ->pluck('user_id');
+
+        if ($ownerIds->isEmpty()) {
+            return new Collection;
+        }
+
+        return User::query()
+            ->whereNull('suspended_at')
+            ->whereIn('id', $ownerIds)
             ->get();
     }
 }

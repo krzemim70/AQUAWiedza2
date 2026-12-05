@@ -175,4 +175,10 @@ class Shop extends Model
     {
         return $this->hasMany(ShopWebhookDelivery::class)->latest('id');
     }
+
+    /** @return HasMany<ShopArchiveExport, $this> */
+    public function archiveExports(): HasMany
+    {
+        return $this->hasMany(ShopArchiveExport::class)->latest('id');
+    }
 }
