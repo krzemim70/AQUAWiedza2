@@ -298,3 +298,12 @@ flowchart LR
 - RODO (art. 28 — podmiot przetwarzający i umowa powierzenia): [eur-lex.europa.eu — CELEX:32016R0679](https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679), [uodo.gov.pl](https://uodo.gov.pl)
 - Nadzór weterynaryjny nad obrotem zwierzętami akwakultury i gatunki chronione/IGO: Główny Inspektorat Weterynarii [wetgiw.gov.pl](https://www.wetgiw.gov.pl), Rozporządzenie Rady (WE) nr 338/97 (CITES) i Rozporządzenie (UE) nr 1143/2014 (IGO)
 - Cenniki i zakresy systemów rynkowych w Polsce: [fakturownia.pl/cennik](https://fakturownia.pl/cennik), [subiekt123.pl](https://subiekt123.pl), [insert.com.pl](https://www.insert.com.pl), [wfirma.pl](https://wfirma.pl), [betterfly.pl](https://www.betterfly.pl), [dotykacka.pl](https://dotykacka.pl), [novicloud.pl](https://novicloud.pl)
+
+## 8. Kody kreskowe i aplikacja mobilna sklepu (ustalenie z 05.12.2026)
+
+Docelowa aplikacja mobilna dla sklepu ma zamienić telefon w skaner kodów produktów: przyjęcie dostawy, sprzedaż z lady, spis z natury, wyszukanie pozycji kartoteki i oferty. Przygotowanie już teraz, bez czekania na aplikację:
+
+- **Kod kreskowy przy ofercie.** Oferta ma pole kodu (EAN-13/EAN-8/UPC-A, walidacja cyfry kontrolnej), domyślnie przejmowane z powiązanej pozycji kartoteki (`shop_stock_items.ean`), z możliwością ręcznego wpisu w panelu sklepu, imporcie CSV i API.
+- **Wyszukiwanie po kodzie dla użytkowników.** Publiczna wyszukiwarka rozpoznaje wpisany lub zeskanowany kod i prowadzi do rekordu bazy wiedzy oraz ofert z tym kodem; brak dopasowania → „Nie znaleziono produktu o tym kodzie”, bez zgadywania.
+- **Skanowanie w przeglądarce.** W panelu sklepu (lada, dostawa, spis) przycisk „Skanuj aparatem” korzysta z wbudowanego w przeglądarkę wykrywania kodów; tam, gdzie przeglądarka go nie ma, zostaje pole tekstowe obsługiwane czytnikiem USB.
+- **API pod aplikację.** Endpoint wyszukania po kodzie w API sklepu (Sanctum, uprawnienie odczytu kartoteki) zwraca pozycję kartoteki, ofertę i stan — ten sam kontrakt wykorzysta aplikacja mobilna.
