@@ -69,6 +69,8 @@ Model monetyzacji musi realizować decyzje właściciela z `docs/02-projekt/16-z
 | **Plan 2: „Sklep i Magazyn”** *(po pilocie — rekomendowany)* | Roboczo **59 zł netto / mies.** (`5900` groszy — taniej niż wFirma czy Dotykačka, w cenie ma ekspozycję na klientów!), limit ofert np. `2000`, niższa prowizja online w Etapie II np. `250 bps` (2,5%). | Wszystko z Planu 1 **oraz**: pełny Magazyn zasilający wiążące oferty **„Na stanie”** (w tym towary spoza katalogu), partie FEFO i kwarantanna, dostawy PZ (CSV + XML z KSeF), sprzedaż z lady ze skanerem, protokoły strat RW, spis z natury, przychody/rozchody, druk etykiet. | Główny mechanizm retencji małych sklepów bez własnej strony i bez systemu ERP. Niższa stawka prowizji online dodatkowo nagradza sklepy z automatycznie aktualnymi stanami. |
 | **Wygasanie i ochrona danych sklepu**<br>(`grace_days = 14`, `export_only_days = 90`) | 14 dni karencji po terminie płatności, następnie przejście w stan *Tylko odczyt i eksport*. | Po upływie karencji zapisy nowych dostaw/sprzedaży z lady i status „Na stanie” są wstrzymane, ale **przeglądanie historii oraz pobranie paczki CSV/PDF/XML zostają otwarte**. | Pełna uczciwość wobec sklepu (brak „uwięzienia” dokumentów potrzebnych księgowej) oraz zgodność z rozporządzeniem P2B (zmiana cennika z wyprzedzeniem min. 15 dni). |
 
+Stan na start (decyzja właściciela z 05.12.2026): serwis rusza z **pilotem globalnym bez opłat**; pobieranie abonamentu nie jest warunkiem startu.
+
 Wszystkie parametry rozszerzają istniejący klucz `SettingKey::ShopBilling` w `app/Domain/Settings/SettingKey.php` o tablicę planów (`plans`), `trial_days`, `grace_days` oraz `export_only_days` — bez ani jednej stałej kwoty w kodzie PHP.
 
 ---
