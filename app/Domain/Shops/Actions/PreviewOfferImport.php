@@ -9,6 +9,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Data\OfferData;
+use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\Models\ImportBatch;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\OfferState;
@@ -123,13 +124,21 @@ class PreviewOfferImport
             if (! in_array($publication, ['', 'tak', 'nie'], true)) {
                 $errors[] = 'W kolumnie publikuj wpisz tak albo nie.';
             }
+
+            $ean = array_key_exists('ean', $fields) ? EanNumber::normalizeBarcode($fields['ean']) : null;
+            if ($ean !== null && ! EanNumber::isValidBarcode($ean)) {
+                $errors[] = EanNumber::barcodeValidationMessage();
+            }
+            $updateEan = $ean !== null;
+
             $data = $errors === [] && $location !== null && $record !== null && $price !== null && $qty !== null && $from !== null && $to !== null
-                ? new OfferData($location->id, $record->area, $record->id, $variant, $price, $from, $to, $qty) : null;
+                ? new OfferData($location->id, $record->area, $record->id, $variant, $price, $from, $to, $qty, ean: $ean, updateEan: $updateEan) : null;
 
             $rows[$line] = [[
                 'record' => $record === null ? Str::limit($fields['id_rekordu'], 160) : "{$record->name} ({$record->id})",
                 'location' => $location->name ?? Str::limit($place, 160),
                 'variant' => Str::limit($variant, 120),
+                'ean' => $ean,
                 'price' => $price,
                 'qty' => $qty,
                 'from' => $from === null ? null : $this->displayDate($from, $timezone),
@@ -161,6 +170,7 @@ class PreviewOfferImport
                         'variant' => $data->variant, 'price' => $data->priceGrosze, 'qty' => $data->freeQty,
                         'from' => $data->validFrom->format('Y-m-d H:i:s'), 'to' => $data->validTo->format('Y-m-d H:i:s'),
                         'publish' => $publish, 'offer_id' => $offer?->id, 'version' => $offer?->version,
+                        'ean' => $data->ean, 'update_ean' => $data->updateEan,
                     ];
                 }
             }

@@ -33,7 +33,7 @@
             <input type="hidden" name="s" value="{{ $params['s'] }}">
             <fieldset>
                 <legend><{{ $heading }} class="advisor-question-heading" id="advisor-step" tabindex="-1">{{ $step->text }}</{{ $heading }}></legend>
-                <label for="advisor-search">Nazwa lub pełny identyfikator produktu</label>
+                <label for="advisor-search">Nazwa, kod kreskowy (EAN/UPC) lub pełny identyfikator produktu</label>
                 <div class="flex flex-col items-start gap-3 sm:flex-row sm:items-end">
                     <input id="advisor-search" type="search" name="q" value="{{ $phrase }}" minlength="{{ $searchMin }}" required aria-describedby="advisor-search-hint">
                     <x-button type="submit">Szukaj</x-button>
@@ -47,7 +47,11 @@
                 @if ($phraseTooShort)
                     Wpisz dłuższą nazwę lub pełny identyfikator.
                 @elseif ($hits === [])
-                    Brak wyników. Spróbuj innej nazwy lub pełnego identyfikatora.
+                    @if (\App\Domain\Shops\EanNumber::isValidBarcode($phrase))
+                        Nie znaleziono produktu o tym kodzie.
+                    @else
+                        Brak wyników. Spróbuj innej nazwy lub pełnego identyfikatora.
+                    @endif
                 @else
                     Liczba znalezionych produktów: {{ count($hits) }}
                 @endif

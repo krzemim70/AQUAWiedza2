@@ -7,6 +7,7 @@ use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\StockItem;
@@ -108,13 +109,20 @@ class LinkOfferToStockItem
         $now = now();
         $deltaFree = $item->sellable_qty - $offer->free_qty;
 
-        $offer->forceFill([
+        $updates = [
             'stock_item_id' => $item->id,
             'stock_source' => StockSource::Backoffice,
             'stock_synced_at' => $now,
             'free_qty' => $item->sellable_qty,
             'version' => $offer->version + 1,
-        ])->save();
+        ];
+
+        $inheritedEan = EanNumber::normalizeBarcode($item->ean);
+        if ($offer->ean === null && $inheritedEan !== null && EanNumber::isValidBarcode($inheritedEan)) {
+            $updates['ean'] = $inheritedEan;
+        }
+
+        $offer->forceFill($updates)->save();
 
         StockMovement::create([
             'shop_id' => $shop->id,

@@ -76,6 +76,59 @@ class PublicOffers
     }
 
     /**
+     * Publicznie widoczne oferty o dokładnym kodzie EAN (aktywny sklep, czynna placówka, opublikowana w oknie ważności,
+     * aktywny rekord katalogu). Nie odczytuje prywatnych pozycji kartoteki `shop_stock_items`.
+     *
+     * @return list<PublicOffer>
+     */
+    public function forEan(string $ean, ?string $city = null): array
+    {
+        $code = trim($ean);
+        if ($code === '') {
+            return [];
+        }
+
+        $offers = $this->visible()->where('ean', $code)->get();
+
+        $cityKey = OfferAvailability::cityKey($city);
+        if ($cityKey !== null) {
+            $localities = OfferAvailability::localitiesForCityKey($cityKey);
+            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities))->values();
+        }
+
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $present = [];
+        foreach ($offers->groupBy(fn (Offer $o): string => $o->area->value) as $areaValue => $group) {
+            $present[$areaValue] = $this->catalog->labels(Area::from($areaValue), $group->pluck('legacy_id')->unique()->values()->all());
+        }
+
+        $offers = $offers->filter(fn (Offer $o): bool => isset($present[$o->area->value][$o->legacy_id]))->values();
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
+        $refs = $this->history->references($offers->filter(fn (Offer $o) => EffectivePrice::promoActive($o)));
+        $activeCampaigns = $this->activeCampaignsFor($offers);
+        $inStock = $this->inStockEligibility()->forOffers($offers, assumeCatalogActive: true);
+
+        $list = $offers->map(fn (Offer $o): PublicOffer => $this->dto(
+            $o,
+            $ratings[$o->shop_id],
+            $refs[$o->id] ?? null,
+            $activeCampaigns,
+            $inStock[$o->id] ?? false,
+        ))->values()->all();
+
+        usort($list, fn (PublicOffer $a, PublicOffer $b): int => [! $a->inStock, $a->priceGrosze, $a->id] <=> [! $b->inStock, $b->priceGrosze, $b->id]);
+
+        return $list;
+    }
+
+    /**
      * Widoczne oferty po identyfikatorach (koszyk): ta sama polityka kwalifikacji co w `forRecords`.
      *
      * @param  list<int>  $ids
@@ -403,6 +456,7 @@ class PublicOffers
             deliveryFreeFromGrosze: $o->location->offersDelivery() ? $o->location->delivery_free_from_grosze : null,
             locationLatitude: $o->location->latitude,
             locationLongitude: $o->location->longitude,
+            ean: $o->ean,
         );
     }
 }

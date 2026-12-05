@@ -12,6 +12,7 @@ use App\Domain\Shops\Models\DeliverySource;
 use App\Domain\Shops\Models\StockItem;
 use App\Domain\Shops\Models\VatRate;
 use App\Filament\Shop\Pages\ImportKsefDeliveryPage;
+use App\Filament\Shop\Pages\ReceiveDeliveryPage;
 use App\Filament\Shop\Resources\Deliveries\DeliveryResource;
 use App\Filament\Shop\Support;
 use Filament\Actions\Action;
@@ -76,6 +77,12 @@ class ListDeliveries extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('receiveWithScanner')
+                ->label('Przyjmij ze skanerem')
+                ->icon(Heroicon::OutlinedQrCode)
+                ->visible(fn (): bool => Support::canWriteBackoffice())
+                ->url(fn (): string => ReceiveDeliveryPage::getUrl(tenant: Support::shop())),
+
             Action::make('receive')
                 ->label('Przyjmij dostawę (PZ)')
                 ->icon(Heroicon::OutlinedPlusCircle)

@@ -13,5 +13,7 @@ final readonly class SyncShopStockItemData
         public ?int $physicalQty = null,
         public ?int $freeQty = null,
         public ?int $priceGrosze = null,
+        public ?string $ean = null,
+        public bool $hasEan = false,
     ) {}
 }

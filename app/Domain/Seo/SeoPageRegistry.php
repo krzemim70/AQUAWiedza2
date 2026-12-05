@@ -79,6 +79,11 @@ final class SeoPageRegistry
                 'title' => 'Promocje — Aikwarium',
                 'description' => 'Aktualne promocje i obniżki cen na ryby, rośliny, sprzęt oraz preparaty akwarystyczne w lokalnych sklepach.',
             ],
+            '/szukaj' => [
+                'label' => 'Wyszukiwarka katalogu i kodów kreskowych',
+                'title' => 'Szukaj produktu lub kodu kreskowego — Aikwarium',
+                'description' => 'Wyszukaj ryby, rośliny, sprzęt lub preparaty po nazwie, ID rekordu albo kodzie kreskowym EAN-13, EAN-8 i UPC-A.',
+            ],
         ];
     }
 

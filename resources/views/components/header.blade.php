@@ -10,6 +10,7 @@
         @php($creatorEnabled = (bool) app(\App\Domain\Settings\Settings::class)->get(\App\Domain\Settings\SettingKey::CreatorEnabled))
         <nav class="site-nav" id="site-nav" aria-label="Nawigacja główna">
             @auth
+                <a href="{{ route('catalog.search') }}" @if(request()->routeIs('catalog.search')) aria-current="page" @endif>Szukaj</a>
                 <a class="advisor-nav-link" href="{{ route('advisor') }}" @if(request()->routeIs('advisor', 'advisor.*')) aria-current="page" @endif>Doradca</a>
                 @if ($creatorEnabled)
                     <a href="{{ route('creator.show') }}" @if(request()->routeIs('creator.*')) aria-current="page" @endif>Kreator</a>
@@ -28,6 +29,7 @@
                 <a href="{{ route('account') }}" @if(request()->routeIs('account*')) aria-current="page" @endif>Moje konto</a>
                 <form method="POST" action="{{ route('logout') }}">@csrf<button class="nav-logout" type="submit">Wyloguj</button></form>
             @else
+                <a href="{{ route('catalog.search') }}" @if(request()->routeIs('catalog.search')) aria-current="page" @endif>Szukaj</a>
                 <a class="advisor-nav-link" href="{{ route('drop.show') }}" @if(request()->routeIs('drop.*')) aria-current="page" @endif>Doradca</a>
                 @if ($creatorEnabled)
                     <a href="{{ route('creator.show') }}" @if(request()->routeIs('creator.*')) aria-current="page" @endif>Kreator</a>

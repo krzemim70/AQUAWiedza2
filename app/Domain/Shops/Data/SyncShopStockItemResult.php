@@ -16,6 +16,7 @@ final readonly class SyncShopStockItemResult
         public ?bool $inStock = null,
         public ?string $errorCode = null,
         public ?string $message = null,
+        public ?string $ean = null,
     ) {}
 
     /** @return array<string, mixed> */
@@ -36,6 +37,7 @@ final readonly class SyncShopStockItemResult
             'index' => $this->index,
             'offer_id' => $this->offerId,
             'external_sku' => $this->externalSku,
+            'ean' => $this->ean,
             'status' => $this->status,
             'free_qty' => $this->freeQty,
             'reserved_qty' => $this->reservedQty,

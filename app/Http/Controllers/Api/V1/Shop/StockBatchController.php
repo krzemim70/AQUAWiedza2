@@ -47,6 +47,7 @@ class StockBatchController
             'items.*.physical_qty' => ['nullable', 'integer', 'min:0'],
             'items.*.free_qty' => ['nullable', 'integer', 'min:0'],
             'items.*.price_grosze' => ['nullable', 'integer', 'min:0'],
+            'items.*.ean' => ['nullable', 'string', 'max:32'],
         ]);
 
         /** @var array<int, array<string, mixed>> $validatedItems */
@@ -63,6 +64,8 @@ class StockBatchController
                 physicalQty: array_key_exists('physical_qty', $row) && $row['physical_qty'] !== null ? (int) $row['physical_qty'] : null,
                 freeQty: array_key_exists('free_qty', $row) && $row['free_qty'] !== null ? (int) $row['free_qty'] : null,
                 priceGrosze: array_key_exists('price_grosze', $row) && $row['price_grosze'] !== null ? (int) $row['price_grosze'] : null,
+                ean: array_key_exists('ean', $row) && $row['ean'] !== null ? (string) $row['ean'] : null,
+                hasEan: array_key_exists('ean', $row),
             );
         }
 

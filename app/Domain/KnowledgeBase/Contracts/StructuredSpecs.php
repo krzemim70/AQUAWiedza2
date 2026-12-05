@@ -57,6 +57,29 @@ class StructuredSpecs
             ->all();
     }
 
+    /**
+     * Zweryfikowane specyfikacje o dokładnym kodzie EAN.
+     *
+     * @return list<StructuredSpec>
+     */
+    public function findByEan(string $ean): array
+    {
+        $code = trim($ean);
+        if ($code === '') {
+            return [];
+        }
+
+        return RecordSpec::query()
+            ->verified()
+            ->where('ean', $code)
+            ->with('record')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (RecordSpec $spec): StructuredSpec => $this->dto($spec))
+            ->values()
+            ->all();
+    }
+
     private function dto(RecordSpec $spec): StructuredSpec
     {
         return new StructuredSpec(

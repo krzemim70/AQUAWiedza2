@@ -4,7 +4,7 @@ use App\Domain\Shops\OfferImport\Csv;
 use App\Domain\Shops\OfferImport\ImportRow;
 
 it('reads both separators, quoted values and UTF-8 with or without a byte order mark', function (string $separator, string $header) {
-    $file = $header.implode($separator, Csv::HEADERS)."\r\nFN0001{$separator}\"Mały{$separator} niebieski\"{$separator}\"12,30\"{$separator}2".str_repeat($separator, 4)."\r\n";
+    $file = $header.implode($separator, Csv::HEADERS)."\r\nFN0001{$separator}\"Mały{$separator} niebieski\"{$separator}\"12,30\"{$separator}2".str_repeat($separator, count(Csv::HEADERS) - 4)."\r\n";
     $csv = (new Csv)->read($file, 1000, 1);
 
     expect($csv['separator'])->toBe($separator)

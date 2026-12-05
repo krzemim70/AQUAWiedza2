@@ -21,7 +21,8 @@ final class ImportRow
     public static function changesTerms(Offer $offer, OfferData $data): bool
     {
         return $offer->variant !== $data->variant || $offer->price_grosze !== $data->priceGrosze
-            || ! $offer->valid_from->equalTo($data->validFrom) || ! $offer->valid_to->equalTo($data->validTo);
+            || ! $offer->valid_from->equalTo($data->validFrom) || ! $offer->valid_to->equalTo($data->validTo)
+            || ($data->updateEan && $offer->ean !== $data->ean);
     }
 
     public static function status(?Offer $offer, OfferData $data, bool $publish): string
