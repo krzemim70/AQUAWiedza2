@@ -1,6 +1,7 @@
 import { cardPosition, CYLINDER_FRONT_ARC, dimensions, swimmingZone } from './creator/stage3d/layout.js';
 import { backdropLabels, groundLabels, insideFloor, reconcileScene, SCENE_VERSION, sceneGeometry, sceneTank, unsupportedScene } from './creator/scene-layout.js';
 import { ambiguousSimulationConditions, periodLabels, simulationConstraints, simulationFields, simulationReason, simulationValue } from './creator/simulation.js';
+import { decodeSharedSet, encodeSharedSet } from './creator/shared-set.js';
 import {
     calculateVolume,
     checkCompatibility,
@@ -220,6 +221,9 @@ export function aquariumCreator(config = {}) {
         unsupportedStoredLayout: false,
         loadedDraftBatchId: null,
         draftStatusNote: null,
+        incomingSet: null,
+        sharedUrl: '',
+        shareStatus: '',
         clearConfirmOpen: false,
         saveTimer: null,
 
@@ -293,6 +297,10 @@ export function aquariumCreator(config = {}) {
         floraDifficulties: [],
 
         async init() {
+            if (typeof TextDecoder !== 'function' || typeof Object.hasOwn !== 'function') {
+                document.getElementById('creator-browser-support').hidden = false;
+                return;
+            }
             const plan = this.config.initialPlan;
             this.storedDraftSnapshot = readStoredDraft(this.openedPlanId);
             let stored = null;
@@ -329,7 +337,7 @@ export function aquariumCreator(config = {}) {
             }
 
             const urlParams = new URLSearchParams(window.location.search);
-            const returnAction = plan ? null : (this.config.initialAction || urlParams.get('akcja'));
+            const returnAction = plan || urlParams.has('zestaw') ? null : (this.config.initialAction || urlParams.get('akcja'));
             const returningToShopping = this.config.shopping && returnAction === 'zakupy';
             if (returnAction === 'zapisz' || returningToShopping) {
                 this.step = 6;
@@ -432,14 +440,96 @@ export function aquariumCreator(config = {}) {
                     if (unknownCount > 0) {
                         this.draftStatusNote = `Katalog został zaktualizowany. Liczba pozycji ze szkicu spoza aktualnego katalogu: ${unknownCount}. Zestaw został przeliczony na nowym pakiecie.`;
                     }
-                    this.scheduleSave();
+                    if (!new URLSearchParams(location.search).has('zestaw')) this.scheduleSave();
                 } else if (unknownCount > 0) {
                     this.draftStatusNote = `W szkicu znajduje się ${unknownCount} poz. spoza aktualnego katalogu.`;
                 }
+                this.readSharedSet();
             } catch {
                 this.loadError = true;
             } finally {
                 this.loading = false;
+            }
+        },
+
+        readSharedSet() {
+            const tokens = new URLSearchParams(location.search).getAll('zestaw');
+            if (!tokens.length) return;
+            const incoming = tokens.length === 1 && !this.config.initialPlan
+                ? decodeSharedSet(tokens[0], this.bundle, this.recordsByKey, this.config.shareLimits)
+                : null;
+            if (!incoming || (incoming.layout && !this.extendedStage)) {
+                this.shareStatus = 'Nie można otworzyć zestawu. Link jest uszkodzony, za długi albo pochodzi z nieobsługiwanej wersji kreatora lub partii katalogu.';
+                return;
+            }
+            this.incomingSet = incoming;
+            if (this.storedDraftSnapshot === null) this.acceptSharedSet(false);
+        },
+
+        dismissSharedSet(focus = true) {
+            const url = new URL(location.href);
+            url.searchParams.delete('zestaw');
+            history.replaceState(history.state, '', url);
+            this.incomingSet = null;
+            if (focus) this.$nextTick(() => this.$refs.shareButton?.focus());
+        },
+
+        acceptSharedSet(focus = true) {
+            if (!this.incomingSet || this.draftChangedInStorage()) return;
+            const { tank, items, layout } = this.incomingSet;
+            const snapshot = JSON.stringify({
+                ...JSON.parse(this.draftSnapshot()), step: 1, planName: '', offersCity: null, tank, items, scene_layout: layout,
+            });
+            if (!writeStoredDraft(null, snapshot)) {
+                this.shareStatus = 'Nie udało się zapisać zestawu w tej przeglądarce. Spróbuj ponownie.';
+                return;
+            }
+            this.storedDraftSnapshot = snapshot;
+            this.unsupportedStoredLayout = false;
+            this.dismissSharedSet(focus);
+            this.step = 1;
+            this.planName = '';
+            this.offersCity = this.config.userCity ?? '';
+            this.tank = tank;
+            this.items = items;
+            this.sceneLayout = layout;
+            this.loadedDraftBatchId = this.bundle.batchId;
+            this.draftStatusNote = null;
+            this.sharedUrl = '';
+            this.historyPast = [];
+            this.historyFuture = [];
+            this.simulationInitial = { tank: {} };
+            this.simulationConditions = {};
+            this.simulationObservations = {};
+            this.simulationEnds = {};
+            this.invalidateOffers();
+            this.recompute();
+            this.shareStatus = 'Wczytano udostępniony zestaw.';
+        },
+
+        async shareSet() {
+            const url = new URL(location.pathname, location.origin);
+            const draft = JSON.parse(this.draftSnapshot());
+            const geometry = sceneGeometry(draft.tank);
+            for (const field of ['liters', 'length', 'width', 'height', 'diameter', 'deduct']) {
+                draft.tank[field] = geometry[field] ?? null;
+            }
+            draft.tank.shape = geometry.shape;
+            const token = encodeSharedSet({ ...draft, scene_layout: this.scene });
+            this.sharedUrl = '';
+            if (!decodeSharedSet(token, this.bundle, this.recordsByKey, this.config.shareLimits)) {
+                this.shareStatus = token.length > this.config.shareLimits.length
+                    ? 'Zestaw jest za duży, aby udostępnić go jednym linkiem.'
+                    : 'Nie można utworzyć linku. Sprawdź wymiary, litraż i pozycje spoza aktualnego katalogu.';
+                return;
+            }
+            url.searchParams.set('zestaw', token);
+            this.sharedUrl = url.href;
+            try {
+                await navigator.clipboard.writeText(this.sharedUrl);
+                this.shareStatus = 'Link skopiowany.';
+            } catch {
+                this.shareStatus = 'Skopiuj link z pola poniżej.';
             }
         },
 
@@ -1665,6 +1755,10 @@ export function registerCreatorComponent() {
         return {
             ready: false,
             failed: false,
+            failureReason: '',
+            startingStage: false,
+            exportingPng: false,
+            pngStatus: '',
             view: 'front',
             paused: false,
             selectedId: '',
@@ -1816,12 +1910,18 @@ export function registerCreatorComponent() {
                 return this.recordsByKey[object.area + ':' + object.catalogId];
             },
             async init() {
+                await this.startStage();
+            },
+            async startStage() {
+                if (this.startingStage || this.ready) return;
+                this.startingStage = true;
                 try {
                     const { mount } = await loadStage();
                     if (removed) return;
-                    stage = mount(this.$refs.viewport, this.$refs.sceneList, () => {
+                    stage = mount(this.$refs.viewport, this.$refs.sceneList, reason => {
                         this.ready = false;
                         this.failed = true;
+                        this.failureReason = reason;
                         if (this.admire) {
                             this.admire = false;
                             this.sceneTab = 'scene';
@@ -1838,9 +1938,42 @@ export function registerCreatorComponent() {
                         stage?.settle(id, anchor);
                         this.persistNow();
                     }, undefined, (area, id, x, z) => this.placeFromLibrary(area, id, x, z));
+                    this.assetStates = {};
+                    this.failed = false;
                     this.ready = true;
                 } catch {
                     this.failed = true;
+                    this.failureReason = 'Przeglądarka lub urządzenie nie obsługuje podglądu WebGL 2.';
+                } finally {
+                    this.startingStage = false;
+                }
+            },
+            async downloadPng() {
+                if (this.exportingPng) return;
+                this.exportingPng = true;
+                this.pngStatus = 'Przygotowywanie kadru…';
+                try {
+                    if (!this.ready) {
+                        await this.startStage();
+                        await this.$nextTick();
+                    }
+                    if (!this.ready) throw new Error('Scena 3D jest niedostępna.');
+                    const period = this.futurePreview ? periodLabels[this.scene.period] : periodLabels.today;
+                    const missing = this.futurePreview ? this.simulationStatus : '';
+                    const withoutAnchors = this.scene && this.cards.length ? 'Część składu znajduje się na liście, poza kadrem.' : '';
+                    const caption = [`Okres · ${period}`, `Skala · ${this.dimensionLabel}`, missing, withoutAnchors].filter(Boolean);
+                    const blob = await stage.png(caption, this.sand);
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = 'akwarium.png';
+                    link.click();
+                    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    this.pngStatus = 'Kadr PNG jest gotowy.';
+                } catch {
+                    this.pngStatus = 'Nie udało się pobrać kadru PNG. Sprawdź dostępność zasobów i podglądu 3D, a potem ponów próbę.';
+                } finally {
+                    this.exportingPng = false;
                 }
             },
             refresh() {

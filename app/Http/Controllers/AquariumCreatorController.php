@@ -128,6 +128,11 @@ class AquariumCreatorController
                 'simulation' => $simulation,
                 'shopping' => $shopping,
                 'sceneAutoAnchors' => $extended && $stage3d ? $settings->get(SettingKey::CreatorSceneAutoAnchors) : null,
+                'shareLimits' => [
+                    'length' => $settings->get(SettingKey::CreatorShareLength),
+                    'items' => 500,
+                    'quantity' => LivestockData::MAX_QUANTITY,
+                ],
                 'initialPlan' => $initialPlan,
                 'csrfToken' => csrf_token(),
                 'isAuthenticated' => $user !== null,

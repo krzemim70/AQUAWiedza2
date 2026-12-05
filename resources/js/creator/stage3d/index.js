@@ -7,6 +7,7 @@ import { insideFloor } from '../scene-layout.js';
 import { CYLINDER_FRONT_ARC, dimensions } from './layout.js';
 import { composeDecoration, decorationExample } from './decor.js';
 import { backdropSpecs, floorHeight, footprint, lightLevels, makeRoom, materialsUrl, tank, waterClock } from './room.js';
+import { exportPng } from './png.js';
 
 
 const poses = { front: [0, 0.07], perspective: [0.32, 0.22], top: [0, 1.53] };
@@ -82,7 +83,16 @@ function roundTank(room) {
 }
 
 export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove = () => {},
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' }), onPlace = () => {}) {
+    renderer, onPlace = () => {}) {
+    if (typeof IntersectionObserver !== 'function' || typeof ResizeObserver !== 'function') {
+        throw new Error('Brak obsługi obserwatorów.');
+    }
+    if (!renderer) {
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('webgl2', { antialias: true, powerPreference: 'low-power' });
+        if (!context) throw new Error('WebGL 2 jest niedostępny.');
+        renderer = new THREE.WebGLRenderer({ canvas, context });
+    }
     const canvas = renderer.domElement;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -93,6 +103,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
 
     const scene = new THREE.Scene();
     const room = makeRoom(scene);
+    if (matchMedia('(max-width: 640px)').matches) room.sun.shadow.mapSize.set(1024, 1024);
     const round = roundTank(room);
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.2, 130);
     const objects3d = new THREE.Group();
@@ -125,39 +136,38 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
     let light = 0, targetLight = 0, fromLight = 0, lightStart = -Infinity;
     let previous = 0, seconds = 0, fly = 0, frame = 0;
     let visible = false, disposed = false, paused = false, admire = false, opening = true, future = false;
-    let groundRequest;
-    let loadedEnvironment = false, drag = null, settle = null, pendingPlacement = null;
+    let groundRequest, environment, latestAssets, nextAssets;
+    let drag = null, settle = null, pendingPlacement = null;
     let backdropKey;
     let shadowsDirty = true;
+    let renderedAt, probePrevious;
+    const samples = [];
 
     function ground(kind, url) {
-        const request = JSON.stringify([kind, url]);
-        if (groundRequest === request) return;
-        groundRequest = request;
-        room.setGround(kind).then(apply => {
+        if (groundRequest?.kind === kind && groundRequest.url === url && !groundRequest.failed) return;
+        const request = groundRequest = { kind, url };
+        request.pending = room.setGround(kind).then(apply => {
             if (disposed || groundRequest !== request) return;
             apply();
-            if (url) shared(url, false).then(map => {
+            if (url) return shared(url, false).then(map => {
                 if (disposed || groundRequest !== request) return;
                 map.wrapS = map.wrapT = THREE.RepeatWrapping;
                 room.bed.material.map = map;
                 room.bed.material.needsUpdate = true;
-                schedule();
-            }).catch(() => {});
-            schedule();
-        }).catch(() => {});
+            });
+        }).catch(() => { request.failed = true; }).finally(schedule);
     }
 
     function ensureEnvironment() {
-        if (loadedEnvironment) return;
-        loadedEnvironment = true;
-        new HDRLoader().loadAsync(materialsUrl + 'studio_small_09/studio_small_09_1k.hdr').then(hdr => {
+        if (environment && !environment.failed) return;
+        const request = environment = {};
+        request.pending = new HDRLoader().loadAsync(materialsUrl + 'studio_small_09/studio_small_09_512.hdr').then(hdr => {
             if (!disposed) {
                 scene.environment = hdr;
                 hdr.mapping = THREE.EquirectangularReflectionMapping;
                 schedule();
             } else hdr.dispose();
-        }).catch(() => {});
+        }).catch(() => { request.failed = true; });
     }
 
     function shared(url, gltf) {
@@ -219,7 +229,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             const key = JSON.stringify([area, url, example?.id, registered?.scaleCm, object.heightCm, object.lengthCm, size]);
             ids.add(instanceId);
             let entry = entries.get(instanceId);
-            if (entry?.key === key) {
+            if (entry?.key === key && !entry.failed) {
                 entry.object = object;
                 continue;
             }
@@ -230,6 +240,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             entries.set(instanceId, entry);
             objects3d.add(group);
             if (area === 'flora') {
+                entry.missing = 'oznaczenie miejsca sadzenia bez zdjęcia sceny';
                 const cm = object.heightCm;
                 group.add(plantingMarker(size.measured && cm > 0 ? cm * height / size.height : 0));
                 label(entry, 'Model w przygotowaniu');
@@ -239,11 +250,12 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             }
             const fish = area === 'fauna';
             if (!url || (fish && (!size.measured || !(object.lengthCm > 0)))) {
+                entry.missing = url ? 'skala' : 'zasób sceny';
                 if (fish) label(entry, url ? 'Skala — brak danych' : 'Zdjęcie sceny — brak danych');
                 onAsset(instanceId, 'missing');
                 continue;
             }
-            shared(url, !fish).then(resource => {
+            entry.pending = shared(url, !fish).then(resource => {
                 if (disposed || entries.get(instanceId) !== entry) return;
                 if (fish) {
                     const image = resource.image;
@@ -270,10 +282,15 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                     holder.traverse(node => { if (node.isMesh) node.castShadow = node.receiveShadow = true; });
                     group.add(holder);
                 }
+                entry.credit = registered;
+                entry.materialId = example?.url.split('/')[2];
+                if (example) entry.missing = 'dekoracja przykładowa';
+                else if (!fish && (!size.measured || !registered?.scaleCm)) entry.missing = 'skala';
                 shadowsDirty = true;
                 onAsset(instanceId, example ? 'example' : 'ready');
                 schedule();
             }).catch(() => {
+                entry.failed = true;
                 if (!disposed && entries.get(instanceId) === entry) onAsset(instanceId, 'failed');
             });
         }
@@ -416,6 +433,14 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         if (!frame && visible && !document.hidden && !disposed) frame = requestAnimationFrame(draw);
     }
 
+    function loadVisibleAssets() {
+        if (!visible || document.hidden || !nextAssets) return;
+        const { kind, sandUrl, objects, assets } = nextAssets;
+        nextAssets = null;
+        ground(kind, sandUrl);
+        updateObjects(objects, assets);
+    }
+
     function fit(w, h) {
         const [yaw, pitch] = pose;
         const yawFly = yaw + fly * 0.24, pitchFly = clamp(pitch + fly * 0.07, 0, 1.56);
@@ -441,10 +466,44 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         if (!visible || document.hidden || disposed || !size) return;
         const { clientWidth: w, clientHeight: h } = viewport;
         if (!w || !h) return;
-        ensureEnvironment();
+        try {
+            renderScene(now, w, h);
+        } catch {
+            fail('Nie udało się narysować sceny 3D.');
+            return;
+        }
+        if (renderedAt === undefined) {
+            performance.mark('creator-first-frame');
+            ensureEnvironment();
+        }
+        renderedAt = now;
+        if (samples.length < 24 && probePrevious) {
+            samples.push(now - probePrevious);
+            if (samples.length === 24 && samples.filter(interval => interval > 85).length > 12) {
+                const shadow = room.sun.shadow;
+                if (shadow.mapSize.x <= 512) {
+                    fail('Urządzenie renderuje scenę zbyt wolno.');
+                    return;
+                }
+                shadow.map?.dispose();
+                shadow.map = null;
+                shadow.mapSize.set(512, 512);
+                shadowsDirty = true;
+                samples.length = 0;
+            }
+        }
+        probePrevious = now;
+        if (viewport.dataset) {
+            const triangles = String(renderer.info.render.triangles);
+            if (viewport.dataset.triangles !== triangles) viewport.dataset.triangles = triangles;
+        }
+        if ((!paused && !reduced.matches) || samples.length < 24) schedule();
+    }
+
+    function renderScene(now, w, h, freeze = false) {
         const moving = !paused && !reduced.matches;
-        const dt = moving && previous ? clamp((now - previous) / 1000, 0, 0.05) : 0;
-        previous = moving ? now : 0;
+        const dt = !freeze && moving && previous ? clamp((now - previous) / 1000, 0, 0.05) : 0;
+        if (!freeze) previous = moving ? now : 0;
         seconds += dt;
         waterClock.value = seconds;
         if (admire && moving) fly = Math.min(1, fly + dt / 11);
@@ -525,13 +584,14 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         renderer.shadowMap.needsUpdate = shadowsDirty || Boolean(drag?.entry) || settleT < 1;
         shadowsDirty = false;
         renderer.render(scene, camera);
-        if (moving) schedule();
     }
 
     function visibilityChanged() {
         previous = 0;
+        probePrevious = 0;
         cancelAnimationFrame(frame);
         frame = 0;
+        loadVisibleAssets();
         schedule();
     }
 
@@ -552,8 +612,11 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
     canvas.addEventListener('webglcontextlost', lost);
     function lost(event) {
         event.preventDefault();
+        fail('Utracono połączenie z WebGL.');
+    }
+    function fail(message) {
         dispose();
-        onFailure();
+        onFailure(message);
     }
     function dispose() {
         if (disposed) return;
@@ -616,14 +679,64 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             opening = options.opening ?? true;
             future = (options.period ?? 'today') !== 'today';
             setBackdrop(options.backdrop);
-            ground(options.ground ?? 'sand', sandUrl);
-            updateObjects(objects, assets);
+            nextAssets = { kind: options.ground ?? 'sand', sandUrl, objects, assets };
+            latestAssets = nextAssets;
+            loadVisibleAssets();
             shadowsDirty = true;
             schedule();
         },
         settle(id, position = pendingPlacement) {
             if (position) settle = { id, position: { x: position.x, z: position.z }, started: performance.now() };
             schedule();
+        },
+        async png(caption, sandCredit) {
+            if (disposed || !latestAssets) throw new Error('Scena 3D jest niedostępna.');
+            const current = latestAssets;
+            ground(current.kind, current.sandUrl);
+            ensureEnvironment();
+            updateObjects(current.objects, current.assets);
+            const selected = [...entries.values()];
+            const manifestRequest = fetch(materialsUrl + 'manifest.json').then(response => {
+                if (!response.ok) throw new Error('Nie udało się pobrać informacji o licencjach.');
+                return response.json();
+            });
+            const [manifest] = await Promise.all([
+                manifestRequest, groundRequest.pending, environment.pending, ...selected.map(entry => entry.pending),
+            ]);
+            if (disposed || current !== latestAssets || renderer.getContext().isContextLost()) {
+                throw new Error('Scena zmieniła się podczas przygotowania kadru.');
+            }
+            if (groundRequest.failed || environment.failed || selected.some(entry => entry.failed)) {
+                throw new Error('Nie udało się pobrać zasobu sceny.');
+            }
+            const ids = new Set(['studio_small_09', current.kind === 'gravel' ? 'river_small_rocks' : 'Ground092A',
+                ...selected.map(entry => entry.materialId).filter(Boolean)]);
+            const credits = [...ids].map(id => {
+                const asset = manifest.find(entry => entry.id === id);
+                return { author: asset.authors.join(', '), source: asset.source, licence: asset.licence };
+            });
+            if (current.sandUrl) credits.push(sandCredit);
+            for (const entry of selected) if (entry.credit) credits.push(entry.credit);
+            const missing = new Set(selected.map(entry => entry.missing).filter(Boolean));
+            if (selected.some(entry => entry.card && entry.object.zone == null)) missing.add('zachowanie ryb');
+            if (current.objects.some(object => !entries.has(object.instanceId))) missing.add('zasób sceny');
+            if (missing.size) caption.push('Braki w kadrze · ' + [...missing].join(', '));
+
+            return exportPng((w, h, copy) => {
+                const ratio = renderer.getPixelRatio();
+                const oldSize = renderer.getSize(new THREE.Vector2());
+                renderer.setPixelRatio(1);
+                renderer.setSize(w, h, false);
+                try {
+                    renderScene(performance.now(), w, h, true);
+                    if (renderer.getContext().isContextLost()) throw new Error('Utracono połączenie z WebGL.');
+                    copy(canvas);
+                } finally {
+                    renderer.setPixelRatio(ratio);
+                    renderer.setSize(oldSize.x, oldSize.y, false);
+                    schedule();
+                }
+            }, caption, [...new Map(credits.map(credit => [JSON.stringify([credit.author, credit.source, credit.licence]), credit])).values()]);
         },
         dispose,
     };

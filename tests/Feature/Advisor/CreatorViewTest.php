@@ -27,6 +27,7 @@ it('serves /kreator-akwarium publicly for guests and logged-in users with SEO me
 
     $guest->assertOk()
         ->assertSee('<meta name="description"', false)
+        ->assertSee('<meta property="og:image" content="'.url('/creator-materials/kadr-startowy.jpg').'">', false)
         ->assertSee('<link rel="preload" href="'.e($bundleUrl).'" as="fetch" crossorigin>', false);
 
     foreach ($queries as $sql) {

@@ -2,13 +2,24 @@
 
 @section('title', 'Kreator akwarium — Aikwarium')
 @section('description', 'Kreator akwarium: dobierz litraż, ryby i bezkręgowce, rośliny, sprzęt oraz pielęgnację z porównaniem zgodności na podstawie bazy wiedzy Aikwarium.')
+@section('image', '/creator-materials/kadr-startowy.jpg')
 @section('main', 'creator-page')
+@if (request()->query->has('plan') || request()->query->has('zestaw'))
+    @section('noindex', 'true')
+@endif
 
 @push('head')
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta property="og:image:alt" content="Pusty szklany zbiornik z jasnym piaskiem">
     <link rel="preload" href="{{ $bundleUrl }}" as="fetch" crossorigin>
     @livewireStyles
     @vite(['resources/js/creator.js'])
+    <script nomodule>
+        document.addEventListener('DOMContentLoaded', function () {
+            var message = document.getElementById('creator-browser-support');
+            if (message) message.hidden = false;
+        });
+    </script>
 @endpush
 
 @section('content')
@@ -37,6 +48,19 @@
             <p class="creator-notice mb-4" x-show="layoutUnsupported" x-cloak role="status">Układ sceny ma nieobsługiwaną wersję. Zapis planu jest zablokowany.</p>
             <p class="creator-notice mb-4" x-show="draftConflict" x-cloak role="status">Szkic z tej przeglądarki pochodzi z innej wersji planu. Wczytano wersję zapisaną na koncie.</p>
             <p class="creator-notice mb-4" x-show="draftStorageConflict" x-cloak role="status">Szkic zmienił się w innej karcie. Odśwież tę stronę, aby wczytać aktualną wersję.</p>
+            <div class="creator-notice mb-4" x-show="incomingSet" x-cloak role="region" aria-label="Udostępniony zestaw">
+                <p role="status">Zastąpić swój szkic udostępnionym zestawem?</p>
+                <button type="button" class="creator-pill min-h-11" @click="acceptSharedSet()">Zastąp szkic</button>
+                <button type="button" class="creator-pill min-h-11" @click="dismissSharedSet()">Zachowaj swój szkic</button>
+            </div>
+            <div class="mb-4 flex flex-wrap items-center gap-2" x-show="!loading && !loadError" x-cloak>
+                <button type="button" class="creator-pill min-h-11" x-ref="shareButton" @click="shareSet()" :disabled="layoutUnsupported">Udostępnij zestaw</button>
+                <label x-show="sharedUrl" class="min-w-0 max-w-full">
+                    <span class="sr-only">Link do zestawu</span>
+                    <input class="creator-pill min-h-11 max-w-full" type="url" readonly :value="sharedUrl" @focus="$el.select()">
+                </label>
+                <p role="status" x-text="shareStatus"></p>
+            </div>
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3" x-show="draftStatusNote" x-cloak>
                 <div role="status" aria-live="polite" class="min-w-0 flex-1">
                     <template x-if="draftStatusNote">
@@ -62,6 +86,7 @@
 
             <div x-show="loading" class="creator-notice" role="status" aria-live="polite">
                 <p>Ładowanie katalogu gatunków, roślin, sprzętu, dekoracji i pielęgnacji…</p>
+                <p id="creator-browser-support" hidden>Ta przeglądarka nie obsługuje kreatora. Otwórz go w aktualnej przeglądarce.</p>
             </div>
 
             <div x-show="loadError" x-cloak class="creator-notice creator-notice-warn" role="alert">
