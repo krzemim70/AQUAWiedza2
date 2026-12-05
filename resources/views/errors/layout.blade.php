@@ -1,3 +1,9 @@
+@php
+    $statusCode = isset($exception) && $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
+        ? $exception->getStatusCode()
+        : null;
+    $shouldHideLinks = (bool) ($hideLinks ?? false) || in_array($statusCode, [500, 503], true);
+@endphp
 <!DOCTYPE html>
 <html lang="pl">
 <head>
@@ -14,11 +20,13 @@
         <x-card>
             <h1 class="text-balance">{{ $heading }}</h1>
             <p class="lead">{{ $description }}</p>
-            <div class="mt-6 flex flex-wrap gap-3">
-                @yield('action')
-                <x-button :href="route('home')">Strona główna</x-button>
-                <x-button variant="secondary" :href="route('page', 'kontakt')">Kontakt</x-button>
-            </div>
+            @unless ($shouldHideLinks)
+                <div class="mt-6 flex flex-wrap gap-3">
+                    @yield('action')
+                    <x-button :href="route('home')">Strona główna</x-button>
+                    <x-button variant="secondary" :href="route('page', 'kontakt')">Kontakt</x-button>
+                </div>
+            @endunless
         </x-card>
     </main>
 </body>

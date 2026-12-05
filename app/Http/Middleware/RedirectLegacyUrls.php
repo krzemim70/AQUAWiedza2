@@ -24,6 +24,10 @@ class RedirectLegacyUrls
         }
 
         $path = rtrim($request->getPathInfo(), '/');
+        if ($path === '/up' || str_starts_with($path, '/up/')) {
+            return $next($request);
+        }
+
         if ($path === '/oferty-w-twojej-okolicy') {
             $target = $this->offer($request);
         } else {

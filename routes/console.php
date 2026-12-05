@@ -10,6 +10,7 @@ use App\Domain\Shops\Actions\NotifyRecordWatchers;
 use App\Domain\Shops\Actions\PseudonymizeOrders;
 use App\Domain\Shops\Actions\PurgeOfferImports;
 use App\Domain\Shops\Actions\PurgeShopApiLogs;
+use App\Support\Operations\SchedulerHeartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -45,3 +46,6 @@ Schedule::command('shops:daily-reports')->hourly()->name('shop-daily-reports')->
 Schedule::call(fn () => app(PseudonymizeOrders::class)->handle())->daily()->name('pseudonymize-orders')->onOneServer()->withoutOverlapping();
 Schedule::call(fn () => app(NotifyRecordWatchers::class)->handle())->everyFifteenMinutes()->name('notify-record-watchers')->onOneServer()->withoutOverlapping();
 Schedule::call(fn () => app(SendDueReminders::class)->handle())->hourly()->name('send-due-reminders')->onOneServer()->withoutOverlapping();
+Schedule::call(fn () => app(SchedulerHeartbeat::class)->beat())->everyMinute()->name('scheduler-heartbeat')->onOneServer()->withoutOverlapping();
+Schedule::command('backup:run')->dailyAt((string) config('operations.backup.schedule.run_at', '02:30'))->name('backup-run')->onOneServer()->withoutOverlapping();
+Schedule::command('backup:verify')->dailyAt((string) config('operations.backup.schedule.verify_at', '03:30'))->name('backup-verify')->onOneServer()->withoutOverlapping();

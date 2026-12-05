@@ -48,6 +48,6 @@ it('renders a Polish 500 page when the session database is unavailable', functio
 
     $this->get('/logowanie')->assertInternalServerError()
         ->assertSee('Wystąpił błąd')
-        ->assertSee('Strona główna')
-        ->assertSee('Kontakt');
+        ->assertDontSee('Strona główna')
+        ->assertDontSee('Kontakt');
 });
