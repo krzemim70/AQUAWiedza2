@@ -8,9 +8,9 @@
         "source":  "https://polyhaven.com/a/studio_small_09",
         "licence":  "CC0",
         "files":  [
-                      "studio_small_09_1k.hdr"
+                      "studio_small_09_512.hdr"
                   ],
-        "bytes":  1615248
+        "bytes":  529457
     },
     {
         "id":  "Ground092A",
@@ -21,12 +21,11 @@
         "source":  "https://ambientcg.com/view?id=Ground092A",
         "licence":  "CC0",
         "files":  [
-                      "Ground092A_2K-JPG_Color.jpg",
-                      "Ground092A_2K-JPG_NormalGL.jpg",
-                      "Ground092A_2K-JPG_Roughness.jpg",
-                      "Ground092A_2K-JPG_AmbientOcclusion.jpg"
+                      "Ground092A_768-Color.webp",
+                      "Ground092A_768-NormalGL.webp",
+                      "Ground092A_768-AO-Roughness.webp"
                   ],
-        "bytes":  12592271
+        "bytes":  87054
     },
     {
         "id":  "river_small_rocks",

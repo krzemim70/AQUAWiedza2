@@ -92,6 +92,23 @@ Przez 60 s obserwować ruch ryb między kępami, przesuwać obiekt i zmieniać k
 
 **Próba z osobami planującymi pierwsze akwarium.** Na pilotaż proponujemy pięć osób. Bez instruktażu każda ma przerobić aranżację, odczytać co zmieniło się po roku, przesłać kadr i sprawdzić koszt dostępnej części w swoim mieście. Zapisujemy czas do pierwszej własnej zmiany i miejsce porzucenia. Błędne uznanie braku danych za potwierdzenie zgodności lub kwoty częściowej za cenę całego projektu wymaga poprawy treści przed publikacją.
 
+### Pomiary Chromium z 05.12.2026
+
+Chrome 158.0.8127.108, Windows, renderowanie programowe SwiftShader. Lokalny serwer PHP bez kompresji HTTP i symulacji łącza, katalog testowy, wyczyszczona pamięć podręczna i pominięty service worker. Czasy od rozpoczęcia nawigacji. Pierwszy kadr mierzony przy zakończeniu pierwszego wywołania renderera, transfer według `transferSize` (dokument, zasoby i nagłówki). Liczba trójkątów pochodzi z ostatniego przebiegu renderera.
+
+| Profil pustego zbiornika | Pierwszy bajt | Gotowość DOM | Pierwszy kadr | Transfer do kadru | Po wczytaniu materiałów | Trójkąty | DPR sceny |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Desktop 1200 × 680 | 306 ms | 789 ms | 2101 ms | 2 323 119 B | 2 852 876 B | 23 000 | 1 |
+| Telefon 390 × 844, DPR urządzenia 3 | 299 ms | 845 ms | 2253 ms | 2 323 119 B | 2 852 876 B | 23 000 | 1,5 |
+
+W obu profilach czas do pierwszego kadru i transfer do kadru przekroczyły proponowane cele. Zimne wczytanie szkicu z 12 znacznikami sadzenia przy 390 px zajęło 3002 ms do pierwszego kadru, 23 960 trójkątów i 2 852 876 B łącznie. Ten pomiar nie obejmował fotokart ani siatek dekoracji.
+
+Licznik wywołań WebGL potwierdził zatrzymanie rysowania po przewinięciu sceny poza ekran i po zgłoszeniu ukrycia dokumentu. Wymuszenie odstępów co najmniej 105 ms dało widok statyczny i zachowało szkic. W Chrome sprawdzono ponowienie eksportu po błędzie kodowania i braku informacji o licencjach. W Edge sprawdzono otwarcie linku bez stanu, ochronę istniejącego szkicu, błędny oraz zbyt długi link i zachowanie szkicu bez WebGL. Przebiegi pomiarowe nie zgłosiły błędów konsoli.
+
+### Odbiór na telefonach właściciela
+
+Do wykonania po stronie właściciela na fizycznym budżetowym Androidzie i iPhonie z Safari, po trzy zimne przebiegi na urządzenie przy 4 Mb/s i 100 ms. Zapisać wersje przeglądarek, czas do pierwszego kadru i pierwszej edycji, transfer do kadru i całej sesji z 10–15 widocznymi obiektami, liczbę trójkątów oraz rozkład odstępów między klatkami z 60 s edycji. Odczyt VoiceOver albo TalkBack wymaga próby na urządzeniu. Pomiary z emulacji zapisano powyżej.
+
 ## 7. Pytania do właściciela
 
 1. Który układ ma otwierać pilotaż po uwzględnieniu dostępnych zdjęć i praw do ich wycięcia oraz udostępnienia — „Korzeń na piasku” czy „Kamienna wyspa”?
@@ -171,3 +188,11 @@ W sekcji zapisu planu przejście do logowania, rejestracji lub zgód wymaga zapi
 Domyślnie wyłączone ustawienie `advisor.creator.shopping` udostępnia w scenie przycisk „Zrealizuj to akwarium” i rozszerza oferty w kroku 6. Lista odczytuje bazowe `items` z każdego obszaru, w tym dekoracje DK. Piasek początkowy i wynik symulacji są elementami podglądu. Folia dodana do sceny pojawia się na liście zakupów w osobnym wierszu z wymiarami wynikającymi z geometrii zbiornika. Bez oferty wiersz nie ma ceny. Szkic zapamiętuje miasto. Przejście do logowania, rejestracji lub zgód z kroku ofert wymaga zapisu bieżącego szkicu w przeglądarce. Przy konflikcie kart kreator zachowuje nowszy zapis i podaje przyczynę zatrzymania. Po powrocie pobiera oferty zgodnie z uprawnieniami konta.
 
 Porównanie dla produktu pokazuje najpierw oferty ze statusem `PublicOffer.inStock`, następnie według ceny. Placówka wybiera według tej samej kolejności jeden wariant dla pozycji. Jego ilość, brak i cena wyznaczają sumę za dostępne sztuki. Zasięg dowozu wynika z kontraktu Shops. Koszt dowozu jest pokazany osobno. Po świadomym dodaniu Shops ponownie weryfikuje ofertę i może dodać do koszyka najwyżej liczbę sztuk widoczną przy przycisku. Płatność, rezerwacja i wybór metody realizacji następują w koszyku Shops. Przy wyłączonym rozszerzeniu do pełnego pokrycia wystarcza dowolny wariant z wymaganą ilością, suma placówki nadal korzysta z cen najtańszych wariantów, a tabela pokazuje podstawowe kolumny ofert.
+
+### Publikacja kreatora
+
+Na środowisku docelowym włączyć `advisor.creator.stage3d` i `advisor.creator.extended`, aby uruchomić pełną aranżację. Publiczna trasa `/kreator-akwarium` jest w sekcji statycznej mapy serwisu. Pusty zbiornik w obrazie Open Graph to ujęcie perspektywiczne tej sceny z przezroczystą folią i piaskiem.
+
+Link `/kreator-akwarium?zestaw=…` zawiera wersję formatu, identyfikator partii, publiczne pola zbiornika, skład, kotwice i ustawienia prezentacji. Limit długości parametru kontroluje `advisor.creator.share_length`. Kreator sprawdza link według aktywnej partii i aktualnych zakresów. Zestaw z innej partii wymaga nowego linku. Zastąpienie istniejącego szkicu wymaga potwierdzenia. Wysyłka linku obejmuje układ z tłem, a dane wejściowe prognozy wpisane w bieżącym podglądzie obowiązują lokalnie.
+
+Eksport kadru 1920 × 1080 pobiera informacje o licencjach i czeka na zasoby bieżącego ujęcia. Podpis podaje okres, skalę, dostępność danych oraz autora, źródło i licencję materiałów w kadrze. Po nieudanej próbie użytkownik może ponowić pobranie. Widok statyczny zachowuje szkic przy utracie WebGL i przy zbyt wolnym starcie. Próba wydajności obejmuje 24 odstępy po pierwszej klatce. Jeżeli ponad połowa trwa dłużej niż 85 ms, scena zmniejsza mapę cienia do 512 px i powtarza próbę przed przejściem na listę.

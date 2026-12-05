@@ -105,6 +105,7 @@ it('keeps the previous coverage and columns when shopping is off with the stage 
     $payload = ['city' => $location->city, 'items' => [['area' => 'fauna', 'id' => 'FN0001', 'qty' => 6]]];
     shopSetting(SettingKey::CreatorStage3d, true);
     shopSetting(SettingKey::CreatorExtended, true);
+    shopSetting(SettingKey::CreatorShopping, false);
 
     $this->get(route('creator.show'))->assertOk()
         ->assertSee('x-data="creatorStage"', false)
@@ -118,6 +119,7 @@ it('keeps the previous coverage and columns when shopping is off with the stage 
         ->assertJsonPath('groups.0.totalGrosze', 2400)
         ->assertJsonPath('groups.1.locationId', $otherLocation->id);
 
+    $this->travel(2)->seconds();
     shopSetting(SettingKey::CreatorShopping, true);
     $this->get(route('creator.show'))->assertOk()
         ->assertSee('Zrealizuj to akwarium')

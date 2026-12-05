@@ -5,9 +5,12 @@
             @include('creator._scene-library')
         @endif
         <div class="creator-stage" :class="{ 'creator-stage-ready': ready }">
-            <div class="creator-scene-frame">
+            <div class="creator-scene-frame" x-show="!(failed && (scene?.objects.length || cards.length))">
+                @if ($openingImage !== null)
+                    <img id="creator-opening" class="creator-stage-opening" src="{{ asset(ltrim($openingImage, '/')) }}"
+                        width="960" height="600" alt="Pusty szklany zbiornik z jasnym piaskiem" fetchpriority="high" elementtiming="creator-opening">
+                @endif
                 <div x-ref="viewport" class="creator-stage-viewport" aria-hidden="true" x-show="ready"></div>
-                <p x-show="failed" x-cloak role="status" class="creator-notice">Widok statyczny · podgląd 3D jest niedostępny.</p>
                 @if ($extendedStage)
                     <div class="creator-scene-inspector" x-show="selectedAnchor && ready && !admire" x-cloak>
                         <strong x-text="sceneRecord(selectedAnchor ?? {})?.name ?? selectedAnchor?.catalogId"></strong>
@@ -17,6 +20,9 @@
                     </div>
                 @endif
             </div>
+            <p x-show="failed" x-cloak role="status" class="creator-notice">
+                Widok statyczny. <span x-text="failureReason"></span>
+            </p>
             <div x-show="ready" x-cloak class="creator-scene-toolbar" role="group" aria-label="Sterowanie sceną">
                 <label x-show="!admire">
                     <span class="sr-only">Widok</span>
@@ -40,6 +46,10 @@
                 <button type="button" class="creator-pill" :aria-pressed="paused" @click="paused = !paused"><span x-text="paused ? 'Wznów' : 'Pauza'"></span><span class="sr-only" x-show="!paused"> · Wstrzymaj ruch</span></button>
                 <button type="button" class="creator-add-btn" x-show="!admire" @click="startAdmire($el)">Podziwiaj</button>
                 <button type="button" class="creator-pill" x-show="admire" x-ref="admireReturn" @click="stopAdmire()">Wróć do edycji</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2" x-show="!loading && !loadError" x-cloak>
+                <button type="button" class="creator-pill min-h-11" @click="downloadPng()" :disabled="exportingPng || startingStage">Pobierz kadr PNG</button>
+                <p role="status" x-text="pngStatus"></p>
             </div>
             @if ($extendedStage)
                 <nav class="creator-scene-tabs" x-show="!admire" aria-label="Narzędzia kreatora">

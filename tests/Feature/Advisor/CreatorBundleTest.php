@@ -22,6 +22,7 @@ beforeEach(function () {
 });
 
 it('serves an immutable JSON bundle without long article descriptions and under 250 KB', function () {
+    shopSetting(SettingKey::CreatorSimulation, false);
     app(ImportPackage::class)->handle(kbPackage());
 
     $bundle = app(CreatorBundle::class);
@@ -86,16 +87,26 @@ it('changes version on CompatSeverity update, removes old bundle file and redire
 it('serves an empty bundle when no active catalog batch exists', function () {
     $bundle = app(CreatorBundle::class);
 
+    expect($bundle->currentVersion())->toBe('empty-simulation');
+
+    $this->get(route('creator.bundle', ['version' => 'empty-simulation']))
+        ->assertOk()
+        ->assertJsonPath('version', 'empty-simulation')
+        ->assertJsonPath('batchId', null)
+        ->assertJsonPath('simulationFacts', [])
+        ->assertJsonPath('fauna', [])
+        ->assertJsonPath('flora', [])
+        ->assertJsonPath('equipment', [])
+        ->assertJsonPath('care', []);
+
+    shopSetting(SettingKey::CreatorSimulation, false);
+
     expect($bundle->currentVersion())->toBe('empty');
 
     $this->get(route('creator.bundle', ['version' => 'empty']))
         ->assertOk()
         ->assertJsonPath('version', 'empty')
-        ->assertJsonPath('batchId', null)
-        ->assertJsonPath('fauna', [])
-        ->assertJsonPath('flora', [])
-        ->assertJsonPath('equipment', [])
-        ->assertJsonPath('care', []);
+        ->assertJsonMissingPath('simulationFacts');
 });
 
 it('redirects even when the old contents were read before another request disabled simulation', function () {

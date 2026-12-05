@@ -95,6 +95,7 @@ enum SettingKey: string
     case CreatorExtended = 'advisor.creator.extended';
     case CreatorSceneAutoAnchors = 'advisor.creator.scene_auto_anchors';
     case CreatorGuestOffers = 'advisor.creator.guest_offers';
+    case CreatorShareLength = 'advisor.creator.share_length';
     case CatalogSpecSources = 'knowledge_base.spec.source_kinds';
     case ShowTestPhotos = 'knowledge_base.photos.show_test';
     case SpeciesPhotoMaxMb = 'knowledge_base.photos.max_mb';
@@ -433,11 +434,12 @@ enum SettingKey: string
                 'Publiczne „Czy razem?”: minimalna i maksymalna liczba gatunków', $advisor,
             ],
             self::CreatorEnabled => [true, $bool, 'Kreator akwarium włączony (globalny wyłącznik funkcji)', $advisor],
-            self::CreatorStage3d => [false, $bool, 'Kreator: scena 3D (podgląd)', $advisor],
-            self::CreatorSimulation => [false, $bool, 'Kreator: fakty symulacji', $advisor],
-            self::CreatorShopping => [false, $bool, 'Kreator: realizacja akwarium i porównanie dostępności ofert', $advisor],
-            self::CreatorExtended => [false, $bool, 'Kreator: rozszerzona aranżacja', $advisor],
+            self::CreatorStage3d => [true, $bool, 'Kreator: scena 3D (podgląd)', $advisor],
+            self::CreatorSimulation => [true, $bool, 'Kreator: fakty symulacji', $advisor],
+            self::CreatorShopping => [true, $bool, 'Kreator: realizacja akwarium i porównanie dostępności ofert', $advisor],
+            self::CreatorExtended => [true, $bool, 'Kreator: rozszerzona aranżacja', $advisor],
             self::CreatorSceneAutoAnchors => [100, ['value' => self::int(1, 500)], 'Kreator: limit automatycznie rozmieszczanych sztuk', $advisor],
+            self::CreatorShareLength => [7000, ['value' => self::int(1024, 7500)], 'Kreator: maksymalna długość zestawu w linku', $advisor],
             self::CreatorGuestOffers => [true, $bool, 'Kreator nowego akwarium: oferty sklepów widoczne dla gościa po wyborze miasta', $advisor],
             self::CatalogSpecSources => [
                 ['catalog_quote', 'manufacturer_label', 'literature'],

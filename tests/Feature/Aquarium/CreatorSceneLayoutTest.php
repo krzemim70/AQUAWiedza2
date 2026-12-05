@@ -71,6 +71,7 @@ it('requires both switches and preserves stored layouts while the extension is o
     $payload = creatorScenePayload();
     $this->actingAs(aquarist());
     shopSetting(SettingKey::CreatorExtended, true);
+    shopSetting(SettingKey::CreatorStage3d, false);
     $id = $this->postJson(route('creator.save-plan'), $payload)->assertOk()
         ->assertJsonPath('sceneLayoutSaved', false)->json('planId');
     $plan = TankPlan::findOrFail($id);
@@ -78,6 +79,7 @@ it('requires both switches and preserves stored layouts while the extension is o
     $config = $this->get($open)->assertOk()->assertDontSee('Historia edycji')->viewData('config');
     expect($plan->scene_layout)->toBeNull()->and($config['stage3d'])->toBeFalse()->and($config['extended'])->toBeTrue();
 
+    $this->travel(2)->seconds();
     shopSetting(SettingKey::CreatorStage3d, true);
     $this->postJson(route('creator.save-plan'), [
         'replace_plan_id' => $id, 'replace_plan_revision' => $config['initialPlan']['revision'],
@@ -96,7 +98,8 @@ it('requires both switches and preserves stored layouts while the extension is o
     shopSetting(SettingKey::CreatorExtended, false);
 
     $config = $this->get($open)->assertOk()->assertDontSee('Historia edycji')->viewData('config');
-    expect($config['initialPlan']['scene_layout'])->toBeNull()
+    expect($config['initialPlan']['scene_layout'])->toEqual($stored)
+        ->and($config['extended'])->toBeFalse()
         ->and($config['initialPlan']['items'])->toBe($payload['items']);
     $payload['scene_layout']['objects'][0]['x'] = 0.3;
     $renamed = $this->postJson(route('creator.save-plan'), [
