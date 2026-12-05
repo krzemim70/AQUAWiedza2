@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+    <Naglowek>
+        <KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza>
+        <WariantFormularza>3</WariantFormularza>
+        <DataWytworzeniaFa>2026-12-03T08:15:00Z</DataWytworzeniaFa>
+    </Naglowek>
+    <Podmiot1>
+        <DaneIdentyfikacyjne>
+            <NIP>5250001090</NIP>
+            <Nazwa>ReefImport S.A.</Nazwa>
+        </DaneIdentyfikacyjne>
+    </Podmiot1>
+    <Fa>
+        <KodWaluty>PLN</KodWaluty>
+        <P_1>2026-12-03</P_1>
+        <P_2>FV/RI/2026/099</P_2>
+        <P_15>1215.00</P_15>
+        <RodzajFaktury>VAT</RodzajFaktury>
+        <FaWiersz>
+            <NrWierszaFa>1</NrWierszaFa>
+            <P_7>Lampa LED 60 cm</P_7>
+            <P_8A>szt.</P_8A>
+            <P_8B>4</P_8B>
+            <P_9A>250.00</P_9A>
+            <P_10>100.00</P_10>
+            <P_11>900.00</P_11>
+            <P_12>23</P_12>
+        </FaWiersz>
+        <FaWiersz>
+            <NrWierszaFa>2</NrWierszaFa>
+            <P_7>Roślina in-vitro koszyk</P_7>
+            <P_8A>szt.</P_8A>
+            <P_8B>5</P_8B>
+            <P_9B>21.60</P_9B>
+            <P_11A>108.00</P_11A>
+            <P_12>8</P_12>
+        </FaWiersz>
+        <Platnosc>
+            <TerminPlatnosci>
+                <Termin>2026-12-17</Termin>
+            </TerminPlatnosci>
+        </Platnosc>
+    </Fa>
+</Faktura>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+    <Naglowek>
+        <KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza>
+        <WariantFormularza>3</WariantFormularza>
+    </Naglowek>
+    <Podmiot1>
+        <DaneIdentyfikacyjne>
+            <NIP>7740001454</NIP>
+            <Nazwa>AquaHurt Sp. z o.o.</Nazwa>
+        </DaneIdentyfikacyjne>
+    </Podmiot1>
+    <Fa>
+        <KodWaluty>PLN</KodWaluty>
+        <P_1>2026-12-04</P_1>
+        <P_2>FK/2026/12/001</P_2>
+        <RodzajFaktury>KOR</RodzajFaktury>
+        <PrzyczynaKorekty>Rabat potransakcyjny</PrzyczynaKorekty>
+        <FaWiersz>
+            <NrWierszaFa>1</NrWierszaFa>
+            <P_7>Pokarm płatkowy 250 ml</P_7>
+            <P_8A>op.</P_8A>
+            <P_8B>10</P_8B>
+            <P_9A>14.00</P_9A>
+            <P_11>140.00</P_11>
+            <P_12>5</P_12>
+        </FaWiersz>
+    </Fa>
+</Faktura>
