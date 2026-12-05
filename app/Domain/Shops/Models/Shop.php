@@ -158,6 +158,12 @@ class Shop extends Model
         return $this->hasMany(CashflowEntry::class)->latest('occurred_on')->latest('id');
     }
 
+    /** @return HasMany<Stocktake, $this> */
+    public function stocktakes(): HasMany
+    {
+        return $this->hasMany(Stocktake::class)->latest('stocktake_date')->latest('id');
+    }
+
     /** @return HasOne<ShopWebhookEndpoint, $this> */
     public function webhookEndpoint(): HasOne
     {

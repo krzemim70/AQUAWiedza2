@@ -19,4 +19,10 @@ Route::prefix('/panel-sklepu/{shop}/wydruki-magazynu')
             ->name('shop.backoffice.cashflow-csv');
         Route::get('/przeplywy-raport', [ShopBackofficePrintController::class, 'cashflowPrint'])
             ->name('shop.backoffice.cashflow-print');
+        Route::get('/spis/{stocktake}', [ShopBackofficePrintController::class, 'stocktakePrint'])
+            ->whereNumber('stocktake')
+            ->name('shop.backoffice.stocktake-print');
+        Route::get('/spis/{stocktake}/csv', [ShopBackofficePrintController::class, 'stocktakeCsv'])
+            ->whereNumber('stocktake')
+            ->name('shop.backoffice.stocktake-csv');
     });

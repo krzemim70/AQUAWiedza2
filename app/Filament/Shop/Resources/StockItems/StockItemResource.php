@@ -772,6 +772,7 @@ class StockItemResource extends Resource
             'release' => 'Zwolnienie rezerwacji',
             'issue' => 'Wydanie zamówienia',
             'adjust' => 'Korekta stanu',
+            'INW', 'inw' => 'Inwentaryzacja (INW)',
             'link' => 'Powiązanie z ofertą',
             default => $kind,
         };
