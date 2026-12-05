@@ -44,7 +44,7 @@ final class VatCalculator
      * Wylicza dokładne sumy brutto, netto i podatku VAT w groszach w podziale na stawki PTU (`23%`, `8%`, `5%`, `zw`).
      *
      * @param  iterable<array{vat_rate: VatRate, gross_grosze: int}>  $lines
-     * @return array<string, array{rate: string, label: string, gross_grosze: int, net_grosze: int, vat_grosze: int}>
+     * @return array<int|string, array{rate: string, label: string, gross_grosze: int, net_grosze: int, vat_grosze: int}>
      */
     public static function summarizePtu(iterable $lines): array
     {

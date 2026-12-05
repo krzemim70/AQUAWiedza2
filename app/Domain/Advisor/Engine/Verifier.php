@@ -150,7 +150,7 @@ final class Verifier
             }
         }
 
-        return $best === null || $bestEval === null ? null : new Card(
+        return $best === null ? null : new Card(
             CardRole::Better, $best->area, $best->id, $best->name, $bestEval['percent'], $bestEval['points'], $bestEval['max'], [],
             ['Ten rekord lepiej wpisuje się w aktualne warunki zbiornika.', ...array_slice($bestEval['reasons'], 0, 3)], [],
         );
