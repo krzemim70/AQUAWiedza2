@@ -16,6 +16,7 @@ use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\Review;
 use App\Domain\Shops\Models\ShopState;
+use App\Filament\Auth\AdminLogin;
 use App\Filament\Resources\Batches\BatchResource;
 use App\Filament\Resources\Entries\EntryResource;
 use App\Filament\Resources\Entries\Pages\ListEntries;
@@ -44,6 +45,7 @@ use Livewire\Livewire;
 function actingAsAdminDemo(): User
 {
     $admin = User::factory()->admin()->create();
+    $admin->saveAppAuthenticationSecret('JBSWY3DPEHPK3PXP');
     Filament::setCurrentPanel('admin');
     test()->actingAs($admin, 'admin');
     Filament::bootCurrentPanel();
@@ -323,6 +325,7 @@ it('renders ViewShop with locations and activation exceptions relation managers 
     $shop->refresh();
 
     $this->actingAs($admin, 'admin')
+        ->withSession([AdminLogin::VERIFIED_SECRET => hash('sha256', 'JBSWY3DPEHPK3PXP')])
         ->get("/admin/sklepy/{$shop->id}")
         ->assertOk()
         ->assertSee('Sklep Widok Szczegółowy')

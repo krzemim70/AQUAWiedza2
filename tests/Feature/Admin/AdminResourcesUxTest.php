@@ -15,6 +15,7 @@ use App\Domain\Shops\Models\OrderEvent;
 use App\Domain\Shops\Models\OrderItem;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\Review;
+use App\Filament\Auth\AdminLogin;
 use App\Filament\Pages\SettingsPage;
 use App\Filament\Resources\Batches\Pages\ListBatches;
 use App\Filament\Resources\Entries\Pages\ViewEntry;
@@ -28,7 +29,9 @@ use Livewire\Livewire;
 
 function actingAsAdminUx(): User
 {
+    $secret = 'JBSWY3DPEHPK3PXP';
     $admin = User::factory()->admin()->create();
+    $admin->saveAppAuthenticationSecret($secret);
     Filament::setCurrentPanel('admin');
     test()->actingAs($admin, 'admin');
     Filament::bootCurrentPanel();
@@ -183,7 +186,9 @@ it('filters orders by shop and renders support order view without customer conta
         ->assertCanSeeTableRecords([$orderA])
         ->assertCanNotSeeTableRecords([$orderB]);
 
-    $response = $this->actingAs($admin, 'admin')->get("/admin/zamowienia/{$orderA->id}");
+    $response = $this->actingAs($admin, 'admin')
+        ->withSession([AdminLogin::VERIFIED_SECRET => hash('sha256', 'JBSWY3DPEHPK3PXP')])
+        ->get("/admin/zamowienia/{$orderA->id}");
     $response->assertOk()
         ->assertSee('5901234567890')
         ->assertSee('Główna')

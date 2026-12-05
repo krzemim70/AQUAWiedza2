@@ -26,9 +26,10 @@ class SeoController
     {
         /** @var array<string, bool> $sections */
         $sections = (array) $settings->get(SettingKey::SeoSitemapSections);
-        $cacheKey = self::sitemapCacheKey($catalog->activeBatchId(), $sections);
+        $creatorEnabled = (bool) $settings->get(SettingKey::CreatorEnabled);
+        $cacheKey = self::sitemapCacheKey($catalog->activeBatchId(), $sections, $creatorEnabled);
 
-        $xml = Cache::remember($cacheKey, now()->addDay(), function () use ($catalog, $sections): string {
+        $xml = Cache::remember($cacheKey, now()->addDay(), function () use ($catalog, $sections, $creatorEnabled): string {
             $lastmod = $catalog->activatedAt()?->toAtomString();
             $urls = [];
 
@@ -38,14 +39,16 @@ class SeoController
                 $urls[] = [route('advisor'), null];
                 $urls[] = [route('advisor.together'), null];
 
-                foreach ([
-                    'creator.show',
+                $staticRoutes = [
+                    ...($creatorEnabled ? ['creator.show'] : []),
                     'calculators.index',
                     'calculators.volume',
                     'calculators.dosage',
                     'calculators.co2',
                     'calculators.stocking',
-                ] as $routeName) {
+                ];
+
+                foreach ($staticRoutes as $routeName) {
                     if (Route::has($routeName)) {
                         $urls[] = [route($routeName), null];
                     }
@@ -83,10 +86,11 @@ class SeoController
     }
 
     /** @param array<string, mixed> $sections */
-    public static function sitemapCacheKey(?int $batchId, array $sections): string
+    public static function sitemapCacheKey(?int $batchId, array $sections, bool $creatorEnabled = true): string
     {
         ksort($sections);
-        $hash = substr(hash('xxh3', (string) json_encode($sections)), 0, 12);
+        $payload = $creatorEnabled ? $sections : ['sections' => $sections, 'creator' => false];
+        $hash = substr(hash('xxh3', (string) json_encode($payload)), 0, 12);
 
         return 'sitemap.'.($batchId ?? 'none').'.'.$hash;
     }

@@ -11,6 +11,8 @@ use App\Domain\Aquarium\Models\TankPlan;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
@@ -65,7 +67,7 @@ class PlanShow extends Component
         $this->redirectRoute('aquarium.tank', ['tank' => $tank->id], navigate: true);
     }
 
-    public function render(Catalog $catalog, BuildPlanReport $report, BuildShoppingList $shopping): View
+    public function render(Catalog $catalog, BuildPlanReport $report, BuildShoppingList $shopping, Settings $settings): View
     {
         $user = auth()->user();
         $access = app(Access::class);
@@ -73,6 +75,7 @@ class PlanShow extends Component
 
         return view('livewire.aquarium.plan-show', [
             'plan' => $plan,
+            'creatorEnabled' => (bool) $settings->get(SettingKey::CreatorEnabled),
             'report' => $report->handle($user, $this->planId, $this->category ?: null),
             'shopping' => $access->allows($user, Feature::PublicOffers) ? $shopping->handle($user, $this->planId) : null,
             'canCart' => $access->allows($user, Feature::ShopCart),

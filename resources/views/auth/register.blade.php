@@ -22,8 +22,14 @@
             <p><label>Adres <input name="address" value="{{ old('address') }}" required></label> @error("address")<span class="field-error" role="alert">{{ $message }}</span>@enderror</p>
             <p><label>Telefon <input type="tel" name="phone" value="{{ old('phone') }}" required></label> @error("phone")<span class="field-error" role="alert">{{ $message }}</span>@enderror</p>
         @endif
-        <p><label><input type="checkbox" name="terms" value="1" required> Akceptuję regulamin</label></p>
-        <p><label><input type="checkbox" name="privacy" value="1" required> Zapoznałem(-am) się z polityką prywatności</label></p>
+        <p>
+            <label><input type="checkbox" name="terms" value="1" required> Akceptuję regulamin</label>
+            <a href="{{ route('page', 'regulamin') }}">Przeczytaj regulamin</a>
+        </p>
+        <p>
+            <label><input type="checkbox" name="privacy" value="1" required> Zapoznałem(-am) się z polityką prywatności</label>
+            <a href="{{ route('page', 'prywatnosc') }}">Przeczytaj politykę prywatności</a>
+        </p>
         <p><label><input type="checkbox" name="adult" value="1" required> Oświadczam, że jestem pełnoletni(-a)</label></p>
         @if ($shop)
             <p>
