@@ -30,6 +30,10 @@ use Illuminate\Support\Carbon;
 #[Table('shop_stock_movements')]
 class StockMovement extends Model
 {
+    public const KIND_ADJUST = 'adjust';
+
+    public const KIND_STOCKTAKE = 'INW';
+
     public $timestamps = false;
 
     protected $guarded = [];

@@ -10,12 +10,14 @@ use App\Domain\Shops\Actions\BuildCashflowReport;
 use App\Domain\Shops\Backoffice\CashflowCsvExporter;
 use App\Domain\Shops\Backoffice\DeliveryCsv;
 use App\Domain\Shops\Backoffice\EanBarcodeSvg;
+use App\Domain\Shops\Backoffice\StocktakeCsvExporter;
 use App\Domain\Shops\Data\LossProtocol;
 use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\StockItem;
 use App\Domain\Shops\Models\StockLoss;
+use App\Domain\Shops\Models\Stocktake;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -256,6 +258,52 @@ class ShopBackofficePrintController
             'location' => $location,
             'report' => $report,
             'entries' => $entries,
+        ]);
+    }
+
+    public function stocktakePrint(Request $request, Shop $shop, Stocktake $stocktake): View
+    {
+        $this->authorizeRead($request, $shop);
+        abort_if($stocktake->shop_id !== $shop->id, 404, 'Spis z natury nie należy do tego sklepu.');
+
+        $stocktake->load(['location', 'opener', 'closer', 'lines.stockItem.location']);
+        $lines = $stocktake->lines;
+        $liveMovements = $stocktake->isClosed()
+            ? []
+            : $stocktake->movementsSinceSnapshot(
+                $lines->pluck('stock_item_id')->map(static fn (mixed $id): int => (int) $id)->values()->all(),
+            );
+
+        $sheet = StocktakeCsvExporter::buildSheet($stocktake, $lines, $liveMovements);
+
+        return view('shops.stocktake-print', [
+            'shop' => $shop,
+            'stocktake' => $stocktake,
+            'rows' => $sheet['rows'],
+            'totals' => $sheet['totals'],
+            'disclaimer' => Stocktake::OPERATIONAL_DISCLAIMER,
+        ]);
+    }
+
+    public function stocktakeCsv(Request $request, Shop $shop, Stocktake $stocktake): Response
+    {
+        $this->authorizeRead($request, $shop);
+        abort_if($stocktake->shop_id !== $shop->id, 404, 'Spis z natury nie należy do tego sklepu.');
+
+        $stocktake->load(['location', 'opener', 'closer', 'lines.stockItem.location']);
+        $lines = $stocktake->lines;
+        $liveMovements = $stocktake->isClosed()
+            ? []
+            : $stocktake->movementsSinceSnapshot(
+                $lines->pluck('stock_item_id')->map(static fn (mixed $id): int => (int) $id)->values()->all(),
+            );
+
+        $csv = StocktakeCsvExporter::export($shop, $stocktake, $lines, $liveMovements);
+        $dateSlug = $stocktake->stocktake_date->toDateString();
+
+        return response("\xEF\xBB\xBF".$csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"spis-z-natury-{$stocktake->id}-{$dateSlug}.csv\"",
         ]);
     }
 

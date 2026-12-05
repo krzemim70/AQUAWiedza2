@@ -275,7 +275,8 @@ flowchart LR
 
 **Etap Rozszerzony (po pierwszych wdrożeniach w sklepach / przed końcem roku podatkowego):**
 - **Wczytywanie faktur zakupowych XML `FA(3)` z KSeF** jako szkicu dostawy PZ — **wdrożone** (`KsefPurchaseXml`, `PrepareKsefDeliveryDraft`, `ReceiveDeliveryFromKsefXml`, tabela zapamiętanych powiązań `shop_supplier_item_mappings`, strona `ImportKsefDeliveryPage` pod `/panel-sklepu/{shop}/dostawy/wczytaj-xml` z podglądem zmiany ceny zakupu, dopasowaniem EAN → nazwa dostawcy → pozycja prywatna, odrzucaniem korekt, duplikatów i XXE; zatwierdzenie przez `ReceiveDelivery` ze źródłem `DeliverySource::KsefXml`).
-- **Planowane dalej:** moduł **Spisu z natury** ze skanerem (`OpenStocktake` / `ApplyStocktake`), **generator pliku XML `JPK_MAG`** na żądanie kontroli oraz pełny eksport archiwum sklepu ZIP.
+- **Wdrożono (SK1 — Spis z natury ze skanerem):** tabele `shop_stocktakes` (z ograniczeniem jednego otwartego spisu na sklep przez `UNIQUE(open_shop_id)`) i `shop_stocktake_lines` (migawka ilości i ostatniej ceny zakupu netto), akcje `OpenStocktake`, `RecordStocktakeCount`, `CloseStocktake` (korekty `INW` przez `AdjustStockItem::adjustLocked` z uwzględnieniem ruchów w trakcie spisu i synchronizacją ofert) i `CancelStocktake`, zasób Filament `StocktakeResource` z ekranem liczenia (`CountStocktake`), wielokrotnego użytku moduł JS skanera aparatem (`resources/js/barcode-scanner.js`, `BarcodeDetector` + `getUserMedia`) oraz arkusz spisu HTML/CSV dla biura rachunkowego z klauzulą operacyjną.
+- **Planowane dalej:** **generator pliku XML `JPK_MAG`** na żądanie kontroli oraz pełny eksport archiwum sklepu ZIP.
 
 ---
 
