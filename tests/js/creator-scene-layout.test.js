@@ -1807,8 +1807,8 @@ test('ryba wybiera glb przed alpha i brakiem, skaluje z lengthCm, współdzieli 
     const fn4Id = creator.scene.objects.find(o => o.catalogId === 'FN0004').instanceId;
     assert.equal(stage.assetStates[fn3Id], 'missing');
     assert.equal(stage.assetStates[fn4Id], 'missing');
-    assert.ok(harness.labels.some(l => l.textContent.includes('Brak zasobu') && l.textContent.includes('Zdjęcie sceny — brak danych')));
-    assert.ok(harness.labels.some(l => l.textContent.includes('Brak skali') && l.textContent.includes('Skala — brak danych')));
+    assert.ok(harness.labels.some(l => l.textContent.includes('Brak zasobu') && l.textContent.includes('Zdjęcie sceny: brak danych')));
+    assert.ok(harness.labels.some(l => l.textContent.includes('Brak skali') && l.textContent.includes('Skala: brak danych')));
 
     assert.equal(stage.sceneAsset('FN0001'), creator.bundle.assets.FN0001.glb);
     assert.equal(stage.sceneAssetKind('FN0001'), 'model ze zdjęcia');
