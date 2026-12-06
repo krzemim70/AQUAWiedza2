@@ -7,6 +7,7 @@ use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\RecordSpecStatus;
 use App\Domain\KnowledgeBase\Models\SimulationFact;
 use App\Domain\KnowledgeBase\Models\SimulationFeature;
+use App\Domain\KnowledgeBase\TextNormalizer;
 use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ class SaveSimulationFact
 
         foreach (['source_ref', 'evidence_quote'] as $field) {
             if (is_string($data[$field] ?? null)) {
-                $data[$field] = mb_trim($data[$field]);
+                $data[$field] = mb_trim(TextNormalizer::normalize($data[$field]));
             }
         }
 
@@ -134,7 +135,7 @@ class SaveSimulationFact
     private function value(SimulationFeature $feature, array $data): string|array
     {
         if ($feature->unit() === null) {
-            $value = mb_trim($data['stage'] ?? '');
+            $value = mb_trim(TextNormalizer::normalize((string) ($data['stage'] ?? '')));
             if ($value === '') {
                 throw ValidationException::withMessages(['stage' => 'Podaj udokumentowaną wartość lub etap.']);
             }

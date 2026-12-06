@@ -30,7 +30,7 @@ it('shows catalogue evidence after saving and when revisiting the tank', functio
         ->assertSee('Dlaczego?')->assertDontSee('Acid Buffer')->assertDontSee('Ogrzewanie');
 
     $this->actingAs($user)->get(route('aquarium.tank', ['tank' => $tank->id, 'karta' => 'pomiary']))
-        ->assertOk()->assertSee('Porównanie pomiaru z katalogiem')->assertSee("pH 7,0\u{2013}8,5");
+        ->assertOk()->assertSee('Porównanie pomiaru z katalogiem')->assertSee('pH 7,0-8,5');
 
     Livestock::create(['tank_id' => $tank->id, 'area' => Area::Fauna, 'catalog_id' => 'FN0117', 'quantity' => 1]);
     $this->get(route('aquarium.tank', ['tank' => $tank->id, 'karta' => 'pomiary']))

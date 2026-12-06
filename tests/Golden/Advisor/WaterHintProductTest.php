@@ -34,7 +34,7 @@ it('shows the full evidence for CH0089 at the inclusive freshness limit', functi
         ->and($report->product->evidence->value)->toBe($quote)
         ->and($report->product->evidence->recordId)->toBe('CH0089')
         ->and($report->product->evidence->batch)->toBe($this->batch->id)
-        ->and($report->hints[0]->evidence[1]->value)->toBe("pH około 6,8\u{2013}7,5")
+        ->and($report->hints[0]->evidence[1]->value)->toBe('pH około 6,8-7,5')
         ->and($report->productBlockReason)->toBeNull();
 
     $this->actingAs($this->user)->get(route('aquarium.tank', ['tank' => $this->tank->id, 'karta' => 'pomiary']))

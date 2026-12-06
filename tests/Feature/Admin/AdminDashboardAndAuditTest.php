@@ -112,7 +112,7 @@ it('builds operator summary from module contracts and renders /admin widgets wit
         recordId: $fauna->id,
         sourceKind: SpecSourceKind::CatalogQuote,
         sourceRef: null,
-        evidenceQuote: "pH 7,0\u{2013}8,5",
+        evidenceQuote: 'pH 7,0-8,5',
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5]],
     ));

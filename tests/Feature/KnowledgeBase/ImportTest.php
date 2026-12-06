@@ -2,8 +2,11 @@
 
 use App\Domain\KnowledgeBase\Actions\ActivateBatch;
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
+use App\Domain\KnowledgeBase\Actions\SaveRecordSpec;
+use App\Domain\KnowledgeBase\Actions\UpdateDescription;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Data\ImportResult;
+use App\Domain\KnowledgeBase\Data\SaveRecordSpecData;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\Batch;
 use App\Domain\KnowledgeBase\Models\Description;
@@ -11,7 +14,9 @@ use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\Record;
 use App\Domain\KnowledgeBase\Models\RegistryEntry;
+use App\Domain\KnowledgeBase\Models\SpecSourceKind;
 use App\Domain\Settings\SettingKey;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Activity;
@@ -231,4 +236,66 @@ it('matches the fixture manifest byte for byte', function () {
     foreach ($manifest as $item) {
         expect(hash_file('sha256', base_path('tests/Fixtures/KnowledgeBase/'.$item['filename'])))->toBe($item['sha256']);
     }
+});
+
+it('normalizes en-dash and em-dash in imported entries, descriptions and sources', function () {
+    kbImport(kbPackage());
+
+    $hasDash = '/[\x{2013}\x{2014}]/u';
+    foreach (Entry::query()->get(['name_pl', 'name_latin', 'product_name', 'fields']) as $entry) {
+        expect((string) $entry->name_pl)->not->toMatch($hasDash)
+            ->and((string) $entry->name_latin)->not->toMatch($hasDash)
+            ->and((string) $entry->product_name)->not->toMatch($hasDash)
+            ->and(json_encode($entry->fields, JSON_UNESCAPED_UNICODE))->not->toMatch($hasDash);
+    }
+    foreach (Description::query()->get(['body', 'source_ref']) as $description) {
+        expect($description->body)->not->toMatch($hasDash)
+            ->and((string) $description->source_ref)->not->toMatch($hasDash);
+    }
+    foreach (RegistryEntry::query()->get(['name']) as $registryEntry) {
+        expect((string) $registryEntry->name)->not->toMatch($hasDash);
+    }
+
+    $guppy = Record::where('legacy_id', 'FN0001')->firstOrFail()->description;
+    expect($guppy->body)->toContain('pH 7,0-8,5', 'Sama zgodność temperamentu nie wystarcza, równie ważna jest zgodność parametrów wody.')
+        ->and($guppy->source_ref)->toBe('Źródła: materiały użytkownika, BAZA RYB I SKORUPIAKÓW; FishBase, Poecilia reticulata');
+
+    $catalog = app(Catalog::class);
+    expect($catalog->find(Area::Care, 'CH0102')->name)->toBe('pH Test 6.0-7.6')
+        ->and($catalog->find(Area::Care, 'CH0068')->fields['opis'])
+        ->toBe('Podłoże JBL Manado 10 l, lekkie, porowate, wspiera filtrację biologiczną i rozwój roślin.');
+});
+
+it('normalizes dashes when saving a description or record spec from the panel', function () {
+    kbImport(kbPackage());
+    $admin = User::factory()->admin()->create();
+
+    $fauna = Record::where('legacy_id', 'FN0001')->firstOrFail();
+    $description = app(UpdateDescription::class)->handle(
+        $admin,
+        $fauna,
+        "Zakres pH 7,0\u{2013}8,5 \u{2014} bez nagłych wahań \u{2014}.",
+        "FishBase \u{2014} Poecilia reticulata",
+    );
+    expect($description->body)->toBe('Zakres pH 7,0-8,5, bez nagłych wahań.')
+        ->and($description->source_ref)->toBe('FishBase, Poecilia reticulata');
+
+    $care = Record::where('legacy_id', 'CH0089')->firstOrFail();
+    $spec = app(SaveRecordSpec::class)->handle($admin, new SaveRecordSpecData(
+        recordId: $care->id,
+        sourceKind: SpecSourceKind::ManufacturerLabel,
+        sourceRef: "Seachem \u{2014} karta produktu",
+        evidenceQuote: "Zakres GH 2\u{2013}10°dGH \u{2014} dawkowanie ostrożne.",
+        ean: null,
+        attributes: [
+            'parameter' => 'ph',
+            'direction' => 'down',
+            'contraindications' => [
+                ['target' => 'shrimp', 'quote' => "Ostrożnie \u{2014} szczególnie przy krewetkach."],
+            ],
+        ],
+    ));
+    expect($spec->source_ref)->toBe('Seachem, karta produktu')
+        ->and($spec->evidence_quote)->toBe('Zakres GH 2-10°dGH, dawkowanie ostrożne.')
+        ->and($spec->attributes['contraindications'][0]['quote'])->toBe('Ostrożnie, szczególnie przy krewetkach.');
 });

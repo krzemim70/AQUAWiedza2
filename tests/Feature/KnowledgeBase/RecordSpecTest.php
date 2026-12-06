@@ -220,7 +220,7 @@ it('disables a catalog_quote spec and logs audit reason when the quote disappear
         recordId: $fauna->id,
         sourceKind: SpecSourceKind::CatalogQuote,
         sourceRef: null,
-        evidenceQuote: "SeriouslyFish podaje twardość około 8\u{2013}30°dGH oraz pH 7,0\u{2013}8,5.",
+        evidenceQuote: 'SeriouslyFish podaje twardość około 8-30°dGH oraz pH 7,0-8,5.',
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5], 'gh' => ['min' => 8, 'max' => 30]],
     )));
@@ -348,7 +348,7 @@ it('filters specs by status, creates drafts and verifies them in the admin edito
         recordId: $otherFauna->id,
         sourceKind: SpecSourceKind::CatalogQuote,
         sourceRef: null,
-        evidenceQuote: "pH 7,0\u{2013}8,5",
+        evidenceQuote: 'pH 7,0-8,5',
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5]],
     ));
