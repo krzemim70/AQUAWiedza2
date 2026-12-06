@@ -29,3 +29,19 @@ it('serves placeholder content pages', function (string $url) {
 it('serves the guest quick selection under /dobor', function () {
     $this->get('/dobor')->assertOk()->assertSee('Wielkość akwarium')->assertSee('Wielkość ryby (opcjonalnie)');
 });
+
+it('renders aquarium, shops, shop CTA and FAQ sections in light layout without tiles', function () {
+    $this->get('/')->assertOk()
+        ->assertDontSee('section-dark', false)
+        ->assertDontSee('feature-list', false)
+        ->assertDontSee('button-light', false)
+        ->assertDontSee('class="container faq"', false)
+        ->assertSee('home-features', false)
+        ->assertSee('cta-band-plain', false)
+        ->assertSee('faq-prose', false)
+        ->assertSeeHtml('href="'.route('register').'" class="button button-secondary">Załóż konto</a>')
+        ->assertSee('Pomiary')
+        ->assertSee('Blisko Ciebie')
+        ->assertSee('Masz sklep akwarystyczny?')
+        ->assertSee('Pytania i odpowiedzi');
+});
