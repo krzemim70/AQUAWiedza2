@@ -554,3 +554,22 @@ body.drawer-open { overflow: hidden; }
     }
     .listing-mobile-trigger { display: none; }
 }
+
+/* Katalog sklepu: drzewo kategorii, etykiety podkategorii i slot śródlistowy */
+.shop-tree { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.shop-tree-children { list-style: none; margin: 0.25rem 0 0.5rem 0.75rem; padding: 0 0 0 0.75rem; border-left: 1px solid var(--color-line); display: flex; flex-direction: column; gap: 0.125rem; }
+.shop-tree-link, .shop-tree-sublink { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: var(--radius-md); color: var(--color-ink); font-size: 0.875rem; font-weight: 500; text-decoration: none; }
+.shop-tree-sublink { font-weight: 400; color: var(--color-text-2); }
+.shop-tree-link:hover, .shop-tree-sublink:hover { background: var(--color-aqua-50); color: var(--color-aqua-700); text-decoration: none; }
+.shop-tree-link-branch { color: var(--color-aqua-700); font-weight: 600; }
+.shop-tree-link-active { background: var(--color-aqua-50); color: var(--color-aqua-700); font-weight: 600; border: 1px solid var(--color-aqua-100); }
+.shop-tree-count { flex: none; font-size: 0.75rem; color: var(--color-muted); }
+.shop-tree-link-active .shop-tree-count { color: var(--color-aqua-700); }
+.shop-subcats { margin-top: 1.5rem; }
+.shop-subcats-list { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+.shop-subcat-pill { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font-size: 0.875rem; font-weight: 500; text-decoration: none; }
+.shop-subcat-pill:hover { border-color: var(--color-aqua); background: var(--color-aqua-50); color: var(--color-aqua-700); text-decoration: none; }
+.shop-subcat-pill-active { border-color: var(--color-aqua); background: var(--color-aqua-50); color: var(--color-aqua-700); font-weight: 600; }
+.shop-subcat-count { font-size: 0.75rem; color: var(--color-muted); }
+.shop-subcat-pill-active .shop-subcat-count { color: var(--color-aqua-700); }
+.shop-inline-slot:empty { display: none; }

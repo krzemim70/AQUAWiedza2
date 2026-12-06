@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Domain\IdentityAccess\Actions\ResolveAccess;
+use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Shops\Contracts\ShopCatalog;
+use App\Domain\Shops\Data\OfferSort;
+use App\Domain\Shops\Data\ShopCategorySummary;
+use App\Http\ListingFilters;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\View\View;
+
+/** Publiczny katalog ofert sklepu: /sklep, /sklep/{dzial} i /sklep/{dzial}/{podkategoria}. */
+class ShopCatalogController
+{
+    public function __construct(
+        private ShopCatalog $shopCatalog,
+        private ListingFilters $listingFilters,
+        private ResolveAccess $access,
+    ) {}
+
+    public function index(Request $request): View
+    {
+        $resolved = $this->shopCatalog->resolve();
+        abort_if($resolved === null, 404);
+
+        return $this->renderListing(
+            request: $request,
+            tree: $resolved['tree'],
+            totalShopOffers: $resolved['totalOffers'],
+            department: null,
+            subcategory: null,
+        );
+    }
+
+    public function department(Request $request, string $department): View
+    {
+        $resolved = $this->shopCatalog->resolve($department);
+        abort_if($resolved === null || $resolved['department'] === null, 404);
+
+        return $this->renderListing(
+            request: $request,
+            tree: $resolved['tree'],
+            totalShopOffers: $resolved['totalOffers'],
+            department: $resolved['department'],
+            subcategory: null,
+        );
+    }
+
+    public function subcategory(Request $request, string $department, string $subcategory): View
+    {
+        $resolved = $this->shopCatalog->resolve($department, $subcategory);
+        abort_if($resolved === null || $resolved['department'] === null || $resolved['subcategory'] === null, 404);
+
+        return $this->renderListing(
+            request: $request,
+            tree: $resolved['tree'],
+            totalShopOffers: $resolved['totalOffers'],
+            department: $resolved['department'],
+            subcategory: $resolved['subcategory'],
+        );
+    }
+
+    /** @param list<ShopCategorySummary> $tree */
+    private function renderListing(
+        Request $request,
+        array $tree,
+        int $totalShopOffers,
+        ?ShopCategorySummary $department,
+        ?ShopCategorySummary $subcategory,
+    ): View {
+        $activeCategory = $subcategory ?? $department;
+
+        $baseUrl = match (true) {
+            $department !== null && $subcategory !== null => route('shop.subcategory', [$department->slug, $subcategory->slug]),
+            $department !== null => route('shop.department', $department->slug),
+            default => route('shop.index'),
+        };
+
+        $filterState = $this->listingFilters->fromRequest(
+            request: $request,
+            baseUrl: $baseUrl,
+            defaultUserCity: false,
+            allowAreaFilter: $activeCategory === null,
+        );
+
+        $perPage = $this->listingFilters->shopPerPage();
+        $listing = $this->shopCatalog->listOffers(
+            category: $activeCategory,
+            filter: $filterState->filter,
+            page: $filterState->page,
+            perPage: $perPage,
+        );
+
+        $paginator = (new LengthAwarePaginator(
+            items: $listing->items,
+            total: $listing->total,
+            perPage: $listing->perPage,
+            currentPage: $listing->currentPage,
+            options: ['path' => $request->url()],
+        ))->withQueryString();
+
+        $user = $request->user();
+        $canCart = $user !== null && $this->access->handle($user, Feature::ShopCart)->allowed;
+        $guest = $user === null;
+        $loginUrl = route('login', ['wroc' => $request->getRequestUri()]);
+
+        $breadcrumbs = [
+            ['name' => 'Strona główna', 'url' => route('home')],
+            ['name' => 'Sklep', 'url' => route('shop.index')],
+        ];
+        if ($department !== null) {
+            $breadcrumbs[] = ['name' => $department->name, 'url' => route('shop.department', $department->slug)];
+        }
+        if ($department !== null && $subcategory !== null) {
+            $breadcrumbs[] = ['name' => $subcategory->name, 'url' => route('shop.subcategory', [$department->slug, $subcategory->slug])];
+        }
+
+        $breadcrumbJsonLd = [
+            '@context' => 'https://schema.org',
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => array_map(
+                static fn (array $item, int $index): array => [
+                    '@type' => 'ListItem',
+                    'position' => $index + 1,
+                    'name' => $item['name'],
+                    'item' => $item['url'],
+                ],
+                $breadcrumbs,
+                array_keys($breadcrumbs),
+            ),
+        ];
+
+        $seoTitle = $activeCategory !== null
+            ? $activeCategory->effectiveSeoTitle()
+            : 'Sklep akwarystyczny | Aikwarium';
+        $seoDescription = $activeCategory !== null
+            ? $activeCategory->effectiveSeoDescription()
+            : 'Przeglądaj oferty ryb, roślin, sprzętu, pielęgnacji i dekoracji akwariowych z lokalnych sklepów w Aikwarium.';
+        $heading = $activeCategory !== null ? $activeCategory->name : 'Sklep akwarystyczny';
+        $intro = $activeCategory !== null
+            ? $activeCategory->intro
+            : 'Wszystkie aktywne oferty lokalnych sklepów akwarystycznych powiązane z bazą wiedzy Aikwarium.';
+        $description = $activeCategory?->description;
+
+        $chips = $department !== null ? $department->children : $tree;
+        $adArea = $activeCategory !== null ? $activeCategory->area->value : $filterState->filter->area?->value;
+
+        return view('shop.index', [
+            'tree' => $tree,
+            'totalShopOffers' => $totalShopOffers,
+            'department' => $department,
+            'subcategory' => $subcategory,
+            'activeCategory' => $activeCategory,
+            'chips' => $chips,
+            'cards' => $listing->items,
+            'paginator' => $paginator,
+            'filterState' => $filterState,
+            'areas' => Area::cases(),
+            'sorts' => OfferSort::cases(),
+            'canCart' => $canCart,
+            'guest' => $guest,
+            'loginUrl' => $loginUrl,
+            'breadcrumbs' => $breadcrumbs,
+            'breadcrumbJsonLd' => $breadcrumbJsonLd,
+            'seoTitle' => $seoTitle,
+            'seoDescription' => $seoDescription,
+            'heading' => $heading,
+            'intro' => $intro,
+            'description' => $description,
+            'adArea' => $adArea,
+            'action' => $baseUrl,
+        ]);
+    }
+}

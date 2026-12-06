@@ -9,6 +9,8 @@
     'drawerId' => 'listing-filters-dialog',
     'summaryText' => null,
     'showSort' => true,
+    'showAreaFilter' => true,
+    'adArea' => null,
 ])
 
 @php
@@ -17,6 +19,9 @@
 
 <div class="listing-layout mt-8">
     <aside class="listing-sidebar" aria-label="Filtry wyników">
+        @isset($sidebarTop)
+            {{ $sidebarTop }}
+        @endisset
         <div class="card listing-sidebar-card">
             <h2 class="listing-sidebar-heading">Filtry</h2>
             <form method="GET" action="{{ $action }}" class="listing-filter-form">
@@ -25,6 +30,7 @@
                     :areas="$areas"
                     id-prefix="sidebar"
                     :all-cities-value="$allCitiesValue"
+                    :show-area-filter="$showAreaFilter"
                 />
                 <div class="listing-filter-actions">
                     <x-button type="submit" :variant="$sidebarSubmitVariant" class="w-full">
@@ -100,7 +106,7 @@
         {{ $slot }}
     </div>
 
-    <aside class="listing-ad-rail" data-ad-slot="{{ $adSlot }}" aria-label="Miejsce reklamowe"><x-ad-slot :code="$adSlot" :area="$filterState->filter->area?->value" :city="$filterState->selectedCity" /></aside>
+    <aside class="listing-ad-rail" data-ad-slot="{{ $adSlot }}" aria-label="Miejsce reklamowe"><x-ad-slot :code="$adSlot" :area="$adArea ?? $filterState->filter->area?->value" :city="$filterState->selectedCity" /></aside>
 </div>
 
 <dialog id="{{ $drawerId }}" class="filter-drawer" aria-labelledby="{{ $drawerId }}-title" data-filter-drawer>
@@ -124,6 +130,7 @@
                     :areas="$areas"
                     id-prefix="drawer"
                     :all-cities-value="$allCitiesValue"
+                    :show-area-filter="$showAreaFilter"
                 />
             </div>
 
