@@ -116,18 +116,20 @@
         </div>
     </section>
 
-    <section class="section section-dark" aria-labelledby="tank-title">
-        <div class="container split">
+    <section class="section" aria-labelledby="tank-title">
+        <div class="container split split-top">
             <div>
                 <h2 id="tank-title">Moje akwarium</h2>
                 <p class="lead">Prywatny panel, w którym trzymasz dane swoich zbiorników.</p>
-                @auth
-                    <x-button variant="light" size="lg" :href="route('aquarium.index')">Otwórz panel</x-button>
-                @else
-                    <x-button variant="light" size="lg" :href="route('register')">Załóż konto</x-button>
-                @endauth
+                <div class="mt-6">
+                    @auth
+                        <x-button variant="secondary" :href="route('aquarium.index')">Otwórz panel</x-button>
+                    @else
+                        <x-button variant="secondary" :href="route('register')">Załóż konto</x-button>
+                    @endauth
+                </div>
             </div>
-            <ul class="feature-list">
+            <ul class="home-features">
                 <li><x-heroicon-o-chart-bar aria-hidden="true" /><div><h3>Pomiary</h3><p>Zapisuj parametry wody i sprawdzaj je z zalecanymi zakresami.</p></div></li>
                 <li><x-heroicon-o-book-open aria-hidden="true" /><div><h3>Dziennik</h3><p>Notuj zmiany wody, zakupy i obserwacje.</p></div></li>
                 <li><x-heroicon-o-bell aria-hidden="true" /><div><h3>Przypomnienia</h3><p>Ustaw cykliczne zadania, na przykład podmiany wody.</p></div></li>
@@ -136,15 +138,15 @@
         </div>
     </section>
 
-    <section class="section" aria-labelledby="shops-title">
-        <div class="container split">
+    <section class="section border-t border-line" aria-labelledby="shops-title">
+        <div class="container split split-top">
             <div>
                 <h2 id="shops-title">Sklepy w okolicy</h2>
                 <p class="lead">Oferty lokalnych sklepów akwarystycznych w jednym miejscu.</p>
             </div>
-            <ul class="feature-list feature-list-light">
-                <li><x-heroicon-o-map-pin aria-hidden="true" /><div><h3>Blisko Ciebie</h3><p>Zobacz, które sklepy mają potrzebny gatunek lub sprzęt.</p></div></li>
-                <li><x-heroicon-o-shopping-bag aria-hidden="true" /><div><h3>Odbiór osobisty</h3><p>Wyślij koszyk do sklepu i odbierz zamówienie na miejscu.</p></div></li>
+            <ul class="home-features">
+                <li><div><h3>Blisko Ciebie</h3><p>Zobacz, które sklepy mają potrzebny gatunek lub sprzęt.</p></div></li>
+                <li><div><h3>Odbiór osobisty</h3><p>Wyślij koszyk do sklepu i odbierz zamówienie na miejscu.</p></div></li>
             </ul>
         </div>
     </section>
@@ -187,8 +189,7 @@
 
     <section class="section" aria-labelledby="forshops-title">
         <div class="container">
-            <div class="cta-band">
-                <x-heroicon-o-building-storefront aria-hidden="true" />
+            <div class="cta-band cta-band-plain">
                 <div>
                     <h2 id="forshops-title">Masz sklep akwarystyczny?</h2>
                     <p>Dodaj ofertę, pokaż ją klientom z okolicy i przyjmuj zamówienia do odbioru osobistego. Zgłoszenie weryfikujemy przed publikacją.</p>
@@ -199,12 +200,14 @@
     </section>
 
     <section class="section section-tint" aria-labelledby="faq-title">
-        <div class="container faq">
-            <h2 id="faq-title">Pytania i odpowiedzi</h2>
-            <details><summary>Czy muszę mieć konto?</summary><p>Nie. Jeden szybki dobór możesz wykonać bez konta. Konto Tank jest bezpłatne i daje własny zbiornik.</p></details>
-            <details><summary>Czy kupuję przez Aikwarium?</summary><p>Nie. Zamówienie trafia do lokalnego sklepu, a płatność i odbiór odbywają się w sklepie.</p></details>
-            <details><summary>Skąd są dane o gatunkach?</summary><p>Z katalogu Aikwarium: każdy gatunek ma zakresy temperatury i pH oraz wymagania co do zbiornika.</p></details>
-            <details><summary>Co daje plan Fishroom?</summary><p>Historię pomiarów z trendami, dziennik, przypomnienia i prowadzony dobór obsady.</p></details>
+        <div class="container">
+            <div class="faq faq-prose">
+                <h2 id="faq-title">Pytania i odpowiedzi</h2>
+                <details><summary>Czy muszę mieć konto?</summary><p>Nie. Jeden szybki dobór możesz wykonać bez konta. Konto Tank jest bezpłatne i daje własny zbiornik.</p></details>
+                <details><summary>Czy kupuję przez Aikwarium?</summary><p>Nie. Zamówienie trafia do lokalnego sklepu, a płatność i odbiór odbywają się w sklepie.</p></details>
+                <details><summary>Skąd są dane o gatunkach?</summary><p>Z katalogu Aikwarium: każdy gatunek ma zakresy temperatury i pH oraz wymagania co do zbiornika.</p></details>
+                <details><summary>Co daje plan Fishroom?</summary><p>Historię pomiarów z trendami, dziennik, przypomnienia i prowadzony dobór obsady.</p></details>
+            </div>
         </div>
     </section>
 @endsection
