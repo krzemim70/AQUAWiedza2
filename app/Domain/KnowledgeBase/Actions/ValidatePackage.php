@@ -5,6 +5,7 @@ namespace App\Domain\KnowledgeBase\Actions;
 use App\Domain\KnowledgeBase\Data\Package;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\RegistryEntry;
+use App\Domain\KnowledgeBase\TextNormalizer;
 use JsonException;
 
 /**
@@ -52,7 +53,7 @@ class ValidatePackage
         return new Package($this->files, $this->checksum(), $rows, $descriptions, $registry, $this->errors);
     }
 
-    /** Skrót paczki = skróty plików w stałej kolejności; tylko dla poprawnej paczki. */
+    /** Skrót paczki = wersja normalizacji i skróty plików w stałej kolejności; tylko dla poprawnej paczki. */
     private function checksum(): ?string
     {
         if ($this->errors !== []) {
@@ -60,7 +61,7 @@ class ValidatePackage
         }
         ksort($this->files);
 
-        return hash('sha256', implode("\n", array_map(fn ($name, $f) => "$name:{$f['sha256']}", array_keys($this->files), $this->files)));
+        return hash('sha256', TextNormalizer::VERSION."\n".implode("\n", array_map(fn ($name, $f) => "$name:{$f['sha256']}", array_keys($this->files), $this->files)));
     }
 
     /** @return list<array<string, string>> */

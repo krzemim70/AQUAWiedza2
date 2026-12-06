@@ -105,14 +105,14 @@ class RecordSpecValidator
             };
         }
 
-        $quote = trim($evidenceQuote);
+        $quote = trim(TextNormalizer::normalize($evidenceQuote));
         if ($quote === '') {
             $errors['evidence_quote'][] = 'Podaj cytat potwierdzający dane.';
         } elseif (mb_strlen($quote) > 2000) {
             $errors['evidence_quote'][] = 'Cytat może mieć maksymalnie 2000 znaków.';
         }
 
-        $ref = trim((string) ($sourceRef ?? ''));
+        $ref = trim(TextNormalizer::normalize((string) ($sourceRef ?? '')));
         $ref = $ref === '' ? null : $ref;
         if ($sourceKind->requiresSourceRef() && $ref === null) {
             $errors['source_ref'][] = 'To źródło wymaga podania referencji (producent i nazwa karty albo publikacja / stały odnośnik).';
@@ -366,6 +366,9 @@ class RecordSpecValidator
 
                     $quoteValid = false;
                     $itemQuote = self::cleanString($item['quote'] ?? null);
+                    if ($itemQuote !== null) {
+                        $itemQuote = self::cleanString(TextNormalizer::normalize($itemQuote));
+                    }
                     if ($itemQuote === null) {
                         $errors["attributes.contraindications.{$index}.quote"][] = 'Każde przeciwwskazanie wymaga cytatu potwierdzającego.';
                     } elseif (mb_strlen($itemQuote) > 500) {

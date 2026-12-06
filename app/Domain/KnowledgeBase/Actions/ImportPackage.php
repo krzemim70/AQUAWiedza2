@@ -12,6 +12,7 @@ use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\Record;
 use App\Domain\KnowledgeBase\Models\RegistryEntry;
+use App\Domain\KnowledgeBase\TextNormalizer;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -77,7 +78,15 @@ class ImportPackage
         $retired = RegistryEntry::query()->where('status', RegistryEntry::RETIRED)->pluck('legacy_id')->flip();
         $registry = array_filter($package->registry, fn ($r) => ! $retired->has($r['id']));
         RegistryEntry::upsert(
-            array_map(fn ($r) => ['area' => $r['area'], 'legacy_id' => $r['id'], 'status' => $r['status'], 'source_status' => $r['source_status'], 'name' => $r['name'], 'created_at' => $now, 'updated_at' => $now], array_values($registry)),
+            array_map(fn ($r) => [
+                'area' => $r['area'],
+                'legacy_id' => $r['id'],
+                'status' => $r['status'],
+                'source_status' => $r['source_status'],
+                'name' => $r['name'] !== null ? TextNormalizer::normalize($r['name']) : null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ], array_values($registry)),
             ['area', 'legacy_id'],
             ['status', 'source_status', 'name', 'updated_at'],
         );
@@ -117,6 +126,7 @@ class ImportPackage
      */
     private function entry(Area $area, array $row): array
     {
+        $row = array_map(TextNormalizer::normalize(...), $row);
         $names = $area->nameColumns();
         $skip = [...array_filter($names), ...$area->freeTextColumns(), 'id'];
         $tokens = [];
@@ -152,13 +162,23 @@ class ImportPackage
             foreach ($items as $id => $item) {
                 $recordId = $recordIds["$area|$id"];
                 if ($item['opis'] !== '' && ! $edited->has($recordId)) {
-                    $descriptions[] = ['record_id' => $recordId, 'body' => $item['opis'], 'source_ref' => $item['zrodlo_opisu'] ?? null, 'created_at' => $now, 'updated_at' => $now];
+                    $sourceRef = $item['zrodlo_opisu'] ?? null;
+                    $descriptions[] = [
+                        'record_id' => $recordId,
+                        'body' => TextNormalizer::normalize($item['opis']),
+                        'source_ref' => $sourceRef !== null ? TextNormalizer::normalize($sourceRef) : null,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
                 }
                 $url = $item['zdjecie'] ?? '';
                 if ($url !== '' && ! isset($photos["$recordId|$url"])) {
+                    $author = ($item['zdjecie_autor'] ?? '') ?: null;
+                    $licence = ($item['zdjecie_licencja'] ?? '') ?: null;
                     $newPhotos[] = [
                         'record_id' => $recordId, 'url' => $url, 'source_url' => ($item['zdjecie_zrodlo_url'] ?? '') ?: null,
-                        'author' => ($item['zdjecie_autor'] ?? '') ?: null, 'licence' => ($item['zdjecie_licencja'] ?? '') ?: null,
+                        'author' => $author !== null ? TextNormalizer::normalize($author) : null,
+                        'licence' => $licence !== null ? TextNormalizer::normalize($licence) : null,
                         'verified' => false, 'created_at' => $now, 'updated_at' => $now,
                     ];
                 }

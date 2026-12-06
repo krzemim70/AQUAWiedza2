@@ -63,10 +63,10 @@ it('detects table-description mismatch for FN0001 pH and FN0165 temperature inst
 
     expect($phFinding)->not->toBeNull()
         ->and($phFinding->severity)->toBe(Severity::Info)
-        ->and($phFinding->text)->toContain('brak danych do porównania', '6,8-7,5', "pH 7,0\u{2013}8,5")
+        ->and($phFinding->text)->toContain('brak danych do porównania', '6,8-7,5', 'pH 7,0-8,5')
         ->not->toContain('Pasma pH w katalogu się różnią')
         ->and(collect($phFinding->evidence)->map->text()->all())
-        ->toBe(['baza: pH = Woda obojętna (6.8 - 7.5) (FN0001)', "baza: Opis = pH 7,0\u{2013}8,5 (FN0001)"])
+        ->toBe(['baza: pH = Woda obojętna (6.8 - 7.5) (FN0001)', 'baza: Opis = pH 7,0-8,5 (FN0001)'])
         ->and([$phRow->checked, $phRow->noData])->toBe([0, 1]);
 
     $tempReport = compatFit(TankBand::Medium, [compatFauna('FN0001')], compatFauna('FN0165'));
@@ -75,10 +75,10 @@ it('detects table-description mismatch for FN0001 pH and FN0165 temperature inst
 
     expect($tempFinding)->not->toBeNull()
         ->and($tempFinding->severity)->toBe(Severity::Info)
-        ->and($tempFinding->text)->toContain('brak danych do porównania', 'poniżej 18 °C', "15\u{2013}22°C")
+        ->and($tempFinding->text)->toContain('brak danych do porównania', 'poniżej 18 °C', '15-22°C')
         ->not->toContain('Pasma temperatury w katalogu się różnią')
         ->and(collect($tempFinding->evidence)->map->text()->all())
-        ->toBe(['baza: Temperatura = Zimnolubne (poniżej 18) (FN0165)', "baza: Opis = Temperatura około 15\u{2013}22°C (FN0165)"])
+        ->toBe(['baza: Temperatura = Zimnolubne (poniżej 18) (FN0165)', 'baza: Opis = Temperatura około 15-22°C (FN0165)'])
         ->and([$tempRow->checked, $tempRow->noData])->toBe([0, 1]);
 });
 

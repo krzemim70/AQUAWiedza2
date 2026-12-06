@@ -4,6 +4,7 @@ namespace App\Domain\KnowledgeBase\Actions;
 
 use App\Domain\KnowledgeBase\Models\Description;
 use App\Domain\KnowledgeBase\Models\Record;
+use App\Domain\KnowledgeBase\TextNormalizer;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -16,14 +17,17 @@ class UpdateDescription
     {
         Gate::forUser($actor)->authorize('manage-knowledge');
 
-        if (trim($body) === '') {
+        $body = trim(TextNormalizer::normalize($body));
+        if ($body === '') {
             throw ValidationException::withMessages(['body' => 'Opis nie może być pusty.']);
         }
+
+        $sourceRef = $sourceRef !== null ? TextNormalizer::normalize($sourceRef) : null;
 
         return DB::transaction(function () use ($actor, $record, $body, $sourceRef) {
             $description = Description::updateOrCreate(
                 ['record_id' => $record->id],
-                ['body' => trim($body), 'source_ref' => $sourceRef, 'edited_by' => $actor->id, 'edited_at' => now()],
+                ['body' => $body, 'source_ref' => $sourceRef, 'edited_by' => $actor->id, 'edited_at' => now()],
             );
             activity()->performedOn($record)->causedBy($actor)->log('Zaktualizowano opis rekordu katalogu.');
 
