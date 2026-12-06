@@ -17,8 +17,8 @@
                     <td>{{ $movement->occurred_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
                     <td>{{ $movement->kind === 'opening' ? 'Stan otwarcia' : sprintf('%+d', $movement->delta_free) }}</td>
                     <td>{{ $movement->free_after }}</td>
-                    <td>{{ $movement->actor?->name ?? '—' }}</td>
-                    <td>{{ $movement->reason ?? '—' }}</td>
+                    <td>{{ $movement->actor?->name ?? 'brak danych' }}</td>
+                    <td>{{ $movement->reason ?? 'brak danych' }}</td>
                 </tr>
             @endforeach
         </tbody>

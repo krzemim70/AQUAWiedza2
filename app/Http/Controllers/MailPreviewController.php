@@ -37,7 +37,7 @@ class MailPreviewController
         ]);
         $order->setRelation('shop', $shop);
         $order->setRelation('location', new Location([
-            'name' => 'Placówka Główna', 'address' => 'Rynek 1', 'city' => 'Poznań', 'opening_hours' => 'Pon.–pt. 10:00–18:00',
+            'name' => 'Placówka Główna', 'address' => 'Rynek 1', 'city' => 'Poznań', 'opening_hours' => 'Pon.-pt. 10:00-18:00',
         ]));
 
         $notice = match ($rodzaj) {

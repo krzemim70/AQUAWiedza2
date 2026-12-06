@@ -6,7 +6,7 @@
 >
     <p class="eyebrow">Krok 2 z 6</p>
     <h2 id="creator-heading-2" tabindex="-1" x-ref="stepHeading2">Ryby i bezkręgowce</h2>
-    <p class="creator-step-lead">Gatunki są ułożone według dopasowania do Twojego zbiornika. Temperament pokazuje wyłącznie etykietę gatunku — relacja pary: brak danych.</p>
+    <p class="creator-step-lead">Gatunki są ułożone według dopasowania do Twojego zbiornika. Temperament pokazuje wyłącznie etykietę gatunku. Relacja pary: brak danych.</p>
 
     <div class="creator-compat-box" role="status" aria-live="polite" x-show="selectedCountForArea('fauna') > 0 || selectedCountForArea('flora') > 0" x-cloak>
         <div class="flex flex-wrap items-center justify-between gap-2">

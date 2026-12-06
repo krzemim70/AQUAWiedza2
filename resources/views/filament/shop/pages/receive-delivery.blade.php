@@ -203,7 +203,7 @@
                 <div class="dlv-field">
                     <label for="dlv-supplier">Dostawca (opcjonalnie)</label>
                     <select id="dlv-supplier" wire:model="supplierId" class="dlv-select">
-                        <option value="">— Bez dostawcy —</option>
+                        <option value="">Bez dostawcy</option>
                         @foreach ($suppliers as $supplier)
                             <option value="{{ $supplier->id }}">{{ $supplier->name }}</option>
                         @endforeach
@@ -236,7 +236,7 @@
         <section class="dlv-card" aria-labelledby="dlv-scanner-heading" data-barcode-scanner wire:ignore.self>
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="dlv-scanner-heading" class="text-base font-semibold">2. Skanuj kod kreskowy lub wybierz pozycję</h2>
-                <span class="dlv-meta">Czytnik USB lub aparat telefonu — kolejny skan tej samej pozycji zwiększa ilość +1</span>
+                <span class="dlv-meta">Czytnik USB lub aparat telefonu: kolejny skan tej samej pozycji zwiększa ilość +1</span>
             </div>
 
             <form wire:submit="scanBarcode" class="dlv-row" data-barcode-form>
@@ -274,7 +274,7 @@
                 data-barcode-panel
             >
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <strong>Podgląd aparatu — skieruj na kod kreskowy</strong>
+                    <strong>Podgląd aparatu: skieruj na kod kreskowy</strong>
                     <button type="button" class="dlv-btn dlv-btn-secondary" data-barcode-close>Zamknij aparat</button>
                 </div>
                 <video class="dlv-camera-video" playsinline muted data-barcode-video></video>
@@ -286,7 +286,7 @@
                 <div class="dlv-field">
                     <label for="dlv-manual-select">Lub wybierz ręcznie z kartoteki placówki</label>
                     <select id="dlv-manual-select" wire:model="selectedStockItemId" class="dlv-select">
-                        <option value="">— Wybierz pozycję —</option>
+                        <option value="">Wybierz pozycję</option>
                         @foreach ($stockItems as $item)
                             <option value="{{ $item->id }}">
                                 {{ $item->name }}@if ($item->variant !== '') ({{ $item->variant }})@endif
@@ -307,7 +307,7 @@
                 @endif
                 @if ($ambiguousMatches !== [])
                     <div class="dlv-alert dlv-alert--warn mt-2">
-                        <p class="font-semibold mb-2">Kod EAN pasuje do kilku wariantów — wybierz właściwy:</p>
+                        <p class="font-semibold mb-2">Kod EAN pasuje do kilku wariantów, wybierz właściwy:</p>
                         <div class="dlv-tiles">
                             @foreach ($ambiguousMatches as $match)
                                 <button type="button" class="dlv-tile" wire:click="addStockItem({{ $match['id'] }})">

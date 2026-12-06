@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'CO₂ z KH i pH — Aikwarium')
+@section('title', 'CO₂ z KH i pH | Aikwarium')
 @section('description', 'Oszacuj przybliżone stężenie CO₂ w wodzie słodkiej na podstawie zmierzonych wartości KH i pH.')
 
 @section('content')

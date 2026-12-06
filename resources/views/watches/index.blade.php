@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Obserwowane rekordy — Aikwarium')
+@section('title', 'Obserwowane rekordy | Aikwarium')
 
 @section('content')
 <div class="mx-auto max-w-3xl space-y-6">

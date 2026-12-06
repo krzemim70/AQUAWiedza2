@@ -99,7 +99,7 @@
                 $counts = $batch->counts;
                 $headings = $preview
                     ? ['added' => 'Nowe', 'updated' => 'Zmienione', 'unchanged' => 'Bez zmian', 'errors' => 'Błędy']
-                    : ['added' => 'Dodane', 'updated' => 'Zaktualizowane', 'unchanged' => 'Pominięte — bez zmian', 'errors' => 'Pominięte — błędy'];
+                    : ['added' => 'Dodane', 'updated' => 'Zaktualizowane', 'unchanged' => 'Pominięte: bez zmian', 'errors' => 'Pominięte: błędy'];
                 $rowLabels = $preview
                     ? ['added' => 'Nowa', 'updated' => 'Zmieniona', 'unchanged' => 'Bez zmian', 'errors' => 'Błąd']
                     : ['added' => 'Dodana', 'updated' => 'Zaktualizowana', 'unchanged' => 'Bez zmian', 'errors' => 'Pominięta'];
@@ -160,10 +160,10 @@
                                 @endphp
                                 <tr>
                                     <th scope="row">{{ $line }}</th>
-                                    <td>{{ ($row['record'] ?? '') ?: '—' }}</td>
-                                    <td>{{ ($row['location'] ?? '') ?: '—' }}</td>
-                                    <td>{{ ($row['variant'] ?? '') !== '' ? $row['variant'] : '—' }}</td>
-                                    <td>{{ ($row['ean'] ?? '') !== '' ? $row['ean'] : '—' }}</td>
+                                    <td>{{ ($row['record'] ?? '') ?: 'brak danych' }}</td>
+                                    <td>{{ ($row['location'] ?? '') ?: 'brak danych' }}</td>
+                                    <td>{{ ($row['variant'] ?? '') !== '' ? $row['variant'] : 'brak danych' }}</td>
+                                    <td>{{ ($row['ean'] ?? '') !== '' ? $row['ean'] : 'brak danych' }}</td>
                                     <td>
                                         @if (isset($row['price']))
                                             @if (isset($row['previous_price']) && $row['previous_price'] !== $row['price'])
@@ -171,26 +171,26 @@
                                             @endif
                                             {{ \App\Filament\Shop\Support::money($row['price']) }}
                                         @else
-                                            —
+                                            brak danych
                                         @endif
                                     </td>
                                     <td>
                                         @if (isset($row['qty'], $row['previous_qty']) && $row['previous_qty'] !== $row['qty'])
                                             {{ $row['previous_qty'] }} →
                                         @endif
-                                        {{ $row['qty'] ?? '—' }}
+                                        {{ $row['qty'] ?? 'brak danych' }}
                                     </td>
                                     <td>
                                         @if (isset($row['from'], $row['to']))
                                             {{ $row['from'] }}<br>do {{ $row['to'] }}
                                         @else
-                                            —
+                                            brak danych
                                         @endif
                                     </td>
-                                    <td>{{ isset($row['publish']) ? ($row['publish'] ? 'Publikuj' : 'Zachowaj status') : '—' }}</td>
+                                    <td>{{ isset($row['publish']) ? ($row['publish'] ? 'Publikuj' : 'Zachowaj status') : 'brak danych' }}</td>
                                     <td>
                                         @if (! $preview && $line > $batch->last_line && $status !== 'errors')
-                                            {{ $queued ? 'Oczekuje na zapis' : 'Pominięta — '.$report['failure'] }}
+                                            {{ $queued ? 'Oczekuje na zapis' : 'Pominięta: '.$report['failure'] }}
                                         @else
                                             {{ $rowLabels[$status] }}
                                         @endif

@@ -40,10 +40,10 @@
                         <td class="px-3 py-2 text-xs whitespace-nowrap text-gray-600 dark:text-gray-300">
                             @if ($row['promo_from'] !== null && $row['promo_to'] !== null)
                                 {{ \Illuminate\Support\Carbon::instance($row['promo_from'])->timezone($displayTimezone)->format('d.m.Y H:i') }}
-                                –
+                                do
                                 {{ \Illuminate\Support\Carbon::instance($row['promo_to'])->timezone($displayTimezone)->format('d.m.Y H:i') }}
                             @else
-                                —
+                                brak danych
                             @endif
                         </td>
                         <td class="px-3 py-2 text-xs">

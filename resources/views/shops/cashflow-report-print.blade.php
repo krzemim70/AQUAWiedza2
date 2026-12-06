@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Zestawienie przychodów i rozchodów ({{ $report->fromDate }} – {{ $report->toDate }}) — {{ $shop->name }}</title>
+    <title>Zestawienie przychodów i rozchodów ({{ $report->fromDate }} do {{ $report->toDate }}) | {{ $shop->name }}</title>
     <style>
         :root {
             --ink: #14201f;
@@ -152,7 +152,7 @@
 </head>
 <body>
     <header class="toolbar">
-        <strong>Zestawienie operacyjne: {{ $report->fromDate }} – {{ $report->toDate }}</strong>
+        <strong>Zestawienie operacyjne: {{ $report->fromDate }} do {{ $report->toDate }}</strong>
         <div class="toolbar-actions">
             <button type="button" class="btn" onclick="window.print()">Drukuj / Zapisz PDF</button>
             <a class="btn btn-secondary" href="{{ route('shop.backoffice.cashflow-csv', ['shop' => $shop, 'from' => $report->fromDate, 'to' => $report->toDate, 'location_id' => $report->locationId]) }}">Pobierz CSV dla księgowej</a>
@@ -172,7 +172,7 @@
                 @endif
             </div>
             <div>
-                <p class="meta">Okres: {{ $report->fromDate }} – {{ $report->toDate }}</p>
+                <p class="meta">Okres: {{ $report->fromDate }} do {{ $report->toDate }}</p>
                 <p class="meta">Liczba wpisów: {{ $report->entriesCount }}</p>
             </div>
         </div>
@@ -298,7 +298,7 @@
                             <td>{{ $entry->category->label() }}</td>
                             <td>{{ $entry->description }}</td>
                             <td>{{ $entry->isPaid() ? 'Opłacone' : 'Nieopłacone' }}</td>
-                            <td class="num">{{ $entry->amount_net_grosze !== null ? \App\Filament\Shop\Support::money($entry->amount_net_grosze) : '—' }}</td>
+                            <td class="num">{{ $entry->amount_net_grosze !== null ? \App\Filament\Shop\Support::money($entry->amount_net_grosze) : 'brak danych' }}</td>
                             <td class="num">{{ \App\Filament\Shop\Support::money($entry->amount_gross_grosze) }}</td>
                         </tr>
                     @empty

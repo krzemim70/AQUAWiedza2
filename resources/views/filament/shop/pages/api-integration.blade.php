@@ -448,7 +448,7 @@
                                                 <div class="api-meta">{{ $delivery->last_error }}</div>
                                             @endif
                                         </td>
-                                        <td>{{ $delivery->attempts }} · {{ $delivery->last_http_status ?? '—' }}</td>
+                                        <td>{{ $delivery->attempts }} · {{ $delivery->last_http_status ?? 'brak danych' }}</td>
                                         <td>{{ $delivery->created_at->copy()->timezone($tz)->format('d.m.Y H:i:s') }}</td>
                                     </tr>
                                 @endforeach
@@ -462,11 +462,11 @@
         <section class="api-card" aria-labelledby="api-docs-heading">
             <h2 id="api-docs-heading" class="text-lg font-semibold">Szybki przewodnik integracji</h2>
             <p class="api-meta">
-                Adres bazowy: <code>{{ $apiBaseUrl }}</code> · Próg świeżości dla statusu „Na stanie”: <strong>{{ $freshnessMinutes }} min</strong> (zalecany interwał synchronizacji: co 3–5 min).
+                Adres bazowy: <code>{{ $apiBaseUrl }}</code> · Próg świeżości dla statusu „Na stanie”: <strong>{{ $freshnessMinutes }} min</strong> (zalecany interwał synchronizacji: co 3-5 min).
             </p>
             <div class="grid gap-2 text-sm">
                 <p><strong>1. Uwierzytelnienie:</strong> nagłówek <code>Authorization: Bearer &lt;token&gt;</code> oraz <code>Accept: application/json</code>.</p>
-                <p><strong>2. Idempotencja mutacji POST:</strong> obowiązkowy nagłówek <code>Idempotency-Key</code> (8–64 drukowalne znaki ASCII, zalecany UUIDv4).</p>
+                <p><strong>2. Idempotencja mutacji POST:</strong> obowiązkowy nagłówek <code>Idempotency-Key</code> (8-64 drukowalne znaki ASCII, zalecany UUIDv4).</p>
                 <p><strong>3. Podpis webhooków:</strong> weryfikuj nagłówek <code>X-Aikwarium-Signature: t=&lt;unix&gt;,v1=&lt;hex&gt;</code> funkcją <code>hash_hmac('sha256', "{$t}.{$rawBody}", $secret)</code> w stałym czasie (<code>hash_equals</code>).</p>
             </div>
             <pre class="api-code"><code>POST {{ $apiBaseUrl }}/stock/batch

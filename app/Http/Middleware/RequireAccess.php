@@ -8,7 +8,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** `access:tank_view` — bramka trasy przez ResolveAccess (jedyne źródło decyzji i komunikatów). */
+/** `access:tank_view`: bramka trasy przez ResolveAccess (jedyne źródło decyzji i komunikatów). */
 class RequireAccess
 {
     public function __construct(private ResolveAccess $access) {}

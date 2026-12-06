@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Litraż z wymiarów — Aikwarium')
+@section('title', 'Litraż z wymiarów | Aikwarium')
 @section('description', 'Oblicz pojemność brutto i netto akwarium prostopadłościennego lub walcowatego z wymiarów w centymetrach.')
 
 @section('content')

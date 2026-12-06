@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Kreator akwarium — Aikwarium')
+@section('title', 'Kreator akwarium | Aikwarium')
 @section('description', 'Kreator akwarium: dobierz litraż, ryby i bezkręgowce, rośliny, sprzęt oraz pielęgnację z porównaniem zgodności na podstawie bazy wiedzy Aikwarium.')
 @section('image', '/creator-materials/kadr-startowy.jpg')
 @section('main', 'creator-page')

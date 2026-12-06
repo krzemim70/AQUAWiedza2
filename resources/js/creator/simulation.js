@@ -47,7 +47,7 @@ export function simulationFields(facts, ambiguousConditions) {
 export function simulationValue(value) {
     if (value == null) return 'brak danych';
     if (typeof value === 'boolean') return value ? 'tak' : 'nie';
-    if (typeof value === 'object') return value.min === value.max ? String(value.min) : value.min + '–' + value.max;
+    if (typeof value === 'object') return value.min === value.max ? String(value.min) : value.min + '-' + value.max;
     return String(value);
 }
 
@@ -79,7 +79,7 @@ export function simulationReason(row, facts, initial, conditions, observations) 
         }
         const group = row.reason === 'initial' ? 'Stan początkowy' : 'Warunki lub pomiary';
         const names = [...missing].join(', ');
-        const reason = group + ' — brak pasujących danych' + (names ? ' (' + names + ')' : '');
+        const reason = group + ': brak pasujących danych' + (names ? ' (' + names + ')' : '');
         return row.reason === 'conditions' && !initialMatches && unmatchedInitial.size
             ? reason + '. Stan początkowy nie pasuje (' + [...unmatchedInitial].join(', ') + ').'
             : reason;

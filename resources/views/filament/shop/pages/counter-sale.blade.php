@@ -267,7 +267,7 @@
                         data-barcode-panel
                     >
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <strong>Podgląd aparatu — skieruj na kod kreskowy</strong>
+                            <strong>Podgląd aparatu: skieruj na kod kreskowy</strong>
                             <button type="button" class="pos-btn pos-btn-secondary" data-barcode-close>Zamknij aparat</button>
                         </div>
                         <video class="pos-camera-video" playsinline muted data-barcode-video></video>
@@ -297,7 +297,7 @@
 
                         @if ($ambiguousMatches !== [])
                             <div class="pos-alert pos-alert--warn">
-                                <p class="font-semibold mb-2">Kod EAN pasuje do kilku wariantów — wybierz pozycję:</p>
+                                <p class="font-semibold mb-2">Kod EAN pasuje do kilku wariantów, wybierz pozycję:</p>
                                 <div class="pos-tiles">
                                     @foreach ($ambiguousMatches as $match)
                                         <button type="button" class="pos-tile" wire:click="addItemById({{ $match['id'] }})">
@@ -337,7 +337,7 @@
                     @endif
 
                     <div>
-                        <p class="pos-tile-meta mb-2">Szybki wybór — fauna, flora i pozycje bez kodu producenta:</p>
+                        <p class="pos-tile-meta mb-2">Szybki wybór (fauna, flora i pozycje bez kodu producenta):</p>
                         @if ($quickTiles->isEmpty())
                             <p class="pos-tile-meta">Brak dostępnych pozycji do szybkiego wyboru w tej placówce.</p>
                         @else
@@ -417,7 +417,7 @@
             <aside class="pos-card" aria-labelledby="ptu-heading">
                 <h2 id="ptu-heading" class="text-base font-semibold">Podsumowanie stawek PTU na kasę fiskalną</h2>
                 <p class="pos-tile-meta">
-                    Zestawienie operacyjne — nie stanowi kasy fiskalnej. Wbij poniższe kwoty według stawek PTU na fizycznej kasie fiskalnej sklepu.
+                    Zestawienie operacyjne, nie stanowi kasy fiskalnej. Wbij poniższe kwoty według stawek PTU na fizycznej kasie fiskalnej sklepu.
                 </p>
 
                 <div class="pos-table-wrap" aria-live="polite" aria-atomic="true">

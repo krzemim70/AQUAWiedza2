@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Cm ryby na litr — Aikwarium')
+@section('title', 'Cm ryby na litr | Aikwarium')
 @section('description', 'Policz orientacyjny wskaźnik centymetrów dorosłej ryby na litr wody na podstawie litrażu netto i wpisanych długości ryb.')
 
 @section('content')
@@ -14,7 +14,7 @@
         @if ($tanks !== [])
             <form class="profile-form" method="GET" action="{{ route('calculators.stocking') }}">
                 <x-calc-field as="select" name="tank" label="Wczytaj obsadę i litraż zbiornika (opcjonalnie)">
-                    <option value="">— wybierz zbiornik —</option>
+                    <option value="">Wybierz zbiornik</option>
                     @foreach ($tanks as $id => $name)
                         <option value="{{ $id }}" @selected((string) ($in['tank'] ?? '') === (string) $id)>{{ $name }}</option>
                     @endforeach
@@ -31,7 +31,7 @@
             <fieldset class="calc-row">
                 <legend>Pozycja {{ $n }}</legend>
                 <x-calc-field as="select" name="species[{{ $i }}]" label="Gatunek (opcjonalnie)" sr-suffix="(pozycja {{ $n }})">
-                    <option value="">— wybierz gatunek —</option>
+                    <option value="">Wybierz gatunek</option>
                     @foreach ($species as $id => $name)
                         <option value="{{ $id }}" @selected(($in['species'][$i] ?? '') === (string) $id)>{{ $name }}</option>
                     @endforeach

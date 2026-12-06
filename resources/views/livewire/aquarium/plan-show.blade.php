@@ -22,7 +22,7 @@
             <p wire:key="line-{{ $line['area']->value }}-{{ $line['id'] }}">
                 <a href="{{ route('catalog.show', [$line['area']->value, $line['id']]) }}">{{ $line['entry']?->name ?? $line['id'] }}</a>
                 @if ($line['entry']?->nameLatin)<i>({{ $line['entry']->nameLatin }})</i>@endif
-                — {{ $line['quantity'] }} szt.
+                , {{ $line['quantity'] }} szt.
                 @if ($draft)
                     <button type="button" wire:click="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')" aria-label="Usuń z planu: {{ $line['entry']?->name ?? $line['id'] }}">Usuń</button>
                 @endif
@@ -80,7 +80,7 @@
         @if ($report->category !== null)
             <ul aria-label="Sprzęt: {{ $report->category }}">
                 @foreach ($report->equipment as $item)
-                    <li><a href="{{ route('catalog.show', [$item->area->value, $item->id]) }}">{{ $item->name }}</a>@if (($item->fields['rodzaj'] ?? '') !== '') — {{ $item->fields['rodzaj'] }}@endif</li>
+                    <li><a href="{{ route('catalog.show', [$item->area->value, $item->id]) }}">{{ $item->name }}</a>@if (($item->fields['rodzaj'] ?? '') !== '') ({{ $item->fields['rodzaj'] }})@endif</li>
                 @endforeach
             </ul>
         @endif
@@ -103,7 +103,7 @@
             @endif
             @foreach ($shopping->groups as $group)
                 <x-card class="mb-4">
-                    <h3>{{ $group['shop'] }} — {{ $group['location'] }}</h3>
+                    <h3>{{ $group['shop'] }} | {{ $group['location'] }}</h3>
                     <p>{{ $group['address'] }}, {{ $group['city'] }}</p>
                     <div class="table-scroll">
                         <table>
@@ -141,7 +141,7 @@
                 <h3>Pozycje bez ofert</h3>
                 <ul>
                     @foreach ($shopping->missing as $item)
-                        <li>{{ $item['name'] }} ({{ $item['wanted'] }} szt.) — brak ofert w okolicy</li>
+                        <li>{{ $item['name'] }} ({{ $item['wanted'] }} szt.): brak ofert w okolicy</li>
                     @endforeach
                 </ul>
             @endif

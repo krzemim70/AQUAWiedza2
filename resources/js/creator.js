@@ -205,9 +205,9 @@ export function aquariumCreator(config = {}) {
             const { width, height, depth, cylinder, measured } = dimensions(this.tank);
             const colour = { black: 'czarna', navy: 'granatowa', frosted: 'mleczna' }[kind];
             const rear = cylinder ? width / 2 * (sides ? 2 * Math.PI - CYLINDER_FRONT_ARC : Math.PI) : width;
-            return 'Folia tła akwarium — ' + colour + ', ' + (measured
+            return 'Folia tła akwarium: ' + colour + ', ' + (measured
                 ? Number(rear.toFixed(1)) + ' × ' + height + ' cm' + (sides && !cylinder ? ' + 2 × (' + depth + ' × ' + height + ' cm)' : '')
-                : 'wymiary — brak danych');
+                : 'wymiary: brak danych');
         },
         get shoppingQuantityLabel() {
             const foil = this.foilShoppingLabel ? 1 : 0;
@@ -291,7 +291,7 @@ export function aquariumCreator(config = {}) {
         faunaRanking: { ranked: [], topCount: 1, decidedBy: null, excluded: 0, noData: 0, effectiveFishBand: null, inferredFish: true },
         compatibility: { assessed: false, verdict: 'clear', findings: [], rows: [], unknown: 0, discrepancies: [] },
         faunaCandidateNotes: {},
-        equipmentResult: { categories: [], hints: { heating: { status: 'none', text: null, evidence: [] }, co2: { status: 'none', text: null, evidence: [] } }, missingSpecsNote: 'Moc i przepływ: brak danych w bazie — sprawdź na opakowaniu.' },
+        equipmentResult: { categories: [], hints: { heating: { status: 'none', text: null, evidence: [] }, co2: { status: 'none', text: null, evidence: [] } }, missingSpecsNote: 'Moc i przepływ: brak danych w bazie, sprawdź na opakowaniu.' },
         careResult: { start: [], feeding: { items: [], domains: [], snailFoodMissing: false, snailFoodNote: null, notes: [] }, plants: [], testing: [], snailFoodMissing: false, snailFoodNote: null },
         floraZones: [],
         floraDifficulties: [],
@@ -1533,7 +1533,7 @@ export function aquariumCreator(config = {}) {
                 for (const line of group.lines) {
                     const key = this.watchKey(line.area, line.id);
                     if (!products.has(key)) products.set(key, { key, name: line.name, offers: [] });
-                    products.get(key).offers.push({ ...line, locationId: group.locationId, locationLabel: group.shop + ' — ' + group.location });
+                    products.get(key).offers.push({ ...line, locationId: group.locationId, locationLabel: group.shop + ' | ' + group.location });
                 }
             }
             return [...products.values()].map(product => ({
@@ -1850,7 +1850,7 @@ export function registerCreatorComponent() {
             recordPlantHeight(record) {
                 const raw = record?.plantSize?.trim() ?? '';
                 const size = /\(([^()]*)\)$/.exec(raw)?.[1] ?? raw;
-                const match = /^([<>])?\s*(\d+(?:[,.]\d+)?)(?:\s*[-–]\s*\d+(?:[,.]\d+)?)?\s*cm$/i.exec(size);
+                const match = /^([<>])?\s*(\d+(?:[,.]\d+)?)(?:\s*[-\u2013]\s*\d+(?:[,.]\d+)?)?\s*cm$/i.exec(size);
                 return match ? toNullableNumber(match[2]) : null;
             },
             previewHeight(subject) {
@@ -1860,7 +1860,7 @@ export function registerCreatorComponent() {
             growthPreviewNote(row) {
                 if (this.scene?.period === 'today') return 'Wysokość wyjściowa.';
                 if (row.value === null) return 'Wysokość wyjściowa bez zmian.';
-                if (!dimensions(this.tank).measured) return 'Skala rośliny — brak danych. Wysokość wyjściowa bez zmian.';
+                if (!dimensions(this.tank).measured) return 'Skala rośliny: brak danych. Wysokość wyjściowa bez zmian.';
                 const anchors = this.scene.objects.filter(object => object.area + ':' + object.catalogId === row.subject);
                 if (!anchors.length) return 'Roślina nie jest rozmieszczona w kadrze.';
                 if (!this.ready || anchors.every(object => ['failed', 'missing'].includes(this.assetStates[object.instanceId]))) return 'Podgląd wysokości w kadrze jest niedostępny.';
@@ -1871,7 +1871,7 @@ export function registerCreatorComponent() {
             },
             fishBehavior(id) {
                 const schooling = this.simulationResults['fauna:' + id]?.schooling;
-                return 'Strefa pływania — ' + simulationValue(this.fishZoneResult(id)) + ' · Stadność — ' + simulationValue(schooling);
+                return 'Strefa pływania: ' + simulationValue(this.fishZoneResult(id)) + ' · Stadność: ' + simulationValue(schooling);
             },
             get selectedAnchor() {
                 return this.scene?.objects.find(object => object.instanceId === this.selectedId) ?? null;
@@ -2021,7 +2021,7 @@ export function registerCreatorComponent() {
             },
             get dimensionLabel() {
                 const size = dimensions(this.tank);
-                if (!size.measured) return 'Wymiary — brak danych. Proporcje poglądowe.';
+                if (!size.measured) return 'Wymiary: brak danych. Proporcje poglądowe.';
                 if (size.cylinder) return 'Średnica ' + size.width + ' cm · wysokość wody ' + size.height + ' cm';
                 return 'Długość ' + size.width + ' cm · szerokość ' + size.depth + ' cm · wysokość wody ' + size.height + ' cm';
             },

@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Szybki dobór ryb — Aikwarium')
+@section('title', 'Szybki dobór ryb | Aikwarium')
 @section('description', 'Szybki dobór ryb: wybierz wielkość akwarium, a pokażemy gatunek, który do niego pasuje.')
 
 @section('content')
@@ -39,7 +39,7 @@
             @php($top = $ranking->top())
             <section class="result-card" aria-labelledby="result-heading">
                 <h2 id="result-heading">{{ $top->record->name }}</h2>
-                <p>{{ $top->record->latinName }} — dopasowanie {{ $top->percent() }}%</p>
+                <p>{{ $top->record->latinName }}, dopasowanie {{ $top->percent() }}%</p>
                 @if ($ranking->topCount > 1)
                     <p>To jeden z {{ $ranking->topCount }} równorzędnych gatunków z wynikiem {{ $top->percent() }}%.</p>
                 @endif

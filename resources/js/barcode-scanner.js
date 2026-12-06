@@ -1,7 +1,7 @@
 /**
  * Wielokrotnego użytku moduł skanowania kodów kreskowych aparatem w przeglądarce
  * oparty na wbudowanym API `BarcodeDetector` oraz `navigator.mediaDevices.getUserMedia`.
- * Bez zewnętrznych zależności — do użycia w spisie z natury, sprzedaży z lady i dostawach.
+ * Bez zewnętrznych zależności: do użycia w spisie z natury, sprzedaży z lady i dostawach.
  */
 
 export const DEFAULT_BARCODE_FORMATS = [

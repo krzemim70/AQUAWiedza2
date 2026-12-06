@@ -285,7 +285,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         entry.triangles = 2;
         entry.credit = { ...alphaAsset, cutout: true };
         entry.group.add(card);
-        label(entry, 'Zachowanie — brak danych');
+        label(entry, 'Zachowanie: brak danych');
         shadowsDirty = true;
         onAsset(object.instanceId, 'ready');
         schedule();
@@ -306,7 +306,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
         entry.triangles = tris;
         entry.credit = { ...glbAsset, cutout: false, kind: 'model ze zdjęcia' };
         entry.group.add(model);
-        label(entry, 'Zachowanie — brak danych');
+        label(entry, 'Zachowanie: brak danych');
         shadowsDirty = true;
         onAsset(object.instanceId, 'ready');
         schedule();
@@ -388,7 +388,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             }
             if (!url || (fish && (!size.measured || !(object.lengthCm > 0)))) {
                 entry.missing = url ? 'skala' : 'zasób sceny';
-                if (fish) label(entry, url ? 'Skala — brak danych' : 'Zdjęcie sceny — brak danych');
+                if (fish) label(entry, url ? 'Skala: brak danych' : 'Zdjęcie sceny: brak danych');
                 onAsset(instanceId, 'missing');
                 continue;
             }

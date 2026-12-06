@@ -806,14 +806,14 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     input('conditions', 'filter_type', 'gąbkowy');
     refresh();
     assert.equal(stage.simulationStatus, 'Za 3 miesiące · Dane dla 3 z 8 cech.');
-    assert.equal(stage.simulationValue(growth().value), '8–12');
+    assert.equal(stage.simulationValue(growth().value), '8-12');
     assert.equal(stage.simulationValue(population().value), '3');
     const [evidence] = growth().evidence;
     assert.equal(evidence.source, 'Źródło testowe');
     assert.equal(evidence.quote, 'Cytat testowy');
     assert.equal(evidence.fact.batchId, 7);
-    assert.equal(stage.simulationConstraints(evidence.fact.conditions, evidence.fact.labels), 'Czas oświetlenia (godz.) = 7–8, Podawanie CO₂ = nie, Podmiana wody = tak, Rodzaj filtra = gąbkowy');
-    assert.equal(stage.fishBehavior('FN0001'), 'Strefa pływania — dno · Stadność — brak danych');
+    assert.equal(stage.simulationConstraints(evidence.fact.conditions, evidence.fact.labels), 'Czas oświetlenia (godz.) = 7-8, Podawanie CO₂ = nie, Podmiana wody = tak, Rodzaj filtra = gąbkowy');
+    assert.equal(stage.fishBehavior('FN0001'), 'Strefa pływania: dno · Stadność: brak danych');
     assert.deepEqual(creator.selectedZones, [['dno', 2]]);
     assert.equal(stage.fishZone('FN0001'), 0);
     assert.deepEqual(updateCalls.at(-1), [8, 5]);
@@ -847,7 +847,7 @@ test('wynik z dowodem zmienia wyłącznie kadr i znika po powrocie do stanu wyj�
     assert.equal(stage.scene.period, 'year');
     assert.equal(stage.simulationStatus, 'Brak danych dla tego okresu');
     assert.equal(growth().reason, 'noFact');
-    assert.match(stage.fishBehavior('FN0001'), /Strefa pływania — brak danych/);
+    assert.match(stage.fishBehavior('FN0001'), /Strefa pływania: brak danych/);
     assert.deepEqual(creator.selectedZones, [['brak danych', 2]]);
     assert.deepEqual(updateCalls.at(-1), [5, 5]);
     assert.deepEqual(frame(), baseline);
@@ -1041,8 +1041,8 @@ test('wspólny klucz ma etykietę podmiotu w formularzu i etykietę faktu w dowo
         ['flora:FL0001', 'Wysokość'], ['flora:FL0002', 'Szerokość'],
     ]);
     assert.deepEqual(creator.simulationRows.filter(row => row.feature === 'zone').map(row => row.explanation), [
-        'Stan początkowy — brak pasujących danych (Wysokość)',
-        'Stan początkowy — brak pasujących danych (Szerokość)',
+        'Stan początkowy: brak pasujących danych (Wysokość)',
+        'Stan początkowy: brak pasujących danych (Szerokość)',
     ]);
     creator.simulationInitial = { 'flora:FL0001': { size: 5 }, 'flora:FL0002': { size: 5 } };
     creator.updateSimulation();
@@ -1073,8 +1073,8 @@ test('warunek o dwóch znaczeniach nie korzysta ze wspólnej wartości', async (
     creator.updateSimulation();
     assert.deepEqual(creator.simulationFields, []);
     assert.deepEqual(creator.simulationRows.filter(row => row.feature === 'zone').map(row => [row.value, row.explanation]), [
-        [null, 'Warunki lub pomiary — brak pasujących danych (Wysokość)'],
-        [null, 'Warunki lub pomiary — brak pasujących danych (Szerokość)'],
+        [null, 'Warunki lub pomiary: brak pasujących danych (Wysokość)'],
+        [null, 'Warunki lub pomiary: brak pasujących danych (Szerokość)'],
     ]);
 
     creator.bundle.simulationFacts[1].period = 'year';
@@ -1116,9 +1116,9 @@ test('zakupy folii do walca uwzględniają odsłonięty łuk z przodu', async ()
     Object.assign(creator.tank, { mode: 'dimensions', shape: 'cylinder', diameter: 50, height: 40 });
     creator.syncScene();
     const stage = stageFor(creator);
-    assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium — czarna, 78.5 × 40 cm');
+    assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium: czarna, 78.5 × 40 cm');
     stage.selectBackdrop('black', true);
-    assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium — czarna, 141.1 × 40 cm');
+    assert.equal(stage.foilShoppingLabel, 'Folia tła akwarium: czarna, 141.1 × 40 cm');
 });
 
 test('lista zakupów liczy samą folię jako jedną pozycję i jedną sztukę', async () => {
@@ -1247,7 +1247,7 @@ test('import z linku wiąże zgodę z konkretnym szkicem: odmowa, druga karta i 
     Object.assign(sender.sceneLayout, {
         backdrop: { kind: 'navy', sides: true },
         ground: 'gravel',
-        objects: [{ instanceId: 'jan@example.com — prywatny', area: 'decorations', catalogId: 'DK0001', x: 0.35, z: 0.6, rotationDeg: 90 }],
+        objects: [{ instanceId: 'jan@example.com: prywatny', area: 'decorations', catalogId: 'DK0001', x: 0.35, z: 0.6, rotationDeg: 90 }],
     });
     await sender.shareSet();
     assert.ok(sender.sharedUrl.includes('?zestaw='));

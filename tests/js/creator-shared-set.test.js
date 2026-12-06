@@ -62,7 +62,7 @@ test('nadaje kotwicom neutralne identyfikatory przy zapisie i odtwarzaniu linku'
         scene_layout: {
             ...draft.scene_layout,
             objects: [
-                { instanceId: 'jan@example.com — Mój prywatny plan', area: 'fauna', catalogId: 'FN0001', x: 0.4, z: 0.7, rotationDeg: 90 },
+                { instanceId: 'jan@example.com: Mój prywatny plan', area: 'fauna', catalogId: 'FN0001', x: 0.4, z: 0.7, rotationDeg: 90 },
                 { instanceId: 'Tajna notatka', area: 'fauna', catalogId: 'FN0001', x: 0.5, z: 0.5, rotationDeg: 180 },
             ],
         },

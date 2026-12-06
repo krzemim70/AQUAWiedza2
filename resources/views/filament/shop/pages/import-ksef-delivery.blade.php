@@ -248,9 +248,9 @@
                 <div class="ksef-alert {{ $supplierWillBeCreated ? 'ksef-alert--warn' : 'ksef-alert--info' }}" role="status">
                     <strong>Dostawca (sprzedawca z faktury):</strong> {{ $sellerName }} (NIP: {{ $sellerNip }})
                     @if ($supplierWillBeCreated)
-                        — <span class="font-semibold">nowy dostawca, zostanie automatycznie utworzony przy zatwierdzeniu.</span>
+                        <span class="font-semibold">(nowy dostawca, zostanie automatycznie utworzony przy zatwierdzeniu)</span>
                     @else
-                        — <span class="font-semibold">dopasowano istniejącego dostawcę w kartotece sklepu.</span>
+                        ; <span class="font-semibold">dopasowano istniejącego dostawcę w kartotece sklepu.</span>
                     @endif
                 </div>
 
@@ -377,7 +377,7 @@
                                             wire:model.live="lines.{{ $index }}.target"
                                             class="ksef-select"
                                         >
-                                            <option value="">— Wybierz pozycję z kartoteki —</option>
+                                            <option value="">Wybierz pozycję z kartoteki</option>
                                             <option value="{{ \App\Filament\Shop\Pages\ImportKsefDeliveryPage::TARGET_CREATE_PRIVATE }}">
                                                 + Utwórz nową pozycję prywatną
                                             </option>

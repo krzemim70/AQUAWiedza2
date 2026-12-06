@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Promocje — Aikwarium')
+@section('title', 'Promocje | Aikwarium')
 
 @section('description', 'Aktualne promocje i kampanie promocyjne w lokalnych sklepach akwarystycznych z najniższą ceną z ostatnich 30 dni przed obniżką.')
 

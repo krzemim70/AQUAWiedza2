@@ -52,6 +52,6 @@
                 </dd>
             </div>
         </dl>
-        <p class="!mb-0">Aikwarium prowadzi konto i przekazuje rezerwację do sklepu. Stroną umowy sprzedaży jest wybrany sklep — odpowiada za wydanie towaru przy odbiorze osobistym, paragon lub fakturę, rękojmię oraz reklamacje.</p>
+        <p class="!mb-0">Aikwarium prowadzi konto i przekazuje rezerwację do sklepu. Stroną umowy sprzedaży jest wybrany sklep. Odpowiada za wydanie towaru przy odbiorze osobistym, paragon lub fakturę, rękojmię oraz reklamacje.</p>
     </div>
 </details>

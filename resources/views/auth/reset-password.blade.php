@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Nowe hasło — Aikwarium')
+@section('title', 'Nowe hasło | Aikwarium')
 
 @section('content')
 <div class="auth-card">

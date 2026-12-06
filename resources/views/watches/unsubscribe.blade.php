@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Zakończenie obserwacji — Aikwarium')
+@section('title', 'Zakończenie obserwacji | Aikwarium')
 
 @push('head')
     <meta name="referrer" content="no-referrer">

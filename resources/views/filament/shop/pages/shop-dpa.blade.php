@@ -185,7 +185,7 @@
                             <tr>
                                 <th scope="row">{{ $row->version }}</th>
                                 <td>{{ $row->accepted_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</td>
-                                <td>{{ $row->acceptedBy ? $row->acceptedBy->name.' ('.$row->acceptedBy->email.')' : '—' }}</td>
+                                <td>{{ $row->acceptedBy ? $row->acceptedBy->name.' ('.$row->acceptedBy->email.')' : 'brak danych' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

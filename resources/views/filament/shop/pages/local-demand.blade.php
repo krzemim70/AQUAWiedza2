@@ -13,7 +13,7 @@
 <x-filament-panels::page>
     @forelse ($demand as $city)
         <x-filament::section :heading="$city['city']">
-            <table class="local-demand-table" aria-label="Aktywne obserwacje – {{ $city['city'] }}">
+            <table class="local-demand-table" aria-label="Aktywne obserwacje: {{ $city['city'] }}">
                 <thead>
                     <tr>
                         <th scope="col">Rekord</th>

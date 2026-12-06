@@ -50,7 +50,7 @@ it('configures admin panel brand name, navigation groups, order, icons and label
 
     $panel = Filament::getPanel('admin');
 
-    expect($panel->getBrandName())->toBe('Aikwarium — panel administratora')
+    expect($panel->getBrandName())->toBe('Aikwarium | panel administratora')
         ->and($panel->getNavigationGroups())->toBe(['Konta i sklepy', 'Baza wiedzy', 'System']);
 
     $navigation = $panel->getNavigation();

@@ -6,8 +6,7 @@
     @forelse ($occurrences as $occurrence)
         <article wire:key="occ-{{ $occurrence->id }}">
             <p>
-                <time datetime="{{ $occurrence->due_on->toDateString() }}">{{ $occurrence->due_on->format('d.m.Y') }}</time>
-                — {{ $occurrence->reminder->title() }}
+                <time datetime="{{ $occurrence->due_on->toDateString() }}">{{ $occurrence->due_on->format('d.m.Y') }}</time>: {{ $occurrence->reminder->title() }}
                 @if ($occurrence->reminder->interval_days)
                     (co {{ $occurrence->reminder->interval_days }} dni)
                 @endif

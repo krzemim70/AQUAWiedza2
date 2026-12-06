@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Kreator doradcy — Aikwarium')
+@section('title', 'Kreator doradcy | Aikwarium')
 @php
     use App\Domain\Advisor\Engine\Question;
     use App\Domain\Advisor\Engine\Result;

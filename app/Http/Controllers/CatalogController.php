@@ -23,7 +23,7 @@ class CatalogController
             'entry' => $entry,
             'parameters' => CatalogDetails::parameters($entry, $access->handle($request->user(), Feature::TankHitDescription)->allowed),
             'photo' => collect($entry->photos)->first(fn ($photo) => filled($photo['url'])),
-            'metaDescription' => Str::limit(CatalogDetails::preview($entry) ?: $entry->name.' — parametry i oferty sklepów akwarystycznych.', 160, '…', preserveWords: true),
+            'metaDescription' => Str::limit(CatalogDetails::preview($entry) ?: $entry->name.': parametry i oferty sklepów akwarystycznych.', 160, '…', preserveWords: true),
             'returnTo' => AdvisorReturn::results($request->query->all()['wroc'] ?? null),
         ]);
     }

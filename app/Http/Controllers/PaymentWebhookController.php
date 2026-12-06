@@ -52,7 +52,7 @@ class PaymentWebhookController
         $amount = number_format($intent->amount_grosze / 100, 2, ',', ' ').' zł';
         $ordersUrl = e(route('orders.index'));
 
-        $html = '<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Symulator płatności — Aikwarium</title></head>'
+        $html = '<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Symulator płatności | Aikwarium</title></head>'
             .'<body><main><h1>Symulator płatności testowej</h1>'
             .'<p>Transakcja: <strong>'.e((string) $intent->provider_tx_id).'</strong></p>'
             .'<p>Kwota: <strong>'.e($amount).'</strong> ('.e($intent->status).')</p>'

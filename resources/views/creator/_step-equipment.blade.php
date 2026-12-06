@@ -15,8 +15,8 @@
         <p class="creator-step-lead">Przeglądaj urządzenia dopasowane w katalogu do wielkości i typu wybranego zbiornika. Sam decydujesz, które pozycje dodać do listy.</p>
 
         <div class="creator-notice">
-            <p class="text-sm font-semibold text-ink" x-text="equipmentResult.missingSpecsNote || 'Moc i przepływ: brak danych w bazie — sprawdź na opakowaniu.'">
-                Moc i przepływ: brak danych w bazie — sprawdź na opakowaniu.
+            <p class="text-sm font-semibold text-ink" x-text="equipmentResult.missingSpecsNote || 'Moc i przepływ: brak danych w bazie, sprawdź na opakowaniu.'">
+                Moc i przepływ: brak danych w bazie, sprawdź na opakowaniu.
             </p>
         </div>
 

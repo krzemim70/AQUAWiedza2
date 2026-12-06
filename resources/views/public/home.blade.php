@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Aikwarium — dobór ryb i roślin do akwarium')
+@section('title', 'Aikwarium | dobór ryb i roślin do akwarium')
 @section('description', 'Doradca akwarystyczny: dobierz ryby i rośliny do wielkości zbiornika, temperatury i pH, sprawdź parametry i oferty sklepów zoologicznych.')
 
 @php

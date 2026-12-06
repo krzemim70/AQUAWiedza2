@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Etykiety EAN — {{ $shop->name }}</title>
+    <title>Etykiety EAN | {{ $shop->name }}</title>
     <style>
         :root {
             --ink: #14201f;
@@ -151,7 +151,7 @@
 <body>
     <header class="toolbar">
         <div>
-            <strong>Druk etykiet EAN — {{ $shop->name }}</strong>
+            <strong>Druk etykiet EAN | {{ $shop->name }}</strong>
             <p class="label-meta">Łącznie etykiet: {{ count($labels) }}. Użyj przycisku „Drukuj / Zapisz PDF” lub skrótu Ctrl+P.</p>
         </div>
         <div class="toolbar-actions">

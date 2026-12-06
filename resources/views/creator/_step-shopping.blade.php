@@ -6,7 +6,7 @@
 >
     <p class="eyebrow">Krok 6 z 6</p>
     <h2 id="creator-heading-6" tabindex="-1" x-ref="stepHeading6">Lista zakupów i zapis planu</h2>
-    <p class="creator-step-lead">Sprawdź zestaw z kroków 1–5, porównaj oferty sklepów w wybranym mieście i zapisz plan na koncie, aby zamienić go w zbiornik.</p>
+    <p class="creator-step-lead">Sprawdź zestaw z kroków 1-5, porównaj oferty sklepów w wybranym mieście i zapisz plan na koncie, aby zamienić go w zbiornik.</p>
 
     <div class="creator-notice">
         <dl class="!m-0">
@@ -236,10 +236,10 @@
                         @endif
 
                         <template x-for="group in (offersResult.groups ?? [])" :key="group.locationId">
-                            <article class="creator-compat-item space-y-3" :id="'creator-location-' + group.locationId" tabindex="-1" :aria-label="'Placówka: ' + group.shop + ' — ' + group.location">
+                            <article class="creator-compat-item space-y-3" :id="'creator-location-' + group.locationId" tabindex="-1" :aria-label="'Placówka: ' + group.shop + ', ' + group.location">
                                 <div class="flex flex-wrap items-start justify-between gap-3">
                                     <div>
-                                        <h4 class="m-0 text-base font-bold text-ink" x-text="group.shop + ' — ' + group.location"></h4>
+                                        <h4 class="m-0 text-base font-bold text-ink" x-text="group.shop + ' | ' + group.location"></h4>
                                         <p class="m-0 text-sm text-muted" x-text="group.address + ', ' + group.city"></p>
                                         @if ($shopping)
                                             <p class="m-0 text-sm" x-show="!group.deliveryToCity">Odbiór w placówce</p>
@@ -263,7 +263,7 @@
 
                                 <div class="table-scroll" tabindex="0" role="region" :aria-label="'Warianty w placówce ' + group.location">
                                     <table>
-                                        <caption class="sr-only" x-text="'Oferty placówki ' + group.shop + ' — ' + group.location"></caption>
+                                        <caption class="sr-only" x-text="'Oferty placówki ' + group.shop + ', ' + group.location"></caption>
                                         <thead>
                                             <tr>
                                                 <th scope="col">Pozycja</th>

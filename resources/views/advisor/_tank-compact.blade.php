@@ -10,7 +10,7 @@
         @endif
         <a class="catalog-card-link inline-flex min-h-11 items-center after:absolute after:inset-0"
             href="{{ route('catalog.show', ['fauna', $match->record->id, 'wroc' => $catalogBackTo]) }}">
-            {{ $match->record->name }} — {{ $match->percent() }}%
+            {{ $match->record->name }} ({{ $match->percent() }}%)
         </a>
         @if ($thumbnailShopNames[$match->record->id] ?? null)
             <span class="text-xs text-muted">Zdjęcie: {{ $thumbnailShopNames[$match->record->id] }}</span>

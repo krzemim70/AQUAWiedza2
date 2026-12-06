@@ -11,7 +11,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.aquarist')]
-#[Title('Kalkulator Redfielda — Aikwarium')]
+#[Title('Kalkulator Redfielda | Aikwarium')]
 class RedfieldCalculator extends Component
 {
     public string $no3 = '';

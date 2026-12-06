@@ -290,8 +290,8 @@
                             @if ($report->salesUnassignedVatGrossGrosze !== 0)
                                 <tr>
                                     <th scope="row">Bez ustalonej stawki VAT</th>
-                                    <td class="num">—</td>
-                                    <td class="num">—</td>
+                                    <td class="num">brak danych</td>
+                                    <td class="num">brak danych</td>
                                     <td class="num">{{ \App\Filament\Shop\Support::money($report->salesUnassignedVatGrossGrosze) }}</td>
                                 </tr>
                             @endif
@@ -328,8 +328,8 @@
                             @if ($report->expenseUnassignedVatGrossGrosze > 0)
                                 <tr>
                                     <th scope="row">Bez VAT / nieustalona stawka</th>
-                                    <td class="num">—</td>
-                                    <td class="num">—</td>
+                                    <td class="num">brak danych</td>
+                                    <td class="num">brak danych</td>
                                     <td class="num">{{ \App\Filament\Shop\Support::money($report->expenseUnassignedVatGrossGrosze) }}</td>
                                 </tr>
                             @endif

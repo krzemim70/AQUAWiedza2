@@ -84,7 +84,7 @@
                                 @csrf
                                 <input type="hidden" name="offer_id" value="{{ $card->offer->id }}">
                                 <input type="hidden" name="qty" value="1">
-                                <x-button type="submit" :aria-label="'Do koszyka: '.$card->recordName.' — '.$card->offer->shopName">
+                                <x-button type="submit" :aria-label="'Do koszyka: '.$card->recordName.', '.$card->offer->shopName">
                                     <x-heroicon-o-shopping-bag class="icon" aria-hidden="true" />
                                     Do koszyka
                                 </x-button>

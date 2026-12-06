@@ -9,7 +9,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Stały numer techniczny placówki w EAN (1–9999), nadawany przy pierwszej decyzji; niezależny od klucza głównego.
+        // Stały numer techniczny placówki w EAN (1-9999), nadawany przy pierwszej decyzji; niezależny od klucza głównego.
         Schema::table('shop_locations', function (Blueprint $table) {
             $table->unsignedSmallInteger('ean_no')->nullable()->unique()->after('active');
         });

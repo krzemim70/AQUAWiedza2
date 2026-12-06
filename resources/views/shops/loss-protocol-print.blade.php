@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Protokół strat {{ $protocolNo }} — {{ $shop->name }}</title>
+    <title>Protokół strat {{ $protocolNo }} | {{ $shop->name }}</title>
     <style>
         :root {
             --ink: #14201f;
@@ -169,7 +169,7 @@
             <div>
                 <p class="meta">
                     Data wystawienia:
-                    {{ $generatedAt ? $generatedAt->copy()->timezone($tz)->format('d.m.Y H:i') : '—' }}
+                    {{ $generatedAt ? $generatedAt->copy()->timezone($tz)->format('d.m.Y H:i') : 'brak danych' }}
                 </p>
                 <p class="meta">Liczba pozycji: {{ $losses->count() }}</p>
             </div>
@@ -216,7 +216,7 @@
                         <td>{{ $loss->source_pool->label() }}</td>
                         <td>{{ $loss->reason_code->label() }}</td>
                         <td>
-                            {{ $batchCode ?: '—' }}
+                            {{ $batchCode ?: 'brak danych' }}
                             @if ($originRef)
                                 <div class="meta">{{ $originRef }}</div>
                             @endif

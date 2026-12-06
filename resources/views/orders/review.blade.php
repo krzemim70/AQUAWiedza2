@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Oceń sklep — Aikwarium')
+@section('title', 'Oceń sklep | Aikwarium')
 
 @section('content')
     <x-button :href="route('orders.show', $order->id)" variant="secondary" class="mb-6 min-h-11">

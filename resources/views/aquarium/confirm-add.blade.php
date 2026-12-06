@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Uwagi przed dodaniem — Aikwarium')
+@section('title', 'Uwagi przed dodaniem | Aikwarium')
 
 @section('content')
     <h1>Uwagi przed dodaniem: {{ $name }}</h1>

@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Opinie o sklepie '.$shop->name.' — Aikwarium')
+@section('title', 'Opinie o sklepie '.$shop->name.' | Aikwarium')
 
 @section('content')
     <h1 class="wrap-break-word">Opinie o sklepie {{ $shop->name }}</h1>
