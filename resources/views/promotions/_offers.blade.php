@@ -1,13 +1,13 @@
-<section aria-labelledby="promo-offers-heading" class="mt-8">
+<section aria-labelledby="promo-offers-heading">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="promo-offers-heading">{{ $heading }}</h2>
-        <p class="!mb-0 text-sm text-muted" aria-live="polite">
+        <p class="!mb-0 text-sm text-muted tabular-nums">
             @if ($selectedCity !== null)
                 Miasto: {{ $selectedCity }} ·
             @else
                 Cała Polska ·
             @endif
-            Liczba ofert: {{ count($cards) }}
+            Liczba ofert: {{ $paginator->total() }}
         </p>
     </div>
 
@@ -15,10 +15,14 @@
         <div class="empty-state mt-6">
             <x-heroicon-o-tag aria-hidden="true" />
             <h3 class="!mb-2">
-                @if ($selectedCity !== null)
-                    Brak aktywnych promocji w wybranym mieście.
-                @elseif ($selectedArea !== null)
-                    Brak aktywnych promocji w wybranym obszarze.
+                @if ($filterState->hasActiveFilters())
+                    @if ($selectedCity !== null && $filterState->activeFilterCount() === 1)
+                        Brak aktywnych promocji w wybranym mieście.
+                    @elseif ($selectedArea !== null && $filterState->activeFilterCount() === 1)
+                        Brak aktywnych promocji w wybranym obszarze.
+                    @else
+                        Brak aktywnych promocji dla wybranych filtrów.
+                    @endif
                 @else
                     Brak aktywnych promocji.
                 @endif
@@ -26,12 +30,17 @@
             <p class="!mb-4 text-text-2">
                 Pokazujemy wyłącznie dostępne oferty sklepów z pełną historią ceny przed obniżką.
             </p>
-            @if ($selectedCity !== null)
-                <x-button variant="secondary" :href="$allPolandUrl">Pokaż promocje z całej Polski</x-button>
-            @endif
+            <div class="flex flex-wrap gap-3">
+                @if ($filterState->hasActiveFilters())
+                    <x-button variant="secondary" :href="$filterState->clearUrl">Wyczyść filtry</x-button>
+                @endif
+                @if ($selectedCity !== null)
+                    <x-button variant="secondary" :href="$allPolandUrl">Pokaż promocje z całej Polski</x-button>
+                @endif
+            </div>
         </div>
     @else
-        <ul class="mt-6 grid list-none gap-6 p-0 sm:grid-cols-2 lg:grid-cols-3">
+        <ul class="mt-6 grid list-none gap-6 p-0 sm:grid-cols-2 xl:grid-cols-3">
             @foreach ($cards as $card)
                 @php($catalogUrl = route('catalog.show', [$card->area->value, $card->offer->legacyId]))
                 <li class="card flex min-w-0 flex-col justify-between gap-4">
@@ -40,6 +49,11 @@
                             <span class="inline-flex items-center rounded-md border border-line bg-tint px-2 py-1 text-sm font-medium text-text-2">
                                 {{ $card->area->label() }}
                             </span>
+                            @if ($card->offer->inStock)
+                                <span class="inline-flex items-center rounded-md border border-success-border bg-success-bg px-2 py-1 text-xs font-medium text-success">
+                                    Na stanie
+                                </span>
+                            @endif
                         </div>
 
                         <h3 class="!mb-0 text-base font-semibold">
@@ -97,5 +111,7 @@
                 </li>
             @endforeach
         </ul>
+
+        <x-listing-pagination :paginator="$paginator" />
     @endif
 </section>

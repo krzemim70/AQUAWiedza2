@@ -4,6 +4,12 @@
 
 @section('description', $campaign->description !== null ? \Illuminate\Support\Str::limit($campaign->description, 160, '…', preserveWords: true) : $campaign->name.': aktualne oferty promocyjne sklepów akwarystycznych z najniższą ceną z 30 dni przed obniżką.')
 
+@if ($filterState->hasExplicitFiltersOrSort)
+    @section('robots', 'noindex,follow')
+@else
+    @section('canonical', $filterState->canonicalUrl)
+@endif
+
 @section('content')
     <nav aria-label="Ścieżka nawigacji" class="mb-6 text-sm text-muted">
         <ol class="m-0 flex list-none flex-wrap items-center gap-x-2 p-0">
@@ -16,6 +22,9 @@
     @php
         $campaignStarts = \Illuminate\Support\Carbon::instance($campaign->startsAt)->timezone($displayTimezone);
         $campaignEnds = \Illuminate\Support\Carbon::instance($campaign->endsAt)->timezone($displayTimezone);
+        $summaryPrefix = $selectedCity !== null ? 'Miasto: '.$selectedCity : 'Cała Polska';
+        $summaryText = $summaryPrefix.' · Liczba ofert: '.$paginator->total();
+        $allPolandParams = ['miasto' => 'wszystkie'] + ($selectedArea !== null ? ['obszar' => $selectedArea->value] : []);
     @endphp
     <div class="page-hero">
         <p class="!mb-2 text-sm font-medium text-aqua-700">{{ $campaign->badgeText }}</p>
@@ -37,24 +46,26 @@
         </div>
     </div>
 
-    @include('promotions._filters', [
-        'action' => route('promotions.show', $campaign->slug),
-        'cities' => $cities,
-        'selectedCity' => $selectedCity,
-        'selectedCityValue' => $selectedCityValue,
-        'selectedArea' => $selectedArea,
-        'areas' => $areas,
-    ])
-
-    @php
-        $allPolandParams = ['miasto' => 'wszystkie'] + ($selectedArea !== null ? ['obszar' => $selectedArea->value] : []);
-    @endphp
-    @include('promotions._offers', [
-        'heading' => 'Oferty w kampanii',
-        'cards' => $cards,
-        'selectedCity' => $selectedCity,
-        'selectedArea' => $selectedArea,
-        'canCart' => $canCart,
-        'allPolandUrl' => route('promotions.show', ['campaign' => $campaign->slug] + $allPolandParams),
-    ])
+    <x-listing-shell
+        :filter-state="$filterState"
+        :areas="$areas"
+        :sorts="$sorts"
+        ad-slot="promotions_sidebar"
+        :action="route('promotions.show', $campaign->slug)"
+        all-cities-value="wszystkie"
+        sidebar-submit-variant="primary"
+        drawer-id="campaign-filters-dialog"
+        :summary-text="$summaryText"
+    >
+        @include('promotions._offers', [
+            'heading' => 'Oferty w kampanii',
+            'cards' => $cards,
+            'paginator' => $paginator,
+            'filterState' => $filterState,
+            'selectedCity' => $selectedCity,
+            'selectedArea' => $selectedArea,
+            'canCart' => $canCart,
+            'allPolandUrl' => route('promotions.show', ['campaign' => $campaign->slug] + $allPolandParams),
+        ])
+    </x-listing-shell>
 @endsection

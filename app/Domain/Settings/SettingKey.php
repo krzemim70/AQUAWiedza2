@@ -41,6 +41,7 @@ enum SettingKey: string
     case SearchMinChars = 'advisor.search.min_chars';
     case SearchMaxHits = 'advisor.search.max_hits';
     case SearchDebounce = 'advisor.search.debounce_ms';
+    case ListingConfig = 'advisor.search.listing';
     case FitThresholds = 'advisor.ranking.fit_thresholds';
     case OutputPolicy = 'advisor.ranking.output_policy';
     case VerificationThresholds = 'advisor.verification.thresholds';
@@ -205,6 +206,15 @@ enum SettingKey: string
             self::SearchMinChars => [3, ['value' => self::int()], 'Wyszukiwarka: min. liczba znaków', $advisor],
             self::SearchMaxHits => [20, ['value' => self::int()], 'Wyszukiwarka: maks. liczba wyników', $advisor],
             self::SearchDebounce => [150, ['value' => self::int(0, 10000)], 'Wyszukiwarka: debounce (ms)', $advisor],
+            self::ListingConfig => [
+                ['per_page' => 24, 'similar_limit' => 4, 'recent_views_limit' => 10],
+                self::obj([
+                    'per_page' => self::int(1, 100),
+                    'similar_limit' => self::int(1, 20),
+                    'recent_views_limit' => self::int(1, 50),
+                ]),
+                'Listy ofert i wyszukiwarka: wyników na stronę, limit podobnych i ostatnio oglądanych', $advisor,
+            ],
             self::FitThresholds => [[50, 70, 85], self::list(self::int(0, 100), 'size:3'), 'Progi dopasowania (rosnąco)', $advisor],
             self::OutputPolicy => [
                 ['cards' => 3, 'shortlist' => 5, 'include_ties' => true],

@@ -1,0 +1,136 @@
+@props([
+    'filterState',
+    'areas',
+    'sorts',
+    'adSlot',
+    'action',
+    'allCitiesValue' => '',
+    'sidebarSubmitVariant' => 'primary',
+    'drawerId' => 'listing-filters-dialog',
+    'summaryText' => null,
+    'showSort' => true,
+])
+
+@php
+    $activeCount = $filterState->activeFilterCount();
+@endphp
+
+<div class="listing-layout mt-8">
+    <aside class="listing-sidebar" aria-label="Filtry wyników">
+        <div class="card listing-sidebar-card">
+            <h2 class="listing-sidebar-heading">Filtry</h2>
+            <form method="GET" action="{{ $action }}" class="listing-filter-form">
+                <x-listing-filter-fields
+                    :filter-state="$filterState"
+                    :areas="$areas"
+                    id-prefix="sidebar"
+                    :all-cities-value="$allCitiesValue"
+                />
+                <div class="listing-filter-actions">
+                    <x-button type="submit" :variant="$sidebarSubmitVariant" class="w-full">
+                        Pokaż wyniki
+                    </x-button>
+                    @if ($filterState->hasActiveFilters())
+                        <x-button variant="secondary" :href="$filterState->clearUrl" class="w-full">
+                            Wyczyść
+                        </x-button>
+                    @endif
+                </div>
+            </form>
+        </div>
+    </aside>
+
+    <div class="listing-main min-w-0">
+        <div class="listing-toolbar">
+            <div class="listing-toolbar-left">
+                <x-button
+                    type="button"
+                    variant="secondary"
+                    class="listing-mobile-trigger"
+                    :aria-controls="$drawerId"
+                    aria-expanded="false"
+                    data-filter-drawer-open="{{ $drawerId }}"
+                >
+                    <x-heroicon-o-funnel class="icon" aria-hidden="true" />
+                    <span class="tabular-nums">Filtry ({{ $activeCount }})</span>
+                </x-button>
+                @if ($summaryText !== null)
+                    <p class="!mb-0 text-sm text-muted tabular-nums" aria-live="polite">{{ $summaryText }}</p>
+                @endif
+            </div>
+
+            @if ($showSort)
+                <form method="GET" action="{{ $action }}" class="listing-sort-form">
+                    @foreach ($filterState->filterHiddenParams as $paramName => $paramValue)
+                        <input type="hidden" name="{{ $paramName }}" value="{{ $paramValue }}">
+                    @endforeach
+                    <label for="listing-sort-select" class="listing-sort-label">Sortuj</label>
+                    <select id="listing-sort-select" name="sortuj" class="listing-sort-select" data-auto-submit>
+                        @foreach ($sorts as $sortOption)
+                            <option value="{{ $sortOption->value }}" @selected($filterState->filter->sort === $sortOption)>
+                                {{ $sortOption->label() }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <x-button type="submit" variant="secondary" class="listing-sort-submit">Zastosuj</x-button>
+                </form>
+            @endif
+        </div>
+
+        @if ($filterState->hasActiveFilters())
+            <div class="listing-active-filters" aria-label="Aktywne filtry">
+                <ul class="listing-chip-list">
+                    @foreach ($filterState->activeChips as $chip)
+                        <li>
+                            <a
+                                href="{{ $chip['removeUrl'] }}"
+                                class="listing-chip"
+                                aria-label="Usuń filtr: {{ $chip['label'] }}"
+                            >
+                                <span>{{ $chip['label'] }}</span>
+                                <x-heroicon-o-x-mark class="listing-chip-icon" aria-hidden="true" />
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+                <a href="{{ $filterState->clearUrl }}" class="listing-clear-link">Wyczyść filtry</a>
+            </div>
+        @endif
+
+        {{ $slot }}
+    </div>
+
+    <aside class="listing-ad-rail" data-ad-slot="{{ $adSlot }}" aria-label="Miejsce reklamowe"><x-ad-slot :code="$adSlot" :area="$filterState->filter->area?->value" :city="$filterState->selectedCity" /></aside>
+</div>
+
+<dialog id="{{ $drawerId }}" class="filter-drawer" aria-labelledby="{{ $drawerId }}-title" data-filter-drawer>
+    <div class="filter-drawer-surface">
+        <div class="filter-drawer-header">
+            <h2 id="{{ $drawerId }}-title" class="!mb-0 text-xl font-semibold">Filtry</h2>
+            <button
+                type="button"
+                class="button button-ghost filter-drawer-close"
+                data-filter-drawer-close
+                aria-label="Zamknij panel filtrów"
+            >
+                <x-heroicon-o-x-mark class="icon" aria-hidden="true" />
+            </button>
+        </div>
+
+        <form method="GET" action="{{ $action }}" class="filter-drawer-form">
+            <div class="filter-drawer-body">
+                <x-listing-filter-fields
+                    :filter-state="$filterState"
+                    :areas="$areas"
+                    id-prefix="drawer"
+                    :all-cities-value="$allCitiesValue"
+                />
+            </div>
+
+            <div class="filter-drawer-footer">
+                <x-button variant="secondary" :href="$filterState->clearUrl" class="flex-1">Wyczyść</x-button>
+                <x-button type="submit" variant="primary" class="flex-1">Pokaż wyniki</x-button>
+            </div>
+        </form>
+    </div>
+</dialog>

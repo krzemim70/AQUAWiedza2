@@ -18,14 +18,20 @@ class FindProduct
         private ?StructuredSpecs $structuredSpecs = null,
     ) {}
 
-    /** @return list<CatalogEntry> */
-    public function handle(string $phrase, ?int $batch = null): array
+    /**
+     * @param  list<Area>|null  $areas
+     * @return list<CatalogEntry>
+     */
+    public function handle(string $phrase, ?int $batch = null, ?array $areas = null, bool $applyLimit = true): array
     {
         $trimmed = trim($phrase);
         if (EanNumber::isValidBarcode($trimmed)) {
             $hits = $this->findByBarcode($trimmed, $batch);
+            if ($areas !== null) {
+                $hits = array_values(array_filter($hits, static fn (CatalogEntry $entry): bool => in_array($entry->area, $areas, true)));
+            }
         } else {
-            $hits = $this->catalog->search($phrase, [Area::Fauna, Area::Flora, Area::Equipment, Area::Care], $batch);
+            $hits = $this->catalog->search($phrase, $areas ?? [Area::Fauna, Area::Flora, Area::Equipment, Area::Care], $batch, $applyLimit);
         }
 
         usort($hits, fn (CatalogEntry $a, CatalogEntry $b) => [Catalog::fold($a->name), $a->id] <=> [Catalog::fold($b->name), $b->id]);
