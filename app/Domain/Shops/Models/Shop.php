@@ -2,6 +2,7 @@
 
 namespace App\Domain\Shops\Models;
 
+use App\Domain\Shops\Services\Models\ServiceOffer;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +23,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * @property string|null $shop_terms_version
  * @property Carbon|null $shop_terms_accepted_at
  * @property ShopState $state
+ * @property ShopProfile $profile_type
  * @property Carbon|null $activated_at
  * @property string|null $billing_plan
  * @property Carbon|null $plan_ends_at
@@ -44,6 +46,7 @@ use Laravel\Sanctum\PersonalAccessToken;
     'shop_terms_version',
     'shop_terms_accepted_at',
     'state',
+    'profile_type',
 ])]
 class Shop extends Model
 {
@@ -52,12 +55,14 @@ class Shop extends Model
 
     protected $attributes = [
         'allows_at_pickup' => true,
+        'profile_type' => 'shop',
     ];
 
     protected function casts(): array
     {
         return [
             'state' => ShopState::class,
+            'profile_type' => ShopProfile::class,
             'activated_at' => 'datetime',
             'prohibited_species_declared_at' => 'datetime',
             'shop_terms_accepted_at' => 'datetime',
@@ -66,6 +71,16 @@ class Shop extends Model
             'in_stock_restored_at' => 'datetime:Y-m-d H:i:s.u',
             'allows_at_pickup' => 'boolean',
         ];
+    }
+
+    public function supportsProducts(): bool
+    {
+        return $this->profile_type->supportsProducts();
+    }
+
+    public function supportsServices(): bool
+    {
+        return $this->profile_type->supportsServices();
     }
 
     /** @return HasMany<Location, $this> */
@@ -180,5 +195,11 @@ class Shop extends Model
     public function archiveExports(): HasMany
     {
         return $this->hasMany(ShopArchiveExport::class)->latest('id');
+    }
+
+    /** @return HasMany<ServiceOffer, $this> */
+    public function serviceOffers(): HasMany
+    {
+        return $this->hasMany(ServiceOffer::class);
     }
 }

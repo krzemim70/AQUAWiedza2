@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Domain\IdentityAccess\Actions\RegisterAccount;
 use App\Domain\IdentityAccess\Data\RegisterAccountData;
 use App\Domain\IdentityAccess\Models\AccountType;
+use App\Domain\IdentityAccess\Models\ShopApplication;
 use App\Domain\IdentityAccess\Nip;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
@@ -15,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
@@ -51,7 +53,7 @@ class RegisterController
 
         $timer = $settings->get(SettingKey::RegistrationTimer);
         if ($request->filled('fax') || ! $this->filledInTime($request, $timer['min'], $timer['max'])) {
-            return back()->withInput($request->only('name', 'email', 'company_name', 'nip', 'address', 'phone'))
+            return back()->withInput($request->only('name', 'email', 'company_name', 'nip', 'address', 'phone', 'profile_type'))
                 ->withErrors(['form' => 'Nie udało się wysłać formularza. Spróbuj ponownie za chwilę.']);
         }
 
@@ -64,17 +66,23 @@ class RegisterController
             'adult' => ['accepted'],
             'newsletter' => ['boolean'],
         ];
+        $requiresProhibitedSpecies = false;
         if ($shop) {
+            $rawProfile = (string) $request->input('profile_type', ShopApplication::PROFILE_SHOP);
+            $requiresProhibitedSpecies = $rawProfile !== ShopApplication::PROFILE_SERVICE_PROVIDER;
             $rules += [
+                'profile_type' => ['sometimes', 'required', Rule::in(ShopApplication::PROFILES)],
                 'company_name' => ['required', 'string', 'max:255'],
                 'nip' => ['required', fn ($a, $v, $fail) => Nip::isValid((string) $v) || $fail('Niepoprawny NIP.')],
                 'address' => ['required', 'string', 'max:255'],
                 'phone' => ['required', 'string', 'max:32'],
-                'prohibited_species' => ['accepted'],
+                'prohibited_species' => $requiresProhibitedSpecies ? ['accepted'] : ['nullable', 'boolean'],
                 'shop_terms' => ['accepted'],
             ];
         }
         $v = $request->validate($rules);
+
+        $profileType = $shop ? (string) ($v['profile_type'] ?? ShopApplication::PROFILE_SHOP) : null;
 
         $user = $register->handle(new RegisterAccountData(
             $accountType,
@@ -87,8 +95,9 @@ class RegisterController
             $v['nip'] ?? null,
             $v['address'] ?? null,
             $v['phone'] ?? null,
-            prohibitedSpeciesDeclared: $shop && $request->boolean('prohibited_species'),
+            prohibitedSpeciesDeclared: $shop && $requiresProhibitedSpecies && $request->boolean('prohibited_species'),
             shopTermsVersion: $shop ? $shopTerms->currentVersion() : null,
+            profileType: $profileType,
         ));
 
         if ($user?->hasVerifiedEmail()) {

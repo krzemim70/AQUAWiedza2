@@ -35,6 +35,10 @@ use App\Domain\Shops\Models\ShopArchiveExport;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\OnlinePayments;
 use App\Domain\Shops\Policies\ShopArchivePolicy;
+use App\Domain\Shops\Services\Models\ServiceCategory;
+use App\Domain\Shops\Services\Models\ServiceOffer;
+use App\Domain\Shops\Services\Policies\ServiceCategoryPolicy;
+use App\Domain\Shops\Services\Policies\ServiceOfferPolicy;
 use App\Domain\Shops\Webhooks\SystemWebhookDnsResolver;
 use App\Domain\Shops\Webhooks\WebhookDnsResolver;
 use App\Filament\Notifications\FilamentPanelAlerts;
@@ -93,6 +97,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
         Gate::policy(SimulationFact::class, SimulationFactPolicy::class);
         Gate::policy(ShopArchiveExport::class, ShopArchivePolicy::class);
+        Gate::policy(ServiceCategory::class, ServiceCategoryPolicy::class);
+        Gate::policy(ServiceOffer::class, ServiceOfferPolicy::class);
 
         $bundleKeys = [
             SettingKey::CompatSeverity->value => SettingKey::CompatSeverity,

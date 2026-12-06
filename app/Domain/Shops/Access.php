@@ -20,13 +20,13 @@ class Access
 
     public function isMember(User $actor, int $shopId): bool
     {
-        return ! $actor->isSuspended() && Member::where('shop_id', $shopId)->where('user_id', $actor->id)->exists();
+        return ! $actor->isSuspended() && Member::withoutGlobalScopes()->where('shop_id', $shopId)->where('user_id', $actor->id)->exists();
     }
 
     public function isOwner(User $actor, int $shopId): bool
     {
         return ! $actor->isSuspended()
-            && Member::where('shop_id', $shopId)->where('user_id', $actor->id)->where('role', MemberRole::Owner->value)->exists();
+            && Member::withoutGlobalScopes()->where('shop_id', $shopId)->where('user_id', $actor->id)->where('role', MemberRole::Owner->value)->exists();
     }
 
     public function authorizeMember(User $actor, int $shopId): void
@@ -37,6 +37,28 @@ class Access
     public function authorizeOwner(User $actor, int $shopId): void
     {
         $this->isOwner($actor, $shopId) || throw new AuthorizationException('Ta czynność wymaga właściciela sklepu.');
+    }
+
+    public function supportsProducts(Shop $shop): bool
+    {
+        return $shop->supportsProducts();
+    }
+
+    public function supportsServices(Shop $shop): bool
+    {
+        return $shop->supportsServices();
+    }
+
+    public function authorizeProducts(User $actor, Shop $shop): void
+    {
+        $this->authorizeMember($actor, $shop->id);
+        $this->supportsProducts($shop) || throw new AuthorizationException('Ten profil nie obsługuje sprzedaży produktów. Włącz sprzedaż produktów w danych firmy.');
+    }
+
+    public function authorizeServices(User $actor, Shop $shop): void
+    {
+        $this->authorizeMember($actor, $shop->id);
+        $this->supportsServices($shop) || throw new AuthorizationException('Ten profil nie obsługuje ofert usług. Włącz usługi w danych firmy.');
     }
 
     public function currentDpaVersion(): string
@@ -81,6 +103,14 @@ class Access
     {
         if ($actor !== null && ! $this->isMember($actor, $shop->id)) {
             return new ShopBackofficeDecision(false, 'not_shop_member', 'Brak dostępu do tego sklepu.');
+        }
+
+        if (! $this->supportsProducts($shop)) {
+            return new ShopBackofficeDecision(
+                false,
+                'service_provider_only',
+                'Moduł magazynu jest dostępny wyłącznie dla sklepów sprzedających produkty.',
+            );
         }
 
         /** @var array<string, mixed> $billing */

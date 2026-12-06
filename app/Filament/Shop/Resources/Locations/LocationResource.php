@@ -135,6 +135,7 @@ class LocationResource extends Resource
                             ...$r->only([
                                 'name',
                                 'address',
+                                'hide_street_address',
                                 'city',
                                 'phone',
                                 'opening_hours',
@@ -165,6 +166,10 @@ class LocationResource extends Resource
         return [
             TextInput::make('name')->label('Nazwa')->required()->maxLength(255),
             TextInput::make('address')->label('Adres odbioru')->required()->maxLength(255),
+            Toggle::make('hide_street_address')
+                ->label('Ukryj dokładny adres ulicy (dla firm mobilnych)')
+                ->helperText('Na stronach publicznych wyświetlane będzie wyłącznie miasto oraz zasięg dojazdu.')
+                ->default(false),
             TextInput::make('city')->label('Miasto')->required()->maxLength(120),
             TextInput::make('phone')->label('Telefon')->maxLength(32),
             Textarea::make('opening_hours')->label('Godziny otwarcia'),
@@ -243,6 +248,7 @@ class LocationResource extends Resource
             deliveryRadiusKm: filled($data['delivery_radius_km'] ?? null) ? (int) $data['delivery_radius_km'] : null,
             deliveryFeeGrosze: self::moneyToGrosze($data['delivery_fee'] ?? null) ?? 0,
             deliveryFreeFromGrosze: self::moneyToGrosze($data['delivery_free_from'] ?? null),
+            hideStreetAddress: (bool) ($data['hide_street_address'] ?? false),
         );
     }
 

@@ -33,7 +33,9 @@ class EvaluateShop
                 return $shop;
             }
 
-            if ($this->hasException($shop) || $this->qualifying($shop) >= $this->threshold()) {
+            $serviceProviderWithoutProductThreshold = ! $shop->supportsProducts();
+
+            if ($serviceProviderWithoutProductThreshold || $this->hasException($shop) || $this->qualifying($shop) >= $this->threshold()) {
                 $shop->forceFill(['state' => ShopState::Active, 'activated_at' => now()])->save();
                 activity()->performedOn($shop)->log('shop activated');
             }

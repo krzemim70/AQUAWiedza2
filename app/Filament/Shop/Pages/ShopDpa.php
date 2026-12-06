@@ -36,7 +36,10 @@ class ShopDpa extends Page
         $actor = Filament::auth()->user();
         $shop = Filament::getTenant();
 
-        return $actor instanceof User && $shop instanceof Shop && app(Access::class)->isMember($actor, $shop->id);
+        return $actor instanceof User
+            && $shop instanceof Shop
+            && app(Access::class)->isMember($actor, $shop->id)
+            && app(Access::class)->supportsProducts($shop);
     }
 
     /** @return array<string, mixed> */

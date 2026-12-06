@@ -17,5 +17,6 @@ final readonly class LocationData
         public ?int $deliveryRadiusKm = null,
         public int $deliveryFeeGrosze = 0,
         public ?int $deliveryFreeFromGrosze = null,
+        public bool $hideStreetAddress = false,
     ) {}
 }

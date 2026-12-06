@@ -4,12 +4,10 @@ namespace App\Filament\Shop\Widgets;
 
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
-use App\Domain\Shops\Models\Shop;
 use App\Filament\Shop\Resources\Orders\OrderResource;
 use App\Filament\Shop\Support;
 use App\Filament\StatusBadges;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -27,7 +25,7 @@ class ShopNewOrdersWidget extends TableWidget
 
     public static function canView(): bool
     {
-        return Filament::getTenant() instanceof Shop;
+        return Support::supportsProducts();
     }
 
     public function table(Table $table): Table

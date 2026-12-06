@@ -114,6 +114,7 @@ enum SettingKey: string
     case ShopIntegrationApi = 'shops.integration.api';
     case ShopOrderMessages = 'shops.orders.messages';
     case ShopArchiveExport = 'shops.archive.export';
+    case ServiceOffers = 'shops.services.offers';
     case CookieConsent = 'privacy.cookie_consent';
     case AdSlotsPolicy = 'campaigns.ads';
 
@@ -718,6 +719,27 @@ TEXT,
                     'cooldown_minutes' => self::int(1, 1440),
                 ]),
                 'Eksport archiwum danych sklepu (ZIP): czas przechowywania pliku (h) i odstęp między generowaniami (min)', $shops,
+            ],
+            self::ServiceOffers => [
+                [
+                    'moderation_enabled' => false,
+                    'max_per_shop' => 50,
+                    'max_radius_km' => 150,
+                    'min_price_grosze' => 100,
+                    'max_price_grosze' => 10000000,
+                    'max_photos' => 6,
+                    'photo_max_mb' => 5,
+                ],
+                self::obj([
+                    'moderation_enabled' => ['present', 'boolean'],
+                    'max_per_shop' => self::int(1, 500),
+                    'max_radius_km' => self::int(1, 500),
+                    'min_price_grosze' => self::int(1, 100000000),
+                    'max_price_grosze' => [...self::int(1, 4294967295), 'gte:value.min_price_grosze'],
+                    'max_photos' => self::int(1, 20),
+                    'photo_max_mb' => self::int(1, 25),
+                ]),
+                'Oferty usług: moderacja, limit na firmę, maks. promień dojazdu, zakres cen i zdjęcia', $shops,
             ],
             self::CookieConsent => [
                 [

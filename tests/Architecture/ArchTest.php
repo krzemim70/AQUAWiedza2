@@ -48,6 +48,36 @@ test('campaigns module stays within its domain boundaries', function (): void {
     expect($violations)->toBe([]);
 });
 
+test('shops services subnamespace stays within Shops and Settings boundaries', function (): void {
+    $objects = ObjectsRepository::getInstance()->allByNamespace('App\Domain', false);
+    $serviceObjects = array_values(array_filter(
+        $objects,
+        static fn (object $object): bool => $object instanceof ObjectDescription
+            && str_starts_with($object->name, 'App\\Domain\\Shops\\Services\\'),
+    ));
+
+    expect($serviceObjects)->not->toBeEmpty();
+
+    $violations = [];
+    foreach ($serviceObjects as $object) {
+        foreach ($object->uses as $use) {
+            $isForeignDomain = str_starts_with($use, 'App\\Domain\\')
+                && ! str_starts_with($use, 'App\\Domain\\Shops\\')
+                && ! str_starts_with($use, 'App\\Domain\\Settings\\');
+
+            $isUiLayer = str_starts_with($use, 'Filament\\')
+                || str_starts_with($use, 'Livewire\\')
+                || str_starts_with($use, 'App\\Http\\');
+
+            if ($isForeignDomain || $isUiLayer) {
+                $violations[] = "{$object->name} -> {$use}";
+            }
+        }
+    }
+
+    expect($violations)->toBe([]);
+});
+
 arch('no debug calls')->expect(['dd', 'dump', 'ray'])->not->toBeUsed();
 
 arch('env() only in config')->expect('env')->not->toBeUsed()->ignoring('config');

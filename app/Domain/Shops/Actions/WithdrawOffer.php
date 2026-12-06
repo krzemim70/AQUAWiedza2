@@ -17,7 +17,7 @@ class WithdrawOffer
 
     public function handle(User $actor, Offer $offer): Offer
     {
-        $this->access->authorizeMember($actor, $offer->shop_id);
+        $this->access->authorizeProducts($actor, $offer->shop);
 
         return DB::transaction(function () use ($offer) {
             $offer = Offer::lockForUpdate()->findOrFail($offer->id);

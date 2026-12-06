@@ -20,5 +20,6 @@ final readonly class RegisterAccountData
         public ?string $phone = null,
         public bool $prohibitedSpeciesDeclared = false,
         public ?string $shopTermsVersion = null,
+        public ?string $profileType = null,
     ) {}
 }

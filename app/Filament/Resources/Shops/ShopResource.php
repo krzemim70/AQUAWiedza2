@@ -11,6 +11,7 @@ use App\Domain\Shops\Models\FulfilmentMode;
 use App\Domain\Shops\Models\MemberRole;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\ShopProfile;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\Models\StockLoss;
 use App\Filament\Resources\Shops\Pages\ListShops;
@@ -121,6 +122,10 @@ class ShopResource extends Resource
             ->columns([
                 TextColumn::make('name')->label('Firma')->searchable()->sortable(),
                 TextColumn::make('nip')->label('NIP')->searchable(),
+                TextColumn::make('profile_type')->label('Profil')->badge()
+                    ->formatStateUsing(fn (ShopProfile $state): string => $state->label())
+                    ->color(fn (ShopProfile $state): string => StatusBadges::color($state))
+                    ->icon(fn (ShopProfile $state): ?Heroicon => StatusBadges::icon($state)),
                 TextColumn::make('owner')->label('Właściciel')
                     ->getStateUsing(fn (Shop $r) => $r->members->first()?->user->email)
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -148,6 +153,7 @@ class ShopResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('state')->label('Status')->options(collect(ShopState::cases())->mapWithKeys(fn (ShopState $s) => [$s->value => $s->label()])),
+                SelectFilter::make('profile_type')->label('Profil')->options(ShopProfile::options()),
                 TernaryFilter::make('in_stock_suspended')
                     ->label('Zawieszenie „Na stanie”')
                     ->queries(
@@ -179,6 +185,10 @@ class ShopResource extends Resource
                         ->schema([
                             TextEntry::make('name')->label('Firma'),
                             TextEntry::make('nip')->label('NIP'),
+                            TextEntry::make('profile_type')->label('Profil')->badge()
+                                ->formatStateUsing(fn (ShopProfile $state): string => $state->label())
+                                ->color(fn (ShopProfile $state): string => StatusBadges::color($state))
+                                ->icon(fn (ShopProfile $state): ?Heroicon => StatusBadges::icon($state)),
                             TextEntry::make('slug')->label('Slug'),
                             TextEntry::make('owner')->label('Właściciel')
                                 ->state(fn (Shop $r): string => $r->members->first()?->user->email ?? 'brak danych'),
