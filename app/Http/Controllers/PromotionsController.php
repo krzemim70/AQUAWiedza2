@@ -50,6 +50,8 @@ class PromotionsController
             'sorts' => OfferSort::cases(),
             'filterState' => $filterState,
             'canCart' => $this->canUseCart($request),
+            'guest' => $request->user() === null,
+            'loginUrl' => $this->loginUrl($request),
             'displayTimezone' => (string) config('app.display_timezone'),
         ]);
     }
@@ -85,8 +87,15 @@ class PromotionsController
             'sorts' => OfferSort::cases(),
             'filterState' => $filterState,
             'canCart' => $this->canUseCart($request),
+            'guest' => $request->user() === null,
+            'loginUrl' => $this->loginUrl($request),
             'displayTimezone' => (string) config('app.display_timezone'),
         ]);
+    }
+
+    private function loginUrl(Request $request): string
+    {
+        return str_replace('%2F', '/', route('login', ['wroc' => $request->getRequestUri()]));
     }
 
     private function canUseCart(Request $request): bool

@@ -165,7 +165,9 @@ it('renders /sklep, /sklep/{department} and /sklep/{department}/{subcategory} wi
         ->assertSee('loading="lazy"', false)
         ->assertSee('width="400"', false)
         ->assertSee('height="300"', false)
-        ->assertSee('Do koszyka');
+        ->assertSee('Dodaj do koszyka')
+        ->assertSee('data-cart-add-form', false)
+        ->assertDontSee('Dostępna ilość:');
 
     $this->actingAs($buyer)->get('/sklep/ryby')
         ->assertOk()
@@ -213,7 +215,7 @@ it('filters and paginates category offers with 12 per page from settings and inl
         ->assertSee('data-ad-slot="shop_inline"', false);
 
     $html = $page1->getContent();
-    expect(substr_count((string) $html, 'Zobacz produkt'))->toBe(12);
+    expect(substr_count((string) $html, 'data-offer-card'))->toBe(12);
 
     // Strona 2: pozostałe 3 oferty (brak 8. oferty, więc bez slotu śródlistowego)
     $this->get('/sklep/ryby?page=2')

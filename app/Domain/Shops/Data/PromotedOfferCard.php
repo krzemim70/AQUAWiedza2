@@ -11,5 +11,6 @@ final readonly class PromotedOfferCard
         public PublicOffer $offer,
         public string $recordName,
         public Area $area,
+        public ?string $thumbnailUrl = null,
     ) {}
 }

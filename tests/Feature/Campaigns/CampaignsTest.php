@@ -416,7 +416,7 @@ it('renders /promocje and /promocje/{slug} strictly with 30-day price history, n
         ->assertOk()
         ->assertSee('Rafa Poznań')
         ->assertDontSee('Flora Kraków')
-        ->assertSee('Do koszyka');
+        ->assertSee('Dodaj do koszyka');
 
     $this->actingAs($userPoznan)->get('/promocje?miasto=wszystkie')
         ->assertOk()

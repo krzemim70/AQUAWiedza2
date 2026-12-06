@@ -46,6 +46,7 @@ class AdvisorCardActions extends Component
         public ?int $preferredTank = null,
         public bool $productPage = false,
         public bool $nearbyOnly = false,
+        private ?string $thumbnailUrl = null,
     ) {
         $this->area = Area::from($area->value);
     }
@@ -80,6 +81,22 @@ class AdvisorCardActions extends Component
             && ($equipment || $this->access->handle($user, Feature::TankRanking)->allowed);
         $entry = $compact || $offersOnly ? null : ($this->entry ?? $this->catalog->find($this->area, $this->id));
         $fullDescription = $this->access->handle($user, Feature::TankHitDescription)->allowed;
+        $thumbnailUrl = null;
+        if ($this->thumbnailUrl !== null) {
+            $thumbnailUrl = $this->thumbnailUrl !== '' ? $this->thumbnailUrl : null;
+        } elseif (! $compact && $offers !== []) {
+            if ($entry !== null) {
+                foreach ($entry->photos as $photo) {
+                    if ($photo['url'] !== null && $photo['url'] !== '') {
+                        $thumbnailUrl = $photo['url'];
+                        break;
+                    }
+                }
+            }
+            if ($thumbnailUrl === null) {
+                $thumbnailUrl = $this->catalog->thumbnails($this->area, [$this->id])[$this->id] ?? null;
+            }
+        }
 
         return view('components.advisor-card-actions', [
             'compact' => $compact,
@@ -88,6 +105,7 @@ class AdvisorCardActions extends Component
             'guest' => $user === null,
             'offers' => $offers,
             'availableOffer' => $availableOffer,
+            'thumbnailUrl' => $thumbnailUrl,
             'canStartWatch' => $canStartWatch,
             'watchPending' => $watchPending,
             'watchEmailEnabled' => $watchPending && $this->preferences->allowsEmail($user->id, Topic::Availability),

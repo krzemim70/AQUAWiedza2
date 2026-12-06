@@ -80,6 +80,8 @@
             'selectedCity' => $selectedCity,
             'selectedArea' => $selectedArea,
             'canCart' => $canCart,
+            'guest' => $guest,
+            'loginUrl' => $loginUrl,
             'allPolandUrl' => route('promotions.index', $allPolandParams),
         ])
     </x-listing-shell>

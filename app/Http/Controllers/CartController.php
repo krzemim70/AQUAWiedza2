@@ -33,6 +33,7 @@ use App\Domain\Shops\OnlinePayments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -384,10 +385,18 @@ class CartController
                     'variant' => $item->offer->variant,
                     'area' => $item->area->value,
                     'area_label' => $item->area->label(),
+                    'shop_id' => $item->offer->shopId,
+                    'shop_name' => $item->offer->shopName,
+                    'shop_url' => route('shops.reviews.index', $item->offer->shopId),
+                    'location_city' => $item->offer->locationCity,
                     'price_grosze' => $item->offer->priceGrosze,
                     'price_formatted' => $this->formatMoney($item->offer->priceGrosze),
                     'regular_price_grosze' => $item->offer->regularPriceGrosze,
                     'is_promo' => $item->offer->promoEndsAt !== null && $item->offer->lowestPriorGrosze !== null,
+                    'promo_ends_label' => $item->offer->promoEndsAt !== null && $item->offer->lowestPriorGrosze !== null
+                        ? 'Promocja do '.Carbon::instance($item->offer->promoEndsAt)->copy()->subSecond()->timezone((string) config('app.display_timezone'))->format('d.m')
+                        : null,
+                    'campaign_badge' => $item->offer->campaignBadge,
                     'lowest_prior_grosze' => $item->offer->lowestPriorGrosze,
                     'lowest_prior_formatted' => $item->offer->lowestPriorGrosze !== null
                         ? $this->formatMoney($item->offer->lowestPriorGrosze)

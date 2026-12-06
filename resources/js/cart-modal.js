@@ -182,77 +182,128 @@
 
         items.forEach((item) => {
             const li = document.createElement('li');
-            li.className = 'cart-modal-suggestion-card';
+            li.className = 'card offer-card offer-card-compact';
+            li.setAttribute('data-offer-card', '');
+            li.setAttribute('data-offer-id', String(item.offer_id));
 
-            const top = document.createElement('div');
-            top.className = 'cart-modal-suggestion-top';
+            const body = document.createElement('div');
+            body.className = 'offer-card-body';
 
+            const media = document.createElement('div');
+            media.className = 'offer-card-media';
             if (item.thumbnail_url) {
-                const imgLink = document.createElement('a');
-                imgLink.href = item.catalog_url || '#';
-                imgLink.className = 'cart-modal-suggestion-thumb-link';
-                imgLink.tabIndex = -1;
-                imgLink.setAttribute('aria-hidden', 'true');
-
                 const img = document.createElement('img');
                 img.src = item.thumbnail_url;
-                img.alt = '';
-                img.width = 56;
-                img.height = 56;
+                img.alt = item.name || '';
+                img.width = 400;
+                img.height = 300;
                 img.loading = 'lazy';
                 img.decoding = 'async';
-                img.className = 'cart-modal-suggestion-thumb';
-                imgLink.appendChild(img);
-                top.appendChild(imgLink);
+                img.className = 'offer-card-img';
+                media.appendChild(img);
+            } else {
+                const placeholder = document.createElement('div');
+                placeholder.className = 'offer-card-placeholder';
+                placeholder.setAttribute('aria-hidden', 'true');
+                const span = document.createElement('span');
+                span.textContent = 'Zdjęcie w przygotowaniu';
+                placeholder.appendChild(span);
+                media.appendChild(placeholder);
             }
+            body.appendChild(media);
 
-            const info = document.createElement('div');
-            info.className = 'cart-modal-suggestion-info';
+            const badges = document.createElement('div');
+            badges.className = 'offer-card-badges';
+            if (item.in_stock) {
+                const badge = document.createElement('span');
+                badge.className = 'offer-card-badge offer-card-badge-instock';
+                badge.textContent = 'Na stanie';
+                badges.appendChild(badge);
+            }
+            if (item.is_promo) {
+                const promoBadge = document.createElement('span');
+                promoBadge.className = 'offer-card-badge offer-card-badge-promo';
+                promoBadge.textContent = 'Promocja';
+                badges.appendChild(promoBadge);
+            }
+            body.appendChild(badges);
 
+            const title = document.createElement('h4');
+            title.className = 'offer-card-title';
             const link = document.createElement('a');
             link.href = item.catalog_url || '#';
-            link.className = 'cart-modal-suggestion-name';
+            link.className = 'offer-card-link';
             link.textContent = item.name || '';
-            info.appendChild(link);
+            const ariaParts = [item.name || ''];
+            if (item.variant) {
+                ariaParts[0] = `${ariaParts[0]} (${item.variant})`;
+            }
+            if (item.shop_name) {
+                ariaParts.push(item.shop_name);
+            }
+            link.setAttribute('aria-label', ariaParts.join(', '));
+            title.appendChild(link);
+            body.appendChild(title);
 
             if (item.variant) {
                 const variantEl = document.createElement('p');
-                variantEl.className = 'cart-modal-suggestion-variant';
-                variantEl.textContent = item.variant;
-                info.appendChild(variantEl);
+                variantEl.className = 'offer-card-variant';
+                variantEl.textContent = `Wariant: ${item.variant}`;
+                body.appendChild(variantEl);
             }
 
-            if (item.in_stock) {
-                const badge = document.createElement('span');
-                badge.className = 'cart-modal-badge-instock';
-                badge.textContent = 'Na stanie';
-                info.appendChild(badge);
+            if (item.shop_name) {
+                const seller = document.createElement('p');
+                seller.className = 'offer-card-seller';
+                if (item.shop_url) {
+                    const shopLink = document.createElement('a');
+                    shopLink.href = item.shop_url;
+                    shopLink.className = 'offer-card-shop-link';
+                    shopLink.setAttribute('aria-label', `${item.shop_name}, opinie i profil sklepu`);
+                    shopLink.textContent = item.shop_name;
+                    seller.appendChild(shopLink);
+                } else {
+                    const shopName = document.createElement('span');
+                    shopName.textContent = item.shop_name;
+                    seller.appendChild(shopName);
+                }
+                const dot = document.createElement('span');
+                dot.setAttribute('aria-hidden', 'true');
+                dot.textContent = '·';
+                seller.appendChild(dot);
+                const citySpan = document.createElement('span');
+                citySpan.textContent = item.location_city || 'brak danych';
+                seller.appendChild(citySpan);
+                body.appendChild(seller);
             }
 
-            const priceLine = document.createElement('p');
-            priceLine.className = 'cart-modal-suggestion-price tabular-nums';
-            priceLine.textContent = item.price_formatted || '';
-            if (item.is_promo) {
-                const promoBadge = document.createElement('span');
-                promoBadge.className = 'cart-modal-badge-promo';
-                promoBadge.textContent = 'Promocja';
-                priceLine.appendChild(document.createTextNode(' '));
-                priceLine.appendChild(promoBadge);
+            const priceWrap = document.createElement('div');
+            priceWrap.className = 'offer-card-price';
+            const priceStrong = document.createElement('strong');
+            priceStrong.className = 'font-semibold tabular-nums';
+            priceStrong.textContent = item.price_formatted || '';
+            priceWrap.appendChild(priceStrong);
+            if (item.is_promo && item.promo_ends_label) {
+                const promoInfo = document.createElement('span');
+                promoInfo.className = 'ml-1 inline-flex items-center rounded-md border border-aqua bg-aqua-50 px-2 py-1 text-xs font-medium text-aqua-700';
+                promoInfo.textContent = item.campaign_badge
+                    ? `${item.campaign_badge} · ${item.promo_ends_label}`
+                    : item.promo_ends_label;
+                priceWrap.appendChild(promoInfo);
             }
-            info.appendChild(priceLine);
-
             if (item.is_promo && item.lowest_prior_formatted) {
                 const omni = document.createElement('p');
                 omni.className = 'cart-modal-suggestion-omnibus tabular-nums';
                 omni.textContent = item.lowest_prior_since_start
                     ? `Najniższa cena od rozpoczęcia sprzedaży: ${item.lowest_prior_formatted}`
                     : `Najniższa cena z ${item.lookback_days || 30} dni przed obniżką: ${item.lowest_prior_formatted}`;
-                info.appendChild(omni);
+                priceWrap.appendChild(omni);
             }
+            body.appendChild(priceWrap);
+            li.appendChild(body);
 
-            top.appendChild(info);
-            li.appendChild(top);
-
+            const actions = document.createElement('div');
+            actions.className = 'offer-card-actions offer-card-above';
             const addBtn = document.createElement('button');
             addBtn.type = 'button';
             addBtn.className = 'button button-secondary cart-modal-suggestion-btn';
@@ -292,7 +343,8 @@
                 }
             });
 
-            li.appendChild(addBtn);
+            actions.appendChild(addBtn);
+            li.appendChild(actions);
             suggestionsListEl.appendChild(li);
         });
 

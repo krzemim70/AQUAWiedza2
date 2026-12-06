@@ -114,14 +114,16 @@
                     </div>
                 </div>
             @else
-                <ul class="m-0 grid list-none gap-6 p-0 sm:grid-cols-2 xl:grid-cols-3">
+                <ul class="offer-card-grid m-0 grid list-none gap-6 p-0 sm:grid-cols-2 xl:grid-cols-3">
                     @foreach ($cards as $card)
-                        @include('shop._offer-card', [
-                            'card' => $card,
-                            'canCart' => $canCart,
-                            'guest' => $guest,
-                            'loginUrl' => $loginUrl,
-                        ])
+                        <x-offer-card
+                            :offer="$card->offer"
+                            :name="$card->recordName"
+                            :thumbnail-url="$card->thumbnailUrl"
+                            :can-cart="$canCart"
+                            :guest="$guest"
+                            :login-url="$loginUrl"
+                        />
 
                         @if ($loop->iteration === 8)
                             <li class="col-span-full shop-inline-slot" data-ad-slot="shop_inline"><x-ad-slot code="shop_inline" :area="$adArea" :city="$filterState->selectedCity" /></li>
