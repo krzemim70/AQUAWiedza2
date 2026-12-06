@@ -20,5 +20,6 @@
     <x-header />
     <main id="main" class="page-shell aquarist-page" tabindex="-1">{{ $slot }}</main>
     <x-footer />
+    <x-cookie-banner />
 </body>
 </html>
