@@ -1,4 +1,4 @@
-<section aria-label="Scena akwarium" x-data="creatorStage" x-effect="refresh()" class="creator-scene-shell mb-5"
+<section aria-label="Scena akwarium" x-data="creatorStage" x-effect="refresh()" class="creator-scene-shell mb-6"
     @keydown.escape.window="stopAdmire()" :class="{ 'creator-admire': admire }">
     <div class="creator-scene-board" :class="{ 'creator-scene-editing': libraryOpen && !admire && sceneTab === 'add' }">
         @if ($extendedStage)
@@ -136,7 +136,7 @@
                                     </div>
                                 </template>
                                 <details>
-                                    <summary class="min-h-6">Dlaczego?</summary>
+                                    <summary class="min-h-11">Dlaczego?</summary>
                                     <p x-show="!row.evidence.length">Brak danych źródłowych dla wyniku.</p>
                                     <ul x-show="row.evidence.length">
                                         <template x-for="(evidence, index) in row.evidence" :key="index">
@@ -203,7 +203,7 @@
                         @endif
                         <template x-if="scenePhoto(object.catalogId) && failedUrl !== scenePhoto(object.catalogId).url">
                             <div class="creator-card-media">
-                                <img :src="scenePhoto(object.catalogId).url" alt="" loading="lazy" decoding="async" x-on:error="failedUrl = $el.getAttribute('src')">
+                                <img :src="scenePhoto(object.catalogId).url" alt="" width="400" height="300" loading="lazy" decoding="async" x-on:error="failedUrl = $el.getAttribute('src')">
                             </div>
                         </template>
                         @include('creator._scene-photo-credit', ['asset' => 'sceneAsset(object.catalogId)', 'kind' => 'sceneAssetKind(object.catalogId)', 'showCredit' => 'sceneAsset(object.catalogId)?.attributionRequired'])

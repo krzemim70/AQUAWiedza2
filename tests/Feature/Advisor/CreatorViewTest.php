@@ -137,12 +137,12 @@ it('renders all 6 steps, dialog, aria-live region, reduced-motion styles and hon
     $css = (string) file_get_contents(resource_path('css/creator.css'));
 
     expect($html)
-        ->toContain('Krok 1 z 6')
-        ->toContain('Krok 2 z 6')
-        ->toContain('Krok 3 z 6')
-        ->toContain('Krok 4 z 6')
-        ->toContain('Krok 5 z 6')
-        ->toContain('Krok 6 z 6')
+        ->toContain('id="creator-step-1"')
+        ->toContain('id="creator-step-2"')
+        ->toContain('id="creator-step-3"')
+        ->toContain('id="creator-step-4"')
+        ->toContain('id="creator-step-5"')
+        ->toContain('id="creator-step-6"')
         ->toContain('@click="continueToAuth(config.loginUrl)"')
         ->toContain('@click="continueToAuth(config.registerUrl)"')
         ->toContain('@click="continueToAuth(config.consentsUrl)"')

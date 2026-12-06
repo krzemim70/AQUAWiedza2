@@ -4,7 +4,6 @@
     x-show="step === 1"
     aria-labelledby="creator-heading-1"
 >
-    <p class="eyebrow">Krok 1 z 6</p>
     <h2 id="creator-heading-1" tabindex="-1" x-ref="stepHeading1">Zbiornik i parametry wody</h2>
     <p class="creator-step-lead">Wybierz pasmo wielkości albo podaj dokładny litraż lub wymiary szkła. Litraż jest jawnie zaokrąglany przed wyznaczeniem pasma.</p>
 
@@ -166,7 +165,7 @@
                 Wyznaczone pasmo: <span x-text="activeTankBand?.label ?? ''"></span>
                 (<span x-text="volumeResult.savedLiters"></span> l po zaokrągleniu; próg pasma: <span x-text="volumeResult.bandLiters"></span> l)
             </p>
-            <ul class="m-0 list-disc pl-5 text-sm tabular-nums" x-show="(volumeResult.formulaSteps ?? []).length > 0">
+            <ul class="m-0 list-disc pl-6 text-sm tabular-nums" x-show="(volumeResult.formulaSteps ?? []).length > 0">
                 <template x-for="(formulaStep, idx) in (volumeResult.formulaSteps ?? [])" :key="idx">
                     <li x-text="formulaStep"></li>
                 </template>
@@ -237,7 +236,7 @@
     <div class="creator-step-footer">
         <span class="text-sm text-muted">Możesz przejść dalej lub przeskoczyć dowolny krok na osi powyżej.</span>
         <button type="button" class="creator-add-btn" @click="goToStep(2)">
-            Dalej: Ryby i bezkręgowce <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
+            Przejdź do wyboru ryb <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
         </button>
     </div>
 </section>

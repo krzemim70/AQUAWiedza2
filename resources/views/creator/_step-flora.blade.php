@@ -4,7 +4,6 @@
     x-show="step === 3"
     aria-labelledby="creator-heading-3"
 >
-    <p class="eyebrow">Krok 3 z 6</p>
     <h2 id="creator-heading-3" tabindex="-1" x-ref="stepHeading3">Rośliny</h2>
     <p class="creator-step-lead">Przeglądaj rośliny pasujące do wielkości i typu wybranego zbiornika. Ten krok możesz pominąć, jeśli planujesz zbiornik bez roślin.</p>
 
@@ -122,7 +121,7 @@
             <x-heroicon-o-arrow-left class="icon" aria-hidden="true" /> Wstecz: Ryby i bezkręgowce
         </button>
         <button type="button" class="creator-add-btn" @click="goToStep(4)">
-            Dalej: Sprzęt <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
+            Przejdź do sprzętu <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
         </button>
     </div>
 </section>

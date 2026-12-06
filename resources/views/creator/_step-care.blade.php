@@ -4,7 +4,6 @@
     x-show="step === 5"
     aria-labelledby="creator-heading-5"
 >
-    <p class="eyebrow">Krok 5 z 6</p>
     <h2 id="creator-heading-5" tabindex="-1" x-ref="stepHeading5">Pielęgnacja</h2>
     <p class="creator-step-lead">Opcjonalnie wybierz produkty startowe, pokarmy, nawozy i testy wody. Nie narzucamy dawek. Dawkowanie sprawdzaj zawsze na etykiecie producenta.</p>
 
@@ -107,7 +106,7 @@
             <x-heroicon-o-arrow-left class="icon" aria-hidden="true" /> Wstecz: Sprzęt
         </button>
         <button type="button" class="creator-add-btn" @click="goToStep(6)">
-            Dalej: Lista zakupów <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
+            Przejdź do listy zakupów <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
         </button>
     </div>
 </section>

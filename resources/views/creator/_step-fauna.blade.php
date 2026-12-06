@@ -4,13 +4,12 @@
     x-show="step === 2"
     aria-labelledby="creator-heading-2"
 >
-    <p class="eyebrow">Krok 2 z 6</p>
     <h2 id="creator-heading-2" tabindex="-1" x-ref="stepHeading2">Ryby i bezkręgowce</h2>
     <p class="creator-step-lead">Gatunki są ułożone według dopasowania do Twojego zbiornika. Temperament pokazuje wyłącznie etykietę gatunku. Relacja pary: brak danych.</p>
 
     <div class="creator-compat-box" role="status" aria-live="polite" x-show="selectedCountForArea('fauna') > 0 || selectedCountForArea('flora') > 0" x-cloak>
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="m-0 text-base font-bold text-ink">Porównanie obsady z bazą wiedzy</h3>
+            <h3 class="m-0 text-base font-semibold text-ink">Porównanie obsady z bazą wiedzy</h3>
             <span class="creator-tag" x-text="compatibilityVerdictLabel"></span>
         </div>
 
@@ -18,7 +17,7 @@
             Relacja pary: brak danych.
         </p>
 
-        <ul class="creator-compat-list" x-show="visibleFindings.length > 0">
+        <ul class="creator-compat-list divide-y divide-line" x-show="visibleFindings.length > 0">
             <template x-for="finding in visibleFindings" :key="finding.key">
                 <li class="creator-compat-item">
                     <p class="m-0 text-sm">
@@ -42,7 +41,7 @@
             </template>
         </ul>
 
-        <ul class="creator-compat-list" x-show="(compatibility.discrepancies ?? []).length > 0">
+        <ul class="creator-compat-list divide-y divide-line" x-show="(compatibility.discrepancies ?? []).length > 0">
             <template x-for="disc in (compatibility.discrepancies ?? [])" :key="disc.id + ':' + disc.column">
                 <li class="creator-compat-item">
                     <p class="m-0 text-sm">
@@ -212,7 +211,7 @@
             <x-heroicon-o-arrow-left class="icon" aria-hidden="true" /> Wstecz: Zbiornik
         </button>
         <button type="button" class="creator-add-btn" @click="goToStep(3)">
-            Dalej: Rośliny <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
+            Przejdź do roślin <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
         </button>
     </div>
 </section>

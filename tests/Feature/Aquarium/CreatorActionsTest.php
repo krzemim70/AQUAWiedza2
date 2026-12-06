@@ -64,7 +64,7 @@ it('compares variants and local delivery from the test shop and checks fresh qua
         ->assertJsonPath('groups.0.lines.0.freeQty', 4)
         ->assertJsonPath('groups.0.lines.0.takeQty', 4)
         ->assertJsonPath('groups.0.lines.0.missingQty', 2)
-        ->assertJsonPath('groups.0.lines.0.totalFormatted', '48,00 zł')
+        ->assertJsonPath('groups.0.lines.0.totalFormatted', "48,00\u{00A0}zł")
         ->assertJsonPath('groups.0.lines.1.selected', false)
         ->assertJsonPath('missing.0.id', 'DK0002');
     $this->assertDatabaseCount('shop_cart_items', 0);
@@ -206,7 +206,7 @@ describe('step 6 offers endpoint and guest toggle', function () {
             ->assertJsonPath('missing.0.id', 'FL0001');
 
         $lines = collect($response->json('groups.0.lines'))->keyBy('offerId');
-        expect($lines[$offerFish->id]['priceFormatted'])->toBe('15,00 zł')
+        expect($lines[$offerFish->id]['priceFormatted'])->toBe("15,00\u{00A0}zł")
             ->and($lines[$offerFish->id]['takeQty'])->toBe(3)
             ->and($lines[$offerFish->id]['isPartial'])->toBeFalse()
             ->and($lines[$offerCare->id]['takeQty'])->toBe(2)

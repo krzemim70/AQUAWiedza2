@@ -1,7 +1,7 @@
 <figure class="m-0" x-data="{ failedUrls: [], get photo() { return this.cardPhoto({ ...this.item, area: '{{ $photoArea ?? '' }}' || this.item.area }, this.failedUrls) } }">
     <div class="creator-card-media">
         <template x-if="photo">
-            <img :src="photo.url" :alt="item.name" loading="lazy" decoding="async" x-on:error="failedUrls.push($el.getAttribute('src'))">
+            <img :src="photo.url" :alt="item.name" width="400" height="300" loading="lazy" decoding="async" x-on:error="failedUrls.push($el.getAttribute('src'))">
         </template>
         <template x-if="!photo">
             <span class="creator-card-placeholder">Zdjęcie w przygotowaniu</span>

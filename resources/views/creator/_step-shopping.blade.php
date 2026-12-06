@@ -4,7 +4,6 @@
     x-show="step === 6"
     aria-labelledby="creator-heading-6"
 >
-    <p class="eyebrow">Krok 6 z 6</p>
     <h2 id="creator-heading-6" tabindex="-1" x-ref="stepHeading6">Lista zakupów i zapis planu</h2>
     <p class="creator-step-lead">Sprawdź zestaw z kroków 1-5, porównaj oferty sklepów w wybranym mieście i zapisz plan na koncie, aby zamienić go w zbiornik.</p>
 
@@ -58,8 +57,8 @@
         </div>
         <template x-for="group in groupedSelectedItems" :key="group.area">
             <div class="creator-summary-group">
-                <h4 class="text-base font-bold text-ink" x-text="group.label + ' (' + group.items.length + ')'"></h4>
-                <ul class="creator-summary-list">
+                <h4 class="text-base font-semibold text-ink" x-text="group.label + ' (' + group.items.length + ')'"></h4>
+                <ul class="creator-summary-list divide-y divide-line">
                     <template x-for="item in group.items" :key="item.area + ':' + item.id">
                         <li class="creator-summary-item">
                             <div class="min-w-0 flex-1">
@@ -155,18 +154,22 @@
                                 </template>
                             </select>
                             <small x-show="config.isAuthenticated && !config.userCity">
-                                Możesz też zapisać stałe miasto na stałe w <a :href="config.accountUrl">ustawieniach konta</a>.
+                                Możesz zapisać stałe miasto w <a :href="config.accountUrl">ustawieniach konta</a>.
                             </small>
                         </div>
                         <button
                             type="button"
                             class="creator-add-btn"
                             :disabled="offersLoading || items.length === 0"
+                            :aria-describedby="items.length === 0 ? 'creator-offers-empty-hint' : null"
                             @click="loadCities(); fetchOffers()"
                         >
                             <span x-text="offersLoading ? 'Sprawdzanie ofert…' : (offersError ? 'Ponów' : 'Sprawdź oferty')"></span>
                         </button>
                     </div>
+                    <p id="creator-offers-empty-hint" class="m-0 text-sm text-muted" x-show="items.length === 0" x-cloak>
+                        Dodaj co najmniej jedną pozycję w krokach 2-5, aby sprawdzić oferty sklepów.
+                    </p>
                 </div>
 
                 <div role="status" aria-live="polite">
@@ -224,8 +227,8 @@
                                             <ol>
                                                 <template x-for="offer in product.offers" :key="offer.offerId">
                                                     <li>
-                                                        <a class="inline-flex min-h-6 items-center" :href="'#creator-location-' + offer.locationId" x-text="offer.locationLabel"></a>
-                                                        <span x-text="[offer.inStock ? 'Na stanie' : 'Dostępność do potwierdzenia', offer.variant, offer.priceFormatted + '/szt.'].filter(Boolean).join(' · ')"></span>
+                                                        <a class="inline-flex min-h-11 items-center" :href="'#creator-location-' + offer.locationId" x-text="offer.locationLabel"></a>
+                                                        <span class="tabular-nums" x-text="[offer.inStock ? 'Na stanie' : 'Dostępność do potwierdzenia', offer.variant, offer.priceFormatted + '/szt.'].filter(Boolean).join(' · ')"></span>
                                                     </li>
                                                 </template>
                                             </ol>
@@ -236,14 +239,14 @@
                         @endif
 
                         <template x-for="group in (offersResult.groups ?? [])" :key="group.locationId">
-                            <article class="creator-compat-item space-y-3" :id="'creator-location-' + group.locationId" tabindex="-1" :aria-label="'Placówka: ' + group.shop + ', ' + group.location">
+                            <article class="space-y-3 border-t border-line pt-4" :id="'creator-location-' + group.locationId" tabindex="-1" :aria-label="'Placówka: ' + group.shop + ', ' + group.location">
                                 <div class="flex flex-wrap items-start justify-between gap-3">
                                     <div>
-                                        <h4 class="m-0 text-base font-bold text-ink" x-text="group.shop + ' | ' + group.location"></h4>
+                                        <h4 class="m-0 text-base font-semibold text-ink" x-text="group.shop + ' | ' + group.location"></h4>
                                         <p class="m-0 text-sm text-muted" x-text="group.address + ', ' + group.city"></p>
                                         @if ($shopping)
                                             <p class="m-0 text-sm" x-show="!group.deliveryToCity">Odbiór w placówce</p>
-                                            <p class="m-0 text-sm" x-show="group.deliveryEnabled">
+                                            <p class="m-0 text-sm tabular-nums" x-show="group.deliveryEnabled">
                                                 <span x-text="group.deliveryToCity ? 'Dowóz lokalny do wybranego miasta' : 'Dowóz lokalny według adresu'"></span>
                                                 <span x-text="' · opłata ' + group.deliveryFeeFormatted"></span>
                                                 <span x-show="group.deliveryFreeFromFormatted" x-text="' · bez opłaty od ' + group.deliveryFreeFromFormatted"></span>
@@ -252,12 +255,12 @@
                                         <p class="mt-1 mb-0 text-xs text-muted">
                                             <span class="font-semibold text-ink" x-text="group.shopRatingLabel"></span>
                                             · Opinie wyłącznie po odebranym zamówieniu.
-                                            <a :href="group.shopReviewsUrl" target="_blank" rel="noopener">Zobacz opinie</a>
+                                            <a class="inline-flex min-h-11 items-center" :href="group.shopReviewsUrl" target="_blank" rel="noopener">Zobacz opinie</a>
                                         </p>
                                     </div>
                                     <div class="text-right">
                                         <span class="creator-fit-badge tabular-nums" x-text="'Pokrycie: ' + group.coveredCount + ' z ' + totalSelectedSpecies + ' poz.'"></span>
-                                        <p class="mt-1 mb-0 text-sm font-bold text-ink tabular-nums" x-text="'{{ $shopping ? 'Suma za dostępne sztuki w wybranych wariantach: ' : 'Suma dostępnych: ' }}' + group.totalFormatted"></p>
+                                        <p class="mt-1 mb-0 text-sm font-semibold text-ink tabular-nums" x-text="'{{ $shopping ? 'Suma za dostępne sztuki w wybranych wariantach: ' : 'Suma dostępnych: ' }}' + group.totalFormatted"></p>
                                     </div>
                                 </div>
 
@@ -271,10 +274,10 @@
                                                 <th scope="col">Ilość</th>
                                                 @if ($shopping)
                                                     <th scope="col">Brak w wariancie</th>
-                                                    <th scope="col">Cena za sztukę</th>
-                                                    <th scope="col">Suma za dostępne sztuki</th>
+                                                    <th scope="col" class="text-right">Cena za sztukę</th>
+                                                    <th scope="col" class="text-right">Suma za dostępne sztuki</th>
                                                 @else
-                                                    <th scope="col">Cena</th>
+                                                    <th scope="col" class="text-right">Cena</th>
                                                 @endif
                                                 <th scope="col"><span class="sr-only">Koszyk</span></th>
                                             </tr>
@@ -306,18 +309,18 @@
                                                     @if ($shopping)
                                                         <td class="tabular-nums" x-text="line.missingQty + ' szt.'"></td>
                                                     @endif
-                                                    <td class="tabular-nums">
+                                                    <td class="text-right tabular-nums">
                                                         <strong x-text="line.priceFormatted"></strong>
                                                         <template x-if="line.isPromo">
                                                             <span class="block text-xs">
-                                                                <span class="inline-flex items-center rounded-full border border-aqua bg-aqua-50 px-2 py-0.5 font-semibold text-aqua-700" x-text="'Promocja do ' + line.promoEndsAt"></span>
+                                                                <span class="inline-flex items-center rounded-md border border-aqua bg-aqua-50 px-2 py-1 font-semibold text-aqua-700" x-text="'Promocja do ' + line.promoEndsAt"></span>
                                                                 <span class="block text-muted" x-text="line.lowestPriorLabel"></span>
                                                             </span>
                                                         </template>
                                                         <span class="block text-xs text-muted" x-text="'Ważna do ' + line.validTo"></span>
                                                     </td>
                                                     @if ($shopping)
-                                                        <td class="tabular-nums" x-text="line.totalFormatted"></td>
+                                                        <td class="text-right tabular-nums" x-text="line.totalFormatted"></td>
                                                     @endif
                                                     <td>
                                                         <template x-if="config.canCart">
@@ -357,12 +360,12 @@
                         </template>
 
                         <div class="creator-compat-box" x-show="(offersResult.missing ?? []).length > 0">
-                            <h4 class="m-0 text-base font-bold text-ink">Pozycje bez dostępnych ofert</h4>
+                            <h4 class="m-0 text-base font-semibold text-ink">Pozycje bez dostępnych ofert</h4>
                             <p class="mt-1 mb-3 text-sm text-text-2">
                                 <span x-show="offersResult.city">Dla tych pozycji brakuje obecnie aktywnych ofert w wybranym mieście.</span>
                                 <span x-show="!offersResult.city">Dla tych pozycji brakuje obecnie aktywnych ofert w sklepach.</span>
                             </p>
-                            <ul class="creator-compat-list">
+                            <ul class="creator-compat-list divide-y divide-line">
                                 <template x-for="item in (offersResult.missing ?? [])" :key="item.area + ':' + item.id">
                                     <li class="creator-compat-item flex flex-wrap items-center justify-between gap-3">
                                         <div>
@@ -455,7 +458,7 @@
                                 :disabled="planSaving"
                                 @click="savePlan(draft.id, draft.revision)"
                             >
-                                <span x-text="'Zastąp obecny szkic «' + draft.name + '»'"></span>
+                                <span x-text="'Zastąp obecny szkic „' + draft.name + '”'"></span>
                             </button>
                         </template>
                         <a :href="config.plansUrl" class="creator-pill">Przejdź do listy planów</a>
@@ -494,12 +497,16 @@
                         type="button"
                         class="creator-add-btn"
                         :disabled="planSaving || planReadOnly"
+                        :aria-describedby="planReadOnly ? 'creator-save-readonly-hint' : null"
                         @click="savePlan()"
                     >
                         <span x-text="planSaving ? 'Zapisywanie planu…' : (openedPlanId ? 'Zapisz zmiany w planie' : 'Zapisz plan na koncie')"></span>
                     </button>
                     <a :href="config.plansUrl" class="creator-pill">Moje plany</a>
                 </div>
+                <p id="creator-save-readonly-hint" class="m-0 text-sm text-muted" x-show="config.canPlan && planReadOnly" x-cloak>
+                    Zapis jest zablokowany dla planu tylko do odczytu lub z nieobsługiwaną wersją układu.
+                </p>
             </div>
         </template>
     </div>
