@@ -116,6 +116,7 @@ enum SettingKey: string
     case ShopArchiveExport = 'shops.archive.export';
     case CookieConsent = 'privacy.cookie_consent';
     case AdSlotsPolicy = 'campaigns.ads';
+    case CartUpsell = 'shops.cart.upsell';
 
     public function default(): mixed
     {
@@ -757,6 +758,21 @@ TEXT,
                     'value.csp_hosts.connect.*' => self::cspHostRule(),
                 ],
                 'Sloty reklamowe: włączenie, sieci zewnętrzne i dozwolone hosty CSP (script, frame, img, connect)', $system,
+            ],
+            self::CartUpsell => [
+                [
+                    'enabled' => true,
+                    'free_delivery_multiplier' => 1.2,
+                    'modal_items' => 6,
+                    'cart_items' => 4,
+                ],
+                self::obj([
+                    'enabled' => ['present', 'boolean'],
+                    'free_delivery_multiplier' => ['required', 'numeric', 'gt:0', 'max:10'],
+                    'modal_items' => self::int(0, 20),
+                    'cart_items' => self::int(0, 20),
+                ]),
+                'Propozycje do koszyka: włączenie, mnożnik progu darmowej dostawy, limity w oknie i koszyku', $shops,
             ],
         };
     }

@@ -4,7 +4,7 @@
             <div class="flex flex-col items-start gap-2">
                 <span class="tabular-nums">od <x-offer-price :offer="$availableOffer ?? $offers[0]" :strong="false" /> · {{ $shopCount }} {{ $shopLabel }}</span>
                 @if ($availableOffer && $canCart)
-                    <form method="POST" action="{{ route('cart.add') }}">
+                    <form method="POST" action="{{ route('cart.add') }}" data-cart-add-form>
                         @csrf
                         <input type="hidden" name="offer_id" value="{{ $availableOffer->id }}">
                         <input type="hidden" name="qty" value="1">

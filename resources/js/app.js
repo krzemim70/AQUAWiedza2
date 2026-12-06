@@ -1,3 +1,5 @@
+import './cart-modal';
+
 //
 document.documentElement.classList.add('js');
 document.querySelectorAll('[data-nav-toggle]').forEach((button) => {

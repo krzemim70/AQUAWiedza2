@@ -94,7 +94,7 @@
 
                     <div class="flex flex-wrap items-center gap-2 border-t border-line pt-4">
                         @if ($canCart)
-                            <form method="POST" action="{{ route('cart.add') }}">
+                            <form method="POST" action="{{ route('cart.add') }}" data-cart-add-form>
                                 @csrf
                                 <input type="hidden" name="offer_id" value="{{ $card->offer->id }}">
                                 <input type="hidden" name="qty" value="1">

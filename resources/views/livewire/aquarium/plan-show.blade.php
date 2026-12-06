@@ -142,7 +142,7 @@
                                         <td class="tabular-nums"><x-offer-price :offer="$line['offer']" :strong="false" /></td>
                                         <td>
                                             @if ($canCart)
-                                                <form method="POST" action="{{ route('cart.add') }}">
+                                                <form method="POST" action="{{ route('cart.add') }}" data-cart-add-form>
                                                     @csrf
                                                     <input type="hidden" name="offer_id" value="{{ $line['offerId'] }}">
                                                     <input type="hidden" name="qty" value="{{ $take }}">
