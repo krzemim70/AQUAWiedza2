@@ -165,6 +165,18 @@
       color: #ffffff;
     }
 
+    .filtr-btn[data-filtr="przebarwienie_tlem"] {
+      border-color: #11607a;
+      color: #0b3d4f;
+      background: #edf7fa;
+    }
+
+    .filtr-btn[data-filtr="przebarwienie_tlem"][aria-pressed="true"] {
+      background: #11607a;
+      border-color: #11607a;
+      color: #ffffff;
+    }
+
     .szukaj-pole {
       min-height: 44px;
       min-width: 0;
@@ -470,6 +482,18 @@
       display: none;
     }
 
+    .przebarwienie-etykieta {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: #e3f3f8;
+      color: #0b3d4f;
+      border: 1px solid #11607a;
+    }
+
     .pasek-korekty {
       display: flex;
       flex-wrap: wrap;
@@ -533,6 +557,18 @@
     .btn-korekta[data-tryb="usun"][aria-pressed="true"] {
       background: var(--odrzuc-tlo);
       border-color: var(--odrzuc-tlo);
+      color: #ffffff;
+    }
+
+    .btn-korekta[data-tryb="odbarw"][aria-pressed="true"] {
+      background: #9a5500;
+      border-color: #9a5500;
+      color: #ffffff;
+    }
+
+    .btn-korekta[data-tryb="chron"][aria-pressed="true"] {
+      background: #4a3b8c;
+      border-color: #4a3b8c;
       color: #ffffff;
     }
 
@@ -731,6 +767,14 @@
       border-color: #b82525;
     }
 
+    .kursor-pedzla.kursor-odbarw {
+      border-color: #c46d00;
+    }
+
+    .kursor-pedzla.kursor-chron {
+      border-color: #5a42b8;
+    }
+
     .kursor-pedzla[hidden] {
       display: none;
     }
@@ -810,9 +854,17 @@
       background: rgba(230, 60, 60, 0.75);
     }
 
+    .legenda-punkt.odbarw {
+      background: rgba(245, 165, 20, 0.85);
+    }
+
+    .legenda-punkt.chron {
+      background: rgba(145, 95, 235, 0.85);
+    }
+
     .sterowanie {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.85rem 1rem;
       align-items: start;
       margin-bottom: 0.9rem;
@@ -846,6 +898,11 @@
     .podpowiedz {
       font-size: 0.82rem;
       color: var(--tekst-cichy);
+    }
+
+    .podpowiedz.blad {
+      color: var(--odrzuc-tlo);
+      font-weight: 600;
     }
 
     input[type="range"] {
@@ -1042,6 +1099,7 @@
           <button type="button" class="filtr-btn" data-filtr="wszystkie" aria-pressed="true">Wszystkie (0)</button>
           <button type="button" class="filtr-btn" data-filtr="oczekuje" aria-pressed="false">Oczekujące (0)</button>
           <button type="button" class="filtr-btn" data-filtr="do_sprawdzenia" aria-pressed="false">Do sprawdzenia (0)</button>
+          <button type="button" class="filtr-btn" data-filtr="przebarwienie_tlem" aria-pressed="false">Przebarwione płetwy (0)</button>
           <button type="button" class="filtr-btn" data-filtr="zatwierdzona" aria-pressed="false">Zatwierdzone (0)</button>
           <button type="button" class="filtr-btn" data-filtr="odrzucona" aria-pressed="false">Odrzucone (0)</button>
         </div>
@@ -1072,6 +1130,8 @@
           <span class="skrot-pozycja"><kbd>←</kbd> <kbd>→</kbd> poprzednia / następna</span>
           <span class="skrot-pozycja"><kbd>D</kbd> dodaj do ryby</span>
           <span class="skrot-pozycja"><kbd>U</kbd> usuń z ryby</span>
+          <span class="skrot-pozycja"><kbd>B</kbd> odbarw</span>
+          <span class="skrot-pozycja"><kbd>C</kbd> chroń</span>
           <span class="skrot-pozycja"><kbd>M</kbd> nakładka maski</span>
           <span class="skrot-pozycja"><kbd>[</kbd> <kbd>]</kbd> rozmiar pędzla</span>
           <span class="skrot-pozycja"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> przybliżenie</span>
@@ -1128,6 +1188,7 @@
 
       let pasmoKrawedzi = 12;
       let niskiProgAlfy = 16;
+      let odbarwienieDomyslne = 0.65;
       let ryby = [];
       let aktywnyFiltr = 'wszystkie';
       let aktywnaKartaId = null;
@@ -1147,6 +1208,7 @@
         wszystkie: 'Wszystkie',
         oczekuje: 'Oczekujące',
         do_sprawdzenia: 'Do sprawdzenia',
+        przebarwienie_tlem: 'Przebarwione płetwy',
         zatwierdzona: 'Zatwierdzone',
         odrzucona: 'Odrzucone',
       };
@@ -1194,6 +1256,11 @@
 
       function maOstrzezenia(ryba) {
         return Array.isArray(ryba.ostrzezenia) && ryba.ostrzezenia.length > 0;
+      }
+
+      function maPrzebarwienieTlem(ryba) {
+        return Array.isArray(ryba.ostrzezenia)
+          && ryba.ostrzezenia.some((o) => o && o.kod === 'przebarwienie_tlem');
       }
 
       function oglos(tekst) {
@@ -1246,10 +1313,48 @@
         return wynik;
       }
 
+      function czyTrybMalowania(tryb) {
+        return tryb === 'dodaj' || tryb === 'usun' || tryb === 'odbarw' || tryb === 'chron';
+      }
+
+      function warstwaDlaTrybu(tryb) {
+        return (tryb === 'odbarw' || tryb === 'chron') ? 'odbarwienie' : 'maska';
+      }
+
+      function wartoscDlaTrybu(tryb) {
+        return (tryb === 'dodaj' || tryb === 'odbarw') ? KOREKTA_DODAJ : KOREKTA_USUN;
+      }
+
+      function tablicaDlaWarstwy(karta, warstwa) {
+        return warstwa === 'odbarwienie' ? karta.korektaOdbarwienia : karta.korekta;
+      }
+
       function czyMaKorekty(korekta) {
         if (!korekta) return false;
         for (let i = 0; i < korekta.length; i++) {
           if (korekta[i] !== KOREKTA_NEUTRALNA) return true;
+        }
+        return false;
+      }
+
+      function czyKartaMaKorekty(karta) {
+        if (karta.zaladowano) {
+          return czyMaKorekty(karta.korekta) || czyMaKorekty(karta.korektaOdbarwienia);
+        }
+        return Boolean(karta.ryba.ma_korekty || karta.ryba.ma_korekty_odbarwienia);
+      }
+
+      function migawkaKorekt(karta) {
+        return {
+          maska: karta.korekta.slice(),
+          odbarwienie: karta.korektaOdbarwienia.slice(),
+        };
+      }
+
+      function czyTabliceRozne(a, b) {
+        if (!a || !b || a.length !== b.length) return true;
+        for (let i = 0; i < a.length; i++) {
+          if (a[i] !== b[i]) return true;
         }
         return false;
       }
@@ -1262,7 +1367,7 @@
       }
 
       function aktualizujUiKorekty(karta) {
-        const maKor = karta.zaladowano ? czyMaKorekty(karta.korekta) : Boolean(karta.ryba.ma_korekty);
+        const maKor = czyKartaMaKorekty(karta);
         karta.badgeKorektaEl.hidden = !maKor;
 
         for (const btn of karta.przyciskiTrybu) {
@@ -1281,11 +1386,13 @@
         karta.outRozmiarPedzla.textContent = String(karta.rozmiarPedzla);
         karta.suwakPedzla.value = String(karta.rozmiarPedzla);
 
-        const trybMalowania = karta.trybPedzla === 'dodaj' || karta.trybPedzla === 'usun';
+        const trybMalowania = czyTrybMalowania(karta.trybPedzla);
         karta.podgladyEl.classList.toggle('podglady-edycja', trybMalowania || karta.zoom > 1);
         karta.canvasEdytor.classList.toggle('tryb-malowania', trybMalowania);
         karta.canvasEdytor.classList.toggle('tryb-przesuwania', !trybMalowania && karta.zoom > 1);
         karta.kursorPedzlaEl.classList.toggle('kursor-usun', karta.trybPedzla === 'usun');
+        karta.kursorPedzlaEl.classList.toggle('kursor-odbarw', karta.trybPedzla === 'odbarw');
+        karta.kursorPedzlaEl.classList.toggle('kursor-chron', karta.trybPedzla === 'chron');
         if (!trybMalowania) {
           karta.kursorPedzlaEl.hidden = true;
         }
@@ -1347,6 +1454,8 @@
             podglad: 'Wyłączono pędzel korekty (tryb podglądu).',
             dodaj: 'Tryb pędzla: Dodaj do ryby.',
             usun: 'Tryb pędzla: Usuń z ryby.',
+            odbarw: 'Tryb pędzla: Odbarw (waga odbarwienia 1).',
+            chron: 'Tryb pędzla: Chroń (waga odbarwienia 0).',
           };
           oglos(opisy[nowyTryb] || '');
         }
@@ -1417,10 +1526,10 @@
         karta.kursorPedzlaEl.hidden = false;
       }
 
-      function malujOdcinekKorekty(karta, x0, y0, x1, y1, wartosc) {
+      function malujOdcinekKorekty(karta, tablica, x0, y0, x1, y1, wartosc) {
         const w = karta.origData.width;
         const h = karta.origData.height;
-        const kor = karta.korekta;
+        const kor = tablica;
         const r = Math.max(0.5, karta.rozmiarPedzla * 0.5);
         const r2 = r * r;
 
@@ -1469,7 +1578,7 @@
         });
       }
 
-      function zakodujKorektePngDataUrl(karta) {
+      function zakodujKorektePngDataUrl(karta, tablica) {
         const w = karta.origData.width;
         const h = karta.origData.height;
         const c = document.createElement('canvas');
@@ -1478,7 +1587,7 @@
         const ctx = c.getContext('2d');
         const imgData = ctx.createImageData(w, h);
         const out = imgData.data;
-        const kor = karta.korekta;
+        const kor = tablica;
         for (let i = 0, p = 0; i < kor.length; i++, p += 4) {
           const v = kor[i];
           out[p] = v;
@@ -1490,22 +1599,33 @@
         return c.toDataURL('image/png');
       }
 
-      async function zapiszKorekte(id) {
+      async function zapiszKorekte(id, warstwa = 'maska') {
         const karta = stanKart.get(id);
         if (!karta || !karta.zaladowano) return;
         if (karta.zapisKorektyWTrakcie) {
-          karta.zapisKorektyKolejka = true;
+          if (warstwa === 'wszystkie') {
+            karta.kolejkaWarstw.clear();
+            karta.kolejkaWarstw.add('wszystkie');
+          } else if (!karta.kolejkaWarstw.has('wszystkie')) {
+            karta.kolejkaWarstw.add(warstwa);
+          }
           return;
         }
 
         karta.zapisKorektyWTrakcie = true;
         karta.statusKorektyEl.classList.remove('blad');
-        karta.statusKorektyEl.textContent = 'Zapisywanie korekty…';
+        karta.statusKorektyEl.textContent = 'Zapisywanie korekty...';
 
-        const pusta = !czyMaKorekty(karta.korekta);
-        const payload = pusta
-          ? { id: karta.ryba.id, wyczysc: true }
-          : { id: karta.ryba.id, png: zakodujKorektePngDataUrl(karta) };
+        let payload;
+        if (warstwa === 'wszystkie') {
+          payload = { id: karta.ryba.id, warstwa: 'wszystkie', wyczysc: true, glowa: karta.glowa };
+        } else {
+          const tablica = tablicaDlaWarstwy(karta, warstwa);
+          const pusta = !czyMaKorekty(tablica);
+          payload = pusta
+            ? { id: karta.ryba.id, warstwa, wyczysc: true, glowa: karta.glowa }
+            : { id: karta.ryba.id, warstwa, png: zakodujKorektePngDataUrl(karta, tablica), glowa: karta.glowa };
+        }
 
         try {
           const odp = await fetch('/api/korekty', {
@@ -1519,8 +1639,17 @@
           }
           karta.ryba.ma_korekty = Boolean(dane.ma_korekty);
           karta.ryba.korekta = dane.korekta || null;
-          karta.statusKorektyEl.textContent = dane.ma_korekty
-            ? `Zapisano: ${dane.korekta}`
+          karta.ryba.ma_korekty_odbarwienia = Boolean(dane.ma_korekty_odbarwienia);
+          karta.ryba.korekta_odbarwienia = dane.korekta_odbarwienia || null;
+          if (dane.wycinek) {
+            karta.ryba.wycinek = dane.wycinek;
+          }
+          if (dane.wycinek && dane.wersja) {
+            await odswiezWycinekKarty(id, dane.wersja);
+          }
+          const aktywnePliki = [dane.korekta, dane.korekta_odbarwienia].filter(Boolean);
+          karta.statusKorektyEl.textContent = aktywnePliki.length > 0
+            ? `Zapisano: ${aktywnePliki.join(', ')}`
             : 'Brak aktywnych korekt.';
           aktualizujUiKorekty(karta);
         } catch (blad) {
@@ -1529,9 +1658,70 @@
           oglos('Błąd zapisu korekty dla ' + karta.ryba.nazwa + ': ' + blad.message);
         } finally {
           karta.zapisKorektyWTrakcie = false;
-          if (karta.zapisKorektyKolejka) {
-            karta.zapisKorektyKolejka = false;
-            zapiszKorekte(id);
+          if (karta.kolejkaWarstw.size > 0) {
+            const nastepna = karta.kolejkaWarstw.values().next().value;
+            karta.kolejkaWarstw.delete(nastepna);
+            zapiszKorekte(id, nastepna);
+          }
+        }
+      }
+
+      async function odswiezWycinekKarty(id, wersja) {
+        const karta = stanKart.get(id);
+        if (!karta) return;
+        if (!karta.zaladowano) {
+          await inicjalizujPodglad(id);
+          return;
+        }
+        const url = '/pliki/' + encodeURI(karta.ryba.wycinek) + '?t=' + encodeURIComponent(String(wersja || Date.now()));
+        const wycImg = await wczytajObraz(url);
+        const w = karta.origData.width;
+        const h = karta.origData.height;
+        karta.wycinekSrcData = wyciagnijPiksele(wycImg, w, h);
+        karta.wycinekZaktualizowany = true;
+        rysujPodglad(id);
+      }
+
+      async function zapiszOdbarwienie(id) {
+        const karta = stanKart.get(id);
+        if (!karta) return;
+        if (karta.zapisOdbarwieniaWTrakcie) {
+          karta.zapisOdbarwieniaKolejka = true;
+          return;
+        }
+
+        karta.zapisOdbarwieniaWTrakcie = true;
+        const wartosc = Math.max(0, Math.min(1, Number(karta.odbarwienie)));
+        karta.outOdbarwienieStatus.classList.remove('blad');
+        karta.outOdbarwienieStatus.textContent = 'Przeliczanie wycinka...';
+
+        try {
+          const odp = await fetch('/api/odbarwienie', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: karta.ryba.id, odbarwienie: wartosc, glowa: karta.glowa }),
+          });
+          const dane = await odp.json();
+          if (!odp.ok || !dane.ok) {
+            throw new Error(dane.blad || 'Błąd zapisu odbarwienia.');
+          }
+          karta.ryba.odbarwienie = Number(dane.odbarwienie);
+          karta.ryba.ma_nadpisanie_odbarwienia = Boolean(dane.ma_nadpisanie_odbarwienia);
+          if (dane.wycinek) {
+            karta.ryba.wycinek = dane.wycinek;
+          }
+          await odswiezWycinekKarty(id, dane.wersja || Date.now());
+          karta.outOdbarwienieStatus.textContent =
+            `Zapisano w korekty/${karta.ryba.id}.json (${formatLiczby(karta.ryba.odbarwienie)}) i przeliczono wycinek.`;
+        } catch (blad) {
+          karta.outOdbarwienieStatus.textContent = 'Błąd odbarwienia: ' + blad.message;
+          karta.outOdbarwienieStatus.classList.add('blad');
+          oglos('Błąd odbarwienia dla ' + karta.ryba.nazwa + ': ' + blad.message);
+        } finally {
+          karta.zapisOdbarwieniaWTrakcie = false;
+          if (karta.zapisOdbarwieniaKolejka) {
+            karta.zapisOdbarwieniaKolejka = false;
+            zapiszOdbarwienie(id);
           }
         }
       }
@@ -1539,35 +1729,57 @@
       function cofnijKorekte(id) {
         const karta = stanKart.get(id);
         if (!karta || !karta.zaladowano || karta.historiaCofnij.length === 0) return;
-        karta.historiaPonow.push(karta.korekta.slice());
-        karta.korekta = karta.historiaCofnij.pop();
+        const popMaska = karta.korekta;
+        const popOdb = karta.korektaOdbarwienia;
+        karta.historiaPonow.push(migawkaKorekt(karta));
+        const przywrocona = karta.historiaCofnij.pop();
+        karta.korekta = przywrocona.maska;
+        karta.korektaOdbarwienia = przywrocona.odbarwienie;
+        const zmianaMaski = czyTabliceRozne(popMaska, karta.korekta);
+        const zmianaOdb = czyTabliceRozne(popOdb, karta.korektaOdbarwienia);
+        if (zmianaMaski) {
+          karta.wycinekZaktualizowany = false;
+        }
         rysujPodglad(id);
         aktualizujUiKorekty(karta);
-        zapiszKorekte(id);
-        oglos('Cofnięto ostatnią korektę maski.');
+        if (zmianaMaski) zapiszKorekte(id, 'maska');
+        if (zmianaOdb) zapiszKorekte(id, 'odbarwienie');
+        oglos('Cofnięto ostatnią korektę.');
       }
 
       function ponowKorekte(id) {
         const karta = stanKart.get(id);
         if (!karta || !karta.zaladowano || karta.historiaPonow.length === 0) return;
-        dodajDoHistoriiCofnij(karta, karta.korekta.slice());
-        karta.korekta = karta.historiaPonow.pop();
+        const popMaska = karta.korekta;
+        const popOdb = karta.korektaOdbarwienia;
+        dodajDoHistoriiCofnij(karta, migawkaKorekt(karta));
+        const przywrocona = karta.historiaPonow.pop();
+        karta.korekta = przywrocona.maska;
+        karta.korektaOdbarwienia = przywrocona.odbarwienie;
+        const zmianaMaski = czyTabliceRozne(popMaska, karta.korekta);
+        const zmianaOdb = czyTabliceRozne(popOdb, karta.korektaOdbarwienia);
+        if (zmianaMaski) {
+          karta.wycinekZaktualizowany = false;
+        }
         rysujPodglad(id);
         aktualizujUiKorekty(karta);
-        zapiszKorekte(id);
-        oglos('Ponowiono korektę maski.');
+        if (zmianaMaski) zapiszKorekte(id, 'maska');
+        if (zmianaOdb) zapiszKorekte(id, 'odbarwienie');
+        oglos('Ponowiono korektę.');
       }
 
       function wyczyscKorekte(id) {
         const karta = stanKart.get(id);
-        if (!karta || !karta.zaladowano || !czyMaKorekty(karta.korekta)) return;
-        dodajDoHistoriiCofnij(karta, karta.korekta.slice());
+        if (!karta || !karta.zaladowano || !czyKartaMaKorekty(karta)) return;
+        dodajDoHistoriiCofnij(karta, migawkaKorekt(karta));
         karta.historiaPonow = [];
         karta.korekta.fill(KOREKTA_NEUTRALNA);
+        karta.korektaOdbarwienia.fill(KOREKTA_NEUTRALNA);
+        karta.wycinekZaktualizowany = false;
         rysujPodglad(id);
         aktualizujUiKorekty(karta);
-        zapiszKorekte(id);
-        oglos('Wyczyszczono korekty maski.');
+        zapiszKorekte(id, 'wszystkie');
+        oglos('Wyczyszczono korekty maski i odbarwienia.');
       }
 
       function rysujPodglad(id) {
@@ -1579,6 +1791,7 @@
           maskRaw,
           maskSmooth,
           korekta,
+          korektaOdbarwienia,
           canvasEdytor,
           canvasCiemny,
           canvasJasny,
@@ -1598,6 +1811,10 @@
 
         const skalaAlfy = 255 / Math.max(1, 255 - niskiProgAlfy);
         const liczbaPx = w * h;
+        const wyc = karta.wycinekSrcData && karta.wycinekSrcData.width === w && karta.wycinekSrcData.height === h
+          ? karta.wycinekSrcData.data
+          : null;
+        const wycAktualny = Boolean(wyc && karta.wycinekZaktualizowany);
 
         for (let idx = 0, p = 0; idx < liczbaPx; idx++, p += 4) {
           const r = orig[p];
@@ -1615,25 +1832,65 @@
             outA = m < niskiProgAlfy ? 0 : Math.min(255, Math.round((m - niskiProgAlfy) * skalaAlfy));
           }
 
-          wynik[p] = r;
-          wynik[p + 1] = g;
-          wynik[p + 2] = b;
-          wynik[p + 3] = outA;
+          if (wycAktualny) {
+            wynik[p] = wyc[p];
+            wynik[p + 1] = wyc[p + 1];
+            wynik[p + 2] = wyc[p + 2];
+            wynik[p + 3] = wyc[p + 3];
+          } else if (wyc) {
+            if (kor === KOREKTA_USUN) {
+              wynik[p] = r;
+              wynik[p + 1] = g;
+              wynik[p + 2] = b;
+              wynik[p + 3] = 0;
+            } else if (kor === KOREKTA_DODAJ) {
+              wynik[p] = r;
+              wynik[p + 1] = g;
+              wynik[p + 2] = b;
+              wynik[p + 3] = 255;
+            } else if (wyc[p + 3] > 0) {
+              wynik[p] = wyc[p];
+              wynik[p + 1] = wyc[p + 1];
+              wynik[p + 2] = wyc[p + 2];
+              wynik[p + 3] = wyc[p + 3];
+            } else {
+              wynik[p] = r;
+              wynik[p + 1] = g;
+              wynik[p + 2] = b;
+              wynik[p + 3] = outA;
+            }
+          } else {
+            wynik[p] = r;
+            wynik[p + 1] = g;
+            wynik[p + 2] = b;
+            wynik[p + 3] = outA;
+          }
 
+          const korOdb = korektaOdbarwienia ? korektaOdbarwienia[idx] : KOREKTA_NEUTRALNA;
           if (!nakladkaWidoczna) {
             edytor[p] = r;
             edytor[p + 1] = g;
             edytor[p + 2] = b;
             edytor[p + 3] = 255;
-          } else if (kor === KOREKTA_DODAJ) {
-            edytor[p] = Math.round(r * 0.58 + 32 * 0.42);
-            edytor[p + 1] = Math.round(g * 0.58 + 210 * 0.42);
-            edytor[p + 2] = Math.round(b * 0.58 + 110 * 0.42);
-            edytor[p + 3] = 255;
           } else if (kor === KOREKTA_USUN) {
             edytor[p] = Math.round(r * 0.62 + 230 * 0.38);
             edytor[p + 1] = Math.round(g * 0.62 + 60 * 0.38);
             edytor[p + 2] = Math.round(b * 0.62 + 60 * 0.38);
+            edytor[p + 3] = 255;
+          } else if (korOdb === KOREKTA_DODAJ) {
+            edytor[p] = Math.round(r * 0.58 + 245 * 0.42);
+            edytor[p + 1] = Math.round(g * 0.58 + 165 * 0.42);
+            edytor[p + 2] = Math.round(b * 0.58 + 20 * 0.42);
+            edytor[p + 3] = 255;
+          } else if (korOdb === KOREKTA_USUN) {
+            edytor[p] = Math.round(r * 0.58 + 145 * 0.42);
+            edytor[p + 1] = Math.round(g * 0.58 + 95 * 0.42);
+            edytor[p + 2] = Math.round(b * 0.58 + 235 * 0.42);
+            edytor[p + 3] = 255;
+          } else if (kor === KOREKTA_DODAJ) {
+            edytor[p] = Math.round(r * 0.58 + 32 * 0.42);
+            edytor[p + 1] = Math.round(g * 0.58 + 210 * 0.42);
+            edytor[p + 2] = Math.round(b * 0.58 + 110 * 0.42);
             edytor[p + 3] = 255;
           } else if (maskRaw[idx] >= prog) {
             edytor[p] = Math.round(r * 0.64);
@@ -1688,8 +1945,22 @@
           } else {
             obietnice.push(Promise.resolve(null));
           }
+          if (karta.ryba.ma_korekty_odbarwienia && karta.ryba.korekta_odbarwienia) {
+            obietnice.push(
+              wczytajObraz('/pliki/' + encodeURI(karta.ryba.korekta_odbarwienia) + '?t=' + Date.now()).catch(() => null),
+            );
+          } else {
+            obietnice.push(Promise.resolve(null));
+          }
+          if (karta.ryba.wycinek) {
+            obietnice.push(
+              wczytajObraz('/pliki/' + encodeURI(karta.ryba.wycinek) + '?t=' + Date.now()).catch(() => null),
+            );
+          } else {
+            obietnice.push(Promise.resolve(null));
+          }
 
-          const [origImg, maskImg, korImg] = await Promise.all(obietnice);
+          const [origImg, maskImg, korImg, korOdbImg, wycImg] = await Promise.all(obietnice);
           const origData = wyciagnijPiksele(origImg);
           const w = origData.width;
           const h = origData.height;
@@ -1713,11 +1984,26 @@
             }
           }
 
+          const korektaOdbarwienia = new Uint8Array(w * h);
+          korektaOdbarwienia.fill(KOREKTA_NEUTRALNA);
+          if (korOdbImg) {
+            const korOdbData = wyciagnijPiksele(korOdbImg, w, h, true);
+            for (let i = 0, p = 0; i < korektaOdbarwienia.length; i++, p += 4) {
+              const v = korOdbData.data[p];
+              if (v > 191) korektaOdbarwienia[i] = KOREKTA_DODAJ;
+              else if (v < 64) korektaOdbarwienia[i] = KOREKTA_USUN;
+              else korektaOdbarwienia[i] = KOREKTA_NEUTRALNA;
+            }
+          }
+
           karta.origData = origData;
           karta.maskData = maskData;
           karta.maskRaw = maskRaw;
           karta.maskSmooth = maskSmooth;
           karta.korekta = korekta;
+          karta.korektaOdbarwienia = korektaOdbarwienia;
+          karta.wycinekSrcData = wycImg ? wyciagnijPiksele(wycImg, w, h) : null;
+          karta.wycinekZaktualizowany = Boolean(wycImg);
           karta.zaladowano = true;
           aktualizujUiKorekty(karta);
           zastosujRozmiarZoomu(id);
@@ -1733,7 +2019,11 @@
       function czyPasujeDoFiltra(ryba) {
         const fraza = szukajEl.value.trim().toLowerCase();
         const pasujeStatus = aktywnyFiltr === 'wszystkie'
-          || (aktywnyFiltr === 'do_sprawdzenia' ? maOstrzezenia(ryba) : ryba.status === aktywnyFiltr);
+          || (aktywnyFiltr === 'do_sprawdzenia'
+            ? maOstrzezenia(ryba)
+            : (aktywnyFiltr === 'przebarwienie_tlem'
+              ? maPrzebarwienieTlem(ryba)
+              : ryba.status === aktywnyFiltr));
         const pasujeFraza = !fraza
           || ryba.nazwa.toLowerCase().includes(fraza)
           || ryba.id.toLowerCase().includes(fraza)
@@ -1841,12 +2131,14 @@
           wszystkie: ryby.length,
           oczekuje: 0,
           do_sprawdzenia: 0,
+          przebarwienie_tlem: 0,
           zatwierdzona: 0,
           odrzucona: 0,
         };
         for (const r of ryby) {
           if (liczniki[r.status] !== undefined) liczniki[r.status]++;
           if (maOstrzezenia(r)) liczniki.do_sprawdzenia++;
+          if (maPrzebarwienieTlem(r)) liczniki.przebarwienie_tlem++;
         }
         for (const btn of przyciskiFiltrow) {
           const klucz = btn.dataset.filtr;
@@ -1856,7 +2148,7 @@
         podsumowanieEl.textContent =
           `Zatwierdzonych: ${liczniki.zatwierdzona} · Odrzuconych: ${liczniki.odrzucona} · ` +
           `Oczekujących: ${liczniki.oczekuje} · Do sprawdzenia: ${liczniki.do_sprawdzenia} ` +
-          `(razem ${liczniki.wszystkie})`;
+          `(przebarwione płetwy: ${liczniki.przebarwienie_tlem}, razem ${liczniki.wszystkie})`;
       }
 
       function zastosujFiltry() {
@@ -1956,6 +2248,12 @@
           r.uwagi = dane.decyzja.uwagi;
           r.glowa_sprawdzona = true;
           karta.glowaSprawdzona = true;
+          if (dane.wycinek) {
+            r.wycinek = dane.wycinek;
+          }
+          if (dane.wycinek && dane.wersja) {
+            await odswiezWycinekKarty(id, dane.wersja);
+          }
 
           karta.el.dataset.status = r.status;
           karta.badgeEl.className = 'status-etykieta status-' + r.status;
@@ -2108,10 +2406,13 @@
 
         const nazwaGlowy = 'glowa-' + ryba.id;
         const idProgu = 'prog-' + ryba.id;
+        const idOdbarwienia = 'odbarwienie-' + ryba.id;
         const idGrubosci = 'grubosc-' + ryba.id;
         const idUwag = 'uwagi-' + ryba.id;
         const idPedzla = 'pedzel-' + ryba.id;
         const liczbaOstrzezen = maOstrzezenia(ryba) ? ryba.ostrzezenia.length : 0;
+        const maPrzebarwienie = maPrzebarwienieTlem(ryba);
+        const poczatkoweOdbarwienie = Number(ryba.odbarwienie ?? odbarwienieDomyslne);
 
         art.innerHTML = `
           <div class="karta-naglowek">
@@ -2123,6 +2424,9 @@
               <span class="aktywna-etykieta">Aktywna</span>
               <span class="sesja-etykieta" data-out="sesja-badge" hidden></span>
               <span class="korekta-etykieta" data-out="korekta-badge" hidden>Korekta maski</span>
+              ${maPrzebarwienie
+                ? '<span class="przebarwienie-etykieta">Przebarwione płetwy</span>'
+                : ''}
               ${liczbaOstrzezen > 0
                 ? `<span class="uwaga-etykieta"><span aria-hidden="true">⚠</span> Do sprawdzenia (${liczbaOstrzezen})</span>`
                 : ''}
@@ -2137,6 +2441,8 @@
               <button type="button" class="btn-korekta" data-tryb="podglad" aria-pressed="true">Podgląd</button>
               <button type="button" class="btn-korekta" data-tryb="dodaj" aria-pressed="false">Dodaj do ryby (D)</button>
               <button type="button" class="btn-korekta" data-tryb="usun" aria-pressed="false">Usuń z ryby (U)</button>
+              <button type="button" class="btn-korekta" data-tryb="odbarw" aria-pressed="false">Odbarw (B)</button>
+              <button type="button" class="btn-korekta" data-tryb="chron" aria-pressed="false">Chroń (C)</button>
             </div>
 
             <div class="pedzel-rozmiar">
@@ -2175,6 +2481,8 @@
                   <span class="legenda-poz"><span class="legenda-punkt pletwy"></span>płetwy</span>
                   <span class="legenda-poz"><span class="legenda-punkt dodaj"></span>dodane</span>
                   <span class="legenda-poz"><span class="legenda-punkt usun"></span>usunięte</span>
+                  <span class="legenda-poz"><span class="legenda-punkt odbarw"></span>odbarw</span>
+                  <span class="legenda-poz"><span class="legenda-punkt chron"></span>chroń</span>
                 </span>
               </figcaption>
             </figure>
@@ -2197,6 +2505,12 @@
               <label for="${idProgu}">Próg alfy (bryła 3D): <span class="wartosc-suwaka" data-out="prog">${ryba.prog_alfy}</span></label>
               <input id="${idProgu}" type="range" min="1" max="254" step="1" value="${ryba.prog_alfy}">
               <span class="podpowiedz">Wyznacza granicę wypukłej bryły; przezroczystość płetw bierze miękką alfę z maski i korekty.</span>
+            </div>
+
+            <div class="pole">
+              <label for="${idOdbarwienia}">Odbarwienie tła płetw: <span class="wartosc-suwaka" data-out="odbarwienie">${formatLiczby(poczatkoweOdbarwienie)}</span></label>
+              <input id="${idOdbarwienia}" type="range" min="0" max="1" step="0.05" value="${poczatkoweOdbarwienie}">
+              <span class="podpowiedz" data-out="odbarwienie-status">0,00 wyłączone · 0,65 umiarkowane · 1,00 mocne. Zapisuje nadpisanie i przelicza wycinek.</span>
             </div>
 
             <fieldset class="pole kierunek">
@@ -2285,9 +2599,12 @@
         const canvasCiemny = art.querySelector('.podglad-rama.ciemne canvas');
         const canvasJasny = art.querySelector('.podglad-rama.jasne canvas');
         const suwakProgu = art.querySelector('#' + CSS.escape(idProgu));
+        const suwakOdbarwienia = art.querySelector('#' + CSS.escape(idOdbarwienia));
         const suwakGrubosci = art.querySelector('#' + CSS.escape(idGrubosci));
         const suwakPedzla = art.querySelector('#' + CSS.escape(idPedzla));
         const outProg = art.querySelector('[data-out="prog"]');
+        const outOdbarwienie = art.querySelector('[data-out="odbarwienie"]');
+        const outOdbarwienieStatus = art.querySelector('[data-out="odbarwienie-status"]');
         const outGrubosc = art.querySelector('[data-out="grubosc"]');
         const outRozmiarPedzla = art.querySelector('[data-out="rozmiar-pedzla"]');
         const outGlowaOpis = art.querySelector('[data-out="glowa-opis"]');
@@ -2303,8 +2620,16 @@
         const btnPonow = art.querySelector('[data-akcja-korekta="ponow"]');
         const btnWyczysc = art.querySelector('[data-akcja-korekta="wyczysc"]');
 
-        if (ryba.ma_korekty && ryba.korekta) {
-          statusKorektyEl.textContent = `Wczytana korekta: ${ryba.korekta}`;
+        const wczytaneKorekty = [
+          ryba.ma_korekty && ryba.korekta ? ryba.korekta : null,
+          ryba.ma_korekty_odbarwienia && ryba.korekta_odbarwienia ? ryba.korekta_odbarwienia : null,
+        ].filter(Boolean);
+        if (wczytaneKorekty.length > 0) {
+          statusKorektyEl.textContent = `Wczytane korekty: ${wczytaneKorekty.join(', ')}`;
+        }
+        if (ryba.ma_nadpisanie_odbarwienia) {
+          outOdbarwienieStatus.textContent =
+            `Indywidualna siła z korekty/${ryba.id}.json (${formatLiczby(poczatkoweOdbarwienie)}).`;
         }
 
         uwagiEl.value = ryba.uwagi || '';
@@ -2334,7 +2659,10 @@
           statusZapisuEl,
           outGlowaOpis,
           badgePodpowiedzGlowyEl,
+          outOdbarwienie,
+          outOdbarwienieStatus,
           prog: ryba.prog_alfy,
+          odbarwienie: poczatkoweOdbarwienie,
           glowa: ryba.glowa,
           glowaSprawdzona: Boolean(ryba.glowa_sprawdzona),
           grubosc: ryba.grubosc,
@@ -2343,6 +2671,9 @@
           maskRaw: null,
           maskSmooth: null,
           korekta: null,
+          korektaOdbarwienia: null,
+          wycinekSrcData: null,
+          wycinekZaktualizowany: false,
           wycinekImageData: null,
           edytorImageData: null,
           historiaCofnij: [],
@@ -2352,6 +2683,7 @@
           nakladkaWidoczna: true,
           zoom: 1,
           aktywnyPointerId: null,
+          warstwaPociagniecia: 'maska',
           ostatniPunkt: null,
           zmienionoWPociagnieciu: false,
           migawkaPrzedPociagnieciem: null,
@@ -2359,7 +2691,10 @@
           panStart: null,
           odswiezenieZaplanowane: false,
           zapisKorektyWTrakcie: false,
-          zapisKorektyKolejka: false,
+          kolejkaWarstw: new Set(),
+          timerOdbarwienia: null,
+          zapisOdbarwieniaWTrakcie: false,
+          zapisOdbarwieniaKolejka: false,
           zaladowano: false,
           ladowanie: false,
           zapisywanie: false,
@@ -2448,25 +2783,30 @@
             return;
           }
 
-          if (rekord.trybPedzla !== 'dodaj' && rekord.trybPedzla !== 'usun') return;
+          if (!czyTrybMalowania(rekord.trybPedzla)) return;
           if (e.pointerType === 'mouse' && e.button !== 0) return;
           if (rekord.aktywnyPointerId !== null) return;
 
           e.preventDefault();
           rekord.aktywnyPointerId = e.pointerId;
+          rekord.warstwaPociagniecia = warstwaDlaTrybu(rekord.trybPedzla);
           try {
             canvasEdytor.setPointerCapture(e.pointerId);
           } catch (_) {
             // Ignoruj brak wsparcia capture
           }
-          rekord.migawkaPrzedPociagnieciem = rekord.korekta.slice();
+          rekord.migawkaPrzedPociagnieciem = migawkaKorekt(rekord);
           rekord.zmienionoWPociagnieciu = false;
 
           const pt = punktNaKanwie(rekord, e);
           rekord.ostatniPunkt = pt;
-          const wartosc = rekord.trybPedzla === 'dodaj' ? KOREKTA_DODAJ : KOREKTA_USUN;
-          if (malujOdcinekKorekty(rekord, pt.x, pt.y, pt.x, pt.y, wartosc)) {
+          const tablica = tablicaDlaWarstwy(rekord, rekord.warstwaPociagniecia);
+          const wartosc = wartoscDlaTrybu(rekord.trybPedzla);
+          if (malujOdcinekKorekty(rekord, tablica, pt.x, pt.y, pt.x, pt.y, wartosc)) {
             rekord.zmienionoWPociagnieciu = true;
+            if (rekord.warstwaPociagniecia === 'maska') {
+              rekord.wycinekZaktualizowany = false;
+            }
             zaplanujRysowaniePodgladu(ryba.id);
           }
           aktualizujKursorPedzla(rekord, e);
@@ -2487,19 +2827,23 @@
 
           const zdarzenia = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
           const listaZdarzen = zdarzenia.length > 0 ? zdarzenia : [e];
-          const wartosc = rekord.trybPedzla === 'dodaj' ? KOREKTA_DODAJ : KOREKTA_USUN;
+          const tablica = tablicaDlaWarstwy(rekord, rekord.warstwaPociagniecia);
+          const wartosc = wartoscDlaTrybu(rekord.trybPedzla);
 
           let zmienionoTeraz = false;
           for (const ev of listaZdarzen) {
             const pt = punktNaKanwie(rekord, ev);
             const pop = rekord.ostatniPunkt || pt;
-            if (malujOdcinekKorekty(rekord, pop.x, pop.y, pt.x, pt.y, wartosc)) {
+            if (malujOdcinekKorekty(rekord, tablica, pop.x, pop.y, pt.x, pt.y, wartosc)) {
               zmienionoTeraz = true;
             }
             rekord.ostatniPunkt = pt;
           }
           if (zmienionoTeraz) {
             rekord.zmienionoWPociagnieciu = true;
+            if (rekord.warstwaPociagniecia === 'maska') {
+              rekord.wycinekZaktualizowany = false;
+            }
             zaplanujRysowaniePodgladu(ryba.id);
           }
         });
@@ -2521,6 +2865,7 @@
           if (rekord.aktywnyPointerId !== e.pointerId) return;
           rekord.aktywnyPointerId = null;
           rekord.ostatniPunkt = null;
+          const zapisywanaWarstwa = rekord.warstwaPociagniecia;
           try {
             if (canvasEdytor.hasPointerCapture(e.pointerId)) {
               canvasEdytor.releasePointerCapture(e.pointerId);
@@ -2538,7 +2883,7 @@
             rekord.migawkaPrzedPociagnieciem = null;
             rysujPodglad(ryba.id);
             aktualizujUiKorekty(rekord);
-            zapiszKorekte(ryba.id);
+            zapiszKorekte(ryba.id, zapisywanaWarstwa);
           } else {
             rekord.migawkaPrzedPociagnieciem = null;
           }
@@ -2554,6 +2899,22 @@
           rekord.prog = Number(suwakProgu.value);
           outProg.textContent = String(rekord.prog);
           rysujPodglad(ryba.id);
+        });
+
+        suwakOdbarwienia.addEventListener('input', () => {
+          rekord.odbarwienie = Number(suwakOdbarwienia.value);
+          outOdbarwienie.textContent = formatLiczby(rekord.odbarwienie);
+          clearTimeout(rekord.timerOdbarwienia);
+          rekord.timerOdbarwienia = setTimeout(() => {
+            zapiszOdbarwienie(ryba.id);
+          }, 180);
+        });
+
+        suwakOdbarwienia.addEventListener('change', () => {
+          rekord.odbarwienie = Number(suwakOdbarwienia.value);
+          outOdbarwienie.textContent = formatLiczby(rekord.odbarwienie);
+          clearTimeout(rekord.timerOdbarwienia);
+          zapiszOdbarwienie(ryba.id);
         });
 
         suwakGrubosci.addEventListener('input', () => {
@@ -2674,6 +3035,14 @@
           e.preventDefault();
           ustawAktywnaKarte(docelowyId);
           ustawTrybPedzla(docelowyId, karta.trybPedzla === 'usun' ? 'podglad' : 'usun', { oglosZmiane: true });
+        } else if (klawisz === 'b') {
+          e.preventDefault();
+          ustawAktywnaKarte(docelowyId);
+          ustawTrybPedzla(docelowyId, karta.trybPedzla === 'odbarw' ? 'podglad' : 'odbarw', { oglosZmiane: true });
+        } else if (klawisz === 'c') {
+          e.preventDefault();
+          ustawAktywnaKarte(docelowyId);
+          ustawTrybPedzla(docelowyId, karta.trybPedzla === 'chron' ? 'podglad' : 'chron', { oglosZmiane: true });
         } else if (klawisz === 'm') {
           e.preventDefault();
           ustawAktywnaKarte(docelowyId);
@@ -2731,6 +3100,7 @@
           const dane = await odp.json();
           pasmoKrawedzi = Number(dane.pasmo_krawedzi ?? 12);
           niskiProgAlfy = Number(dane.niski_prog_alfy ?? 16);
+          odbarwienieDomyslne = Number(dane.odbarwienie_domyslne ?? 0.65);
           ryby = Array.isArray(dane.ryby) ? dane.ryby : [];
           katalogInfoEl.textContent = 'Katalog roboczy: ' + bezpiecznyTekst(dane.katalog);
 
