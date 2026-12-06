@@ -20,6 +20,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $delivery_commune
  * @property string|null $delivery_voivodeship
  * @property float|null $delivery_distance_km
+ * @property string|null $shipping_recipient_name
+ * @property string|null $shipping_street
+ * @property string|null $shipping_postal_code
+ * @property string|null $shipping_city
+ * @property string|null $shipping_phone
  */
 #[Table('shop_order_contacts')]
 class OrderContact extends Model
@@ -55,6 +60,22 @@ class OrderContact extends Model
         }
 
         $cityPart = trim("{$postal} {$locality}");
+        $parts = array_filter([$street, $cityPart], static fn (string $v): bool => $v !== '');
+
+        return implode(', ', $parts);
+    }
+
+    public function formattedShippingAddress(): ?string
+    {
+        $street = trim((string) ($this->shipping_street ?? ''));
+        $postal = trim((string) ($this->shipping_postal_code ?? ''));
+        $city = trim((string) ($this->shipping_city ?? ''));
+
+        if ($street === '' && $city === '') {
+            return null;
+        }
+
+        $cityPart = trim("{$postal} {$city}");
         $parts = array_filter([$street, $cityPart], static fn (string $v): bool => $v !== '');
 
         return implode(', ', $parts);

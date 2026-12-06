@@ -6,6 +6,7 @@ use App\Domain\IdentityAccess\Notifications\ResetPasswordNotice;
 use App\Domain\IdentityAccess\Notifications\VerifyEmailNotice;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Shops\Models\DailyReport;
+use App\Domain\Shops\Models\FulfilmentMethod;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
@@ -49,6 +50,15 @@ class MailPreviewController
             'zamowienie-potwierdzone' => new OrderNotice($order, 'confirmed'),
             'zamowienie-odrzucone' => new OrderNotice($order, 'rejected'),
             'zamowienie-gotowe' => new OrderNotice($order, 'ready'),
+            'zamowienie-wyslane' => new OrderNotice(
+                tap(clone $order, static function (Order $shippedOrder): void {
+                    $shippedOrder->fulfilment_method = FulfilmentMethod::Shipping;
+                    $shippedOrder->shipping_method_name = 'Kurier';
+                    $shippedOrder->shipping_carrier = 'DPD';
+                    $shippedOrder->tracking_number = 'DPD1234567890PL';
+                }),
+                'shipped',
+            ),
             'zamowienie-wygasle' => new OrderNotice($order, 'expired'),
             'raport-dobowy' => new DailyReportNotice($shop, new DailyReport([
                 'business_date' => now(config('app.display_timezone'))->subDay()->toDateString(),

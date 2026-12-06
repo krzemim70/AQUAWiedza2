@@ -2,6 +2,7 @@
 
 namespace App\Filament;
 
+use App\Domain\Campaigns\Models\AdSlotMode;
 use App\Domain\Campaigns\Models\CampaignState;
 use App\Domain\IdentityAccess\Models\Tier;
 use App\Domain\KnowledgeBase\Models\Area;
@@ -23,6 +24,7 @@ final class StatusBadges
                 OrderState::Paid => 'primary',
                 OrderState::Preparing => 'info',
                 OrderState::Ready, OrderState::PickedUp => 'success',
+                OrderState::Shipped => 'info',
                 OrderState::Rejected => 'danger',
                 OrderState::Closed => 'gray',
             },
@@ -48,6 +50,11 @@ final class StatusBadges
                 CampaignState::Draft => 'gray',
                 CampaignState::Published => 'success',
                 CampaignState::Ended => 'danger',
+            },
+            $state instanceof AdSlotMode => match ($state) {
+                AdSlotMode::OwnOnly => 'info',
+                AdSlotMode::ExternalOnly => 'warning',
+                AdSlotMode::OwnThenExternal => 'primary',
             },
             $state instanceof Area => match ($state) {
                 Area::Fauna => 'info',
@@ -75,6 +82,7 @@ final class StatusBadges
                 OrderState::Paid => Heroicon::OutlinedBanknotes,
                 OrderState::Preparing => Heroicon::OutlinedCube,
                 OrderState::Ready => Heroicon::OutlinedShoppingBag,
+                OrderState::Shipped => Heroicon::OutlinedTruck,
                 OrderState::PickedUp => Heroicon::OutlinedCheckBadge,
                 OrderState::Rejected => Heroicon::OutlinedXCircle,
                 OrderState::Closed => Heroicon::OutlinedArchiveBox,
@@ -101,6 +109,11 @@ final class StatusBadges
                 CampaignState::Draft => Heroicon::OutlinedPencilSquare,
                 CampaignState::Published => Heroicon::OutlinedMegaphone,
                 CampaignState::Ended => Heroicon::OutlinedNoSymbol,
+            },
+            $state instanceof AdSlotMode => match ($state) {
+                AdSlotMode::OwnOnly => Heroicon::OutlinedPhoto,
+                AdSlotMode::ExternalOnly => Heroicon::OutlinedRectangleGroup,
+                AdSlotMode::OwnThenExternal => Heroicon::OutlinedSquares2x2,
             },
             $state instanceof Area => match ($state) {
                 Area::Fauna => Heroicon::OutlinedHeart,

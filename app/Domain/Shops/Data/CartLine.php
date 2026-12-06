@@ -28,6 +28,7 @@ final readonly class CartLine
         public ?int $regularPriceGrosze = null,
         public ?PublicOffer $offer = null,
         public bool $inStock = false,
+        public bool $shippable = false,
     ) {}
 
     public function total(): int

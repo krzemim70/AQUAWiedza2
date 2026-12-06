@@ -79,6 +79,18 @@
                 @else
                     <p>Odbiór osobisty w sklepie (brak dowozu): <strong class="font-semibold">{{ $first->locationName }}</strong>, {{ $first->locationAddress }}</p>
                 @endif
+                @if ($meta['offersShipping'] ?? false)
+                    <p class="text-sm text-text-2">
+                        <strong class="font-semibold text-ink">Wysyłka kurierska dostępna:</strong>
+                        @foreach ($meta['shippingOptions'] as $opt)
+                            {{ $opt['name'] }} (<span class="tabular-nums">{{ $opt['effectiveFeeGrosze'] === 0 ? 'darmowa' : $money($opt['effectiveFeeGrosze']) }}</span>@if ($opt['freeFromGrosze'] !== null && $opt['effectiveFeeGrosze'] > 0), darmowa od <span class="tabular-nums">{{ $money($opt['freeFromGrosze']) }}</span>@endif)@if (! $loop->last), @endif
+                        @endforeach
+                    </p>
+                @elseif (($meta['locationHasShipping'] ?? false) && ! ($meta['allShippable'] ?? true))
+                    <x-alert type="info" role="status">
+                        Wysyłka kurierska niedostępna dla tego sklepu. Pozycje blokujące wysyłkę: {{ implode(', ', $meta['nonShippableItems'] ?? []) }}.
+                    </x-alert>
+                @endif
                 @if ($meta['mixed'])
                     <x-alert type="error" role="alert">
                         W tym sklepie masz jednocześnie oferty „Na stanie” oraz „Do potwierdzenia”. Złóż je jako osobne zamówienia (usuń chwilowo pozycje jednego rodzaju).
@@ -144,9 +156,9 @@
                             <div @class(['cart-upsell-delivery mb-4', 'is-reached' => $upsell->freeDeliveryReached])>
                                 <p class="!mb-1 text-sm font-semibold text-ink tabular-nums">
                                     @if ($upsell->freeDeliveryReached)
-                                        Masz darmową dostawę
+                                        Masz darmową dostawę{{ $upsell->freeDeliveryLabel !== null ? ' ('.$upsell->freeDeliveryLabel.')' : '' }}
                                     @else
-                                        Do darmowej dostawy brakuje Ci {{ $money($upsell->missingGrosze) }}
+                                        Do darmowej dostawy brakuje Ci {{ $money($upsell->missingGrosze) }}{{ $upsell->freeDeliveryLabel !== null ? ' ('.$upsell->freeDeliveryLabel.')' : '' }}
                                     @endif
                                 </p>
                                 <div
@@ -225,7 +237,7 @@
                 <p>Rezerwacja online z odbiorem osobistym: płacisz gotówką lub kartą bezpośrednio w sklepie przy odbiorze towaru (po potwierdzeniu dostępności przez sklep).</p>
                 <p>{{ $orderVerb }} {{ $orderCount }} {{ $orderNoun }} (po jednym w każdym sklepie). Każdy sklep zdecyduje o swoim zamówieniu i zarezerwuje dostępne sztuki.</p>
             @endif
-            <p>Każdy sklep zobaczy Twój nick ({{ auth()->user()->name }}), adres e-mail ({{ auth()->user()->email }}) i telefon podany poniżej. Adres dostawy przekazujemy wyłącznie przy wyborze dowozu lokalnego (a dane firmy wyłącznie, gdy poprosisz o fakturę).</p>
+            <p>Każdy sklep zobaczy Twój nick ({{ auth()->user()->name }}), adres e-mail ({{ auth()->user()->email }}) i telefon podany poniżej. Adres dostawy przekazujemy wyłącznie przy wyborze dowozu lokalnego lub wysyłki kurierskiej (a dane firmy wyłącznie, gdy poprosisz o fakturę).</p>
 
             <form method="POST" action="{{ route('cart.submit') }}">
                 @csrf
@@ -236,13 +248,16 @@
                         $first = $lines->first();
                         $meta = $shopMeta[$first->shopId];
                         $selectedFulfilment = (string) old("fulfilment_methods.{$first->shopId}", 'pickup');
-                        $selectedMode = (string) old("payment_modes.{$first->shopId}", $selectedFulfilment === 'delivery' ? 'online' : $meta['defaultPaymentMode']);
+                        $selectedIsShipping = str_starts_with($selectedFulfilment, 'shipping:') || $selectedFulfilment === 'shipping';
+                        $selectedMode = (string) old("payment_modes.{$first->shopId}", ($selectedFulfilment === 'delivery' || $selectedIsShipping) ? 'online' : $meta['defaultPaymentMode']);
                         $selectedLocalityId = (string) old("delivery_addresses.{$first->shopId}.locality_id", '');
+                        $showFulfilmentBlock = (($meta['offersDelivery'] ?? false) || ($meta['offersShipping'] ?? false) || (($meta['locationHasShipping'] ?? false) && ! ($meta['allShippable'] ?? true))) && ! $meta['mixed'];
                     @endphp
                     <div
                         class="mt-6 space-y-6 border-t border-line pt-6"
                         data-cart-shop="{{ $first->shopId }}"
                         data-offers-delivery="{{ ($meta['offersDelivery'] ?? false) ? '1' : '0' }}"
+                        data-offers-shipping="{{ ($meta['offersShipping'] ?? false) ? '1' : '0' }}"
                         data-location-id="{{ $meta['locationId'] ?? $first->locationId }}"
                         data-location-lat="{{ $meta['locationLatitude'] ?? '' }}"
                         data-location-lon="{{ $meta['locationLongitude'] ?? '' }}"
@@ -250,7 +265,7 @@
                         data-delivery-fee="{{ $meta['effectiveDeliveryFeeGrosze'] ?? 0 }}"
                         data-localities-url="{{ route('cart.localities') }}"
                     >
-                        @if (($meta['offersDelivery'] ?? false) && ! $meta['mixed'])
+                        @if ($showFulfilmentBlock)
                             <fieldset class="space-y-3">
                                 <legend class="mb-2 text-base font-semibold text-ink">
                                     Sposób realizacji: {{ $first->shopName }}
@@ -264,7 +279,7 @@
                                             value="pickup"
                                             class="mt-1 shrink-0"
                                             data-fulfilment-radio
-                                            @checked($selectedFulfilment !== 'delivery')
+                                            @checked($selectedFulfilment !== 'delivery' && ! $selectedIsShipping)
                                             required
                                         >
                                         <span>
@@ -275,125 +290,275 @@
                                         </span>
                                     </label>
 
-                                    <label for="fulfilment-delivery-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-3">
-                                        <input
-                                            id="fulfilment-delivery-{{ $first->shopId }}"
-                                            type="radio"
-                                            name="fulfilment_methods[{{ $first->shopId }}]"
-                                            value="delivery"
-                                            class="mt-1 shrink-0"
-                                            data-fulfilment-radio
-                                            @checked($selectedFulfilment === 'delivery')
-                                            required
-                                        >
-                                        <span>
-                                            <strong class="block text-sm font-semibold text-ink tabular-nums">
-                                                Dowóz lokalny do {{ $meta['deliveryRadiusKm'] }}{{ $nb }}km od {{ $meta['locationCity'] }}:
-                                                @if ($meta['effectiveDeliveryFeeGrosze'] === 0)
-                                                    darmowy
-                                                @else
-                                                    {{ $money($meta['effectiveDeliveryFeeGrosze']) }}
-                                                @endif
-                                            </strong>
-                                            <span class="block text-sm text-text-2">
-                                                @if ($meta['deliveryFeeGrosze'] === 0)
-                                                    Bez opłaty za dowóz.
-                                                @elseif ($meta['effectiveDeliveryFeeGrosze'] === 0 && $meta['deliveryFreeFromGrosze'] !== null)
-                                                    Twoje zamówienie przekracza próg darmowego dowozu (<span class="tabular-nums">{{ $money($meta['deliveryFreeFromGrosze']) }}</span>).
-                                                @else
-                                                    Opłata za dowóz: <span class="tabular-nums">{{ $money($meta['deliveryFeeGrosze']) }}</span>.@if ($meta['deliveryFreeFromGrosze'] !== null) Darmowy dowóz od <span class="tabular-nums">{{ $money($meta['deliveryFreeFromGrosze']) }}</span>.@endif
-                                                @endif
-                                                Dowóz lokalny wymaga płatności online (bez płatności przy odbiorze).
+                                    @if ($meta['offersDelivery'] ?? false)
+                                        <label for="fulfilment-delivery-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-3">
+                                            <input
+                                                id="fulfilment-delivery-{{ $first->shopId }}"
+                                                type="radio"
+                                                name="fulfilment_methods[{{ $first->shopId }}]"
+                                                value="delivery"
+                                                class="mt-1 shrink-0"
+                                                data-fulfilment-radio
+                                                @checked($selectedFulfilment === 'delivery')
+                                                required
+                                            >
+                                            <span>
+                                                <strong class="block text-sm font-semibold text-ink tabular-nums">
+                                                    Dowóz lokalny do {{ $meta['deliveryRadiusKm'] }}{{ $nb }}km od {{ $meta['locationCity'] }}:
+                                                    @if ($meta['effectiveDeliveryFeeGrosze'] === 0)
+                                                        darmowy
+                                                    @else
+                                                        {{ $money($meta['effectiveDeliveryFeeGrosze']) }}
+                                                    @endif
+                                                </strong>
+                                                <span class="block text-sm text-text-2">
+                                                    @if ($meta['deliveryFeeGrosze'] === 0)
+                                                        Bez opłaty za dowóz.
+                                                    @elseif ($meta['effectiveDeliveryFeeGrosze'] === 0 && $meta['deliveryFreeFromGrosze'] !== null)
+                                                        Twoje zamówienie przekracza próg darmowego dowozu (<span class="tabular-nums">{{ $money($meta['deliveryFreeFromGrosze']) }}</span>).
+                                                    @else
+                                                        Opłata za dowóz: <span class="tabular-nums">{{ $money($meta['deliveryFeeGrosze']) }}</span>.@if ($meta['deliveryFreeFromGrosze'] !== null) Darmowy dowóz od <span class="tabular-nums">{{ $money($meta['deliveryFreeFromGrosze']) }}</span>.@endif
+                                                    @endif
+                                                    Dowóz lokalny wymaga płatności online (bez płatności przy odbiorze).
+                                                </span>
                                             </span>
-                                        </span>
-                                    </label>
+                                        </label>
+                                    @endif
+
+                                    @if ($meta['offersShipping'] ?? false)
+                                        @foreach ($meta['shippingOptions'] as $shippingOpt)
+                                            @php
+                                                $radioVal = 'shipping:'.$shippingOpt['id'];
+                                            @endphp
+                                            <label for="fulfilment-shipping-{{ $first->shopId }}-{{ $shippingOpt['id'] }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-3">
+                                                <input
+                                                    id="fulfilment-shipping-{{ $first->shopId }}-{{ $shippingOpt['id'] }}"
+                                                    type="radio"
+                                                    name="fulfilment_methods[{{ $first->shopId }}]"
+                                                    value="{{ $radioVal }}"
+                                                    class="mt-1 shrink-0"
+                                                    data-fulfilment-radio
+                                                    data-shipping-fee="{{ $shippingOpt['effectiveFeeGrosze'] }}"
+                                                    @checked($selectedFulfilment === $radioVal)
+                                                    required
+                                                >
+                                                <span>
+                                                    <strong class="block text-sm font-semibold text-ink tabular-nums">
+                                                        Wysyłka: {{ $shippingOpt['name'] }}:
+                                                        @if ($shippingOpt['effectiveFeeGrosze'] === 0)
+                                                            darmowa
+                                                        @else
+                                                            {{ $money($shippingOpt['effectiveFeeGrosze']) }}
+                                                        @endif
+                                                    </strong>
+                                                    <span class="block text-sm text-text-2">
+                                                        @if ($shippingOpt['feeGrosze'] === 0)
+                                                            Darmowa wysyłka.
+                                                        @elseif ($shippingOpt['effectiveFeeGrosze'] === 0 && $shippingOpt['freeFromGrosze'] !== null)
+                                                            Twoje zamówienie przekracza próg darmowej wysyłki (<span class="tabular-nums">{{ $money($shippingOpt['freeFromGrosze']) }}</span>).
+                                                        @else
+                                                            Koszt wysyłki: <span class="tabular-nums">{{ $money($shippingOpt['feeGrosze']) }}</span>.@if ($shippingOpt['freeFromGrosze'] !== null) Darmowa wysyłka od <span class="tabular-nums">{{ $money($shippingOpt['freeFromGrosze']) }}</span>.@endif
+                                                        @endif
+                                                        Wysyłka kurierska wymaga płatności online (bez płatności przy odbiorze).
+                                                    </span>
+                                                </span>
+                                            </label>
+                                        @endforeach
+                                    @endif
                                 </div>
+
+                                @if (($meta['locationHasShipping'] ?? false) && ! ($meta['allShippable'] ?? true))
+                                    <x-alert type="info" role="status">
+                                        Wysyłka kurierska niedostępna dla tej grupy. Pozycje blokujące wysyłkę: {{ implode(', ', $meta['nonShippableItems'] ?? []) }}.
+                                    </x-alert>
+                                @endif
 
                                 @error("fulfilment_methods.{$first->shopId}")
                                     <p role="alert" class="mt-2">{{ $message }}</p>
                                 @enderror
+                                @error("shipping_method_ids.{$first->shopId}")
+                                    <p role="alert" class="mt-2">{{ $message }}</p>
+                                @enderror
 
-                                <div class="mt-4 space-y-4 border-t border-line pt-4" data-delivery-fields>
-                                    <p class="!mt-0 !mb-1 text-sm font-semibold text-ink">Adres dostawy: {{ $first->shopName }}</p>
+                                @if ($meta['offersDelivery'] ?? false)
+                                    <div class="mt-4 space-y-4 border-t border-line pt-4" data-delivery-fields>
+                                        <p class="!mt-0 !mb-1 text-sm font-semibold text-ink">Adres dowozu lokalnego: {{ $first->shopName }}</p>
 
-                                    <div class="field !m-0">
-                                        <label for="delivery-locality-search-{{ $first->shopId }}">Wyszukaj miejscowość po nazwie</label>
-                                        <input
-                                            id="delivery-locality-search-{{ $first->shopId }}"
-                                            type="search"
-                                            placeholder="Wpisz nazwę miejscowości…"
-                                            autocomplete="off"
-                                            data-locality-search
-                                        >
-                                    </div>
-
-                                    <div class="field !m-0">
-                                        <label for="delivery-locality-{{ $first->shopId }}">Miejscowość dostawy</label>
-                                        <select
-                                            id="delivery-locality-{{ $first->shopId }}"
-                                            name="delivery_addresses[{{ $first->shopId }}][locality_id]"
-                                            class="min-h-11"
-                                            data-locality-select
-                                            @error("delivery_addresses.{$first->shopId}.locality_id") aria-invalid="true" aria-describedby="delivery-locality-error-{{ $first->shopId }}" @enderror
-                                        >
-                                            <option value="">Wybierz miejscowość z listy</option>
-                                            @foreach ($deliveryLocalities as $locality)
-                                                <option
-                                                    value="{{ $locality->id }}"
-                                                    data-lat="{{ $locality->latitude }}"
-                                                    data-lon="{{ $locality->longitude }}"
-                                                    data-name="{{ mb_strtolower($locality->name) }}"
-                                                    @selected($selectedLocalityId === (string) $locality->id)
-                                                >{{ $locality->displayLabel() }}</option>
-                                            @endforeach
-                                        </select>
-                                        <p class="mt-1 mb-0 text-sm text-text-2" role="status" aria-live="polite" data-delivery-status></p>
-                                        @error("delivery_addresses.{$first->shopId}.locality_id")
-                                            <p id="delivery-locality-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
-                                        @enderror
-                                    </div>
-
-                                    <div class="grid gap-4 sm:grid-cols-3">
-                                        <div class="field !m-0 sm:col-span-2">
-                                            <label for="delivery-street-{{ $first->shopId }}">Ulica i numer budynku/mieszkania</label>
+                                        <div class="field !m-0">
+                                            <label for="delivery-locality-search-{{ $first->shopId }}">Wyszukaj miejscowość po nazwie</label>
                                             <input
-                                                id="delivery-street-{{ $first->shopId }}"
-                                                type="text"
-                                                name="delivery_addresses[{{ $first->shopId }}][street]"
-                                                value="{{ old("delivery_addresses.{$first->shopId}.street") }}"
-                                                maxlength="255"
-                                                autocomplete="street-address"
-                                                data-delivery-required
-                                                @error("delivery_addresses.{$first->shopId}.street") aria-invalid="true" aria-describedby="delivery-street-error-{{ $first->shopId }}" @enderror
+                                                id="delivery-locality-search-{{ $first->shopId }}"
+                                                type="search"
+                                                placeholder="Wpisz nazwę miejscowości…"
+                                                autocomplete="off"
+                                                data-locality-search
                                             >
-                                            @error("delivery_addresses.{$first->shopId}.street")
-                                                <p id="delivery-street-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
-                                            @enderror
                                         </div>
 
                                         <div class="field !m-0">
-                                            <label for="delivery-postal-{{ $first->shopId }}">Kod pocztowy</label>
-                                            <input
-                                                id="delivery-postal-{{ $first->shopId }}"
-                                                type="text"
-                                                name="delivery_addresses[{{ $first->shopId }}][postal_code]"
-                                                value="{{ old("delivery_addresses.{$first->shopId}.postal_code") }}"
-                                                placeholder="00-000"
-                                                maxlength="16"
-                                                autocomplete="postal-code"
-                                                data-delivery-required
-                                                @error("delivery_addresses.{$first->shopId}.postal_code") aria-invalid="true" aria-describedby="delivery-postal-error-{{ $first->shopId }}" @enderror
+                                            <label for="delivery-locality-{{ $first->shopId }}">Miejscowość dostawy</label>
+                                            <select
+                                                id="delivery-locality-{{ $first->shopId }}"
+                                                name="delivery_addresses[{{ $first->shopId }}][locality_id]"
+                                                class="min-h-11"
+                                                data-locality-select
+                                                @error("delivery_addresses.{$first->shopId}.locality_id") aria-invalid="true" aria-describedby="delivery-locality-error-{{ $first->shopId }}" @enderror
                                             >
-                                            @error("delivery_addresses.{$first->shopId}.postal_code")
-                                                <p id="delivery-postal-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                                <option value="">Wybierz miejscowość z listy</option>
+                                                @foreach ($deliveryLocalities as $locality)
+                                                    <option
+                                                        value="{{ $locality->id }}"
+                                                        data-lat="{{ $locality->latitude }}"
+                                                        data-lon="{{ $locality->longitude }}"
+                                                        data-name="{{ mb_strtolower($locality->name) }}"
+                                                        @selected($selectedLocalityId === (string) $locality->id)
+                                                    >{{ $locality->displayLabel() }}</option>
+                                                @endforeach
+                                            </select>
+                                            <p class="mt-1 mb-0 text-sm text-text-2" role="status" aria-live="polite" data-delivery-status></p>
+                                            @error("delivery_addresses.{$first->shopId}.locality_id")
+                                                <p id="delivery-locality-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
                                             @enderror
                                         </div>
+
+                                        <div class="grid gap-4 sm:grid-cols-3">
+                                            <div class="field !m-0 sm:col-span-2">
+                                                <label for="delivery-street-{{ $first->shopId }}">Ulica i numer budynku/mieszkania</label>
+                                                <input
+                                                    id="delivery-street-{{ $first->shopId }}"
+                                                    type="text"
+                                                    name="delivery_addresses[{{ $first->shopId }}][street]"
+                                                    value="{{ old("delivery_addresses.{$first->shopId}.street") }}"
+                                                    maxlength="255"
+                                                    autocomplete="street-address"
+                                                    data-delivery-required
+                                                    @error("delivery_addresses.{$first->shopId}.street") aria-invalid="true" aria-describedby="delivery-street-error-{{ $first->shopId }}" @enderror
+                                                >
+                                                @error("delivery_addresses.{$first->shopId}.street")
+                                                    <p id="delivery-street-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+
+                                            <div class="field !m-0">
+                                                <label for="delivery-postal-{{ $first->shopId }}">Kod pocztowy</label>
+                                                <input
+                                                    id="delivery-postal-{{ $first->shopId }}"
+                                                    type="text"
+                                                    name="delivery_addresses[{{ $first->shopId }}][postal_code]"
+                                                    value="{{ old("delivery_addresses.{$first->shopId}.postal_code") }}"
+                                                    placeholder="00-000"
+                                                    maxlength="16"
+                                                    autocomplete="postal-code"
+                                                    data-delivery-required
+                                                    @error("delivery_addresses.{$first->shopId}.postal_code") aria-invalid="true" aria-describedby="delivery-postal-error-{{ $first->shopId }}" @enderror
+                                                >
+                                                @error("delivery_addresses.{$first->shopId}.postal_code")
+                                                    <p id="delivery-postal-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
+                                @endif
+
+                                @if ($meta['offersShipping'] ?? false)
+                                    <div class="mt-4 space-y-4 border-t border-line pt-4" data-shipping-fields>
+                                        <p class="!mt-0 !mb-1 text-sm font-semibold text-ink">Adres do wysyłki kurierskiej: {{ $first->shopName }}</p>
+
+                                        <div class="grid gap-4 sm:grid-cols-2">
+                                            <div class="field !m-0">
+                                                <label for="shipping-recipient-{{ $first->shopId }}">Imię i nazwisko odbiorcy</label>
+                                                <input
+                                                    id="shipping-recipient-{{ $first->shopId }}"
+                                                    type="text"
+                                                    name="shipping_addresses[{{ $first->shopId }}][recipient_name]"
+                                                    value="{{ old("shipping_addresses.{$first->shopId}.recipient_name") }}"
+                                                    maxlength="120"
+                                                    autocomplete="name"
+                                                    data-shipping-required
+                                                    @error("shipping_addresses.{$first->shopId}.recipient_name") aria-invalid="true" aria-describedby="shipping-recipient-error-{{ $first->shopId }}" @enderror
+                                                >
+                                                @error("shipping_addresses.{$first->shopId}.recipient_name")
+                                                    <p id="shipping-recipient-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+
+                                            <div class="field !m-0">
+                                                <label for="shipping-phone-{{ $first->shopId }}">Telefon dla kuriera</label>
+                                                <input
+                                                    id="shipping-phone-{{ $first->shopId }}"
+                                                    type="tel"
+                                                    name="shipping_addresses[{{ $first->shopId }}][phone]"
+                                                    value="{{ old("shipping_addresses.{$first->shopId}.phone") }}"
+                                                    maxlength="32"
+                                                    autocomplete="tel"
+                                                    data-shipping-required
+                                                    @error("shipping_addresses.{$first->shopId}.phone") aria-invalid="true" aria-describedby="shipping-phone-error-{{ $first->shopId }}" @enderror
+                                                >
+                                                @error("shipping_addresses.{$first->shopId}.phone")
+                                                    <p id="shipping-phone-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+                                        </div>
+
+                                        <div class="field !m-0">
+                                            <label for="shipping-street-{{ $first->shopId }}">Ulica i numer budynku/mieszkania</label>
+                                            <input
+                                                id="shipping-street-{{ $first->shopId }}"
+                                                type="text"
+                                                name="shipping_addresses[{{ $first->shopId }}][street]"
+                                                value="{{ old("shipping_addresses.{$first->shopId}.street") }}"
+                                                maxlength="255"
+                                                autocomplete="street-address"
+                                                data-shipping-required
+                                                @error("shipping_addresses.{$first->shopId}.street") aria-invalid="true" aria-describedby="shipping-street-error-{{ $first->shopId }}" @enderror
+                                            >
+                                            @error("shipping_addresses.{$first->shopId}.street")
+                                                <p id="shipping-street-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+
+                                        <div class="grid gap-4 sm:grid-cols-3">
+                                            <div class="field !m-0">
+                                                <label for="shipping-postal-{{ $first->shopId }}">Kod pocztowy</label>
+                                                <input
+                                                    id="shipping-postal-{{ $first->shopId }}"
+                                                    type="text"
+                                                    name="shipping_addresses[{{ $first->shopId }}][postal_code]"
+                                                    value="{{ old("shipping_addresses.{$first->shopId}.postal_code") }}"
+                                                    placeholder="00-000"
+                                                    maxlength="16"
+                                                    autocomplete="postal-code"
+                                                    data-shipping-required
+                                                    @error("shipping_addresses.{$first->shopId}.postal_code") aria-invalid="true" aria-describedby="shipping-postal-error-{{ $first->shopId }}" @enderror
+                                                >
+                                                @error("shipping_addresses.{$first->shopId}.postal_code")
+                                                    <p id="shipping-postal-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+
+                                            <div class="field !m-0 sm:col-span-2">
+                                                <label for="shipping-city-{{ $first->shopId }}">Miasto</label>
+                                                <input
+                                                    id="shipping-city-{{ $first->shopId }}"
+                                                    type="text"
+                                                    name="shipping_addresses[{{ $first->shopId }}][city]"
+                                                    value="{{ old("shipping_addresses.{$first->shopId}.city") }}"
+                                                    maxlength="120"
+                                                    autocomplete="address-level2"
+                                                    data-shipping-required
+                                                    @error("shipping_addresses.{$first->shopId}.city") aria-invalid="true" aria-describedby="shipping-city-error-{{ $first->shopId }}" @enderror
+                                                >
+                                                @error("shipping_addresses.{$first->shopId}.city")
+                                                    <p id="shipping-city-error-{{ $first->shopId }}" role="alert">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endif
                             </fieldset>
                         @endif
 
-                        <fieldset class="space-y-3 @if (($meta['offersDelivery'] ?? false) && ! $meta['mixed']) border-t border-line pt-4 @endif">
+                        <fieldset class="space-y-3 @if ($showFulfilmentBlock) border-t border-line pt-4 @endif">
                             <legend class="mb-2 text-base font-semibold text-ink">
                                 Sposób płatności: {{ $first->shopName }}
                             </legend>
@@ -424,8 +589,8 @@
                                 </div>
                             @elseif (! $meta['mixed'])
                                 <div class="divide-y divide-line">
-                                    @if ($meta['canOnline'] || ($meta['offersDelivery'] ?? false))
-                                        <label for="payment-online-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-3" @if (! $meta['canOnline'] && ($meta['offersDelivery'] ?? false)) data-delivery-only-payment @endif>
+                                    @if ($meta['canOnline'] || ($meta['offersDelivery'] ?? false) || ($meta['offersShipping'] ?? false))
+                                        <label for="payment-online-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-3" @if (! $meta['canOnline'] && (($meta['offersDelivery'] ?? false) || ($meta['offersShipping'] ?? false))) data-delivery-only-payment @endif>
                                             <input
                                                 id="payment-online-{{ $first->shopId }}"
                                                 type="radio"
@@ -439,8 +604,8 @@
                                             <span>
                                                 <strong class="block text-sm font-semibold text-ink">Płatność online (BLIK, szybki przelew, karta)</strong>
                                                 <span class="block text-sm text-text-2">
-                                                    @if (! $meta['canOnline'] && ($meta['offersDelivery'] ?? false))
-                                                        Wymagana przy wyborze dowozu lokalnego (po potwierdzeniu dostępności przez sklep).
+                                                    @if (! $meta['canOnline'] && (($meta['offersDelivery'] ?? false) || ($meta['offersShipping'] ?? false)))
+                                                        Wymagana przy wyborze dowozu lokalnego lub wysyłki kurierskiej (po potwierdzeniu dostępności przez sklep).
                                                     @else
                                                         Zapłacisz online po potwierdzeniu dostępności towaru przez sklep.
                                                     @endif
@@ -472,9 +637,9 @@
                     </div>
                 @endforeach
 
-                @if ($anyOffersDelivery ?? false)
+                @if (($anyOffersDelivery ?? false) || ($anyOffersShipping ?? false))
                     <p class="mt-6 border-t border-line pt-4 text-base font-semibold text-ink tabular-nums" role="status" aria-live="polite" data-checkout-total data-base-total="{{ $total }}">
-                        Łącznie z wybranym dowozem: {{ $money($total) }}
+                        Łącznie z wybraną dostawą: {{ $money($total) }}
                     </p>
                 @endif
 

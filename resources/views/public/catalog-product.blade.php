@@ -133,4 +133,6 @@
             'nearbyOnly' => request()->query('oferty') === 'okolica',
         ])
     </div>
+
+    <x-ad-slot code="product_bottom" :area="$entry->area" class="mt-8" />
 @endsection

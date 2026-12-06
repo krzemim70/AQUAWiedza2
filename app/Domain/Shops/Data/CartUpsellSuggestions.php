@@ -2,7 +2,7 @@
 
 namespace App\Domain\Shops\Data;
 
-/** Wynik doboru propozycji do koszyka wraz ze stanem progu darmowego dowozu placówki. */
+/** Wynik doboru propozycji do koszyka wraz ze stanem progu darmowej dostawy (dowozu lokalnego lub wysyłki). */
 final readonly class CartUpsellSuggestions
 {
     /**
@@ -17,5 +17,7 @@ final readonly class CartUpsellSuggestions
         public bool $freeDeliveryReached,
         public ?int $maxPriceGrosze,
         public array $suggestions,
+        public ?string $freeDeliverySource = null,
+        public ?string $freeDeliveryLabel = null,
     ) {}
 }

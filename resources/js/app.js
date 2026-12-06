@@ -225,9 +225,9 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
     });
 });
 
-// Dowóz lokalny w koszyku: filtrowanie miejscowości, wyliczenie odległości (haversine), wymuszenie płatności online i podgląd sumy.
+// Dowóz lokalny i wysyłka kurierska w koszyku: pola adresu, wyliczenie odległości, wymuszenie płatności online i podgląd sumy.
 (() => {
-    const shopBlocks = Array.from(document.querySelectorAll('[data-cart-shop][data-offers-delivery="1"]'));
+    const shopBlocks = Array.from(document.querySelectorAll('[data-cart-shop][data-offers-delivery="1"], [data-cart-shop][data-offers-shipping="1"]'));
     if (shopBlocks.length === 0) {
         return;
     }
@@ -254,23 +254,30 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
         if (!totalEl) {
             return;
         }
-        let deliverySum = 0;
+        let extraFeeSum = 0;
         shopBlocks.forEach((block) => {
-            const deliveryRadio = block.querySelector('[data-fulfilment-radio][value="delivery"]');
-            if (deliveryRadio && deliveryRadio.checked) {
-                deliverySum += parseInt(block.dataset.deliveryFee || '0', 10);
+            const checked = block.querySelector('[data-fulfilment-radio]:checked');
+            if (!checked) {
+                return;
+            }
+            if (checked.value === 'delivery') {
+                extraFeeSum += parseInt(block.dataset.deliveryFee || '0', 10);
+            } else if (checked.value.startsWith('shipping:')) {
+                extraFeeSum += parseInt(checked.dataset.shippingFee || '0', 10);
             }
         });
-        totalEl.textContent = `Łącznie z wybranym dowozem: ${formatMoney(baseTotal + deliverySum)}`;
+        totalEl.textContent = `Łącznie z wybraną dostawą: ${formatMoney(baseTotal + extraFeeSum)}`;
     };
 
     shopBlocks.forEach((block) => {
         const radios = block.querySelectorAll('[data-fulfilment-radio]');
-        const fields = block.querySelector('[data-delivery-fields]');
+        const deliveryFields = block.querySelector('[data-delivery-fields]');
+        const shippingFields = block.querySelector('[data-shipping-fields]');
         const searchInput = block.querySelector('[data-locality-search]');
         const select = block.querySelector('[data-locality-select]');
         const statusEl = block.querySelector('[data-delivery-status]');
-        const requiredInputs = block.querySelectorAll('[data-delivery-required]');
+        const deliveryRequiredInputs = block.querySelectorAll('[data-delivery-required]');
+        const shippingRequiredInputs = block.querySelectorAll('[data-shipping-required]');
         const onlineRadio = block.querySelector('[data-payment-online]');
         const pickupRadio = block.querySelector('[data-payment-pickup]');
         const pickupLabel = block.querySelector('[data-pickup-only-payment]');
@@ -317,30 +324,41 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
         };
 
         const syncVisibility = () => {
-            const deliveryRadio = block.querySelector('[data-fulfilment-radio][value="delivery"]');
-            const isDelivery = Boolean(deliveryRadio && deliveryRadio.checked);
+            const checked = block.querySelector('[data-fulfilment-radio]:checked');
+            const selectedValue = checked ? checked.value : 'pickup';
+            const isDelivery = selectedValue === 'delivery';
+            const isShipping = selectedValue.startsWith('shipping:') || selectedValue === 'shipping';
+            const requiresOnline = isDelivery || isShipping;
 
-            if (fields) {
-                fields.hidden = !isDelivery;
+            if (deliveryFields) {
+                deliveryFields.hidden = !isDelivery;
             }
             if (select) {
                 select.required = isDelivery;
             }
-            requiredInputs.forEach((input) => {
+            deliveryRequiredInputs.forEach((input) => {
                 input.required = isDelivery;
             });
+
+            if (shippingFields) {
+                shippingFields.hidden = !isShipping;
+            }
+            shippingRequiredInputs.forEach((input) => {
+                input.required = isShipping;
+            });
+
             if (pickupLabel && pickupRadio) {
-                pickupLabel.hidden = isDelivery;
-                pickupRadio.disabled = isDelivery;
+                pickupLabel.hidden = requiresOnline;
+                pickupRadio.disabled = requiresOnline;
             }
             if (deliveryOnlyLabel && onlineRadio) {
-                deliveryOnlyLabel.hidden = !isDelivery;
-                onlineRadio.disabled = !isDelivery;
+                deliveryOnlyLabel.hidden = !requiresOnline;
+                onlineRadio.disabled = !requiresOnline;
             }
-            if (isDelivery && onlineRadio) {
+            if (requiresOnline && onlineRadio) {
                 onlineRadio.disabled = false;
                 onlineRadio.checked = true;
-            } else if (!isDelivery && pickupRadio && (!onlineRadio || onlineRadio.disabled)) {
+            } else if (!requiresOnline && pickupRadio && (!onlineRadio || onlineRadio.disabled)) {
                 pickupRadio.disabled = false;
                 pickupRadio.checked = true;
             }

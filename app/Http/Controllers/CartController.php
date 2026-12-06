@@ -19,6 +19,7 @@ use App\Domain\Shops\Data\CartSuggestion;
 use App\Domain\Shops\Data\CartUpsellSuggestions;
 use App\Domain\Shops\Data\DeliveryAddressData;
 use App\Domain\Shops\Data\OrderInvoiceData;
+use App\Domain\Shops\Data\ShippingAddressData;
 use App\Domain\Shops\Data\SuggestCartAdditionsData;
 use App\Domain\Shops\LocalDelivery;
 use App\Domain\Shops\Models\DeliveryLocality;
@@ -80,7 +81,7 @@ class CartController
         /** @var array<int, Location> $locationsById */
         $locationsById = $locationIds === []
             ? []
-            : Location::whereIn('id', $locationIds)->get()->keyBy('id')->all();
+            : Location::with('activeShippingMethods')->whereIn('id', $locationIds)->get()->keyBy('id')->all();
 
         /** @var array<int, array{
          *     mode: string,
@@ -90,6 +91,11 @@ class CartController
          *     canAtPickup: bool,
          *     defaultPaymentMode: string,
          *     offersDelivery: bool,
+         *     offersShipping: bool,
+         *     locationHasShipping: bool,
+         *     allShippable: bool,
+         *     nonShippableItems: list<string>,
+         *     shippingOptions: list<array{id: int, name: string, feeGrosze: int, freeFromGrosze: int|null, effectiveFeeGrosze: int}>,
          *     locationId: int,
          *     locationCity: string,
          *     locationLatitude: float|null,
@@ -108,6 +114,7 @@ class CartController
         $hasInStockGroups = false;
         $hasToConfirmGroups = false;
         $anyOffersDelivery = false;
+        $anyOffersShipping = false;
 
         foreach ($groups as $shopIdKey => $groupLines) {
             $shopId = (int) $shopIdKey;
@@ -144,6 +151,34 @@ class CartController
                 $anyOffersDelivery = true;
             }
 
+            /** @var list<string> $nonShippableItems */
+            $nonShippableItems = [];
+            foreach ($groupLines as $line) {
+                if (! $line->shippable) {
+                    $nonShippableItems[] = $line->name.($line->variant !== '' ? " ({$line->variant})" : '');
+                }
+            }
+            $allShippable = $nonShippableItems === [];
+            $locationHasShipping = $singleLocation && $location !== null && $location->offersShipping();
+            $offersShipping = $onlineAvailable && $locationHasShipping && $allShippable;
+            if ($offersShipping) {
+                $anyOffersShipping = true;
+            }
+
+            /** @var list<array{id: int, name: string, feeGrosze: int, freeFromGrosze: int|null, effectiveFeeGrosze: int}> $shippingOptions */
+            $shippingOptions = [];
+            if ($offersShipping) {
+                foreach ($location->activeShippingMethods as $method) {
+                    $shippingOptions[] = [
+                        'id' => $method->id,
+                        'name' => $method->name,
+                        'feeGrosze' => $method->fee_grosze,
+                        'freeFromGrosze' => $method->free_from_grosze,
+                        'effectiveFeeGrosze' => $method->feeFor($itemsSubtotalGrosze),
+                    ];
+                }
+            }
+
             $canOnline = $onlineAvailable && ($isInStock || (in_array(PaymentMode::Online->value, $allowedToConfirmModes, true) && ($verifiedMerchants[$shopId] ?? false)));
             $canAtPickup = ! $isInStock
                 && in_array(PaymentMode::AtPickup->value, $allowedToConfirmModes, true)
@@ -160,6 +195,11 @@ class CartController
                 'canAtPickup' => $canAtPickup,
                 'defaultPaymentMode' => $defaultPaymentMode,
                 'offersDelivery' => $offersDelivery,
+                'offersShipping' => $offersShipping,
+                'locationHasShipping' => $locationHasShipping,
+                'allShippable' => $allShippable,
+                'nonShippableItems' => $nonShippableItems,
+                'shippingOptions' => $shippingOptions,
                 'locationId' => $firstLine->locationId,
                 'locationCity' => $location->city ?? '',
                 'locationLatitude' => $location?->latitude,
@@ -202,6 +242,7 @@ class CartController
             'hasInStockGroups' => $hasInStockGroups,
             'hasToConfirmGroups' => $hasToConfirmGroups,
             'anyOffersDelivery' => $anyOffersDelivery,
+            'anyOffersShipping' => $anyOffersShipping,
             'deliveryLocalities' => $deliveryLocalities,
             'checkoutPaymentMinutes' => $checkoutPaymentMinutes,
             'sellers' => $shops->sellersByIds($shopIds),
@@ -376,6 +417,8 @@ class CartController
                     : null,
                 'free_reached' => $upsell->freeDeliveryReached,
                 'progress_percent' => $progressPercent,
+                'threshold_source' => $upsell->freeDeliverySource,
+                'threshold_label' => $upsell->freeDeliveryLabel,
             ],
             'upsell_enabled' => $upsell->enabled,
             'suggestions' => array_map(
@@ -446,11 +489,19 @@ class CartController
             'payment_modes' => ['nullable', 'array'],
             'payment_modes.*' => ['string', 'in:online,at_pickup'],
             'fulfilment_methods' => ['nullable', 'array'],
-            'fulfilment_methods.*' => ['string', 'in:pickup,delivery'],
+            'fulfilment_methods.*' => ['string', 'regex:/^(pickup|delivery|shipping(:\d+)?)$/'],
+            'shipping_method_ids' => ['nullable', 'array'],
+            'shipping_method_ids.*' => ['nullable', 'integer', 'min:1'],
             'delivery_addresses' => ['nullable', 'array'],
             'delivery_addresses.*.locality_id' => ['nullable', 'integer'],
             'delivery_addresses.*.street' => ['nullable', 'string', 'max:255'],
             'delivery_addresses.*.postal_code' => ['nullable', 'string', 'max:16'],
+            'shipping_addresses' => ['nullable', 'array'],
+            'shipping_addresses.*.recipient_name' => ['nullable', 'string', 'max:120'],
+            'shipping_addresses.*.street' => ['nullable', 'string', 'max:255'],
+            'shipping_addresses.*.postal_code' => ['nullable', 'string', 'max:16'],
+            'shipping_addresses.*.city' => ['nullable', 'string', 'max:120'],
+            'shipping_addresses.*.phone' => ['nullable', 'string', 'max:32'],
         ]);
 
         /** @var array<int, string> $paymentModes */
@@ -463,12 +514,32 @@ class CartController
             }
         }
 
+        /** @var array<int, int> $shippingMethodIds */
+        $shippingMethodIds = [];
+        if (isset($data['shipping_method_ids']) && is_array($data['shipping_method_ids'])) {
+            foreach ($data['shipping_method_ids'] as $shopId => $methodId) {
+                if (is_numeric($shopId) && is_numeric($methodId) && (int) $methodId > 0) {
+                    $shippingMethodIds[(int) $shopId] = (int) $methodId;
+                }
+            }
+        }
+
         /** @var array<int, string> $fulfilmentMethods */
         $fulfilmentMethods = [];
         if (isset($data['fulfilment_methods']) && is_array($data['fulfilment_methods'])) {
             foreach ($data['fulfilment_methods'] as $shopId => $method) {
-                if (is_numeric($shopId) && is_string($method)) {
-                    $fulfilmentMethods[(int) $shopId] = $method;
+                if (! is_numeric($shopId) || ! is_string($method)) {
+                    continue;
+                }
+                $shopInt = (int) $shopId;
+                if (str_starts_with($method, 'shipping:')) {
+                    $fulfilmentMethods[$shopInt] = FulfilmentMethod::Shipping->value;
+                    $parsedId = (int) substr($method, strlen('shipping:'));
+                    if ($parsedId > 0) {
+                        $shippingMethodIds[$shopInt] = $parsedId;
+                    }
+                } else {
+                    $fulfilmentMethods[$shopInt] = $method;
                 }
             }
         }
@@ -492,6 +563,27 @@ class CartController
             }
         }
 
+        /** @var array<int, ShippingAddressData> $shippingAddresses */
+        $shippingAddresses = [];
+        if (isset($data['shipping_addresses']) && is_array($data['shipping_addresses'])) {
+            foreach ($data['shipping_addresses'] as $shopId => $rawAddress) {
+                if (! is_numeric($shopId) || ! is_array($rawAddress)) {
+                    continue;
+                }
+                $shopInt = (int) $shopId;
+                if (($fulfilmentMethods[$shopInt] ?? FulfilmentMethod::Pickup->value) !== FulfilmentMethod::Shipping->value) {
+                    continue;
+                }
+                $shippingAddresses[$shopInt] = new ShippingAddressData(
+                    recipientName: (string) ($rawAddress['recipient_name'] ?? ''),
+                    street: (string) ($rawAddress['street'] ?? ''),
+                    postalCode: (string) ($rawAddress['postal_code'] ?? ''),
+                    city: (string) ($rawAddress['city'] ?? ''),
+                    phone: (string) ($rawAddress['phone'] ?? ''),
+                );
+            }
+        }
+
         $invoice = $request->boolean('invoice_requested')
             ? new OrderInvoiceData(
                 buyerNip: (string) ($data['buyer_nip'] ?? ''),
@@ -509,6 +601,8 @@ class CartController
             $paymentModes,
             $fulfilmentMethods,
             $deliveryAddresses,
+            $shippingMethodIds,
+            $shippingAddresses,
         );
 
         /** @var list<Order> $inStockOrders */

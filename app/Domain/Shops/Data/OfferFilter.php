@@ -12,6 +12,7 @@ final readonly class OfferFilter
         public ?Area $area = null,
         public bool $inStockOnly = false,
         public bool $deliveryOnly = false,
+        public bool $shippingOnly = false,
         public ?int $minPriceGrosze = null,
         public ?int $maxPriceGrosze = null,
         public OfferSort $sort = OfferSort::Relevance,
@@ -23,6 +24,7 @@ final readonly class OfferFilter
         return $this->city !== null
             || $this->inStockOnly
             || $this->deliveryOnly
+            || $this->shippingOnly
             || $this->minPriceGrosze !== null
             || $this->maxPriceGrosze !== null;
     }
@@ -45,6 +47,10 @@ final readonly class OfferFilter
         }
 
         if ($this->deliveryOnly && ! $offer->offersDelivery()) {
+            return false;
+        }
+
+        if ($this->shippingOnly && ! $offer->offersShipping()) {
             return false;
         }
 

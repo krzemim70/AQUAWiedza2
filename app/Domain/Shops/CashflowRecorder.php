@@ -401,7 +401,7 @@ class CashflowRecorder
 
         $ptuInputs = [];
         $coveredGross = 0;
-        $hasUnknown = $order->delivery_fee_grosze > 0;
+        $hasUnknown = $order->delivery_fee_grosze > 0 || $order->shipping_fee_grosze > 0;
 
         foreach ($items as $item) {
             $qty = $item->qty_confirmed ?? $item->qty;

@@ -5,6 +5,10 @@ namespace App\Providers;
 use App\Domain\Advisor\CreatorBundle;
 use App\Domain\Aquarium\Actions\SendLowStockNotices;
 use App\Domain\Aquarium\Contracts\LowStockNotifier;
+use App\Domain\Campaigns\Models\AdBanner;
+use App\Domain\Campaigns\Models\AdSlot;
+use App\Domain\Campaigns\Policies\AdBannerPolicy;
+use App\Domain\Campaigns\Policies\AdSlotPolicy;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\LegacyAwareHasher;
 use App\Domain\IdentityAccess\Models\Feature;
@@ -26,11 +30,13 @@ use App\Domain\Shops\Contracts\PaymentGateway;
 use App\Domain\Shops\DatabaseMerchantVerification;
 use App\Domain\Shops\Gateways\DisabledPaymentGateway;
 use App\Domain\Shops\Gateways\FakePaymentGateway;
+use App\Domain\Shops\Models\ShippingMethod;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopArchiveExport;
 use App\Domain\Shops\Models\ShopCategory;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\OnlinePayments;
+use App\Domain\Shops\Policies\ShippingMethodPolicy;
 use App\Domain\Shops\Policies\ShopArchivePolicy;
 use App\Domain\Shops\Policies\ShopCategoryPolicy;
 use App\Domain\Shops\Webhooks\SystemWebhookDnsResolver;
@@ -85,11 +91,14 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-settings', $admin);
         Gate::define('manage-users', $admin);
         Gate::define('manage-knowledge', $admin);
+        Gate::policy(AdSlot::class, AdSlotPolicy::class);
+        Gate::policy(AdBanner::class, AdBannerPolicy::class);
         Gate::policy(Photo::class, PhotoPolicy::class);
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
         Gate::policy(SimulationFact::class, SimulationFactPolicy::class);
         Gate::policy(ShopArchiveExport::class, ShopArchivePolicy::class);
         Gate::policy(ShopCategory::class, ShopCategoryPolicy::class);
+        Gate::policy(ShippingMethod::class, ShippingMethodPolicy::class);
 
         $bundleKeys = [
             SettingKey::CompatSeverity->value => SettingKey::CompatSeverity,

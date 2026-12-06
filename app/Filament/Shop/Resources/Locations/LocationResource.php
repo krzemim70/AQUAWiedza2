@@ -7,7 +7,9 @@ use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Actions\SaveLocation;
 use App\Domain\Shops\Data\LocationData;
+use App\Domain\Shops\Data\ShippingMethodData;
 use App\Domain\Shops\Models\Location;
+use App\Domain\Shops\Models\ShippingMethod;
 use App\Domain\Shops\Models\Shop;
 use App\Filament\Shop\Resources\Locations\Pages\ListLocations;
 use App\Filament\Shop\Support;
@@ -16,6 +18,8 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -90,6 +94,7 @@ class LocationResource extends Resource
     {
         return $table
             ->defaultSort('id')
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('shippingMethods'))
             ->columns([
                 TextColumn::make('name')
                     ->label('Nazwa')
@@ -106,6 +111,18 @@ class LocationResource extends Resource
                     ->getStateUsing(fn (Location $r): string => $r->offersDelivery()
                         ? "do {$r->delivery_radius_km} km"
                         : 'Brak'),
+                TextColumn::make('shipping_summary')
+                    ->label('Wysyłka')
+                    ->getStateUsing(function (Location $r): string {
+                        $active = $r->shippingMethods
+                            ->filter(static fn (ShippingMethod $m): bool => $m->active)
+                            ->pluck('name')
+                            ->all();
+
+                        return $active !== [] ? implode(', ', $active) : 'Brak';
+                    })
+                    ->wrap()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('delivery_fee_grosze')
                     ->label('Opłata za dowóz')
                     ->getStateUsing(fn (Location $r): ?string => $r->offersDelivery()
@@ -146,6 +163,14 @@ class LocationResource extends Resource
                             ]),
                             'delivery_fee' => $r->delivery_fee_grosze / 100,
                             'delivery_free_from' => $r->delivery_free_from_grosze !== null ? $r->delivery_free_from_grosze / 100 : null,
+                            'shipping_methods' => $r->shippingMethods->map(static fn (ShippingMethod $m): array => [
+                                'id' => $m->id,
+                                'name' => $m->name,
+                                'fee' => $m->fee_grosze / 100,
+                                'free_from' => $m->free_from_grosze !== null ? $m->free_from_grosze / 100 : null,
+                                'active' => $m->active,
+                                'sort_order' => $m->sort_order,
+                            ])->values()->all(),
                         ])
                         ->schema(self::fields())
                         ->action(fn (Location $record, array $data, Action $action) => Support::run($action, fn () => app(SaveLocation::class)->handle(
@@ -224,12 +249,75 @@ class LocationResource extends Resource
                                 ->helperText('Opcjonalny próg kwoty zamówienia.'),
                         ]),
                 ]),
+            Section::make('Wysyłka kurierska')
+                ->description('Zdefiniuj metody wysyłki dla tej placówki (np. Kurier, Paczkomat). Wysyłka wymaga płatności online i jest dostępna tylko dla ofert oznaczonych jako wysyłalne.')
+                ->schema([
+                    Repeater::make('shipping_methods')
+                        ->label('Metody wysyłki')
+                        ->addActionLabel('Dodaj metodę wysyłki')
+                        ->defaultItems(0)
+                        ->maxItems(fn (): int => (int) (app(Settings::class)->get(SettingKey::ShopShipping)['max_methods_per_location'] ?? 10))
+                        ->columns(2)
+                        ->schema([
+                            Hidden::make('id'),
+                            TextInput::make('name')
+                                ->label('Nazwa metody')
+                                ->placeholder('np. Kurier, Paczkomat')
+                                ->required()
+                                ->maxLength(120),
+                            TextInput::make('sort_order')
+                                ->label('Kolejność')
+                                ->numeric()
+                                ->integer()
+                                ->minValue(0)
+                                ->maxValue(65535)
+                                ->default(0)
+                                ->required(),
+                            TextInput::make('fee')
+                                ->label('Cena wysyłki (zł)')
+                                ->numeric()
+                                ->minValue(0)
+                                ->step(0.01)
+                                ->default(0)
+                                ->required()
+                                ->helperText('0 zł oznacza darmową wysyłkę.'),
+                            TextInput::make('free_from')
+                                ->label('Darmowa wysyłka od (zł)')
+                                ->numeric()
+                                ->minValue(0.01)
+                                ->step(0.01)
+                                ->placeholder('np. 150.00')
+                                ->helperText('Opcjonalny próg wartości koszyka w sklepie.'),
+                            Toggle::make('active')
+                                ->label('Aktywna')
+                                ->default(true)
+                                ->columnSpanFull(),
+                        ]),
+                ]),
         ];
     }
 
     /** @param array<string, mixed> $data */
     public static function data(array $data): LocationData
     {
+        $shippingMethods = null;
+        if (array_key_exists('shipping_methods', $data) && is_array($data['shipping_methods'])) {
+            $shippingMethods = [];
+            foreach (array_values($data['shipping_methods']) as $index => $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $shippingMethods[] = new ShippingMethodData(
+                    name: (string) ($row['name'] ?? ''),
+                    feeGrosze: self::moneyToGrosze($row['fee'] ?? null) ?? 0,
+                    freeFromGrosze: self::moneyToGrosze($row['free_from'] ?? null),
+                    active: (bool) ($row['active'] ?? false),
+                    sortOrder: filled($row['sort_order'] ?? null) ? (int) $row['sort_order'] : $index,
+                    id: filled($row['id'] ?? null) ? (int) $row['id'] : null,
+                );
+            }
+        }
+
         return new LocationData(
             name: (string) $data['name'],
             address: (string) $data['address'],
@@ -243,6 +331,7 @@ class LocationResource extends Resource
             deliveryRadiusKm: filled($data['delivery_radius_km'] ?? null) ? (int) $data['delivery_radius_km'] : null,
             deliveryFeeGrosze: self::moneyToGrosze($data['delivery_fee'] ?? null) ?? 0,
             deliveryFreeFromGrosze: self::moneyToGrosze($data['delivery_free_from'] ?? null),
+            shippingMethods: $shippingMethods,
         );
     }
 

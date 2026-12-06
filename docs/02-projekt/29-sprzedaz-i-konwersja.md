@@ -163,3 +163,102 @@ Kolejność po scaleniu SPR2 i SPR3. Pakiety w jednej fali mają rozłączne pli
   3. **Karta oferty dla gościa:** przycisk „Dodaj do koszyka” przekierowuje do logowania/rejestracji z powrotem `wroc` (jak dziś) czy planujemy w przyszłości koszyk gościa?
   4. **Płatne „Promowane” i licznik wyświetleń:** w pilocie tylko admin (`paid_enabled=false`) i czy zbierać anonimowe `shop_offer_views` już w SPR8 pod statystyki sklepów?
   5. **Strona zasad plasowania:** dodać krótką podstronę `/zasady-plasowania` (wymóg DSA/Omnibus dla „Promowanych” i kolejności ofert) jako nową pozycję w [PageController.php](../../app/Http/Controllers/PageController.php)?
+
+### 8.8. Usługi i ogłoszenia (06.12.2026)
+
+Decyzje na start przyjęte zgodnie z rekomendacją (rejestr decyzji, punkt „Usługi w marketplace”).
+
+### 8.1. Kto może ogłaszać usługi, profile, rejestracja, dostęp i panel
+- **Profile na istniejącym `Shop` (`profile_type` enum `ShopProfile`: `shop`, `service_provider`, `both`, domyślnie `shop`):** jeden NIP to nadal jeden podmiot i jeden tenant w `/panel-sklepu` ([Shop.php](../../app/Domain/Shops/Models/Shop.php), [ShopPanelProvider.php](../../app/Providers/Filament/ShopPanelProvider.php)), z tymi samymi rolami `shop_members` (`owner`, `staff`). Istniejący sklep może przełączyć się na `both` bez ponownej weryfikacji NIP.
+- **Rejestracja i weryfikacja:** `/rejestracja/sklep` rozszerzamy o wybór profilu (sklep, usługodawca, oba), zapisywany w `shop_applications.profile_type` ([RegisterController.php](../../app/Http/Controllers/Auth/RegisterController.php), [RegisterAccount.php](../../app/Domain/IdentityAccess/Actions/RegisterAccount.php)) i przekazywany w [ApproveShopApplication.php](../../app/Domain/IdentityAccess/Actions/ApproveShopApplication.php) -> [OpenShop.php](../../app/Domain/Shops/Actions/OpenShop.php). NIP, dane firmy, telefon i regulamin partnerów pozostają obowiązkowe; oświadczenie IGO/gatunki zakazane wymagane dla `shop` i `both`, pomijane dla `service_provider`.
+- **Aktywacja ([EvaluateShop.php](../../app/Domain/Shops/Actions/EvaluateShop.php)):** czysty `service_provider` nie może podlegać progowi 50 ofert produktowych. Po akceptacji admina i dodaniu co najmniej jednej bazy/lokalizacji (lub aktywacji od razu po weryfikacji) przechodzi w `ShopState::Active`; próg 50 ofert dotyczy wyłącznie części produktowej (`shop`, `both` dla ofert towarowych).
+- **Dostęp i panel:** `Feature::ShopPanel` w [ResolveAccess.php](../../app/Domain/IdentityAccess/Actions/ResolveAccess.php) bez zmian (`isShopMember()`). W [Access.php](../../app/Domain/Shops/Access.php) dodajemy `supportsProducts(Shop)` i `supportsServices(Shop)`; `ShopBackofficeRead`/`ShopBackofficeWrite` odmawiają dostępu czystemu `service_provider`. W Filament `ShopPanelProvider` zasoby produktowe (`OfferResource`, `OrderResource`, grupa `Magazyn`) sprawdzają `supportsProducts`, a nowe `ServiceOfferResource` i `ServiceRequestResource` są widoczne dla `supportsServices` (u `shop` z linkiem do włączenia usług w profilu).
+- **Osoby prywatne (ryzyka prawne, do potwierdzenia przez prawnika):** DSA (art. 30-31: rozróżnienie przedsiębiorcy i osoby prywatnej, ostrzeżenie o braku praw konsumenta w C2C), UPK, limity działalności nierejestrowanej, brak OC przy szkodach (np. zalanie), potencjalne raportowanie DAC7 przy pośrednictwie płatniczym. **Rekomendacja na start:** dopuszczać wyłącznie podmioty z NIP (spójne z `SellerProfileData::$isBusiness = true` w [PublicShops.php](../../app/Domain/Shops/Contracts/PublicShops.php)); C2C odłożyć na osobny etap po weryfikacji prawnej i wdrożeniu procedury KYC osób fizycznych.
+
+### 8.2. Model danych usług
+- **`service_categories`:** 2-poziomowe drzewo edytowane w `/admin` (`id`, `parent_id NULL FK`, `slug UQ`, `name`, `intro NULL`, `description NULL`, `seo_title NULL`, `seo_description NULL`, `sort_order`, `active`, `updated_by NULL`). **Propozycja startowa (6 działów):** `zakladanie-akwarium` (Zakładanie i aranżacja), `serwis-i-czyszczenie` (Serwis i czyszczenie), `szkolenia-i-konsultacje` (Szkolenia i konsultacje), `opieka-wakacyjna` (Opieka wakacyjna), `przeprowadzka-akwarium` (Przeprowadzka i relokacja), `sprzet-i-pomiary` (Montaż sprzętu i testy wody).
+- **`service_offers` (bez wymogu rekordu bazy wiedzy):** `id`, `shop_id FK`, `location_id FK` (baza/placówka z `shop_locations`, współrzędne jak w [Location.php](../../app/Domain/Shops/Models/Location.php); dodać na `shop_locations` opcjonalną flagę `hide_street_address` dla firm mobilnych), `category_id FK`, `title`, `slug`, `description TEXT`, `price_from_grosze INT UNSIGNED`, `price_to_grosze INT UNSIGNED NULL` (`CHECK price_to IS NULL OR price_to >= price_from`), `price_unit` (`service`, `hour`, `liter`), `service_mode` (`stationary`, `onsite`, `both`), `service_radius_km SMALLINT UNSIGNED NULL`, `travel_fee_grosze INT UNSIGNED NULL` (`0` = w cenie, `NULL` = wycena indywidualna), `lead_time_label VARCHAR(80) NULL`, `state` (`draft`, `pending_moderation`, `published`, `rejected`, `withdrawn`), `moderation_reason NULL`, `published_at NULL`, `version`. Moderacja sterowana ustawieniem (domyślnie wyłączona, jak w [PublishOffer.php](../../app/Domain/Shops/Actions/PublishOffer.php)).
+- **`service_offer_photos`:** `id`, `service_offer_id FK CASCADE`, `path`, `alt_text NULL`, `sort_order`, `verification_state` (`pending`/`approved`/`rejected`, spójnie z `SettingKey::ShopPhotosRequireApproval`), `verified_by NULL`, `verified_at NULL`.
+
+### 8.3. Zgłoszenie usługi, wiadomości, powiadomienia i retencja
+- **Tabele:** `service_requests` (`id`, `public_id UQ` `srv_...`, `service_offer_id FK`, `shop_id FK`, `user_id NULL FK`, `state`: `new`, `accepted`, `rejected`, `completed`, `cancelled`, migawki tytułu/ceny/jednostki, `city`, `preferred_date NULL`, `preferred_time_note NULL`, `tank_volume_l NULL`, `description TEXT NULL`, `rejection_reason NULL`, `version`, `decided_at NULL`, `finished_at NULL`, `pseudonymize_at NULL`, `pseudonymized_at NULL`), `service_request_contacts` (`request_id PK`, `name`, `email`, `phone`, `address NULL`), `service_request_events` (historia stanów), `service_request_messages` + `service_request_message_notices` (identyczny wzorzec jak [OrderMessage.php](../../app/Domain/Shops/Models/OrderMessage.php) i [SendOrderMessage.php](../../app/Domain/Shops/Actions/SendOrderMessage.php): limit długości, throttling powiadomień, okno po zakończeniu, brak klikalnych linków).
+- **Anty-spam (goście i zalogowani):** wzorzec z [RegisterController.php](../../app/Http/Controllers/Auth/RegisterController.php): CSRF, ukryty honeypot (`fax`), podpisany `form_token` z czasem wypełnienia, `RateLimiter` po HMAC(IP) i limity dzienne dla konta/e-maila, blokada zgłoszenia własnej usługi. Gość dostaje potwierdzenie e-mail i kontakt zwrotny od firmy; wątek wiadomości w panelu klienta (`/moje-konto/uslugi/{id}`) tylko dla zalogowanych (bez anonimowego czatu).
+- **Powiadomienia:** nowy `Topic::ServiceRequests` w [Topic.php](../../app/Domain/Notifications/Topic.php) i kolejkowane `ServiceRequestNotice` (`ShouldQueueAfterCommit` + `WebPushNotification`, jak [OrderMessageNotice.php](../../app/Domain/Shops/Notifications/OrderMessageNotice.php)): do `shop_members` (e-mail + push, bez danych klienta w temacie/treści, link do `/panel-sklepu`), do klienta/gościa przy `accepted`/`rejected`/`completed`.
+- **RODO i retencja:** codzienne zadanie `PseudonymizeServiceRequests` w [routes/console.php](../../routes/console.php) (90 dni od stanu końcowego) i rozszerzenie [AccountData.php](../../app/Domain/Shops/Contracts/AccountData.php) (`exportFor`/`eraseFor`): usuwa `service_request_contacts`, czyści `description`, `rejection_reason` i `service_request_messages`, odłącza `user_id`, ukrywa kontakt przy odczycie po `pseudonymize_at` (jak [PseudonymizeOrders.php](../../app/Domain/Shops/Actions/PseudonymizeOrders.php)).
+
+### 8.4. Prezentacja, filtr okolicy, SEO i opinie
+- **Katalog i karta:** dział „Usługi” pod `/sklep/uslugi` i `/sklep/uslugi/{kategoria}` (wspólny `listing-shell`, drzewo podkategorii, filtry: miasto, tryb stacjonarny/dojazd, cena od/do, sortowanie) oraz strona oferty `/usluga/{id}-{slug}` (301 dla złego slugu, 410 dla wycofanej/nieaktywnej, 404 dla nieistniejącej) z galerią, ceną „od”, zasięgiem, kartą firmy i osadzonym formularzem „Zamów usługę” (działa bez JS).
+- **Filtr „w mojej okolicy”:** miasto z URL -> `user->city` -> `aikwarium_city` (po zgodzie). Dopasowanie używa istniejącego [OfferAvailability.php](../../app/Domain/Shops/OfferAvailability.php), `shop_delivery_localities` i [GeoDistance.php](../../app/Domain/Shops/GeoDistance.php): usługa pasuje, gdy tryb stacjonarny ma zgodny `cityKey(location.city)` albo tryb dojazdowy ma `distance(location, locality) <= service_radius_km`.
+- **Kafelek:** jeden komponent dla produktów i usług (klik prowadzi na `/usluga/{id}-{slug}`, wyjątek link do `/sklepy/{slug}`), bez stanu magazynowego, cena „od X zł” + jednostka, etykieta zasięgu, przycisk „Zamów usługę”.
+- **SEO:** JSON-LD `Service` (`serviceType`, `provider`: `LocalBusiness`, `areaServed`: `GeoCircle`/`City`, `offers`: `Offer` z `priceSpecification` zawierającym `minPrice`, opcjonalnie `maxPrice` i `priceCurrency: PLN`), `BreadcrumbList`, `noindex,follow` dla filtrów, podmapa `/sitemap-services.xml` w `SeoSitemapSections`.
+- **Opinie:** `shop_reviews` dostaje `service_request_id NULL UQ FK` ([Review.php](../../app/Domain/Shops/Models/Review.php), [SubmitReview.php](../../app/Domain/Shops/Actions/SubmitReview.php), [ReviewPolicy.php](../../app/Domain/Shops/Policies/ReviewPolicy.php)). Zalogowany klient ocenia zrealizowaną usługę (`completed`) w oknie 30 dni (goście nie wystawiają opinii, aby spełnić wymóg weryfikacji opinii Omnibus). Opinie wliczają się do średniej w [ShopRatings.php](../../app/Domain/Shops/Contracts/ShopRatings.php) z opisem „opinie wyłącznie po odebranym zamówieniu lub zrealizowanej usłudze”.
+
+### 8.5. Uogólnienie ofert bez spekulatywnego kodu
+- **Baza osobno, prezentacja wspólnie:** nie łączymy `shop_offers` i `service_offers` w jedną tabelę (różne inwarianty: katalog KB, magazyn, rezerwacje, `PriceHistory` vs kategorie, promień, formularz).
+- **Minimum uogólnienia:** enum `ListingKind` (`product`, `service`) + lekki DTO kafelka `CatalogCard` (`kind`, `title`, `url`, `imageUrl`, `shopName`, `shopSlug`, `shopRating`, `pricePrefix`, `priceGrosze`, `priceUnitLabel`, `fulfilmentLabel`, `available`, `ctaKind`: `add_to_cart`|`request_service`, `ctaTarget`) i jeden komponent Blade `<x-offer-card :card="$card" />`. Przyszłe ogłoszenia (np. hodowcy ryb) dodadzą własny przypadek `ListingKind` i adapter DTO bez przebudowy listingu, kafelka ani strony `/sklepy/{slug}`.
+
+### 8.6. Granice modułów, kontrakty i `SettingKey`
+- **Granice:** rozszerzenie `app/Domain/Shops` o podprzestrzeń `App\Domain\Shops\Services\*` (nie nowy moduł `Services`), identycznie jak magazyn w `21-system-dla-sklepow.md` §4. Powód: twardy zakaz zapytań do tabel innego modułu przy wspólnym `Shop`, `Location`, `shop_members`, `DeliveryLocality`, `shop_reviews`, `AccountData` i tenancie Filament.
+- **Kontrakty:** nowy `Shops\Contracts\PublicServices` (`search`, `findActive`, `categoriesWithCounts`, `forShop`, `activeCities`), rozszerzenie `Shops\Contracts\AccountData` i `ShopRatings` (bez zmiany publicznej sygnatury).
+- **Nowe klucze w [SettingKey.php](../../app/Domain/Settings/SettingKey.php):**
+  - `ServiceOffers` (`shops.services.offers`): `moderation_enabled` (`false`), `max_per_shop` (`50`), `max_radius_km` (`150`), `min_price_grosze` (`100`), `max_price_grosze` (`10000000`), `max_photos` (`6`), `photo_max_mb` (`5`).
+  - `ServiceRequests` (`shops.services.requests`): `guest_enabled` (`true`), `rate_per_ip` (`5/3600s`), `daily_per_user` (`10`), `form_timer` (`3-3600s`), `pseudonymize_days` (`90`), `messages_after_finish_days` (`14`).
+  - `SeoSitemapSections`: dopisanie klucza `services` (w ostatnim pakiecie).
+
+### 8.7. Podział na 4 pakiety kodu (minimalizacja konfliktów)
+Pakiety USL1-USL3 nie modyfikują `routes/web.php` (osobne `routes/features/*.php`), koszyka (`CartController`, `ChangeCart`), banerów (`Campaigns`) ani katalogu produktów (`/sklep`).
+1. **USL1: Profile firm, kategorie i oferty usług (fundament + panele).** Migracje (`shops.profile_type`, `shop_applications.profile_type`, `shop_locations.hide_street_address`, `service_categories`, `service_offers`, `service_offer_photos`), `App\Domain\Shops\Services\{Models,Actions}`, `SettingKey::ServiceOffers`, aktualizacje rejestracji, `ApproveShopApplication`, `OpenShop`, `EvaluateShop`, `Access`, `ResolveAccess`, zasoby Filament admin (`ServiceCategoryResource`, moderacja) i shop (`ServiceOfferResource` + widoczność zasobów wg profilu). Testy: 3 profile, brak progu 50 ofert i blokada magazynu dla `service_provider`, CRUD/limity/moderacja, Arch.
+2. **USL2: Zgłoszenia usług, wiadomości, powiadomienia i RODO.** Migracje (`service_requests`, `service_request_contacts`, `service_request_events`, `service_request_messages`, `service_request_message_notices`), akcje `Submit/Decide/Complete/CancelServiceRequest`, `SendServiceRequestMessage`, `PseudonymizeServiceRequests`, `ServiceRequestPolicy`, `Topic::ServiceRequests`, `ServiceRequestNotice`, `SettingKey::ServiceRequests`, `routes/console.php`, `AccountData`, Filament shop `ServiceRequestResource` + Livewire wątku, strefa klienta `routes/features/service-requests.php`. Testy: gość i zalogowany, anty-spam, automat stanów, e-mail/push z throttlingiem, eksport/usunięcie konta, pseudonimizacja 90 dni.
+3. **USL3: Publiczny katalog `/sklep/uslugi*`, `/usluga/{id}-{slug}` i wspólny kafelek.** `ListingKind`, `CatalogCard`, `<x-offer-card />`, `PublicServices`, `ServiceCatalogController`, `routes/features/services-public.php`, widoki `resources/views/services/{index,show,_request-form}.blade.php` na bazie `listing-shell`. Testy: drzewo kategorii, filtr „w mojej okolicy” (stacjonarne + `GeoDistance`), 200/301/410/404, formularz bez JS.
+4. **USL4: Integracja po scaleniu pakietów katalogu `/sklep` i SEO (opinie, JSON-LD, sitemap, `/sklepy/{slug}`).** Migracja `shop_reviews.service_request_id`, rozszerzenie `SubmitReview`/`ReviewPolicy`/`ShopRatings`, JSON-LD `Service` w `Seo\StructuredData`, `services` w `SeoSitemapSections` i `SeoController`, sekcja usług na `/sklepy/{slug}` i dział „Usługi” w `/sklep`. Testy: opinia po `completed` (30 dni, blokada gości), JSON-LD `Service`, `/sitemap-services.xml`, widok sklepu.
+
+**Decyzje do potwierdzenia przez właściciela:** 1) start wyłącznie dla firm z NIP (bez osób prywatnych), 2) aktywacja `service_provider` bez progu 50 ofert, 3) brak opinii od gości (tylko zalogowani po `completed`), 4) lista 6 startowych kategorii usług.
+
+## 9. Kafelek oferty i lista kategorii: analiza (06.12.2026)
+
+### 9.1. Wzorce polskich sklepów
+
+Przejrzane listy: x-kom (siatka „Polecane w kategorii” i lista z filtrami), zooplus, Allegro i Ceneo (znany układ). Wspólne cechy:
+
+- Cały kafelek prowadzi do strony produktu. Nie ma osobnego przycisku „Zobacz produkt”.
+- Kolejność od góry: zdjęcie, nazwa (najwyżej dwie linie), ocena, cena, informacja o dostawie, przycisk.
+- Cena to najmocniejszy element kafelka: duża, pogrubiona, tuż nad przyciskiem. Przy promocji obok stoi cena przekreślona lub najniższa z 30 dni.
+- Etykiety pokazują tylko wyjątki („Promocja”, „-15%”, „Darmowa dostawa”, „Niedostępny”) i leżą na zdjęciu w rogu. „Dostępny” jest domyślne i nie zajmuje miejsca.
+- Sprzedawca to mała szara linia. Liczby sztuk na liście nie ma.
+- Przycisk koszyka ma pełną szerokość, jest wypełniony kolorem marki i siedzi przy dolnej krawędzi. Dzięki temu przyciski w jednym rzędzie leżą na tej samej wysokości.
+- Na telefonie są dwie kolumny kafelków albo lista z miniaturą, nie jeden kafelek na cały ekran.
+- Filtry i kategorie są zwinięte do pierwszego poziomu. Rozwinięta jest tylko bieżąca gałąź, a dłuższe listy mają „Więcej (N)”.
+
+### 9.2. Błędy obecnego kafelka
+
+1. Dwa przyciski obrysowane o tej samej wadze. Akcja zakupu nie wyróżnia się, a „Zobacz produkt” dubluje kliknięcie kafelka.
+2. Przyciski nie mają pełnej szerokości, a ich wysokość w rzędzie zależy od długości tekstu nad nimi.
+3. „Dostępna ilość: 19” jest na liście, choć ustalenie mówi, że listy nie pokazują sztuk.
+4. Etykiety „Fauna” i „Na stanie” nie niosą informacji. Dział wynika z kategorii, a stan jest domyślny.
+5. Cena leży pod sprzedawcą, w środku kafelka, i nie jest najmocniejszym elementem.
+6. Linia sklepu, miasta i dowozu łamie się w przypadkowych miejscach („Kraków · / Dowóz do 50 km”).
+7. Zdjęcie siedzi w osobnej ramce wewnątrz ramki kafelka, a pod nim i nad przyciskami są zbędne odstępy i linia oddzielająca.
+8. Nazwa nie ma ograniczenia linii, więc kafelki w rzędzie mają różną wysokość.
+9. Na telefonie jeden kafelek zajmuje cały ekran, więc jednocześnie widać jedną ofertę.
+10. Część zdjęć się nie ładuje: adres zdjęcia jest budowany z `APP_URL` (`http://localhost:8000/storage/...`), więc z innego komputera wskazuje na niego samego. Katalog wiedzy podaje już adres względny `/storage/...`, a kafelek powinien robić tak samo. Po błędzie ładowania pokazujemy neutralny zastępnik zamiast tekstu alternatywnego.
+11. Wielkie litery w nazwie zwyczajowej („Miedzik Obrzeżony”) pochodzą z danych bazy wiedzy. Kafelek ich nie przerabia, bo nazwy łacińskie i odmiany hodowlane wymagają zachowania pisowni. To poprawka danych, osobno.
+12. Zdjęcia z oznaczeniem © JJPhoto.dk są pokazywane publicznie. Wymaga to potwierdzenia licencji, tak samo jak dla wycinanych modeli ryb.
+
+### 9.3. Nowy układ kafelka
+
+- Cały kafelek jest jednym linkiem do strony produktu lub oferty (rozciągnięty link na nazwie). Nad nim, przez `z-index`, leżą tylko link sklepu i przycisk koszyka.
+- Zdjęcie o stałych proporcjach 4:3, `object-fit: cover`, bez wewnętrznej ramki. Etykiety „Promocja” i „Niedostępna” leżą w lewym górnym rogu zdjęcia.
+- Nazwa w dwóch liniach z wielokropkiem, wariant w jednej linii.
+- Mała szara linia: sklep (link), miasto. Pod nią jedna linia dostawy z ikoną („Dowóz do 50 km”, „Odbiór osobisty”, a po wdrożeniu wysyłki „Wysyłka kurierem”).
+- Cena: duża i pogrubiona. Przy promocji dochodzi mała linia Omnibus z najniższą ceną z 30 dni (bez zmian w `offer-price`).
+- Przycisk „Dodaj do koszyka”: pełna szerokość, co najmniej 44 px, wypełniony kolorem akcentu `#176b68`, ikona koszyka. Przyklejony do dołu kafelka (`margin-top: auto`), żeby przyciski w rzędzie były równo.
+- Gość widzi ten sam zielony przycisk „Dodaj do koszyka”, który prowadzi do logowania z powrotem na stronę. Napis „Zaloguj się, aby kupić” zniechęca, a koszyk nadal wymaga konta.
+- Oferta niedostępna: wyszarzone zdjęcie, etykieta „Niedostępna”, brak przycisku, kafelek nadal klikalny.
+- Najechanie: delikatny cień i podkreślenie nazwy. Fokus klawiatury: widoczny obrys całego kafelka.
+- Siatka: dwie kolumny od 360 px, trzy od 1024 px i cztery od 1280 px, gdy nie ma panelu bocznego. Na telefonie mniejsze odstępy i cena o stopień mniejsza.
+
+### 9.4. Lista kategorii w sklepie
+
+- Panel „Kategorie” pokazuje domyślnie tylko działy z liczbą ofert. Podkategorie są zwinięte natywnym `<details>`.
+- Rozwinięty jest tylko dział, w którym jest użytkownik. Bieżąca pozycja ma `aria-current="page"`.
+- Rząd przycisków nad listą pokazuje podkategorie bieżącego działu. Na stronie głównej sklepu pokazuje działy, bez powtarzania całego drzewa.

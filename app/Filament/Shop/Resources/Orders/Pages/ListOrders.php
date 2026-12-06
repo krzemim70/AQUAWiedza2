@@ -40,6 +40,7 @@ class ListOrders extends ListRecords
             OrderState::Paid->value,
             OrderState::Preparing->value,
             OrderState::Ready->value,
+            OrderState::Shipped->value,
         ];
         $closedStates = [
             OrderState::Rejected->value,

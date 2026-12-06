@@ -32,10 +32,14 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -187,6 +191,10 @@ class OfferResource extends Resource
                 TextColumn::make('location.name')
                     ->label('Placówka')
                     ->toggleable(isToggledHiddenByDefault: true),
+                IconColumn::make('shippable')
+                    ->label('Wysyłka')
+                    ->boolean()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('promo_price_grosze')
                     ->label('Promocja')
                     ->getStateUsing(fn (Offer $r): ?string => $r->promo_to?->isFuture()
@@ -228,8 +236,9 @@ class OfferResource extends Resource
                             'price' => $r->price_grosze / 100,
                             'valid_from' => $r->valid_from,
                             'valid_to' => $r->valid_to,
+                            'shippable' => $r->shippable,
                         ])
-                        ->schema(self::terms())
+                        ->schema(fn (Offer $record): array => self::terms($record))
                         ->action(fn (Offer $record, array $data, Action $action) => Support::run($action, fn () => app(SaveOffer::class)->handle(
                             Support::user(),
                             Support::shop(),
@@ -427,7 +436,16 @@ class OfferResource extends Resource
         $catalog = app(Catalog::class);
 
         return [
-            Select::make('record')->label('Pozycja z katalogu')->required()->searchable()
+            Select::make('record')->label('Pozycja z katalogu')->required()->searchable()->live()
+                ->afterStateUpdated(function (?string $state, Set $set): void {
+                    if ($state === null || ! str_contains($state, ':')) {
+                        return;
+                    }
+                    $area = Area::tryFrom(explode(':', $state, 2)[0]);
+                    if ($area !== null) {
+                        $set('shippable', Offer::defaultShippableFor($area));
+                    }
+                })
                 ->getSearchResultsUsing(fn (string $search) => collect($catalog->search($search))
                     ->mapWithKeys(fn ($e) => [$e->area->value.':'.$e->id => $e->area->label().': '.$e->name])->all())
                 ->getOptionLabelUsing(function (string $value) use ($catalog) {
@@ -443,7 +461,7 @@ class OfferResource extends Resource
     }
 
     /** @return list<mixed> */
-    public static function terms(): array
+    public static function terms(?Offer $offer = null): array
     {
         return [
             TextInput::make('variant')->label('Wariant')->maxLength(120)->helperText('Np. rozmiar lub opakowanie. Może być puste.'),
@@ -452,6 +470,24 @@ class OfferResource extends Resource
             TextInput::make('price')->label('Cena (zł)')->numeric()->minValue(0.01)->step(0.01)->required(),
             DateTimePicker::make('valid_from')->label('Ważna od')->required()->default(now())->timezone((string) config('app.display_timezone')),
             DateTimePicker::make('valid_to')->label('Ważna do')->required()->after('valid_from')->timezone((string) config('app.display_timezone')),
+            Toggle::make('shippable')
+                ->label('Możliwa wysyłka kurierska')
+                ->default($offer !== null ? $offer->shippable : false)
+                ->disabled(function (Get $get) use ($offer): bool {
+                    if ($offer !== null) {
+                        return ! Offer::allowsShippingForArea($offer->area);
+                    }
+                    $record = $get('record');
+                    if (is_string($record) && str_contains($record, ':')) {
+                        $area = Area::tryFrom(explode(':', $record, 2)[0]);
+
+                        return $area !== null && ! Offer::allowsShippingForArea($area);
+                    }
+
+                    return false;
+                })
+                ->dehydrated()
+                ->helperText('Domyślnie włączona dla sprzętu, pielęgnacji i dekoracji, wyłączona dla fauny i flory. Wyłącz np. dla dużych akwariów. Żywe zwierzęta nie podlegają wysyłce.'),
         ];
     }
 
@@ -459,6 +495,10 @@ class OfferResource extends Resource
     public static function data(array $data, ?Offer $offer = null): OfferData
     {
         [$area, $id] = $offer ? [$offer->area, $offer->legacy_id] : [Area::from(explode(':', $data['record'], 2)[0]), explode(':', $data['record'], 2)[1]];
+        $hasShippable = array_key_exists('shippable', $data);
+        $shippable = $hasShippable
+            ? (Offer::allowsShippingForArea($area) ? (bool) $data['shippable'] : false)
+            : null;
 
         return new OfferData(
             (int) ($offer->location_id ?? $data['location_id']),
@@ -473,6 +513,8 @@ class OfferResource extends Resource
             updateExternalSku: array_key_exists('external_sku', $data),
             ean: array_key_exists('ean', $data) && $data['ean'] !== null ? (string) $data['ean'] : null,
             updateEan: array_key_exists('ean', $data),
+            shippable: $shippable,
+            updateShippable: $hasShippable,
         );
     }
 

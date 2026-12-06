@@ -399,9 +399,10 @@
         if (deliveryBox && delivery && delivery.offers_delivery && delivery.free_from_grosze !== null) {
             const pct = typeof delivery.progress_percent === 'number' ? delivery.progress_percent : 0;
             if (deliveryTextEl) {
+                const labelSuffix = delivery.threshold_label ? ` (${delivery.threshold_label})` : '';
                 deliveryTextEl.textContent = delivery.free_reached
-                    ? 'Masz darmową dostawę'
-                    : `Do darmowej dostawy brakuje Ci ${delivery.missing_formatted}`;
+                    ? `Masz darmową dostawę${labelSuffix}`
+                    : `Do darmowej dostawy brakuje Ci ${delivery.missing_formatted}${labelSuffix}`;
             }
             deliveryBox.classList.toggle('is-reached', Boolean(delivery.free_reached));
             if (progressEl) {

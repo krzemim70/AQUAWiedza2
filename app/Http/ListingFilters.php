@@ -67,6 +67,7 @@ final class ListingFilters
 
         $inStockOnly = self::parseBool($request->query('na_stanie'));
         $deliveryOnly = self::parseBool($request->query('dowoz'));
+        $shippingOnly = self::parseBool($request->query('wysylka'));
 
         $minPriceGrosze = self::parsePriceGrosze($request->query('cena_od'));
         $maxPriceGrosze = self::parsePriceGrosze($request->query('cena_do'));
@@ -79,6 +80,7 @@ final class ListingFilters
             area: $selectedArea,
             inStockOnly: $inStockOnly,
             deliveryOnly: $deliveryOnly,
+            shippingOnly: $shippingOnly,
             minPriceGrosze: $minPriceGrosze,
             maxPriceGrosze: $maxPriceGrosze,
             sort: $sort,
@@ -104,6 +106,9 @@ final class ListingFilters
         }
         if ($deliveryOnly) {
             $baseParams['dowoz'] = '1';
+        }
+        if ($shippingOnly) {
+            $baseParams['wysylka'] = '1';
         }
         if ($minPriceInput !== '') {
             $baseParams['cena_od'] = $minPriceInput;
@@ -160,6 +165,16 @@ final class ListingFilters
             ];
         }
 
+        if ($shippingOnly) {
+            $params = $baseParams;
+            unset($params['wysylka']);
+            $activeChips[] = [
+                'key' => 'wysylka',
+                'label' => 'Wysyłka',
+                'removeUrl' => self::buildUrl($baseUrl, $params),
+            ];
+        }
+
         if ($minPriceGrosze !== null) {
             $params = $baseParams;
             unset($params['cena_od']);
@@ -205,6 +220,7 @@ final class ListingFilters
             || self::hasNonEmptyQuery($request, 'obszar')
             || $inStockOnly
             || $deliveryOnly
+            || $shippingOnly
             || self::hasNonEmptyQuery($request, 'cena_od')
             || self::hasNonEmptyQuery($request, 'cena_do')
             || self::hasNonEmptyQuery($request, 'sortuj');

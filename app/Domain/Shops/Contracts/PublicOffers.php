@@ -107,6 +107,11 @@ class PublicOffers
                 ->whereNotNull('longitude')
                 ->where('delivery_radius_km', '>', 0));
         }
+        if ($filter->shippingOnly) {
+            $query->where('shippable', true)
+                ->where('area', '!=', Area::Fauna->value)
+                ->whereHas('location.activeShippingMethods');
+        }
 
         $offers = $query->get();
 
@@ -265,6 +270,7 @@ class PublicOffers
         ?int $maxPriceGrosze = null,
         array $excludeOfferIds = [],
         int $limit = 6,
+        bool $shippableOnly = false,
     ): array {
         if ($limit <= 0) {
             return [];
@@ -277,6 +283,11 @@ class PublicOffers
             ->where('shop_id', $shopId)
             ->where('location_id', $locationId)
             ->where('free_qty', '>', 0);
+
+        if ($shippableOnly) {
+            $query->where('shippable', true)
+                ->where('area', '!=', Area::Fauna->value);
+        }
 
         $excluded = array_values(array_unique(array_map('intval', $excludeOfferIds)));
         if ($excluded !== []) {
@@ -591,7 +602,7 @@ class PublicOffers
     /** @return Builder<Offer> */
     private function visible(): Builder
     {
-        return Offer::query()->with(['shop', 'location'])
+        return Offer::query()->with(['shop', 'location.activeShippingMethods'])
             ->where('state', OfferState::Published->value)->where('valid_from', '<=', now())->where('valid_to', '>', now())
             ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))
             ->whereHas('location', fn ($q) => $q->where('active', true))
@@ -639,6 +650,9 @@ class PublicOffers
             ? $o->shop->address
             : trim($o->location->address.($o->location->city !== '' ? ', '.$o->location->city : ''), ', ');
 
+        $canBeShipped = $o->canBeShipped();
+        $locationOffersShipping = $o->location->offersShipping();
+
         return new PublicOffer(
             $o->id, $o->area, $o->legacy_id, $o->variant, EffectivePrice::of($o), $o->free_qty, $o->valid_from, $o->valid_to,
             $o->shop_id, $o->shop->name, $o->location_id, $o->location->name, $o->location->address, $o->location->city,
@@ -666,6 +680,10 @@ class PublicOffers
             locationLongitude: $o->location->longitude,
             ean: $o->ean,
             createdAt: $o->created_at,
+            shippable: $canBeShipped,
+            locationOffersShipping: $locationOffersShipping,
+            minShippingFeeGrosze: ($canBeShipped && $locationOffersShipping) ? $o->location->minShippingFeeGrosze() : null,
+            shippingFreeFromGrosze: ($canBeShipped && $locationOffersShipping) ? $o->location->minFreeShippingFromGrosze() : null,
         );
     }
 
