@@ -497,6 +497,6 @@ class AquariumCreatorController
 
     private function formatMoney(int $grosze): string
     {
-        return number_format($grosze / 100, 2, ',', ' ').' zł';
+        return number_format($grosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
     }
 }

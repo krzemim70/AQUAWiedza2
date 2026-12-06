@@ -1,7 +1,7 @@
 <aside class="creator-preview-desktop" aria-label="Podgląd zbiornika na żywo">
     <div class="creator-preview-card">
         <div class="creator-preview-head">
-            <h2 class="text-lg font-bold">Podgląd zbiornika</h2>
+            <h2 class="text-lg font-semibold">Podgląd zbiornika</h2>
             <span class="creator-preview-badge tabular-nums" x-text="displayVolumeText"></span>
         </div>
 
@@ -11,7 +11,7 @@
                 <template x-for="[zone, count] in selectedZones" :key="zone">
                     <div class="flex justify-between gap-2">
                         <dt x-text="'Strefa: ' + zone"></dt>
-                        <dd x-text="count + ' szt.'"></dd>
+                        <dd class="tabular-nums" x-text="count + ' szt.'"></dd>
                     </div>
                 </template>
             </dl>
@@ -21,7 +21,7 @@
         <div class="creator-preview-status" role="status" aria-live="polite">
             <p class="m-0 font-semibold">
                 <strong class="tabular-nums" x-text="totalSelectedSpecies"></strong>
-                <span x-text="totalSelectedSpecies === 1 ? 'pozycja' : 'pozycji'"></span>
+                <span x-text="totalSelectedSpecies === 1 ? 'pozycja' : (totalSelectedSpecies % 10 >= 2 && totalSelectedSpecies % 10 <= 4 && (totalSelectedSpecies % 100 < 12 || totalSelectedSpecies % 100 > 14) ? 'pozycje' : 'pozycji')"></span>
                 (<span class="tabular-nums" x-text="totalSelectedUnits"></span> szt.)
             </p>
             <p class="mt-1 mb-0 text-xs text-dark-muted" x-text="compatibilityVerdictLabel"></p>
@@ -64,10 +64,10 @@
     </div>
 </aside>
 
-{{-- Dolny pasek mobilny (< 960 px) --}}
+{{-- Dolny pasek mobilny (< 1024 px) --}}
 <div class="creator-mobile-bar" role="region" aria-label="Podręczne podsumowanie kreatora">
     <div class="min-w-0">
-        <div class="text-sm font-bold text-white tabular-nums" x-text="displayVolumeText"></div>
+        <div class="text-sm font-semibold text-white tabular-nums" x-text="displayVolumeText"></div>
         <div class="text-xs text-dark-muted tabular-nums" x-text="totalSelectedSpecies + ' poz. · ' + totalSelectedUnits + ' szt.'"></div>
     </div>
     <button type="button" class="button button-light" @click="openMobileDialog()">
@@ -84,7 +84,7 @@
 >
     <div class="creator-dialog-body">
         <div class="creator-preview-head">
-            <h2 id="creator-dialog-title" class="text-lg font-bold text-white">Podgląd zestawu</h2>
+            <h2 id="creator-dialog-title" class="text-lg font-semibold text-white">Podgląd zestawu</h2>
             <button
                 type="button"
                 class="creator-dialog-close"
@@ -100,7 +100,7 @@
         <div class="creator-preview-status">
             <p class="m-0 font-semibold">
                 <strong class="tabular-nums" x-text="totalSelectedSpecies"></strong>
-                <span x-text="totalSelectedSpecies === 1 ? 'pozycja' : 'pozycji'"></span>
+                <span x-text="totalSelectedSpecies === 1 ? 'pozycja' : (totalSelectedSpecies % 10 >= 2 && totalSelectedSpecies % 10 <= 4 && (totalSelectedSpecies % 100 < 12 || totalSelectedSpecies % 100 > 14) ? 'pozycje' : 'pozycji')"></span>
                 (<span class="tabular-nums" x-text="totalSelectedUnits"></span> szt.)
             </p>
             <p class="mt-1 mb-0 text-xs text-dark-muted" x-text="compatibilityVerdictLabel"></p>

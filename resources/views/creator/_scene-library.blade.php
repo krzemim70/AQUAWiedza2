@@ -1,6 +1,6 @@
 <aside class="creator-scene-library" x-show="libraryOpen && !admire && sceneTab === 'add'" x-cloak aria-label="Biblioteka sceny">
     <div class="flex items-center justify-between gap-2">
-        <h2 class="m-0 text-lg font-bold">Biblioteka</h2>
+        <h2 class="m-0 text-lg font-semibold">Biblioteka</h2>
         <button type="button" class="creator-pill min-h-11 min-w-11" aria-label="Zamknij bibliotekę"
             x-ref="closeLibrary" @click="closeLibrary()">×</button>
     </div>
@@ -13,10 +13,10 @@
     <fieldset class="creator-scene-finishes" x-show="category === 'backdrop'">
         <legend>Folia tła akwarium</legend>
         <div class="grid grid-cols-2 gap-2">
-            @foreach (['black' => '#0b0d0c', 'navy' => '#0d1b2a', 'frosted' => '#eef2ee', 'clear' => 'transparent'] as $kind => $color)
+            @foreach (['black', 'navy', 'frosted', 'clear'] as $kind)
                 <button type="button" class="creator-pill" :aria-pressed="backdrop.kind === '{{ $kind }}'"
                     @click="selectBackdrop('{{ $kind }}')">
-                    <span class="creator-foil-swatch" style="background-color: {{ $color }}" aria-hidden="true"></span>
+                    <span class="creator-foil-swatch creator-foil-swatch-{{ $kind }}" aria-hidden="true"></span>
                     <span x-text="backdropLabels.{{ $kind }}"></span>
                 </button>
             @endforeach

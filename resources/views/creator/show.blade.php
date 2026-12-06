@@ -25,7 +25,6 @@
             @if ($extendedStage)
                 <h1>Kreator akwarium</h1>
             @else
-                <p class="eyebrow">Kreator akwarium</p>
                 <h1>Zaplanuj swoje akwarium</h1>
                 <p class="lead">Ułóż zestaw w sześciu krokach na podstawie danych katalogu Aikwarium. Szkic zapisuje się automatycznie w przeglądarce.</p>
             @endif
@@ -35,7 +34,7 @@
 
     @if (! $hasCatalog)
         <section class="empty-state" role="status" aria-live="polite">
-            <x-heroicon-o-sparkles aria-hidden="true" />
+            <x-heroicon-o-cube aria-hidden="true" />
             <h2>Katalog w przygotowaniu</h2>
             <p>Aktywna partia bazy wiedzy nie została jeszcze opublikowana. Wróć wkrótce, aby ułożyć obsadę i wyposażenie zbiornika.</p>
         </section>
@@ -97,7 +96,7 @@
 
             @include('creator._stepper')
             <template x-if="clearConfirmOpen">
-                <div class="flex flex-wrap items-center gap-2 rounded-full border border-line bg-white px-3 py-1" role="region" aria-label="Potwierdzenie czyszczenia szkicu">
+                <div class="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2" role="region" aria-label="Potwierdzenie czyszczenia szkicu">
                     <span class="text-sm font-semibold text-ink">Wyczyścić szkic?</span>
                     <button type="button" class="creator-add-btn" @click="clearDraft()">Tak, wyczyść</button>
                     <button type="button" class="creator-pill" @click="clearConfirmOpen = false">Anuluj</button>

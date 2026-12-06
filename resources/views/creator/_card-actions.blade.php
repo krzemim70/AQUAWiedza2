@@ -19,5 +19,5 @@
             >+</button>
         </div>
     </template>
-    <a class="text-sm" :aria-label="'Szczegóły: ' + item.name" :href="catalogUrl('{{ $area }}', item.id)" target="_blank" rel="noopener">Szczegóły</a>
+    <a class="inline-flex min-h-11 items-center text-sm" :aria-label="'Szczegóły: ' + item.name" :href="catalogUrl('{{ $area }}', item.id)" target="_blank" rel="noopener">Szczegóły</a>
 </div>

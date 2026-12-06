@@ -4,7 +4,6 @@
     x-show="step === 4"
     aria-labelledby="creator-heading-4"
 >
-    <p class="eyebrow">Krok 4 z 6</p>
     <h2 id="creator-heading-4" tabindex="-1" x-ref="stepHeading4">Sprzęt i dekoracje</h2>
     <div class="creator-pill-group mb-4" role="group" aria-label="Obszar katalogu">
         <button type="button" class="creator-pill" :aria-pressed="equipmentSection === 'equipment'" @click="equipmentSection = 'equipment'">Sprzęt</button>
@@ -133,7 +132,7 @@
             <x-heroicon-o-arrow-left class="icon" aria-hidden="true" /> Wstecz: Rośliny
         </button>
         <button type="button" class="creator-add-btn" @click="goToStep(5)">
-            Dalej: Pielęgnacja <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
+            Przejdź do pielęgnacji <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
         </button>
     </div>
 </section>
