@@ -4,8 +4,10 @@ namespace App\Domain\Shops\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Placówka odbioru i opcjonalnego dowozu lokalnego.
@@ -24,6 +26,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $delivery_radius_km
  * @property int $delivery_fee_grosze
  * @property int|null $delivery_free_from_grosze
+ * @property-read Collection<int, ShippingMethod> $shippingMethods
+ * @property-read Collection<int, ShippingMethod> $activeShippingMethods
  */
 #[Table('shop_locations')]
 #[Fillable([
@@ -80,9 +84,67 @@ class Location extends Model
         return max(0, $this->delivery_fee_grosze);
     }
 
+    /** Czy placówka ma co najmniej jedną aktywną metodę wysyłki kurierskiej. */
+    public function offersShipping(): bool
+    {
+        if ($this->relationLoaded('activeShippingMethods')) {
+            return $this->activeShippingMethods->isNotEmpty();
+        }
+
+        return $this->activeShippingMethods()->exists();
+    }
+
+    /** Najniższa opłata (w groszach) wśród aktywnych metod wysyłki placówki. */
+    public function minShippingFeeGrosze(): ?int
+    {
+        $methods = $this->relationLoaded('activeShippingMethods')
+            ? $this->activeShippingMethods
+            : $this->activeShippingMethods()->get();
+
+        if ($methods->isEmpty()) {
+            return null;
+        }
+
+        return max(0, (int) $methods->min('fee_grosze'));
+    }
+
+    /** Najniższy dodatni próg darmowej wysyłki (w groszach) wśród aktywnych metod wysyłki placówki. */
+    public function minFreeShippingFromGrosze(): ?int
+    {
+        $methods = $this->relationLoaded('activeShippingMethods')
+            ? $this->activeShippingMethods
+            : $this->activeShippingMethods()->get();
+
+        $thresholds = [];
+        foreach ($methods as $method) {
+            if ($method->free_from_grosze !== null && $method->free_from_grosze > 0) {
+                $thresholds[] = $method->free_from_grosze;
+            }
+        }
+
+        return $thresholds === [] ? null : min($thresholds);
+    }
+
     /** @return BelongsTo<Shop, $this> */
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);
+    }
+
+    /** @return HasMany<ShippingMethod, $this> */
+    public function shippingMethods(): HasMany
+    {
+        return $this->hasMany(ShippingMethod::class, 'location_id')
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    /** @return HasMany<ShippingMethod, $this> */
+    public function activeShippingMethods(): HasMany
+    {
+        return $this->hasMany(ShippingMethod::class, 'location_id')
+            ->where('active', true)
+            ->orderBy('sort_order')
+            ->orderBy('id');
     }
 }

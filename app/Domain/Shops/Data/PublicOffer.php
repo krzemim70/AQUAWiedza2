@@ -52,6 +52,10 @@ final readonly class PublicOffer
         public ?float $locationLongitude = null,
         public ?string $ean = null,
         public ?DateTimeInterface $createdAt = null,
+        public bool $shippable = false,
+        public bool $locationOffersShipping = false,
+        public ?int $minShippingFeeGrosze = null,
+        public ?int $shippingFreeFromGrosze = null,
     ) {}
 
     public function offersDelivery(): bool
@@ -61,5 +65,10 @@ final readonly class PublicOffer
             && $this->deliveryRadiusKm > 0
             && $this->locationLatitude !== null
             && $this->locationLongitude !== null;
+    }
+
+    public function offersShipping(): bool
+    {
+        return $this->shippable && $this->locationOffersShipping;
     }
 }

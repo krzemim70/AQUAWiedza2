@@ -4,6 +4,9 @@ namespace App\Domain\Shops\Data;
 
 final readonly class LocationData
 {
+    /**
+     * @param  list<ShippingMethodData>|null  $shippingMethods  null = nie zmieniaj istniejących metod wysyłki
+     */
     public function __construct(
         public string $name,
         public string $address,
@@ -17,5 +20,6 @@ final readonly class LocationData
         public ?int $deliveryRadiusKm = null,
         public int $deliveryFeeGrosze = 0,
         public ?int $deliveryFreeFromGrosze = null,
+        public ?array $shippingMethods = null,
     ) {}
 }

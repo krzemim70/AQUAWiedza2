@@ -63,6 +63,16 @@
         >
         <span>Z dowozem lokalnym</span>
     </label>
+    <label class="listing-checkbox" for="{{ $idPrefix }}-shipping">
+        <input
+            id="{{ $idPrefix }}-shipping"
+            type="checkbox"
+            name="wysylka"
+            value="1"
+            @checked($filter->shippingOnly)
+        >
+        <span>Wysyłka</span>
+    </label>
 </fieldset>
 
 <fieldset class="listing-filter-group">

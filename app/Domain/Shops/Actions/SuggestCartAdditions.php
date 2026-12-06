@@ -41,17 +41,64 @@ class SuggestCartAdditions
         $limit = $data->limit ?? $defaultLimit;
 
         $location = Location::query()
+            ->with('activeShippingMethods')
             ->where('id', $data->locationId)
             ->where('shop_id', $data->shopId)
             ->where('active', true)
             ->first();
 
+        $hasNonShippableInCart = DB::table('shop_cart_items')
+            ->join('shop_offers', 'shop_offers.id', '=', 'shop_cart_items.offer_id')
+            ->where('shop_cart_items.user_id', $data->user->id)
+            ->where('shop_offers.shop_id', $data->shopId)
+            ->where('shop_offers.location_id', $data->locationId)
+            ->where(static function ($q): void {
+                $q->where('shop_offers.shippable', false)
+                    ->orWhere('shop_offers.area', Area::Fauna->value);
+            })
+            ->exists();
+        $shippingEligible = ! $hasNonShippableInCart;
+
         $offersDelivery = false;
         $threshold = null;
-        if ($location !== null && OnlinePayments::isAvailable() && $location->offersDelivery()) {
-            $offersDelivery = true;
-            if ($location->delivery_free_from_grosze !== null && $location->delivery_free_from_grosze > 0) {
-                $threshold = $location->delivery_free_from_grosze;
+        $thresholdSource = null;
+        $thresholdLabel = null;
+
+        if ($location !== null && OnlinePayments::isAvailable()) {
+            /** @var list<array{threshold: int, source: string, label: string, priority: int}> $candidates */
+            $candidates = [];
+
+            if ($location->offersDelivery()) {
+                $offersDelivery = true;
+                if ($location->delivery_free_from_grosze !== null && $location->delivery_free_from_grosze > 0) {
+                    $candidates[] = [
+                        'threshold' => $location->delivery_free_from_grosze,
+                        'source' => 'delivery',
+                        'label' => 'dowóz lokalny',
+                        'priority' => 0,
+                    ];
+                }
+            }
+
+            if ($shippingEligible && $location->offersShipping()) {
+                $offersDelivery = true;
+                foreach ($location->activeShippingMethods as $method) {
+                    if ($method->free_from_grosze !== null && $method->free_from_grosze > 0) {
+                        $candidates[] = [
+                            'threshold' => $method->free_from_grosze,
+                            'source' => 'shipping',
+                            'label' => 'wysyłka: '.$method->name,
+                            'priority' => 1,
+                        ];
+                    }
+                }
+            }
+
+            if ($candidates !== []) {
+                usort($candidates, static fn (array $a, array $b): int => [$a['threshold'], $a['priority']] <=> [$b['threshold'], $b['priority']]);
+                $threshold = $candidates[0]['threshold'];
+                $thresholdSource = $candidates[0]['source'];
+                $thresholdLabel = $candidates[0]['label'];
             }
         }
 
@@ -69,6 +116,8 @@ class SuggestCartAdditions
                 freeDeliveryReached: $freeReached,
                 maxPriceGrosze: null,
                 suggestions: [],
+                freeDeliverySource: $thresholdSource,
+                freeDeliveryLabel: $thresholdLabel,
             );
         }
 
@@ -96,6 +145,7 @@ class SuggestCartAdditions
             maxPriceGrosze: $maxPriceGrosze,
             excludeOfferIds: $excludeIds,
             limit: $limit,
+            shippableOnly: $thresholdSource === 'shipping',
         );
 
         if ($candidates === []) {
@@ -108,6 +158,8 @@ class SuggestCartAdditions
                 freeDeliveryReached: $freeReached,
                 maxPriceGrosze: $maxPriceGrosze,
                 suggestions: [],
+                freeDeliverySource: $thresholdSource,
+                freeDeliveryLabel: $thresholdLabel,
             );
         }
 
@@ -148,6 +200,8 @@ class SuggestCartAdditions
             freeDeliveryReached: $freeReached,
             maxPriceGrosze: $maxPriceGrosze,
             suggestions: $suggestions,
+            freeDeliverySource: $thresholdSource,
+            freeDeliveryLabel: $thresholdLabel,
         );
     }
 }

@@ -201,6 +201,18 @@ class OrderResource extends Resource
                                     TextEntry::make('payment_mode')
                                         ->label('Płatność')
                                         ->formatStateUsing(fn (PaymentMode $state): string => $state->label()),
+                                    TextEntry::make('shipping_method_name')
+                                        ->label('Metoda wysyłki')
+                                        ->placeholder('brak danych')
+                                        ->visible(fn (Order $record): bool => $record->isShipping()),
+                                    TextEntry::make('shipping_carrier')
+                                        ->label('Przewoźnik')
+                                        ->placeholder('brak danych')
+                                        ->visible(fn (Order $record): bool => $record->isShipping() && $record->shipping_carrier !== null),
+                                    TextEntry::make('tracking_number')
+                                        ->label('Numer przesyłki')
+                                        ->placeholder('brak danych')
+                                        ->visible(fn (Order $record): bool => $record->isShipping() && $record->tracking_number !== null),
                                     TextEntry::make('rejection_reason')
                                         ->label('Powód odrzucenia')
                                         ->state(fn (Order $record): ?string => self::rejectionLabel($record))

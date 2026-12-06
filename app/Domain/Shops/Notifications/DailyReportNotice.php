@@ -28,7 +28,8 @@ class DailyReportNotice extends Notification implements ShouldQueueAfterCommit
         $data = $this->report->data;
         $mail = (new MailMessage)->subject("Raport dobowy: {$this->shop->name}, {$this->report->business_date->format('d.m.Y')}");
         foreach (OrderState::cases() as $state) {
-            $mail->line("{$state->label()}: {$data['orders'][$state->value]}");
+            $count = (int) ($data['orders'][$state->value] ?? 0);
+            $mail->line("{$state->label()}: {$count}");
         }
 
         $mail

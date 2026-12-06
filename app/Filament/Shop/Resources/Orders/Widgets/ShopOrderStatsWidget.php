@@ -39,6 +39,7 @@ class ShopOrderStatsWidget extends StatsOverviewWidget
                 OrderState::Paid->value,
                 OrderState::Preparing->value,
                 OrderState::Ready->value,
+                OrderState::Shipped->value,
             ])
             ->count();
 

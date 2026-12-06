@@ -12,6 +12,7 @@ use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Data\CartLine;
 use App\Domain\Shops\Data\DeliveryAddressData;
 use App\Domain\Shops\Data\OrderInvoiceData;
+use App\Domain\Shops\Data\ShippingAddressData;
 use App\Domain\Shops\EanNumber;
 use App\Domain\Shops\InStockEligibility;
 use App\Domain\Shops\LocalDelivery;
@@ -26,6 +27,7 @@ use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Models\Reservation;
+use App\Domain\Shops\Models\ShippingMethod;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopTermsVersion;
 use App\Domain\Shops\Models\StockItem;
@@ -63,8 +65,10 @@ class SubmitCart
 
     /**
      * @param  array<int, string>  $paymentModesByShop  opcjonalna mapa `shop_id => 'online'|'at_pickup'`
-     * @param  array<int, string>  $fulfilmentMethodsByShop  opcjonalna mapa `shop_id => 'pickup'|'delivery'`
+     * @param  array<int, string>  $fulfilmentMethodsByShop  opcjonalna mapa `shop_id => 'pickup'|'delivery'|'shipping'`
      * @param  array<int, DeliveryAddressData>  $deliveryAddressesByShop  opcjonalna mapa `shop_id => DeliveryAddressData`
+     * @param  array<int, int>  $shippingMethodIdsByShop  opcjonalna mapa `shop_id => shipping_method_id`
+     * @param  array<int, ShippingAddressData>  $shippingAddressesByShop  opcjonalna mapa `shop_id => ShippingAddressData`
      * @return list<Order>
      */
     public function handle(
@@ -76,6 +80,8 @@ class SubmitCart
         array $paymentModesByShop = [],
         array $fulfilmentMethodsByShop = [],
         array $deliveryAddressesByShop = [],
+        array $shippingMethodIdsByShop = [],
+        array $shippingAddressesByShop = [],
     ): array {
         $decision = $this->access->handle($user, Feature::ShopCart);
         $decision->allowed || throw new AuthorizationException($decision->message);
@@ -86,9 +92,9 @@ class SubmitCart
         ], ['phone.regex' => 'Podaj numer telefonu (cyfry, spacje, + i -).', 'phone.required' => 'Podaj numer telefonu.'], ['phone' => 'telefon'])->validate();
 
         $normalizedInvoice = $this->validateInvoice($invoice);
-        $normalizedDeliveryForHash = $this->normalizeDeliveryHashInput($fulfilmentMethodsByShop, $deliveryAddressesByShop);
+        $normalizedDeliveryForHash = $this->normalizeDeliveryHashInput($fulfilmentMethodsByShop, $deliveryAddressesByShop, $shippingMethodIdsByShop, $shippingAddressesByShop);
 
-        return DB::transaction(function () use ($user, $idempotencyKey, $phone, $normalizedInvoice, $livingNoticeAccepted, $paymentModesByShop, $fulfilmentMethodsByShop, $deliveryAddressesByShop, $normalizedDeliveryForHash) {
+        return DB::transaction(function () use ($user, $idempotencyKey, $phone, $normalizedInvoice, $livingNoticeAccepted, $paymentModesByShop, $fulfilmentMethodsByShop, $deliveryAddressesByShop, $shippingMethodIdsByShop, $shippingAddressesByShop, $normalizedDeliveryForHash) {
             // 1. Blokada klienta serializuje wysyłki, zmiany koszyka i licznik dzienny
             $user = User::lockForUpdate()->findOrFail($user->id);
 
@@ -312,6 +318,8 @@ class SubmitCart
             $resolvedFulfilmentMethods = [];
             /** @var array<int, array{locality: DeliveryLocality, street: string, postal_code: string, distance_km: float}> $resolvedDeliveries */
             $resolvedDeliveries = [];
+            /** @var array<int, array{method: ShippingMethod, recipient_name: string, street: string, postal_code: string, city: string, phone: string}> $resolvedShippings */
+            $resolvedShippings = [];
             $deliveryErrors = [];
 
             foreach ($groups as $shopId => $group) {
@@ -324,11 +332,91 @@ class SubmitCart
                 }
 
                 $resolvedFulfilmentMethods[$shopId] = $method;
-                if ($method !== FulfilmentMethod::Delivery) {
+                if ($method === FulfilmentMethod::Pickup) {
                     continue;
                 }
 
                 $location = $locationsById[$group[0]->locationId] ?? null;
+
+                if ($method === FulfilmentMethod::Shipping) {
+                    $nonShippable = [];
+                    foreach ($group as $line) {
+                        if (! $line->shippable) {
+                            $nonShippable[] = $line->name.($line->variant !== '' ? " ({$line->variant})" : '');
+                        }
+                    }
+                    if ($nonShippable !== []) {
+                        $deliveryErrors["fulfilment_methods.{$shopId}"] = [
+                            "{$group[0]->shopName}: wysyłka kurierska jest niedostępna, ponieważ nie można wysłać pozycji: ".implode(', ', $nonShippable).'.',
+                        ];
+
+                        continue;
+                    }
+
+                    $shippingMethodId = (int) ($shippingMethodIdsByShop[$shopId] ?? 0);
+                    $shippingMethod = ($location !== null && $shippingMethodId > 0)
+                        ? ShippingMethod::where('id', $shippingMethodId)
+                            ->where('shop_id', $shopId)
+                            ->where('location_id', $location->id)
+                            ->where('active', true)
+                            ->first()
+                        : null;
+
+                    if ($shippingMethod === null) {
+                        $deliveryErrors["shipping_method_ids.{$shopId}"] = ["{$group[0]->shopName}: wybierz aktywną metodę wysyłki dla tej placówki."];
+
+                        continue;
+                    }
+
+                    $shippingAddress = $shippingAddressesByShop[$shopId] ?? null;
+                    if ($shippingAddress === null) {
+                        $deliveryErrors["shipping_addresses.{$shopId}.recipient_name"] = ['Podaj adres dostawy dla zamówienia z wysyłką kurierską.'];
+
+                        continue;
+                    }
+
+                    $recipientName = trim($shippingAddress->recipientName);
+                    $street = trim($shippingAddress->street);
+                    $postalCode = self::normalizePostalCode($shippingAddress->postalCode);
+                    $city = trim($shippingAddress->city);
+                    $shippingPhone = trim($shippingAddress->phone);
+
+                    $hasShippingAddressError = false;
+                    if ($recipientName === '' || mb_strlen($recipientName) < 2 || mb_strlen($recipientName) > 120) {
+                        $deliveryErrors["shipping_addresses.{$shopId}.recipient_name"] = ['Podaj imię i nazwisko odbiorcy (od 2 do 120 znaków).'];
+                        $hasShippingAddressError = true;
+                    }
+                    if ($street === '' || mb_strlen($street) < 2 || mb_strlen($street) > 255) {
+                        $deliveryErrors["shipping_addresses.{$shopId}.street"] = ['Podaj ulicę i numer domu lub mieszkania (od 2 do 255 znaków).'];
+                        $hasShippingAddressError = true;
+                    }
+                    if (! preg_match('/^\d{2}-\d{3}$/', $postalCode)) {
+                        $deliveryErrors["shipping_addresses.{$shopId}.postal_code"] = ['Podaj kod pocztowy w formacie 00-000.'];
+                        $hasShippingAddressError = true;
+                    }
+                    if ($city === '' || mb_strlen($city) < 2 || mb_strlen($city) > 120) {
+                        $deliveryErrors["shipping_addresses.{$shopId}.city"] = ['Podaj miejscowość dostawy (od 2 do 120 znaków).'];
+                        $hasShippingAddressError = true;
+                    }
+                    if (! preg_match('/^[0-9 +()-]{7,32}$/', $shippingPhone)) {
+                        $deliveryErrors["shipping_addresses.{$shopId}.phone"] = ['Podaj poprawny numer telefonu do dostawy.'];
+                        $hasShippingAddressError = true;
+                    }
+
+                    if (! $hasShippingAddressError) {
+                        $resolvedShippings[$shopId] = [
+                            'method' => $shippingMethod,
+                            'recipient_name' => $recipientName,
+                            'street' => $street,
+                            'postal_code' => $postalCode,
+                            'city' => $city,
+                            'phone' => $shippingPhone,
+                        ];
+                    }
+
+                    continue;
+                }
+
                 if ($location === null || ! $location->offersDelivery()) {
                     $deliveryErrors["fulfilment_methods.{$shopId}"] = ["{$group[0]->shopName}: ta placówka nie oferuje dowozu lokalnego."];
 
@@ -384,6 +472,7 @@ class SubmitCart
             foreach ($groups as $shopId => $group) {
                 $requestedMode = isset($paymentModesByShop[$shopId]) ? (string) $paymentModesByShop[$shopId] : null;
                 $isDelivery = $resolvedFulfilmentMethods[$shopId] === FulfilmentMethod::Delivery;
+                $isShipping = $resolvedFulfilmentMethods[$shopId] === FulfilmentMethod::Shipping;
 
                 if ($groupModes[$shopId] === FulfilmentMode::InStock) {
                     if (! $onlineAvailable) {
@@ -406,6 +495,18 @@ class SubmitCart
                     if ($requestedMode !== null && $requestedMode !== PaymentMode::Online->value) {
                         throw ValidationException::withMessages([
                             'payment_modes' => "{$group[0]->shopName}: dowóz lokalny wymaga płatności online (bez płatności przy odbiorze).",
+                        ]);
+                    }
+                    $resolvedPaymentModes[$shopId] = PaymentMode::Online;
+                } elseif ($isShipping) {
+                    if (! $onlineAvailable) {
+                        throw ValidationException::withMessages([
+                            'payment_modes' => "{$group[0]->shopName}: wysyłka kurierska wymaga płatności online, które są obecnie wyłączone.",
+                        ]);
+                    }
+                    if ($requestedMode !== null && $requestedMode !== PaymentMode::Online->value) {
+                        throw ValidationException::withMessages([
+                            'payment_modes' => "{$group[0]->shopName}: wysyłka kurierska wymaga płatności online (bez płatności przy odbiorze).",
                         ]);
                     }
                     $resolvedPaymentModes[$shopId] = PaymentMode::Online;
@@ -473,7 +574,11 @@ class SubmitCart
                 $deliveryFeeGrosze = ($fulfilmentMethod === FulfilmentMethod::Delivery && $locationModel !== null)
                     ? $locationModel->deliveryFeeFor($itemsSubtotalGrosze)
                     : 0;
-                $totalGrosze = $itemsSubtotalGrosze + $deliveryFeeGrosze;
+                $resolvedShipping = $fulfilmentMethod === FulfilmentMethod::Shipping ? ($resolvedShippings[$shopId] ?? null) : null;
+                $shippingFeeGrosze = $resolvedShipping !== null
+                    ? $resolvedShipping['method']->feeFor($itemsSubtotalGrosze)
+                    : 0;
+                $totalGrosze = $itemsSubtotalGrosze + $deliveryFeeGrosze + $shippingFeeGrosze;
                 $commissionGrosze = $commissionBps === 0 ? 0 : (int) round($itemsSubtotalGrosze * $commissionBps / 10000);
                 $orderHasNoticeArea = false;
                 foreach ($group as $l) {
@@ -502,9 +607,12 @@ class SubmitCart
                     'version' => 1,
                     'total_grosze' => $totalGrosze,
                     'delivery_fee_grosze' => $deliveryFeeGrosze,
+                    'shipping_fee_grosze' => $shippingFeeGrosze,
                     'payment_mode' => $paymentMode,
                     'fulfilment_mode' => $fulfilmentMode,
                     'fulfilment_method' => $fulfilmentMethod,
+                    'shipping_method_id' => $resolvedShipping !== null ? $resolvedShipping['method']->id : null,
+                    'shipping_method_name' => $resolvedShipping !== null ? $resolvedShipping['method']->name : null,
                     'decided_at' => $isInStock ? $now : null,
                     'decision_due_at' => $isInStock ? null : $decisionDueAt,
                     'payment_due_at' => $isInStock ? $now->copy()->addMinutes($checkoutPaymentMinutes) : null,
@@ -598,6 +706,14 @@ class SubmitCart
                         'delivery_voivodeship' => $resolved['locality']->voivodeship,
                         'delivery_distance_km' => $resolved['distance_km'],
                     ];
+                } elseif ($resolvedShipping !== null) {
+                    $contactData += [
+                        'shipping_recipient_name' => $resolvedShipping['recipient_name'],
+                        'shipping_street' => $resolvedShipping['street'],
+                        'shipping_postal_code' => $resolvedShipping['postal_code'],
+                        'shipping_city' => $resolvedShipping['city'],
+                        'shipping_phone' => $resolvedShipping['phone'],
+                    ];
                 }
                 $order->contact()->create($contactData);
                 if ($normalizedInvoice !== null) {
@@ -673,32 +789,59 @@ class SubmitCart
     /**
      * @param  array<int, string>  $fulfilmentMethodsByShop
      * @param  array<int, DeliveryAddressData>  $deliveryAddressesByShop
-     * @return array<int, array{method: string, locality_id: int|null, street: string, postal_code: string}>
+     * @param  array<int, int>  $shippingMethodIdsByShop
+     * @param  array<int, ShippingAddressData>  $shippingAddressesByShop
+     * @return array<int, array<string, mixed>>
      */
-    private function normalizeDeliveryHashInput(array $fulfilmentMethodsByShop, array $deliveryAddressesByShop): array
-    {
+    private function normalizeDeliveryHashInput(
+        array $fulfilmentMethodsByShop,
+        array $deliveryAddressesByShop,
+        array $shippingMethodIdsByShop = [],
+        array $shippingAddressesByShop = [],
+    ): array {
         $normalized = [];
         foreach ($fulfilmentMethodsByShop as $shopId => $method) {
-            if ($method !== FulfilmentMethod::Delivery->value) {
-                continue;
+            if ($method === FulfilmentMethod::Delivery->value) {
+                $address = $deliveryAddressesByShop[$shopId] ?? null;
+                $normalized[$shopId] = [
+                    'method' => FulfilmentMethod::Delivery->value,
+                    'locality_id' => $address?->localityId,
+                    'street' => $address !== null ? trim($address->street) : '',
+                    'postal_code' => $address !== null ? trim($address->postalCode) : '',
+                ];
+            } elseif ($method === FulfilmentMethod::Shipping->value) {
+                $address = $shippingAddressesByShop[$shopId] ?? null;
+                $normalized[$shopId] = [
+                    'method' => FulfilmentMethod::Shipping->value,
+                    'shipping_method_id' => isset($shippingMethodIdsByShop[$shopId]) ? (int) $shippingMethodIdsByShop[$shopId] : null,
+                    'recipient_name' => $address !== null ? trim($address->recipientName) : '',
+                    'street' => $address !== null ? trim($address->street) : '',
+                    'postal_code' => $address !== null ? self::normalizePostalCode($address->postalCode) : '',
+                    'city' => $address !== null ? trim($address->city) : '',
+                    'phone' => $address !== null ? trim($address->phone) : '',
+                ];
             }
-            $address = $deliveryAddressesByShop[$shopId] ?? null;
-            $normalized[$shopId] = [
-                'method' => FulfilmentMethod::Delivery->value,
-                'locality_id' => $address?->localityId,
-                'street' => $address !== null ? trim($address->street) : '',
-                'postal_code' => $address !== null ? trim($address->postalCode) : '',
-            ];
         }
         ksort($normalized);
 
         return $normalized;
     }
 
+    private static function normalizePostalCode(string $raw): string
+    {
+        $trimmed = trim($raw);
+        $digits = preg_replace('/\s+/', '', $trimmed) ?? $trimmed;
+        if (preg_match('/^\d{5}$/', $digits) === 1) {
+            return substr($digits, 0, 2).'-'.substr($digits, 2, 3);
+        }
+
+        return $trimmed;
+    }
+
     /**
      * @param  list<array{offer_id: int, qty: int, price_seen_grosze: int}>  $items
      * @param  array{buyer_nip: string, company_name: string, address: string}|null  $invoice
-     * @param  array<int, array{method: string, locality_id: int|null, street: string, postal_code: string}>  $delivery
+     * @param  array<int, array<string, mixed>>  $delivery
      */
     private function cartHash(array $items, string $phone, ?array $invoice, array $delivery = []): string
     {

@@ -11,6 +11,7 @@ enum OrderState: string
     case Paid = 'paid';
     case Preparing = 'preparing';
     case Ready = 'ready';
+    case Shipped = 'shipped';
     case PickedUp = 'picked_up';
     case Closed = 'closed';
 
@@ -24,6 +25,7 @@ enum OrderState: string
             self::Paid => 'Opłacone',
             self::Preparing => 'W przygotowaniu',
             self::Ready => 'Gotowe do odbioru',
+            self::Shipped => 'Wysłane',
             self::PickedUp => 'Odebrane',
             self::Closed => 'Zamknięte bez realizacji',
         };

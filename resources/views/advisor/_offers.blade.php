@@ -13,6 +13,9 @@
                 @if ($offer->inStock)
                     <span class="ml-1 inline-flex items-center rounded-md border border-success-border bg-success-bg px-2 py-0.5 text-xs font-medium text-success">Na stanie</span>
                 @endif
+                <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                    <x-offer-shipping-badges :offer="$offer" />
+                </div>
                 @if ($offer->locationAddress !== '')
                     <span class="text-muted">· {{ $offer->locationAddress }}</span>
                 @endif

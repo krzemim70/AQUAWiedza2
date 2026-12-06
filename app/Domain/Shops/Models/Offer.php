@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property string $variant_key
  * @property string|null $external_sku
  * @property string|null $ean
+ * @property bool $shippable
  * @property int $price_grosze
  * @property int|null $promo_price_grosze
  * @property Carbon|null $promo_from
@@ -50,6 +51,34 @@ class Offer extends Model
         'stock_source' => 'manual',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(static function (self $offer): void {
+            if (! array_key_exists('shippable', $offer->getAttributes()) || $offer->getAttributes()['shippable'] === null) {
+                $rawArea = $offer->getAttributes()['area'] ?? null;
+                $area = $rawArea instanceof Area ? $rawArea : Area::tryFrom((string) $rawArea);
+                $offer->shippable = $area !== null && self::defaultShippableFor($area);
+            }
+        });
+    }
+
+    /** Domyślna wysyłalność wynikająca z obszaru katalogu: fauna i flora nie, pozostałe tak. */
+    public static function defaultShippableFor(Area $area): bool
+    {
+        return ! in_array($area, [Area::Fauna, Area::Flora], true);
+    }
+
+    /** Żywe zwierzęta (fauna) nigdy nie mogą być wysyłane kurierem. */
+    public static function allowsShippingForArea(Area $area): bool
+    {
+        return $area !== Area::Fauna;
+    }
+
+    public function canBeShipped(): bool
+    {
+        return $this->shippable && self::allowsShippingForArea($this->area);
+    }
+
     protected function casts(): array
     {
         return [
@@ -57,6 +86,7 @@ class Offer extends Model
             'state' => OfferState::class,
             'stock_source' => StockSource::class,
             'stock_synced_at' => 'datetime:Y-m-d H:i:s.u',
+            'shippable' => 'boolean',
             'valid_from' => 'datetime',
             'valid_to' => 'datetime',
             'promo_from' => 'datetime',

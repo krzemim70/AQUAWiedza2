@@ -24,9 +24,15 @@ use Illuminate\Support\Str;
  * @property PaymentMode $payment_mode
  * @property FulfilmentMode $fulfilment_mode
  * @property FulfilmentMethod $fulfilment_method
+ * @property int|null $shipping_method_id
+ * @property string|null $shipping_method_name
+ * @property string|null $shipping_carrier
+ * @property string|null $tracking_number
+ * @property Carbon|null $shipped_at
  * @property int $version
  * @property int $total_grosze
  * @property int $delivery_fee_grosze
+ * @property int $shipping_fee_grosze
  * @property int $commission_bps
  * @property int $commission_grosze
  * @property int $paid_grosze
@@ -56,6 +62,7 @@ use Illuminate\Support\Str;
  * @property Carbon|null $pseudonymized_at
  * @property Carbon $created_at
  * @property-read OrderInvoice|null $invoice
+ * @property-read ShippingMethod|null $shippingMethod
  */
 #[Table('shop_orders')]
 class Order extends Model
@@ -72,6 +79,7 @@ class Order extends Model
         'fulfilment_mode' => 'to_confirm',
         'fulfilment_method' => 'pickup',
         'delivery_fee_grosze' => 0,
+        'shipping_fee_grosze' => 0,
         'commission_bps' => 0,
         'commission_grosze' => 0,
         'paid_grosze' => 0,
@@ -103,7 +111,10 @@ class Order extends Model
             'payment_mode' => PaymentMode::class,
             'fulfilment_mode' => FulfilmentMode::class,
             'fulfilment_method' => FulfilmentMethod::class,
+            'shipping_method_id' => 'integer',
             'delivery_fee_grosze' => 'integer',
+            'shipping_fee_grosze' => 'integer',
+            'shipped_at' => 'datetime',
             'decision_due_at' => 'datetime',
             'customer_due_at' => 'datetime',
             'payment_due_at' => 'datetime',
@@ -132,6 +143,16 @@ class Order extends Model
         return $this->fulfilment_method === FulfilmentMethod::Delivery;
     }
 
+    public function isShipping(): bool
+    {
+        return $this->fulfilment_method === FulfilmentMethod::Shipping;
+    }
+
+    public function fulfilmentFeeGrosze(): int
+    {
+        return $this->delivery_fee_grosze + $this->shipping_fee_grosze;
+    }
+
     /** Kontakt znika po terminie także wtedy, gdy zadanie pseudonimizacji jeszcze się nie wykonało. */
     public function contactVisible(): bool
     {
@@ -148,6 +169,12 @@ class Order extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /** @return BelongsTo<ShippingMethod, $this> */
+    public function shippingMethod(): BelongsTo
+    {
+        return $this->belongsTo(ShippingMethod::class, 'shipping_method_id');
     }
 
     /** @return BelongsTo<User, $this> */

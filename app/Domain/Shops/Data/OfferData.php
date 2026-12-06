@@ -21,5 +21,7 @@ final readonly class OfferData
         public bool $updateExternalSku = false,
         public ?string $ean = null,
         public bool $updateEan = false,
+        public ?bool $shippable = null,
+        public bool $updateShippable = false,
     ) {}
 }
