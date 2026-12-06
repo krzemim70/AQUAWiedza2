@@ -3,6 +3,10 @@
 @section('title', 'Koszyk | Aikwarium')
 
 @section('content')
+    @php
+        $money = static fn (int $grosze): string => number_format($grosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
+        $nb = "\u{00A0}";
+    @endphp
     <h1>Koszyk</h1>
 
     @if (session('status'))
@@ -10,7 +14,7 @@
     @endif
     @if (is_array(session('reorder_notices')) && session('reorder_notices') !== [])
         <x-alert type="info" role="status" aria-live="polite">
-            <ul class="m-0 list-disc pl-5">
+            <ul class="m-0 list-disc pl-6">
                 @foreach (session('reorder_notices') as $notice)
                     <li>{{ $notice }}</li>
                 @endforeach
@@ -26,59 +30,72 @@
     @endif
 
     @if ($groups->isEmpty())
-        <x-empty-state>Twój koszyk jest pusty. Ofert szukaj w <a href="{{ route('advisor.tank') }}">Doradcy</a>, w sekcji „Gdzie kupić”.</x-empty-state>
+        <x-empty-state>
+            <h2>Twój koszyk jest pusty</h2>
+            <p>Ofert szukaj w Doradcy, w sekcji „Gdzie kupić”.</p>
+            <x-button :href="route('advisor.tank')">Przejdź do doradcy</x-button>
+        </x-empty-state>
     @else
         @foreach ($groups as $lines)
-            @php($first = $lines->first())
-            @php($meta = $shopMeta[$first->shopId] ?? ['mode' => 'to_confirm', 'inStock' => false, 'mixed' => false, 'canOnline' => false, 'canAtPickup' => true, 'defaultPaymentMode' => 'at_pickup'])
-            @php($seller = $sellers[$first->shopId] ?? null)
+            @php
+                $first = $lines->first();
+                $meta = $shopMeta[$first->shopId] ?? ['mode' => 'to_confirm', 'inStock' => false, 'mixed' => false, 'canOnline' => false, 'canAtPickup' => true, 'defaultPaymentMode' => 'at_pickup'];
+                $seller = $sellers[$first->shopId] ?? null;
+                $rating = $lines->first(fn ($line) => $line->shopRating !== null)?->shopRating;
+            @endphp
             <x-card class="cart-shop mb-6">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="!mb-0">{{ $first->shopName }}</h2>
                     @if ($meta['inStock'])
-                        <span class="inline-flex items-center rounded-full border border-aqua bg-aqua-50 px-3 py-1 text-xs font-semibold text-ink">
+                        <span class="inline-flex items-center rounded-md border border-aqua bg-aqua-50 px-3 py-1 text-xs font-medium text-ink">
                             Na stanie: odbiór {{ $first->locationName }}
                         </span>
                     @elseif ($meta['mixed'])
-                        <span class="inline-flex items-center rounded-full border border-line bg-tint px-3 py-1 text-xs font-semibold text-ink">
+                        <span class="inline-flex items-center rounded-md border border-line bg-tint px-3 py-1 text-xs font-medium text-ink">
                             Mieszane tryby realizacji
                         </span>
                     @else
-                        <span class="inline-flex items-center rounded-full border border-line bg-tint px-3 py-1 text-xs font-semibold text-ink">
+                        <span class="inline-flex items-center rounded-md border border-line bg-tint px-3 py-1 text-xs font-medium text-ink">
                             Dostępność do potwierdzenia
                         </span>
                     @endif
                 </div>
-                @php($rating = $lines->first(fn ($line) => $line->shopRating !== null)?->shopRating)
                 @if ($rating !== null)
                     <x-shop-rating :average="$rating->average" :count="$rating->count"
                         :shop-id="$first->shopId" :shop-name="$first->shopName" />
                 @endif
                 @if ($meta['offersDelivery'] ?? false)
                     <p>
-                        Odbiór osobisty: <strong>{{ $first->locationName }}</strong>, {{ $first->locationAddress }}
-                        · <strong>Dowóz do {{ $meta['deliveryRadiusKm'] }} km od {{ $meta['locationCity'] }}</strong>
+                        Odbiór osobisty: <strong class="font-semibold">{{ $first->locationName }}</strong>, {{ $first->locationAddress }}
+                        · <strong class="font-semibold">Dowóz do {{ $meta['deliveryRadiusKm'] }}{{ $nb }}km od {{ $meta['locationCity'] }}</strong>
                         @if ($meta['deliveryFeeGrosze'] === 0)
                             (darmowy dowóz)
                         @elseif ($meta['effectiveDeliveryFeeGrosze'] === 0 && $meta['deliveryFreeFromGrosze'] !== null)
-                            (darmowy dowóz od {{ number_format($meta['deliveryFreeFromGrosze'] / 100, 2, ',', ' ') }} zł)
+                            (darmowy dowóz od <span class="tabular-nums">{{ $money($meta['deliveryFreeFromGrosze']) }}</span>)
                         @else
-                            (opłata: {{ number_format($meta['deliveryFeeGrosze'] / 100, 2, ',', ' ') }} zł@if ($meta['deliveryFreeFromGrosze'] !== null), darmowy od {{ number_format($meta['deliveryFreeFromGrosze'] / 100, 2, ',', ' ') }} zł@endif)
+                            (opłata: <span class="tabular-nums">{{ $money($meta['deliveryFeeGrosze']) }}</span>@if ($meta['deliveryFreeFromGrosze'] !== null), darmowy od <span class="tabular-nums">{{ $money($meta['deliveryFreeFromGrosze']) }}</span>@endif)
                         @endif
                     </p>
                 @else
-                    <p>Odbiór osobisty w sklepie (brak dowozu): <strong>{{ $first->locationName }}</strong>, {{ $first->locationAddress }}</p>
+                    <p>Odbiór osobisty w sklepie (brak dowozu): <strong class="font-semibold">{{ $first->locationName }}</strong>, {{ $first->locationAddress }}</p>
                 @endif
                 @if ($meta['mixed'])
                     <x-alert type="error" role="alert">
                         W tym sklepie masz jednocześnie oferty „Na stanie” oraz „Do potwierdzenia”. Złóż je jako osobne zamówienia (usuń chwilowo pozycje jednego rodzaju).
                     </x-alert>
                 @endif
-                <x-seller-omnibus-card :seller="$seller" :name="$first->shopName" :open="true" class="mb-4" />
+                <x-seller-omnibus-card :seller="$seller" :name="$first->shopName" :open="true" :framed="false" class="mb-4" />
                 <div class="table-scroll">
                     <table>
+                        <caption class="sr-only">Pozycje w koszyku w sklepie {{ $first->shopName }}</caption>
                         <thead>
-                            <tr><th>Pozycja</th><th>Cena</th><th>Ilość</th><th>Razem</th><th></th></tr>
+                            <tr>
+                                <th scope="col">Pozycja</th>
+                                <th scope="col" class="text-right">Cena</th>
+                                <th scope="col">Ilość</th>
+                                <th scope="col" class="text-right">Razem</th>
+                                <th scope="col"><span class="sr-only">Akcje</span></th>
+                            </tr>
                         </thead>
                         <tbody>
                             @foreach ($lines as $line)
@@ -91,22 +108,22 @@
                                             <br><small role="alert">{{ $line->issue }}</small>
                                         @endif
                                     </td>
-                                    <td>
-                                        @if ($line->offer)<x-offer-price :offer="$line->offer" :strong="false" />@else{{ number_format($line->priceGrosze / 100, 2, ',', ' ') }} zł @endif
+                                    <td class="text-right tabular-nums">
+                                        @if ($line->offer)<x-offer-price :offer="$line->offer" :strong="false" />@else{{ $money($line->priceGrosze) }}@endif
                                     </td>
                                     <td>
                                         <form method="POST" action="{{ route('cart.update', $line->offerId) }}">
                                             @csrf @method('PATCH')
                                             <input type="number" name="qty" value="{{ $line->qty }}" min="0" aria-label="Ilość: {{ $line->name }}">
                                             <small>dostępna ilość: {{ $line->freeQty }}</small>
-                                            <x-button variant="secondary">Zmień</x-button>
+                                            <x-button variant="secondary" :aria-label="'Zmień ilość: '.$line->name">Zmień ilość</x-button>
                                         </form>
                                     </td>
-                                    <td>{{ number_format($line->total() / 100, 2, ',', ' ') }} zł</td>
+                                    <td class="text-right tabular-nums">{{ $money($line->total()) }}</td>
                                     <td>
                                         <form method="POST" action="{{ route('cart.remove', $line->offerId) }}">
                                             @csrf @method('DELETE')
-                                            <x-button variant="secondary">Usuń</x-button>
+                                            <x-button variant="secondary" :aria-label="'Usuń z koszyka: '.$line->name">Usuń z koszyka</x-button>
                                         </form>
                                     </td>
                                 </tr>
@@ -114,11 +131,11 @@
                         </tbody>
                     </table>
                 </div>
-                <p class="mt-4 mb-0"><strong>Suma w sklepie: {{ number_format($lines->sum(fn ($l) => $l->total()) / 100, 2, ',', ' ') }} zł</strong></p>
+                <p class="mt-4 mb-0"><strong class="font-semibold tabular-nums">Suma w sklepie: {{ $money($lines->sum(fn ($l) => $l->total())) }}</strong></p>
             </x-card>
         @endforeach
 
-        <p><strong>Razem: {{ number_format($total / 100, 2, ',', ' ') }} zł</strong></p>
+        <p><strong class="font-semibold tabular-nums">Razem: {{ $money($total) }}</strong></p>
 
         @if ($priceChanged)
             <form method="POST" action="{{ route('cart.prices') }}" class="mb-6">
@@ -127,17 +144,32 @@
             </form>
         @endif
 
-        @php($invoiceOpen = (bool) old('invoice_requested') || $errors->hasAny(['buyer_nip', 'company_name', 'company_address']))
+        @php
+            $invoiceOpen = (bool) old('invoice_requested') || $errors->hasAny(['buyer_nip', 'company_name', 'company_address']);
+            $orderCount = $groups->count();
+            $mod100 = $orderCount % 100;
+            $mod10 = $orderCount % 10;
+            $isFewOrders = $orderCount !== 1 && $mod10 >= 2 && $mod10 <= 4 && ($mod100 < 12 || $mod100 > 14);
+            $orderNoun = $orderCount === 1 ? 'zamówienie' : ($isFewOrders ? 'zamówienia' : 'zamówień');
+            $orderVerb = $isFewOrders ? 'Powstaną' : 'Powstanie';
+            $hasMixedGroup = collect($shopMeta)->contains(static fn (array $m): bool => (bool) ($m['mixed'] ?? false));
+            $hasLineIssues = $groups->flatten(1)->contains(static fn ($l): bool => $l->issue !== null && ! str_contains($l->issue, 'Zaakceptuj'));
+            $blockReason = match (true) {
+                $hasMixedGroup && $hasLineIssues => 'Nie możesz jeszcze wysłać koszyka: rozdziel oferty „Na stanie” i „Do potwierdzenia” w tym samym sklepie oraz popraw pozycje z uwagami powyżej.',
+                $hasMixedGroup => 'Nie możesz jeszcze wysłać koszyka: w jednym sklepie masz jednocześnie oferty „Na stanie” i „Do potwierdzenia”. Usuń chwilowo pozycje jednego rodzaju.',
+                default => 'Nie możesz jeszcze wysłać koszyka: popraw lub usuń pozycje z uwagami powyżej.',
+            };
+        @endphp
 
         <x-card>
             <h2>{{ $hasInStockGroups && ! $hasToConfirmGroups ? 'Kup i zapłać online' : 'Wyślij do sklepów' }}</h2>
             @if ($hasInStockGroups && ! $hasToConfirmGroups)
-                <p>Zamówienie „Na stanie” z odbiorem osobistym: towar jest rezerwowany w magazynie sklepu natychmiast po złożeniu zamówienia, a następnie przechodzisz do płatności online (czas na opłacenie: {{ $checkoutPaymentMinutes }} min).</p>
+                <p>Zamówienie „Na stanie” z odbiorem osobistym: towar jest rezerwowany w magazynie sklepu natychmiast po złożeniu zamówienia, a następnie przechodzisz do płatności online (czas na opłacenie: {{ $checkoutPaymentMinutes }}{{ $nb }}min).</p>
             @elseif ($hasInStockGroups && $hasToConfirmGroups)
                 <p>Koszyk zawiera zarówno oferty „Na stanie” (natychmiastowa rezerwacja i płatność online), jak i oferty „Do potwierdzenia” (decyzja sklepu przed realizacją). Dla każdego sklepu powstanie osobne zamówienie.</p>
             @else
                 <p>Rezerwacja online z odbiorem osobistym: płacisz gotówką lub kartą bezpośrednio w sklepie przy odbiorze towaru (po potwierdzeniu dostępności przez sklep).</p>
-                <p>Powstanie {{ $groups->count() }} {{ $groups->count() === 1 ? 'zamówienie' : 'zamówień' }} (po jednym w każdym sklepie). Każdy sklep zdecyduje o swoim zamówieniu i zarezerwuje dostępne sztuki.</p>
+                <p>{{ $orderVerb }} {{ $orderCount }} {{ $orderNoun }} (po jednym w każdym sklepie). Każdy sklep zdecyduje o swoim zamówieniu i zarezerwuje dostępne sztuki.</p>
             @endif
             <p>Każdy sklep zobaczy Twój nick ({{ auth()->user()->name }}), adres e-mail ({{ auth()->user()->email }}) i telefon podany poniżej. Adres dostawy przekazujemy wyłącznie przy wyborze dowozu lokalnego (a dane firmy wyłącznie, gdy poprosisz o fakturę).</p>
 
@@ -146,13 +178,15 @@
                 <input type="hidden" name="key" value="{{ $key }}">
 
                 @foreach ($groups as $lines)
-                    @php($first = $lines->first())
-                    @php($meta = $shopMeta[$first->shopId])
-                    @php($selectedFulfilment = (string) old("fulfilment_methods.{$first->shopId}", 'pickup'))
-                    @php($selectedMode = (string) old("payment_modes.{$first->shopId}", $selectedFulfilment === 'delivery' ? 'online' : $meta['defaultPaymentMode']))
-                    @php($selectedLocalityId = (string) old("delivery_addresses.{$first->shopId}.locality_id", ''))
+                    @php
+                        $first = $lines->first();
+                        $meta = $shopMeta[$first->shopId];
+                        $selectedFulfilment = (string) old("fulfilment_methods.{$first->shopId}", 'pickup');
+                        $selectedMode = (string) old("payment_modes.{$first->shopId}", $selectedFulfilment === 'delivery' ? 'online' : $meta['defaultPaymentMode']);
+                        $selectedLocalityId = (string) old("delivery_addresses.{$first->shopId}.locality_id", '');
+                    @endphp
                     <div
-                        class="my-4 space-y-4"
+                        class="mt-6 space-y-6 border-t border-line pt-6"
                         data-cart-shop="{{ $first->shopId }}"
                         data-offers-delivery="{{ ($meta['offersDelivery'] ?? false) ? '1' : '0' }}"
                         data-location-id="{{ $meta['locationId'] ?? $first->locationId }}"
@@ -163,12 +197,12 @@
                         data-localities-url="{{ route('cart.localities') }}"
                     >
                         @if (($meta['offersDelivery'] ?? false) && ! $meta['mixed'])
-                            <fieldset class="rounded-xl border border-line bg-tint/40 p-4">
-                                <legend class="px-1 text-sm font-bold text-ink">
+                            <fieldset class="space-y-3">
+                                <legend class="mb-2 text-base font-semibold text-ink">
                                     Sposób realizacji: {{ $first->shopName }}
                                 </legend>
-                                <div class="space-y-2 pt-2">
-                                    <label for="fulfilment-pickup-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3">
+                                <div class="divide-y divide-line">
+                                    <label for="fulfilment-pickup-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-3">
                                         <input
                                             id="fulfilment-pickup-{{ $first->shopId }}"
                                             type="radio"
@@ -180,14 +214,14 @@
                                             required
                                         >
                                         <span>
-                                            <strong class="block text-sm text-ink">Odbiór osobisty (0,00 zł)</strong>
+                                            <strong class="block text-sm font-semibold text-ink tabular-nums">Odbiór osobisty ({{ $money(0) }})</strong>
                                             <span class="block text-sm text-text-2">
                                                 {{ $first->locationName }}, {{ $first->locationAddress }}
                                             </span>
                                         </span>
                                     </label>
 
-                                    <label for="fulfilment-delivery-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3">
+                                    <label for="fulfilment-delivery-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-3">
                                         <input
                                             id="fulfilment-delivery-{{ $first->shopId }}"
                                             type="radio"
@@ -199,21 +233,21 @@
                                             required
                                         >
                                         <span>
-                                            <strong class="block text-sm text-ink">
-                                                Dowóz lokalny do {{ $meta['deliveryRadiusKm'] }} km od {{ $meta['locationCity'] }}:
+                                            <strong class="block text-sm font-semibold text-ink tabular-nums">
+                                                Dowóz lokalny do {{ $meta['deliveryRadiusKm'] }}{{ $nb }}km od {{ $meta['locationCity'] }}:
                                                 @if ($meta['effectiveDeliveryFeeGrosze'] === 0)
                                                     darmowy
                                                 @else
-                                                    {{ number_format($meta['effectiveDeliveryFeeGrosze'] / 100, 2, ',', ' ') }} zł
+                                                    {{ $money($meta['effectiveDeliveryFeeGrosze']) }}
                                                 @endif
                                             </strong>
                                             <span class="block text-sm text-text-2">
                                                 @if ($meta['deliveryFeeGrosze'] === 0)
                                                     Bez opłaty za dowóz.
                                                 @elseif ($meta['effectiveDeliveryFeeGrosze'] === 0 && $meta['deliveryFreeFromGrosze'] !== null)
-                                                    Twoje zamówienie przekracza próg darmowego dowozu ({{ number_format($meta['deliveryFreeFromGrosze'] / 100, 2, ',', ' ') }} zł).
+                                                    Twoje zamówienie przekracza próg darmowego dowozu (<span class="tabular-nums">{{ $money($meta['deliveryFreeFromGrosze']) }}</span>).
                                                 @else
-                                                    Opłata za dowóz: {{ number_format($meta['deliveryFeeGrosze'] / 100, 2, ',', ' ') }} zł.@if ($meta['deliveryFreeFromGrosze'] !== null) Darmowy dowóz od {{ number_format($meta['deliveryFreeFromGrosze'] / 100, 2, ',', ' ') }} zł.@endif
+                                                    Opłata za dowóz: <span class="tabular-nums">{{ $money($meta['deliveryFeeGrosze']) }}</span>.@if ($meta['deliveryFreeFromGrosze'] !== null) Darmowy dowóz od <span class="tabular-nums">{{ $money($meta['deliveryFreeFromGrosze']) }}</span>.@endif
                                                 @endif
                                                 Dowóz lokalny wymaga płatności online (bez płatności przy odbiorze).
                                             </span>
@@ -225,7 +259,7 @@
                                     <p role="alert" class="mt-2">{{ $message }}</p>
                                 @enderror
 
-                                <div class="mt-4 space-y-3 rounded-lg border border-line bg-white p-4" data-delivery-fields>
+                                <div class="mt-4 space-y-4 border-t border-line pt-4" data-delivery-fields>
                                     <p class="!mt-0 !mb-1 text-sm font-semibold text-ink">Adres dostawy: {{ $first->shopName }}</p>
 
                                     <div class="field !m-0">
@@ -265,8 +299,8 @@
                                         @enderror
                                     </div>
 
-                                    <div class="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                                        <div class="field !m-0">
+                                    <div class="grid gap-4 sm:grid-cols-3">
+                                        <div class="field !m-0 sm:col-span-2">
                                             <label for="delivery-street-{{ $first->shopId }}">Ulica i numer budynku/mieszkania</label>
                                             <input
                                                 id="delivery-street-{{ $first->shopId }}"
@@ -305,14 +339,14 @@
                             </fieldset>
                         @endif
 
-                        <fieldset class="rounded-xl border border-line bg-tint/40 p-4">
-                            <legend class="px-1 text-sm font-bold text-ink">
+                        <fieldset class="space-y-3 @if (($meta['offersDelivery'] ?? false) && ! $meta['mixed']) border-t border-line pt-4 @endif">
+                            <legend class="mb-2 text-base font-semibold text-ink">
                                 Sposób płatności: {{ $first->shopName }}
                             </legend>
 
                             @if ($meta['inStock'])
-                                <div class="space-y-2 pt-2">
-                                    <label for="payment-online-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3">
+                                <div class="space-y-2">
+                                    <label for="payment-online-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-2">
                                         <input
                                             id="payment-online-{{ $first->shopId }}"
                                             type="radio"
@@ -324,9 +358,9 @@
                                             required
                                         >
                                         <span>
-                                            <strong class="block text-sm text-ink">Płatność online (BLIK, szybki przelew, karta)</strong>
+                                            <strong class="block text-sm font-semibold text-ink">Płatność online (BLIK, szybki przelew, karta)</strong>
                                             <span class="block text-sm text-text-2">
-                                                Oferta „Na stanie”: towar jest rezerwowany natychmiast. Masz {{ $checkoutPaymentMinutes }} min na opłacenie online. Bez dodatkowych opłat za wybór metody płatności.
+                                                Oferta „Na stanie”: towar jest rezerwowany natychmiast. Masz {{ $checkoutPaymentMinutes }}{{ $nb }}min na opłacenie online. Bez dodatkowych opłat za wybór metody płatności.
                                             </span>
                                         </span>
                                     </label>
@@ -335,9 +369,9 @@
                                     </p>
                                 </div>
                             @elseif (! $meta['mixed'])
-                                <div class="space-y-2 pt-2">
+                                <div class="divide-y divide-line">
                                     @if ($meta['canOnline'] || ($meta['offersDelivery'] ?? false))
-                                        <label for="payment-online-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3" @if (! $meta['canOnline'] && ($meta['offersDelivery'] ?? false)) data-delivery-only-payment @endif>
+                                        <label for="payment-online-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-3" @if (! $meta['canOnline'] && ($meta['offersDelivery'] ?? false)) data-delivery-only-payment @endif>
                                             <input
                                                 id="payment-online-{{ $first->shopId }}"
                                                 type="radio"
@@ -349,7 +383,7 @@
                                                 required
                                             >
                                             <span>
-                                                <strong class="block text-sm text-ink">Płatność online (BLIK, szybki przelew, karta)</strong>
+                                                <strong class="block text-sm font-semibold text-ink">Płatność online (BLIK, szybki przelew, karta)</strong>
                                                 <span class="block text-sm text-text-2">
                                                     @if (! $meta['canOnline'] && ($meta['offersDelivery'] ?? false))
                                                         Wymagana przy wyborze dowozu lokalnego (po potwierdzeniu dostępności przez sklep).
@@ -361,7 +395,7 @@
                                         </label>
                                     @endif
                                     @if ($meta['canAtPickup'])
-                                        <label for="payment-pickup-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3" data-pickup-only-payment>
+                                        <label for="payment-pickup-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 py-3" data-pickup-only-payment>
                                             <input
                                                 id="payment-pickup-{{ $first->shopId }}"
                                                 type="radio"
@@ -373,7 +407,7 @@
                                                 required
                                             >
                                             <span>
-                                                <strong class="block text-sm text-ink">Płatność w sklepie przy odbiorze (gotówką lub kartą)</strong>
+                                                <strong class="block text-sm font-semibold text-ink">Płatność w sklepie przy odbiorze (gotówką lub kartą)</strong>
                                                 <span class="block text-sm text-text-2">Płacisz bezpośrednio przy ladzie po potwierdzeniu dostępności przez sklep (wyłącznie przy odbiorze osobistym).</span>
                                             </span>
                                         </label>
@@ -385,29 +419,30 @@
                 @endforeach
 
                 @if ($anyOffersDelivery ?? false)
-                    <p class="my-4 text-base font-semibold text-ink" role="status" aria-live="polite" data-checkout-total data-base-total="{{ $total }}">
-                        Łącznie z wybranym dowozem: {{ number_format($total / 100, 2, ',', ' ') }} zł
+                    <p class="mt-6 border-t border-line pt-4 text-base font-semibold text-ink tabular-nums" role="status" aria-live="polite" data-checkout-total data-base-total="{{ $total }}">
+                        Łącznie z wybranym dowozem: {{ $money($total) }}
                     </p>
                 @endif
 
-                <div class="field">
+                <div class="field mt-6 border-t border-line pt-6">
                     <label for="phone">Telefon kontaktowy</label>
-                    <input id="phone" type="tel" name="phone" value="{{ old('phone') }}" required maxlength="32" autocomplete="tel" @error('phone') aria-invalid="true" aria-describedby="phone-error" @enderror>
+                    <input id="phone" type="tel" name="phone" value="{{ old('phone') }}" required maxlength="32" autocomplete="tel" aria-describedby="phone-hint{{ $errors->has('phone') ? ' phone-error' : '' }}" @error('phone') aria-invalid="true" @enderror>
+                    <small id="phone-hint">Sklep zadzwoni w sprawie odbioru zamówienia.</small>
                     @error('phone')<p id="phone-error" role="alert">{{ $message }}</p>@enderror
                 </div>
 
-                <details class="my-4 rounded-xl border border-line bg-tint/60 px-4 py-2" @if ($invoiceOpen) open @endif>
+                <details class="my-6 border-t border-line pt-4" @if ($invoiceOpen) open @endif>
                     <summary class="min-h-11 cursor-pointer py-2 font-semibold text-ink">Dane do faktury na firmę (opcjonalnie)</summary>
                     <div class="space-y-4 pt-2 pb-2">
-                        <label for="invoice_requested" class="!mb-0 flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink">
-                            <input id="invoice_requested" type="checkbox" name="invoice_requested" value="1" @checked((bool) old('invoice_requested'))>
+                        <label for="invoice_requested" class="!mb-0 flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-ink">
+                            <input id="invoice_requested" type="checkbox" name="invoice_requested" value="1" class="shrink-0" @checked((bool) old('invoice_requested'))>
                             <span>Chcę fakturę na firmę (sklep nabije NIP na paragonie fiskalnym)</span>
                         </label>
 
                         <div class="field">
                             <label for="buyer_nip">NIP nabywcy</label>
-                            <input id="buyer_nip" type="text" name="buyer_nip" value="{{ old('buyer_nip') }}" inputmode="numeric" maxlength="20" autocomplete="off" @error('buyer_nip') aria-invalid="true" aria-describedby="buyer-nip-error" @enderror>
-                            <small>10 cyfr (możesz wpisać z myślnikami lub bez).</small>
+                            <input id="buyer_nip" type="text" name="buyer_nip" value="{{ old('buyer_nip') }}" inputmode="numeric" maxlength="20" autocomplete="off" aria-describedby="buyer-nip-hint{{ $errors->has('buyer_nip') ? ' buyer-nip-error' : '' }}" @error('buyer_nip') aria-invalid="true" @enderror>
+                            <small id="buyer-nip-hint">10 cyfr (możesz wpisać z myślnikami lub bez).</small>
                             @error('buyer_nip')<p id="buyer-nip-error" role="alert">{{ $message }}</p>@enderror
                         </div>
 
@@ -426,10 +461,10 @@
                 </details>
 
                 @if ($needsLivingNotice)
-                    <div class="my-4 rounded-xl border border-aqua bg-aqua-50 p-4" role="region" aria-labelledby="living-notice-heading">
-                        <h3 id="living-notice-heading" class="!mt-0 !mb-2 text-base font-bold text-ink">Pouczenie dotyczące żywych zwierząt</h3>
+                    <div class="my-6 border-t border-line pt-4" role="region" aria-labelledby="living-notice-heading">
+                        <h3 id="living-notice-heading" class="!mt-0 !mb-2 text-base font-semibold text-ink">Pouczenie dotyczące żywych zwierząt</h3>
                         <p class="text-sm text-text-2">{{ $withdrawalNotice['text'] }}</p>
-                        <label for="living_notice" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-2.5 pt-1 text-sm font-semibold text-ink">
+                        <label for="living_notice" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 pt-1 text-sm font-semibold text-ink">
                             <input id="living_notice" type="checkbox" name="living_notice" value="1" class="mt-1 shrink-0" @checked((bool) old('living_notice')) required @error('living_notice') aria-invalid="true" aria-describedby="living-notice-error" @enderror>
                             <span>Potwierdzam zapoznanie się z informacją o braku prawa odstąpienia od umowy dla żywych zwierząt.</span>
                         </label>
@@ -437,15 +472,25 @@
                     </div>
                 @endif
 
-                <x-button :disabled="$blocked">
-                    @if ($hasInStockGroups && ! $hasToConfirmGroups)
-                        Kup i zapłać online
-                    @elseif ($hasInStockGroups && $hasToConfirmGroups)
-                        Złóż zamówienia i przejdź do płatności
-                    @else
-                        Wyślij do sklepów
+                <div class="mt-6 flex flex-wrap items-center gap-4">
+                    <x-button
+                        type="submit"
+                        :disabled="$blocked"
+                        :aria-disabled="$blocked ? 'true' : null"
+                        :aria-describedby="$blocked ? 'cart-submit-blocked' : null"
+                    >
+                        @if ($hasInStockGroups && ! $hasToConfirmGroups)
+                            Kup i zapłać online
+                        @elseif ($hasInStockGroups && $hasToConfirmGroups)
+                            Złóż zamówienia i przejdź do płatności
+                        @else
+                            Wyślij do sklepów
+                        @endif
+                    </x-button>
+                    @if ($blocked)
+                        <p id="cart-submit-blocked" class="mb-0 text-sm text-danger" role="status">{{ $blockReason }}</p>
                     @endif
-                </x-button>
+                </div>
             </form>
         </x-card>
     @endif

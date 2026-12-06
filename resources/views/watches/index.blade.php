@@ -20,9 +20,9 @@
         <form method="POST" action="{{ route('watches.preference') }}" class="flex flex-wrap items-center gap-3">
             @csrf
             <input type="hidden" name="availability_email" value="0">
-            <label class="mb-0 flex min-h-11 cursor-pointer items-center gap-2">
-                <input type="checkbox" name="availability_email" value="1" class="focus-visible:outline-focus!" @checked($emailEnabled) aria-describedby="availability-hint">
-                Otrzymuj e-maile o dostępności
+            <label for="watch-availability-email" class="mb-0 flex min-h-11 cursor-pointer items-center gap-2">
+                <input id="watch-availability-email" type="checkbox" name="availability_email" value="1" class="shrink-0 focus-visible:outline-focus!" @checked($emailEnabled) aria-describedby="availability-hint">
+                <span>Otrzymuj e-maile o dostępności</span>
             </label>
             <x-button type="submit" variant="secondary">Zapisz ustawienie</x-button>
         </form>
@@ -31,7 +31,11 @@
     <x-card>
         <h2>Twoje obserwacje</h2>
         @if ($watches->isEmpty())
-            <p>Na tej stronie nie ma obserwacji.</p>
+            <x-empty-state>
+                <h3>Nie obserwujesz jeszcze żadnych rekordów</h3>
+                <p>Kliknij „Daj znać, gdy będzie dostępne” na karcie produktu, aby zapisać obserwację.</p>
+                <x-button :href="route('advisor')">Przejdź do doradcy</x-button>
+            </x-empty-state>
         @else
             <ul class="m-0 list-none divide-y divide-line p-0">
                 @foreach ($watches as ['watch' => $watch, 'name' => $name])

@@ -8,7 +8,11 @@
 
     <div class="mt-6">
         @if ($reviews->isEmpty())
-            <p>Brak opublikowanych komentarzy.</p>
+            <x-empty-state>
+                <h2>Brak opublikowanych komentarzy</h2>
+                <p>Opinie pojawiają się po odebranych zamówieniach w tym sklepie.</p>
+                <x-button :href="route('advisor')">Przejdź do doradcy</x-button>
+            </x-empty-state>
         @else
             <ul class="!m-0 list-none space-y-4 !p-0">
                 @foreach ($reviews as $review)

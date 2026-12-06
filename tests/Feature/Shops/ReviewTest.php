@@ -59,7 +59,7 @@ it('lets the customer open the form and submit one immediately published review 
     app(AdvanceOrder::class)->handle($owner, $order, OrderState::PickedUp);
 
     $this->get($details)->assertOk()->assertSee('Oceń sklep')->assertSee($url);
-    $this->get($url)->assertOk()->assertSee('Ocena sklepu (wymagana)')->assertSee('Komentarz (opcjonalny)');
+    $this->get($url)->assertOk()->assertSee('Ocena sklepu')->assertSee('Komentarz (opcjonalnie)');
     $this->post($url, ['rating' => '5', 'comment' => 'Sprawny odbiór.'])
         ->assertRedirect($details)->assertSessionHas('status', 'Opinia o sklepie została dodana.');
     $this->assertDatabaseHas('shop_reviews', [

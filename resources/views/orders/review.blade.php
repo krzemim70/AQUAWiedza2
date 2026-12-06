@@ -9,10 +9,10 @@
     <h1 class="wrap-break-word">Oceń sklep {{ $order->shop->name }}</h1>
 
     <x-card>
-        <form method="POST" action="{{ route('orders.review.store', $order->id) }}" class="max-w-xl space-y-5">
+        <form method="POST" action="{{ route('orders.review.store', $order->id) }}" class="max-w-xl space-y-6">
             @csrf
             <div>
-                <label for="rating">Ocena sklepu (wymagana)</label>
+                <label for="rating">Ocena sklepu</label>
                 <select id="rating" name="rating" required class="min-h-11 scroll-mt-24 focus-visible:outline-focus"
                     @error('rating') aria-invalid="true" aria-describedby="rating-error" @enderror>
                     <option value="">Wybierz ocenę</option>
@@ -25,7 +25,7 @@
                 @enderror
             </div>
             <div>
-                <label for="comment">Komentarz (opcjonalny)</label>
+                <label for="comment">Komentarz (opcjonalnie)</label>
                 <p id="comment-help" class="!mb-2 text-sm text-muted">Do {{ $maxLength }} znaków. Komentarz będzie publiczny. Pomiń dane osobowe.</p>
                 @php($comment = old('comment'))
                 <textarea id="comment" name="comment" rows="4" maxlength="{{ $maxLength }}"

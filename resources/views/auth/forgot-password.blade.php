@@ -8,8 +8,12 @@
     @include('auth._messages')
     <form method="POST" action="{{ route('password.email') }}">
         @csrf
-        <p><label>E-mail <input type="email" name="email" value="{{ old('email') }}" required></label> @error("email")<span class="field-error" role="alert">{{ $message }}</span>@enderror</p>
-        <p><button type="submit">Wyślij link</button></p>
+        <div class="field">
+            <label for="forgot-email">E-mail</label>
+            <input id="forgot-email" type="email" name="email" value="{{ old('email') }}" required autocomplete="email" @error('email') aria-invalid="true" aria-describedby="forgot-email-error" @enderror>
+            @error('email')<p id="forgot-email-error" class="field-error" role="alert">{{ $message }}</p>@enderror
+        </div>
+        <p><x-button type="submit">Wyślij link do resetu hasła</x-button></p>
     </form>
 </div>
 @endsection

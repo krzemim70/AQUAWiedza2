@@ -47,8 +47,23 @@ document.querySelectorAll('[data-copy-text]').forEach((button) => {
                 status.textContent = message;
             }
         } catch {
-            // Brak dostępu do schowka.
+            if (status) {
+                status.textContent = 'Nie udało się skopiować. Zaznacz i skopiuj ręcznie.';
+            }
         }
+    });
+});
+
+document.querySelectorAll('[data-password-toggle]').forEach((button) => {
+    const input = document.getElementById(button.dataset.passwordToggle || '');
+    if (!input) {
+        return;
+    }
+    button.addEventListener('click', () => {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        button.setAttribute('aria-pressed', show ? 'true' : 'false');
+        button.textContent = show ? 'Ukryj hasło' : 'Pokaż hasło';
     });
 });
 
@@ -230,7 +245,8 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
     };
 
     const formatKm = (km) => km.toFixed(1).replace('.', ',').replace(/,0$/, '');
-    const formatMoney = (grosze) => `${(grosze / 100).toFixed(2).replace('.', ',')} zł`;
+    const moneyFormatter = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' });
+    const formatMoney = (grosze) => moneyFormatter.format(grosze / 100);
 
     const refreshTotal = () => {
         if (!totalEl) {
@@ -289,11 +305,11 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
             }
             const dist = haversineKm(locLat, locLon, lat, lon);
             if (dist > radiusKm) {
-                statusEl.textContent = `Ta placówka dowozi do ${formatKm(radiusKm)} km. Twoja miejscowość jest w odległości ${formatKm(dist)} km.`;
-                statusEl.className = 'mt-1 mb-0 text-sm font-semibold text-red-700';
+                statusEl.textContent = `Ta placówka dowozi do ${formatKm(radiusKm)}\u00A0km. Twoja miejscowość jest w odległości ${formatKm(dist)}\u00A0km.`;
+                statusEl.className = 'mt-1 mb-0 text-sm font-semibold text-danger';
             } else {
                 const feeNote = deliveryFee === 0 ? 'darmowy dowóz' : `opłata za dowóz: ${formatMoney(deliveryFee)}`;
-                statusEl.textContent = `Odległość: ${formatKm(dist)} km (w zasięgu dowozu do ${formatKm(radiusKm)} km, ${feeNote}).`;
+                statusEl.textContent = `Odległość: ${formatKm(dist)}\u00A0km (w zasięgu dowozu do ${formatKm(radiusKm)}\u00A0km, ${feeNote}).`;
                 statusEl.className = 'mt-1 mb-0 text-sm text-text-2';
             }
         };
