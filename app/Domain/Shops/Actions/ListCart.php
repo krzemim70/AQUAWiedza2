@@ -19,6 +19,13 @@ class ListCart
 {
     public function __construct(private PublicOffers $offers, private Catalog $catalog, private Access $access, private Settings $settings) {}
 
+    public function countFor(int $userId): int
+    {
+        return (int) DB::table('shop_cart_items')
+            ->where('user_id', $userId)
+            ->sum('qty');
+    }
+
     /** @return list<CartLine> posortowane po sklepie i placówce */
     public function handle(User $user): array
     {
