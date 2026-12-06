@@ -8,7 +8,7 @@ namespace App\Domain\Shops\Data;
  */
 final readonly class CashflowPeriodReport
 {
-    public const OPERATIONAL_DISCLAIMER = 'Zestawienie operacyjne — nie stanowi księgi podatkowej ani KPiR.';
+    public const OPERATIONAL_DISCLAIMER = 'Zestawienie operacyjne, nie stanowi księgi podatkowej ani KPiR.';
 
     /**
      * @param  array<array-key, array{rate: string, label: string, gross_grosze: int, net_grosze: int, vat_grosze: int}>  $salesVatByRate

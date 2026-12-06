@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * Raport dobowy za poprzedni dzień lokalny (północ–północ, `Europe/Warsaw`), po godzinie z ustawień. Uruchamiany co godzinę:
+ * Raport dobowy za poprzedni dzień lokalny (północ-północ, `Europe/Warsaw`), po godzinie z ustawień. Uruchamiany co godzinę:
  * jeden raport na sklep i dzień (blokada sklepu + `UNIQUE`). Pominiętą datę można podać wprost.
  */
 class BuildDailyReports

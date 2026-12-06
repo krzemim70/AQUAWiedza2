@@ -91,7 +91,7 @@ class AdjustStockItem
         $newQuarantine = $data->newQuarantineQty ?? $item->quarantine_qty;
         if ($data->newSellableQty + $item->reserved_qty > $maxQty) {
             throw ValidationException::withMessages([
-                'sellable_qty' => "Ilość na sprzedaży wraz z zarezerwowaną ({$item->reserved_qty}) musi mieścić się w zakresie 0–{$maxQty}.",
+                'sellable_qty' => "Ilość na sprzedaży wraz z zarezerwowaną ({$item->reserved_qty}) musi mieścić się w zakresie 0-{$maxQty}.",
             ]);
         }
 

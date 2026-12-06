@@ -63,12 +63,12 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
                     : 'Sklep otrzymał informację o konieczności przygotowania towaru. Powiadomimy Cię, gdy zamówienie będzie gotowe do odbioru.')
                 ->lines($deliveryLines)
                 ->action('Zobacz zamówienie', $orderUrl),
-            'cancelled_by_shop' => $mail->subject('Zamówienie „Na stanie” zostało anulowane — zlecono zwrot')
+            'cancelled_by_shop' => $mail->subject('Zamówienie „Na stanie” zostało anulowane, zlecono zwrot')
                 ->line("Sklep {$o->shop->name} anulował opłacone zamówienie {$o->ean13}.")
-                ->line('Powód: '.($o->note ?? ($o->cancel_reason_code?->label() ?? '—')))
+                ->line('Powód: '.($o->note ?? ($o->cancel_reason_code?->label() ?? 'brak danych')))
                 ->line("Zlecono automatyczny zwrot 100% wpłaconej kwoty ({$amount}) tą samą metodą płatności.")
                 ->action('Zobacz zamówienie', $orderUrl),
-            'late_payment_refunded' => $mail->subject('Spóźniona wpłata — zlecono automatyczny zwrot')
+            'late_payment_refunded' => $mail->subject('Spóźniona wpłata: zlecono automatyczny zwrot')
                 ->line("Wpłata {$amount} za zamówienie {$o->ean13} w sklepie {$o->shop->name} dotarła po wygaśnięciu rezerwacji.")
                 ->line('Zamówienie pozostaje zamknięte, a cała wpłacona kwota została skierowana do automatycznego zwrotu.')
                 ->action('Zobacz zamówienie', $orderUrl),
@@ -94,7 +94,7 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
                 ->action('Zobacz zamówienie', $orderUrl),
             'rejected' => $mail->subject('Zamówienie odrzucone')
                 ->line("Sklep {$o->shop->name} odrzucił Twoje zamówienie (numer sprawy {$o->ean13}).")
-                ->line('Powód: '.($o->rejection_code === 'inne' ? $o->note : (Order::REJECTION_CODES[$o->rejection_code] ?? '—')))
+                ->line('Powód: '.($o->rejection_code === 'inne' ? $o->note : (Order::REJECTION_CODES[$o->rejection_code] ?? 'brak danych')))
                 ->action('Zobacz zamówienie', $orderUrl),
             'ready' => $o->isDelivery()
                 ? $mail->subject('Zamówienie gotowe do dowozu')

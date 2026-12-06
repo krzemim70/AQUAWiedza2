@@ -444,10 +444,10 @@ class RecordSpecValidator
 
             [$lo, $hi] = self::FAUNA_BOUNDS[$param];
             if ($min < $lo || $min > $hi) {
-                $errors["attributes.{$param}.min"][] = "Wartość minimalna dla {$label} musi mieścić się w zakresie {$lo}–{$hi}.";
+                $errors["attributes.{$param}.min"][] = "Wartość minimalna dla {$label} musi mieścić się w zakresie {$lo}-{$hi}.";
             }
             if ($max < $lo || $max > $hi) {
-                $errors["attributes.{$param}.max"][] = "Wartość maksymalna dla {$label} musi mieścić się w zakresie {$lo}–{$hi}.";
+                $errors["attributes.{$param}.max"][] = "Wartość maksymalna dla {$label} musi mieścić się w zakresie {$lo}-{$hi}.";
             }
             if ($max < $min) {
                 $errors["attributes.{$param}.max"][] = "Wartość maksymalna dla {$label} nie może być mniejsza niż minimalna.";

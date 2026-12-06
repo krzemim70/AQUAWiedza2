@@ -64,14 +64,14 @@ class ReviewResource extends Resource
             ->modifyQueryUsing(fn (Builder $query) => $query->with('shop'))
             ->columns([
                 TextColumn::make('shop.name')->label('Sklep')->searchable(),
-                TextColumn::make('rating')->label('Ocena (1–5)')->sortable(),
-                TextColumn::make('comment')->label('Komentarz')->placeholder('—')->wrap()->searchable(),
+                TextColumn::make('rating')->label('Ocena (1-5)')->sortable(),
+                TextColumn::make('comment')->label('Komentarz')->placeholder('brak danych')->wrap()->searchable(),
                 TextColumn::make('visibility')->label('Widoczność')->badge()
                     ->state(fn (Review $record): string => $record->hidden_reason === null ? 'Widoczna' : 'Ukryta')
                     ->color(fn (string $state): string => $state === 'Widoczna' ? 'success' : 'danger')
                     ->icon(fn (string $state): Heroicon => $state === 'Widoczna' ? Heroicon::OutlinedEye : Heroicon::OutlinedEyeSlash),
                 TextColumn::make('hidden_reason')->label('Powód ukrycia')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Dodano')

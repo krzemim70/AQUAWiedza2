@@ -54,7 +54,7 @@ class ModerationSummary
             ->map(fn (Order $order): LatestOrderItem => new LatestOrderItem(
                 id: $order->id,
                 ean13: $order->ean13,
-                shopName: $order->shop->name ?? '—',
+                shopName: $order->shop->name ?? 'brak danych',
                 state: $order->state,
                 totalGrosze: $order->total_grosze,
                 createdAt: $order->created_at,

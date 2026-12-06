@@ -127,7 +127,7 @@ it('keeps a tank-size gap of three bands out, accepts "Wszystkie", rejects an em
     expect($ids)->toBe(['OK', 'ALL', 'NOCOLUMN']);
 });
 
-it('asks only 2–8 option questions and confirms a lone fauna type', function () {
+it('asks only 2-8 option questions and confirms a lone fauna type', function () {
     $care = fn (string $id, string $maker) => guideItem(GuideArea::Care, $id, ['producent' => $maker]);
     $makers = array_map(fn ($n) => $care("C$n", "M$n"), range(1, 9));
     $guide = new Guide([guideItem(GuideArea::Fauna, 'F1'), ...$makers], guideRules());

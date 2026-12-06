@@ -55,8 +55,8 @@ it('compares a KH reading against a verified literature range and shows the expl
         Area::Fauna,
         'FN0001',
         SpecSourceKind::Literature,
-        'SeriouslyFish — Poecilia reticulata',
-        'KH 4–8 °dKH',
+        'SeriouslyFish: Poecilia reticulata',
+        'KH 4-8 °dKH',
         ['kh' => ['min' => 4, 'max' => 8]],
     );
 
@@ -65,17 +65,17 @@ it('compares a KH reading against a verified literature range and shows the expl
     $khHint = collect($report->hints)->firstWhere('parameter', 'kh');
 
     expect($khHint)->not->toBeNull()
-        ->and($khHint->message)->toContain('KH 12 °dKH', 'powyżej zakresu', 'Literatura (poza tabelą katalogu)', '4–8 °dKH')
+        ->and($khHint->message)->toContain('KH 12 °dKH', 'powyżej zakresu', 'Literatura (poza tabelą katalogu)', '4-8 °dKH')
         ->and($khHint->evidence)->toHaveCount(1)
         ->and($khHint->evidence[0]->recordId)->toBe('FN0001')
-        ->and($khHint->evidence[0]->source)->toContain('Literatura (poza tabelą katalogu)', 'SeriouslyFish — Poecilia reticulata')
-        ->and($khHint->evidence[0]->text())->toContain('Literatura (poza tabelą katalogu)', 'KH 4–8 °dKH', 'FN0001')
+        ->and($khHint->evidence[0]->source)->toContain('Literatura (poza tabelą katalogu)', 'SeriouslyFish: Poecilia reticulata')
+        ->and($khHint->evidence[0]->text())->toContain('Literatura (poza tabelą katalogu)', 'KH 4-8 °dKH', 'FN0001')
         ->and($khHint->productDirection)->toBe('down');
 
     Livewire::actingAs($this->user)->test(TankMeasurements::class, ['tankId' => $this->tank->id])
-        ->assertSee('KH 12 °dKH — powyżej zakresu')
+        ->assertSee('KH 12 °dKH: powyżej zakresu')
         ->assertSee('Literatura (poza tabelą katalogu)')
-        ->assertSee('SeriouslyFish — Poecilia reticulata');
+        ->assertSee('SeriouslyFish: Poecilia reticulata');
 });
 
 it('ignores unverified draft specs in water hints', function () {
@@ -85,8 +85,8 @@ it('ignores unverified draft specs in water hints', function () {
         Area::Fauna,
         'FN0001',
         SpecSourceKind::Literature,
-        'SeriouslyFish — Poecilia reticulata',
-        'KH 4–8 °dKH',
+        'SeriouslyFish: Poecilia reticulata',
+        'KH 4-8 °dKH',
         ['kh' => ['min' => 4, 'max' => 8]],
         verify: false,
     );
@@ -106,8 +106,8 @@ it('recommends a verified care product for a matching deviation and hides it whe
         Area::Fauna,
         'FN0029',
         SpecSourceKind::Literature,
-        'SeriouslyFish — Nannostomus beckfordi',
-        'PO4 0,0–0,5 mg/l',
+        'SeriouslyFish: Nannostomus beckfordi',
+        'PO4 0,0-0,5 mg/l',
         ['po4' => ['min' => 0.0, 'max' => 0.5]],
     );
     saveVerifiedSpec(
@@ -116,7 +116,7 @@ it('recommends a verified care product for a matching deviation and hides it whe
         'FN0151',
         SpecSourceKind::Literature,
         'Karta hodowlana Neocaridina',
-        'PO4 0,0–0,5 mg/l',
+        'PO4 0,0-0,5 mg/l',
         ['po4' => ['min' => 0.0, 'max' => 0.5]],
     );
     saveVerifiedSpec(
@@ -124,7 +124,7 @@ it('recommends a verified care product for a matching deviation and hides it whe
         Area::Care,
         'CH0086',
         SpecSourceKind::ManufacturerLabel,
-        'Seachem PhosGuard — etykieta produktu',
+        'Seachem PhosGuard: etykieta produktu',
         'Usuwa fosforany z wody słodkiej.',
         [
             'parameter' => 'po4',
@@ -155,7 +155,7 @@ it('recommends a verified care product for a matching deviation and hides it whe
         ->and($withShrimp->productBlockReasonsByParameter['po4'] ?? '')->toContain('przeciwwskazanie', 'krewetki', 'skorupiaki');
 
     Livewire::actingAs($this->user)->test(TankMeasurements::class, ['tankId' => $this->tank->id])
-        ->assertDontSee('Opcja z katalogu — PhosGuard')
+        ->assertDontSee('Opcja z katalogu: PhosGuard')
         ->assertSee('przeciwwskazanie')
         ->assertSee('krewetki');
 });
@@ -166,8 +166,8 @@ it('hides a contraindicated product with an explanation when stock data is incom
         Area::Fauna,
         'FN0029',
         SpecSourceKind::Literature,
-        'SeriouslyFish — Nannostomus beckfordi',
-        'PO4 0,0–0,5 mg/l',
+        'SeriouslyFish: Nannostomus beckfordi',
+        'PO4 0,0-0,5 mg/l',
         ['po4' => ['min' => 0.0, 'max' => 0.5]],
     );
     saveVerifiedSpec(
@@ -175,7 +175,7 @@ it('hides a contraindicated product with an explanation when stock data is incom
         Area::Care,
         'CH0086',
         SpecSourceKind::ManufacturerLabel,
-        'Seachem PhosGuard — etykieta produktu',
+        'Seachem PhosGuard: etykieta produktu',
         'Usuwa fosforany z wody słodkiej.',
         [
             'parameter' => 'po4',
@@ -220,7 +220,7 @@ it('hides a snail-contraindicated product when a snail is in the tank', function
         Area::Care,
         'CH0089',
         SpecSourceKind::ManufacturerLabel,
-        'Seachem Acid Buffer — etykieta',
+        'Seachem Acid Buffer: etykieta',
         'Obniża pH w wodzie słodkiej.',
         [
             'parameter' => 'ph',
@@ -236,7 +236,7 @@ it('hides a snail-contraindicated product when a snail is in the tank', function
         'FN0153',
         SpecSourceKind::Literature,
         'Karta ślimaka',
-        'pH 6,8–7,5',
+        'pH 6,8-7,5',
         ['ph' => ['min' => 6.8, 'max' => 7.5]],
     );
 
@@ -257,7 +257,7 @@ it('reports a conflict and blocks products when a verified fauna pH spec disagre
         'FN0029',
         SpecSourceKind::Literature,
         'Publikacja testowa',
-        'pH 7,0–8,2',
+        'pH 7,0-8,2',
         ['ph' => ['min' => 7.0, 'max' => 8.2]],
     );
     measure($this->user, $this->tank->id, ['ph' => '8.5']);
@@ -266,6 +266,6 @@ it('reports a conflict and blocks products when a verified fauna pH spec disagre
     $phHint = collect($report->hints)->firstWhere('parameter', 'ph');
 
     expect($report->product)->toBeNull()
-        ->and($phHint->message)->toContain('brak danych do porównania', '6,8–7,5', '7–8,2')
+        ->and($phHint->message)->toContain('brak danych do porównania', '6,8-7,5', '7-8,2')
         ->and($phHint->evidence)->toHaveCount(2);
 });

@@ -172,7 +172,7 @@ it('rejects delivery outside the location radius with an exact distance message'
     } catch (ValidationException $e) {
         $messages = $e->errors()["delivery_addresses.{$shop->id}.locality_id"] ?? [];
         expect($messages)->not->toBeEmpty()
-            ->and($messages[0])->toContain('Ta placówka dowozi do 15 km — Twoja miejscowość jest w odległości');
+            ->and($messages[0])->toContain('Ta placówka dowozi do 15 km. Twoja miejscowość jest w odległości');
     }
 
     expect(Order::count())->toBe(0);
@@ -367,7 +367,7 @@ it('includes delivering locations in PublicOffers city filter without breaking d
         expect($promotedShopIds)->toContain($shopDelivery->id, $shopLocal->id)
             ->not->toContain($shopPickupOnly->id, $shopFar->id);
 
-        // Obecny filtr po mieście placówki (Poznań) działa bez zmian — obejmuje obie placówki w Poznaniu
+        // Obecny filtr po mieście placówki (Poznań) działa bez zmian: obejmuje obie placówki w Poznaniu
         $byPoznan = $publicOffers->forRecords(Area::Fauna, [$id], 'Poznań')[$id] ?? [];
         $shopIdsPoznan = array_map(static fn ($o): int => $o->shopId, $byPoznan);
         expect($shopIdsPoznan)->toContain($shopDelivery->id, $shopPickupOnly->id)

@@ -131,7 +131,7 @@ class ReceiveDeliveryPage extends Page
         }
 
         if ($result->kind === 'order') {
-            $this->scanError = 'Zeskanowany kod należy do zamówienia klienta — zeskanuj kod towaru (EAN lub 29…).';
+            $this->scanError = 'Zeskanowany kod należy do zamówienia klienta. Zeskanuj kod towaru (EAN lub 29…).';
 
             return;
         }

@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Metadane i ścieżki zdjęć rekordu. Publicznie czytać wolno zweryfikowane, zatwierdzone od sklepów, a gdy ustawienie zezwala — także testowe.
+ * Metadane i ścieżki zdjęć rekordu. Publicznie czytać wolno zweryfikowane, zatwierdzone od sklepów, a gdy ustawienie zezwala, także testowe.
  *
  * @property int $id
  * @property int $record_id

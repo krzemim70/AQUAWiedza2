@@ -598,10 +598,10 @@ enum SettingKey: string
             self::ShopDpaTerms => [
                 [
                     'version' => '1.0',
-                    'title' => 'Umowa powierzenia przetwarzania danych osobowych (art. 28 RODO) — projekt do weryfikacji prawnika',
+                    'title' => 'Umowa powierzenia przetwarzania danych osobowych (art. 28 RODO): projekt do weryfikacji prawnika',
                     'summary' => 'Pierwsza wersja umowy powierzenia przetwarzania danych w module Sklep i Magazyn (projekt do weryfikacji prawnika).',
                     'body' => <<<'TEXT'
-PROJEKT DO WERYFIKACJI PRAWNIKA — Umowa powierzenia przetwarzania danych osobowych (art. 28 RODO)
+PROJEKT DO WERYFIKACJI PRAWNIKA: Umowa powierzenia przetwarzania danych osobowych (art. 28 RODO)
 
 1. Strony i zakres powierzenia
 Sklep (Administrator danych) powierza operatorowi serwisu Aikwarium (Podmiot przetwarzający) przetwarzanie danych osobowych wprowadzanych przez Sklep do zaplecza operacyjnego modułu „Sklep i Magazyn” wyłącznie w celu świadczenia usługi prowadzenia kartoteki dostawców, ewidencji dostaw oraz protokołów strat. Powierzenie nie obejmuje danych kupujących w zamówieniach składanych w serwisie Aikwarium (gdzie Sklep i Aikwarium są odrębnymi administratorami) ani sprzedaży stacjonarnej z lady, która nie zbiera danych klientów.
@@ -615,7 +615,7 @@ Podmiot przetwarzający przetwarza dane wyłącznie na udokumentowane polecenie 
 4. Czas trwania, eksport i usunięcie danych
 Umowa obowiązuje przez czas korzystania z modułu „Sklep i Magazyn” oraz przez okres udostępnienia danych do eksportu po zakończeniu subskrypcji. Po upływie tego okresu dane powierzone podlegają usunięciu lub zwrotowi w formacie CSV/PDF/XML, o ile przepisy prawa nie wymagają ich dalszego przechowywania.
 
-[Projekt do weryfikacji prawnika przed uruchomieniem produkcyjnym — ten dokument stanowi projekt do weryfikacji prawnika.]
+[Projekt do weryfikacji prawnika przed uruchomieniem produkcyjnym. Ten dokument stanowi projekt do weryfikacji prawnika.]
 TEXT,
                 ],
                 self::obj([

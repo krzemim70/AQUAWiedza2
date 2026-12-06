@@ -133,7 +133,7 @@ it('sends due reminder push notifications only once after the configured hour', 
 
     $delivered = $transport->sent[0];
     expect($delivered['endpoint'])->toBe('https://push.example.test/sub/reminders')
-        ->and($delivered['payload']->title)->toBe('Przypomnienie — Salon 120')
+        ->and($delivered['payload']->title)->toBe('Przypomnienie: Salon 120')
         ->and($delivered['payload']->body)->toBe('Podmiana 20%')
         ->and($delivered['payload']->url)->toBe(route('aquarium.tank', ['tank' => $tank->id, 'karta' => 'przypomnienia'], false))
         ->and($subscription->fresh()->last_used_at)->not->toBeNull();

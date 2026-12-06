@@ -39,7 +39,7 @@ final class Scoring
     public static function reason(string $column, string $label, int $score, string $value): string
     {
         $value = preg_replace('/\s+\(([^()]*)\)(?=\s*(?:;|$))/u', ', $1', $value) ?? $value;
-        $value = preg_replace('/(\d)\s*-\s*(?=\d)/u', '$1–', $value) ?? $value;
+        $value = preg_replace('/(\d)\s*-\s*(?=\d)/u', '$1-', $value) ?? $value;
         $status = match (true) {
             $score === 3 => 'pasuje',
             $column === 'Region' => 'inny region',
@@ -49,6 +49,6 @@ final class Scoring
             default => 'słabo pasuje',
         };
 
-        return "$label: $value — $status";
+        return "$label: $value ($status)";
     }
 }

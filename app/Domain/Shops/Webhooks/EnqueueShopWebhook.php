@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Tworzy wpis przesyłki webhooka z minimalnym ładunkiem (RODO — bez danych kontaktowych i NIP kupującego)
+ * Tworzy wpis przesyłki webhooka z minimalnym ładunkiem (RODO: bez danych kontaktowych i NIP kupującego)
  * i planuje jego wysyłkę w kolejce wyłącznie po zatwierdzeniu transakcji (`DB::afterCommit`).
  */
 class EnqueueShopWebhook

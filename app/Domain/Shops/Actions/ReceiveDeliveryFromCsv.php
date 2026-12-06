@@ -241,7 +241,7 @@ class ReceiveDeliveryFromCsv
             if ($byEan->count() > 1) {
                 return [
                     'item' => null,
-                    'error' => "Kod EAN {$row->ean} pasuje do kilku pozycji w placówce — użyj kodu wewnętrznego 29… albo identyfikatora katalogu.",
+                    'error' => "Kod EAN {$row->ean} pasuje do kilku pozycji w placówce. Użyj kodu wewnętrznego 29… albo identyfikatora katalogu.",
                 ];
             }
         }
@@ -292,7 +292,7 @@ class ReceiveDeliveryFromCsv
             if ($byName->count() > 1) {
                 return [
                     'item' => null,
-                    'error' => "Nazwa „{$row->name}” pasuje do kilku pozycji w placówce — doprecyzuj kod EAN lub wariant.",
+                    'error' => "Nazwa „{$row->name}” pasuje do kilku pozycji w placówce. Doprecyzuj kod EAN lub wariant.",
                 ];
             }
         }
@@ -418,7 +418,7 @@ class ReceiveDeliveryFromCsv
             'entry' => null,
             'error' => $matches === []
                 ? "Brak pozycji „{$value}” w aktywnym katalogu."
-                : "Nazwa „{$value}” pasuje do kilku rekordów katalogu — użyj identyfikatora rekordu.",
+                : "Nazwa „{$value}” pasuje do kilku rekordów katalogu. Użyj identyfikatora rekordu.",
         ];
     }
 }

@@ -19,7 +19,7 @@ final class Validation
         'enum' => 'Wybierz poprawną wartość w polu „:attribute”.',
         'min' => ['numeric' => 'Pole „:attribute” musi być nie mniejsze niż :min.'],
         'max' => ['numeric' => 'Pole „:attribute” musi być nie większe niż :max.', 'string' => 'Pole „:attribute” może mieć najwyżej :max znaków.'],
-        'between' => ['numeric' => 'Pole „:attribute” musi mieścić się w przedziale :min–:max.'],
+        'between' => ['numeric' => 'Pole „:attribute” musi mieścić się w przedziale :min-:max.'],
         'gt' => ['numeric' => 'Pole „:attribute” musi być większe niż :value.'],
     ];
 

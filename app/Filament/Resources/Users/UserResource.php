@@ -121,7 +121,7 @@ class UserResource extends Resource
                 TextColumn::make('fishroom_ends_at')->label('Koniec Fishroom')
                     ->dateTime()
                     ->timezone((string) config('app.display_timezone'))
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('state')->label('Stan konta')->badge()
                     ->getStateUsing(fn (User $r): string => self::state($r))
@@ -189,7 +189,7 @@ class UserResource extends Resource
                                     TextEntry::make('name')->label('Nazwa'),
                                     TextEntry::make('email')->label('E-mail'),
                                     TextEntry::make('type')->label('Typ')->formatStateUsing(fn (AccountType $state): string => $state->label()),
-                                    TextEntry::make('city')->label('Miasto')->placeholder('—'),
+                                    TextEntry::make('city')->label('Miasto')->placeholder('brak danych'),
                                     TextEntry::make('email_verified_at')->label('E-mail potwierdzony')
                                         ->dateTime()
                                         ->timezone((string) config('app.display_timezone'))
@@ -202,7 +202,7 @@ class UserResource extends Resource
                                         ->getStateUsing(fn (User $r) => $r->accessChanges()->with('actor')->get()->map(fn ($c) => [
                                             'at' => $c->created_at->timezone((string) config('app.display_timezone'))->toDateTimeString(),
                                             'change' => $c->kind->label(),
-                                            'until' => $c->fishroom_ends_at?->toDateString() ?? '—',
+                                            'until' => $c->fishroom_ends_at?->toDateString() ?? 'brak danych',
                                             'actor' => $c->actor->name ?? 'system',
                                             'reason' => $c->reason,
                                         ])->all())
@@ -230,7 +230,7 @@ class UserResource extends Resource
                             TextEntry::make('fishroom_ends_at')->label('Koniec Fishroom')
                                 ->dateTime()
                                 ->timezone((string) config('app.display_timezone'))
-                                ->placeholder('—'),
+                                ->placeholder('brak danych'),
                             TextEntry::make('suspended_at')->label('Zawieszono')
                                 ->dateTime()
                                 ->timezone((string) config('app.display_timezone'))

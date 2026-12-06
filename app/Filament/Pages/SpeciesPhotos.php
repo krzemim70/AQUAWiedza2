@@ -95,7 +95,7 @@ class SpeciesPhotos extends Page implements HasTable
                     ->wrap(),
                 TextColumn::make('name_latin')
                     ->label('Nazwa łacińska')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap(),
                 TextColumn::make('record.area')
                     ->label('Obszar')
@@ -467,7 +467,7 @@ class SpeciesPhotos extends Page implements HasTable
                 ->label('Zdjęcie testowe')
                 ->default(true)
                 ->live(),
-            Text::make('Używaj zdjęć, do których masz prawa albo zgodę autora (np. sklepu). Zapisz autora i licencję — bez nich zdjęcie nie może zostać zweryfikowane.'),
+            Text::make('Używaj zdjęć, do których masz prawa albo zgodę autora (np. sklepu). Zapisz autora i licencję, bez nich zdjęcie nie może zostać zweryfikowane.'),
         ];
     }
 }

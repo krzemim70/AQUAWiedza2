@@ -54,8 +54,8 @@ it('shows table-description mismatch for FN0001 instead of pH band difference on
         ->assertSee('Gupik Pawie Oczko')
         ->assertSee('Gupik Endlera')
         ->assertSee('brak danych do porównania')
-        ->assertSee('6,8–7,5')
-        ->assertSee('pH 7,0–8,5')
+        ->assertSee('6,8-7,5')
+        ->assertSee("pH 7,0\u{2013}8,5")
         ->assertSee('Dlaczego?')
         ->assertDontSee('Pasma pH w katalogu się różnią');
 });

@@ -14,7 +14,7 @@ use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 
-/** Porównanie katalogowe 2–8 gatunków fauny bez zbiornika i bez zapisu w bazie. */
+/** Porównanie katalogowe 2-8 gatunków fauny bez zbiornika i bez zapisu w bazie. */
 class CompareSpeciesTogether
 {
     public function __construct(

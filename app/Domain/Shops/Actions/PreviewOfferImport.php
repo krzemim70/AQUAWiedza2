@@ -82,12 +82,12 @@ class PreviewOfferImport
 
             $price = ImportRow::price($fields['cena']);
             if ($price === null || $price < $minPrice || $price > $bounds['max_price_grosze']) {
-                $errors[] = sprintf('Podaj cenę z dokładnością do grosza w zakresie %.2f–%.2f zł.', $minPrice / 100, $bounds['max_price_grosze'] / 100);
+                $errors[] = sprintf('Podaj cenę z dokładnością do grosza w zakresie %.2f-%.2f zł.', $minPrice / 100, $bounds['max_price_grosze'] / 100);
             }
             $quantity = ltrim($fields['ilosc'], '0');
             $qty = ctype_digit($fields['ilosc']) && strlen($quantity) <= 7 ? (int) $quantity : null;
             if ($qty === null || $qty > $bounds['max_qty']) {
-                $errors[] = "Podaj całkowitą dostępną ilość w zakresie 0–{$bounds['max_qty']}.";
+                $errors[] = "Podaj całkowitą dostępną ilość w zakresie 0-{$bounds['max_qty']}.";
             }
 
             $offer = $identity = null;
@@ -101,7 +101,7 @@ class PreviewOfferImport
                     $errors[] = 'Wariant koliduje z istniejącym wariantem tej placówki.';
                 }
                 if ($qty !== null && $offer !== null && $offer->isManagedByBackoffice() && $qty !== $offer->free_qty) {
-                    $errors[] = 'Ilością oferty powiązanej z magazynem zarządza moduł magazynu — import CSV nie może jej nadpisać.';
+                    $errors[] = 'Ilością oferty powiązanej z magazynem zarządza moduł magazynu, import CSV nie może jej nadpisać.';
                 }
                 if ($qty !== null && $offer !== null && $qty !== $offer->free_qty && $qty + $offer->reserved_qty > $bounds['max_qty']) {
                     $errors[] = "Dostępna i zarezerwowana ilość razem przekraczają limit {$bounds['max_qty']}.";

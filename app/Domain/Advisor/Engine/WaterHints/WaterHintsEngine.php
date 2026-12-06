@@ -121,13 +121,13 @@ final class WaterHintsEngine
         $unit = $ph ? '' : ' °C';
         if ($reading === null) {
             return new Hint(
-                "$column — brak odczytu.",
+                "$column: brak odczytu.",
                 phProduct: $ph ? PhProductCheck::MissingReading : null,
                 parameter: $key,
             );
         }
 
-        $prefix = $column.' '.str_replace('.', ',', (string) $reading).$unit.' — ';
+        $prefix = $column.' '.str_replace('.', ',', (string) $reading).$unit.': ';
         $resolved = $this->resolveCatalogParameter($ph, $fauna, $unknown, $batch, $reading, $specsByFauna);
         $names = $resolved['names'];
         $bandsByName = $resolved['bandsByName'];
@@ -142,7 +142,7 @@ final class WaterHintsEngine
 
         if ($differences !== []) {
             return new Hint(
-                $prefix.'brak danych do porównania. Źródła w katalogu się różnią — sprawdź u sprzedawcy. '.implode('; ', $differences).'.',
+                $prefix.'brak danych do porównania. Źródła w katalogu się różnią, sprawdź u sprzedawcy. '.implode('; ', $differences).'.',
                 $evidence,
                 phProduct: $ph ? PhProductCheck::ConflictingSources : null,
                 parameter: $key,
@@ -227,7 +227,7 @@ final class WaterHintsEngine
         ?int $batch,
         array $specsByFauna,
     ): Hint {
-        $prefix = $column.' '.str_replace('.', ',', (string) $reading).$unit.' — ';
+        $prefix = $column.' '.str_replace('.', ',', (string) $reading).$unit.': ';
         $resolved = $this->resolveStructuredParameter($key, $column, $unit, $fauna, $unknown, $batch, $reading, $specsByFauna);
         $names = $resolved['names'];
         $bandsByName = $resolved['bandsByName'];
@@ -322,7 +322,7 @@ final class WaterHintsEngine
                 $specLabel = $specRange->label($unit);
                 $specEvidence = new Evidence(
                     $column,
-                    "{$specLabel} — „{$spec->evidenceQuote}”",
+                    "{$specLabel}: „{$spec->evidenceQuote}”",
                     $record->id,
                     $batch,
                     $spec->sourceDescription(),
@@ -462,7 +462,7 @@ final class WaterHintsEngine
             $sourceLabels[] = $spec->sourceLabel;
             $evidence[] = new Evidence(
                 $column,
-                "{$label} — „{$spec->evidenceQuote}”",
+                "{$label}: „{$spec->evidenceQuote}”",
                 $record->id,
                 $batch,
                 $spec->sourceDescription(),

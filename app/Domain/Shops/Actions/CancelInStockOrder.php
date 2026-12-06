@@ -36,7 +36,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Anulowanie opłaconego zamówienia „Na stanie” przez sklep (przed wydaniem: `Paid`, `Preparing`, `Ready`):
- * 1) rozlicza rezerwację — dla strat żywych zwierząt/uszkodzeń z magazynu zapisuje protokół strat `shop_stock_losses` (`source_pool = 'reserved'`)
+ * 1) rozlicza rezerwację: dla strat żywych zwierząt/uszkodzeń z magazynu zapisuje protokół strat `shop_stock_losses` (`source_pool = 'reserved'`)
  *    bez zwracania utraconych sztuk do `Offer.free_qty`, dla rozjazdu i integracji zeruje `Offer.free_qty`,
  * 2) zleca automatyczny zwrot 100% (`shop_payment_refunds` → `ProcessPaymentRefundJob` po `DB::afterCommit`),
  * 3) oznacza `cancelled_by_shop = true`, powiadamia klienta i przelicza wskaźnik anulowań (`EvaluateShopInStockStanding`).
@@ -103,7 +103,7 @@ class CancelInStockOrder
 
             if ($lockedOrder->state === OrderState::Confirmed) {
                 throw ValidationException::withMessages([
-                    'order' => 'Zamówienie „Na stanie” nie zostało jeszcze opłacone — zamknij je zwykłą akcją lub poczekaj na wygaśnięcie terminu płatności.',
+                    'order' => 'Zamówienie „Na stanie” nie zostało jeszcze opłacone. Zamknij je zwykłą akcją lub poczekaj na wygaśnięcie terminu płatności.',
                 ]);
             }
 

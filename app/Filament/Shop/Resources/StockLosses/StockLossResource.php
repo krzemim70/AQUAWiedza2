@@ -121,7 +121,7 @@ class StockLossResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('note')
                     ->label('Opis')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

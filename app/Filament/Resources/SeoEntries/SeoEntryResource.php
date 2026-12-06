@@ -258,14 +258,14 @@ class SeoEntryResource extends Resource
 
                             TextEntry::make('updater_name')
                                 ->label('Ostatnio zmienił')
-                                ->state(fn (?SeoEntry $record): string => $record->updater->name ?? '—')
+                                ->state(fn (?SeoEntry $record): string => $record->updater->name ?? 'brak danych')
                                 ->visible(fn (?SeoEntry $record): bool => $record !== null),
 
                             TextEntry::make('updated_at_display')
                                 ->label('Ostatnia zmiana')
                                 ->state(fn (?SeoEntry $record): string => $record !== null
                                     ? $record->updated_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i')
-                                    : '—')
+                                    : 'brak danych')
                                 ->visible(fn (?SeoEntry $record): bool => $record !== null),
                         ]),
                 ]),
@@ -301,7 +301,7 @@ class SeoEntryResource extends Resource
                     ->sortable(),
                 TextColumn::make('updater.name')
                     ->label('Zmienił')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
                     ->label('Zmieniono')
@@ -403,7 +403,7 @@ class SeoEntryResource extends Resource
     {
         $results = [];
         foreach (app(Catalog::class)->search($search) as $entry) {
-            $results["{$entry->area->value}:{$entry->id}"] = "{$entry->area->label()} — {$entry->id} ({$entry->name})";
+            $results["{$entry->area->value}:{$entry->id}"] = "{$entry->area->label()}: {$entry->id} ({$entry->name})";
         }
 
         return $results;
@@ -424,8 +424,8 @@ class SeoEntryResource extends Resource
         $entry = app(Catalog::class)->find($area, $id);
 
         return $entry !== null
-            ? "{$entry->area->label()} — {$entry->id} ({$entry->name})"
-            : "{$area->label()} — {$id}";
+            ? "{$entry->area->label()}: {$entry->id} ({$entry->name})"
+            : "{$area->label()}: {$id}";
     }
 
     /** @return array{title: string, description: string, url: string}|null */
@@ -449,8 +449,8 @@ class SeoEntryResource extends Resource
         $preview = CatalogDetails::preview($entry);
 
         return [
-            'title' => $entry->name.' — Aikwarium',
-            'description' => Str::limit($preview ?: $entry->name.' — parametry i oferty sklepów akwarystycznych.', 160, '…', preserveWords: true),
+            'title' => $entry->name.' | Aikwarium',
+            'description' => Str::limit($preview ?: $entry->name.': parametry i oferty sklepów akwarystycznych.', 160, '…', preserveWords: true),
             'url' => url('/katalog/'.$area->value.'/'.$id),
         ];
     }

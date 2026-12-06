@@ -137,18 +137,18 @@ class ShopApplicationResource extends Resource
                     ->placeholder('Brak')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('shop_terms_version')->label('Regulamin')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('decision_reason')->label('Uzasadnienie')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('decider.name')->label('Rozpatrzył')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('decided_at')->label('Data decyzji')
                     ->dateTime()
                     ->timezone((string) config('app.display_timezone'))
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Zgłoszono')
                     ->dateTime()

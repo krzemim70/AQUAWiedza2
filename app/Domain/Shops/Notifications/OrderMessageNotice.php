@@ -130,7 +130,7 @@ class OrderMessageNotice extends Notification implements ShouldQueueAfterCommit,
 
         if ($this->recipientSide === 'shop') {
             return new PushPayload(
-                title: "Nowa wiadomość — zamówienie #{$order->id}",
+                title: "Nowa wiadomość: zamówienie #{$order->id}",
                 body: 'Klient wysłał wiadomość w wątku zamówienia.',
                 url: route('filament.shop.resources.zamowienia.view', [
                     'tenant' => $order->shop_id,
@@ -141,7 +141,7 @@ class OrderMessageNotice extends Notification implements ShouldQueueAfterCommit,
         }
 
         return new PushPayload(
-            title: "Nowa wiadomość — {$order->shop->name}",
+            title: "Nowa wiadomość: {$order->shop->name}",
             body: "Sklep odpowiedział w zamówieniu #{$order->id}.",
             url: route('orders.show', $order->id, false),
             tag: 'order-msg-customer-'.$order->id,

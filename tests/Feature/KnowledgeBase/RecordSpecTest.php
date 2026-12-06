@@ -79,7 +79,7 @@ it('saves a draft without exposing it in StructuredSpecs until verified, and res
     $edited = app(SaveRecordSpec::class)->handle($this->admin, new SaveRecordSpecData(
         recordId: $care->id,
         sourceKind: SpecSourceKind::ManufacturerLabel,
-        sourceRef: 'Seachem Acid Buffer — karta produktu',
+        sourceRef: 'Seachem Acid Buffer: karta produktu',
         evidenceQuote: 'Dawkowanie: 2 g na 80 l.',
         ean: '0000116032605',
         attributes: [
@@ -153,7 +153,7 @@ it('enforces source kind rules by area, source_ref requirement and settings', fu
         recordId: $fauna->id,
         sourceKind: SpecSourceKind::ManufacturerLabel,
         sourceRef: 'Karta',
-        evidenceQuote: 'pH 7,0–8,5',
+        evidenceQuote: 'pH 7,0-8,5',
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5]],
     )))->toThrow(ValidationException::class);
@@ -173,7 +173,7 @@ it('enforces source kind rules by area, source_ref requirement and settings', fu
         recordId: $fauna->id,
         sourceKind: SpecSourceKind::Literature,
         sourceRef: null,
-        evidenceQuote: 'pH 7,0–8,5',
+        evidenceQuote: 'pH 7,0-8,5',
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5]],
     )))->toThrow(ValidationException::class);
@@ -182,7 +182,7 @@ it('enforces source kind rules by area, source_ref requirement and settings', fu
     $eqSpec = app(SaveRecordSpec::class)->handle($this->admin, new SaveRecordSpecData(
         recordId: $equipment->id,
         sourceKind: SpecSourceKind::ManufacturerLabel,
-        sourceRef: 'Aquael Ultramax 1000 — instrukcja',
+        sourceRef: 'Aquael Ultramax 1000: instrukcja',
         evidenceQuote: 'Moc 15 W, wydajność 1000 l/h.',
         ean: '5905546321891',
         attributes: ['power_w' => 15, 'flow_l_h' => 1000, 'water_type' => 'freshwater'],
@@ -195,7 +195,7 @@ it('enforces source kind rules by area, source_ref requirement and settings', fu
         recordId: $fauna->id,
         sourceKind: SpecSourceKind::Literature,
         sourceRef: 'SeriouslyFish',
-        evidenceQuote: 'pH 7,0–8,5',
+        evidenceQuote: 'pH 7,0-8,5',
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5]],
     )))->toThrow(ValidationException::class);
@@ -220,7 +220,7 @@ it('disables a catalog_quote spec and logs audit reason when the quote disappear
         recordId: $fauna->id,
         sourceKind: SpecSourceKind::CatalogQuote,
         sourceRef: null,
-        evidenceQuote: 'SeriouslyFish podaje twardość około 8–30°dGH oraz pH 7,0–8,5.',
+        evidenceQuote: "SeriouslyFish podaje twardość około 8\u{2013}30°dGH oraz pH 7,0\u{2013}8,5.",
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5], 'gh' => ['min' => 8, 'max' => 30]],
     )));
@@ -228,8 +228,8 @@ it('disables a catalog_quote spec and logs audit reason when the quote disappear
     $literatureSpec = app(VerifyRecordSpec::class)->handle($this->admin, app(SaveRecordSpec::class)->handle($this->admin, new SaveRecordSpecData(
         recordId: $otherFauna->id,
         sourceKind: SpecSourceKind::Literature,
-        sourceRef: 'SeriouslyFish — Poecilia wingei',
-        evidenceQuote: 'pH 7,0–8,5, twardość 15–35°dGH',
+        sourceRef: 'SeriouslyFish: Poecilia wingei',
+        evidenceQuote: 'pH 7,0-8,5, twardość 15-35°dGH',
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5], 'gh' => ['min' => 15, 'max' => 35]],
     )));
@@ -237,7 +237,7 @@ it('disables a catalog_quote spec and logs audit reason when the quote disappear
     // import nowej partii ze zmienionym opisem CH0089 i FN0001
     $dir = kbPackage();
     specEditPackage($dir, 'baza_pielegnacja_end1.txt.php', 'pozwala bezpiecznie obniżać pH', 'zmieniony opis preparatu');
-    specEditPackage($dir, 'opisy_fauna.json.php', 'SeriouslyFish podaje twardość około 8–30°dGH oraz pH 7,0–8,5.', 'Zmieniony fragment opisu.');
+    specEditPackage($dir, 'opisy_fauna.json.php', "SeriouslyFish podaje twardość około 8\u{2013}30°dGH oraz pH 7,0\u{2013}8,5.", 'Zmieniony fragment opisu.');
     $import = app(ImportPackage::class)->handle($dir, $this->admin);
 
     expect($careSpec->refresh()->status)->toBe(RecordSpecStatus::Disabled)
@@ -338,8 +338,8 @@ it('filters specs by status, creates drafts and verifies them in the admin edito
     $verifiedSpec = app(VerifyRecordSpec::class)->handle($this->admin, app(SaveRecordSpec::class)->handle($this->admin, new SaveRecordSpecData(
         recordId: $fauna->id,
         sourceKind: SpecSourceKind::Literature,
-        sourceRef: 'SeriouslyFish — Poecilia reticulata',
-        evidenceQuote: 'pH 7,0–8,5',
+        sourceRef: 'SeriouslyFish: Poecilia reticulata',
+        evidenceQuote: 'pH 7,0-8,5',
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5]],
     )));
@@ -348,7 +348,7 @@ it('filters specs by status, creates drafts and verifies them in the admin edito
         recordId: $otherFauna->id,
         sourceKind: SpecSourceKind::CatalogQuote,
         sourceRef: null,
-        evidenceQuote: 'pH 7,0–8,5',
+        evidenceQuote: "pH 7,0\u{2013}8,5",
         ean: null,
         attributes: ['ph' => ['min' => 7.0, 'max' => 8.5]],
     ));
@@ -381,8 +381,8 @@ it('filters specs by status, creates drafts and verifies them in the admin edito
     Livewire::test(EditRecordSpec::class, ['record' => $verifiedSpec->getKey()])
         ->fillForm([
             'source_kind' => SpecSourceKind::Literature->value,
-            'source_ref' => 'SeriouslyFish — Poecilia reticulata (aktualizacja)',
-            'evidence_quote' => 'pH 7,0–8,5; GH 8–30',
+            'source_ref' => 'SeriouslyFish: Poecilia reticulata (aktualizacja)',
+            'evidence_quote' => 'pH 7,0-8,5; GH 8-30',
             'attributes' => [
                 'ph' => ['min' => '7.0', 'max' => '8.5'],
                 'gh' => ['min' => '8', 'max' => '30'],

@@ -38,7 +38,7 @@ class ActivationExceptionsRelationManager extends RelationManager
                     ->wrap(),
                 TextColumn::make('granter.name')
                     ->label('Przyznał')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->label('Utworzono')

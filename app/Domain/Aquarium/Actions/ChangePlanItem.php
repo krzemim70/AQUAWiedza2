@@ -24,7 +24,7 @@ class ChangePlanItem
             $plan = $this->access->plan($actor, $planId, forUpdate: true);
             $plan->state === TankPlan::DRAFT || throw ValidationException::withMessages(['plan' => 'Ten plan został już zamieniony w zbiornik.']);
             $quantity >= 0 && $quantity <= LivestockData::MAX_QUANTITY
-                || throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 0–'.LivestockData::MAX_QUANTITY.'.']);
+                || throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 0-'.LivestockData::MAX_QUANTITY.'.']);
             if (SceneLayout::unsupported($plan->scene_layout)) {
                 throw ValidationException::withMessages(['plan' => 'Plan ma układ w nieobsługiwanej wersji. Zapis tego planu jest zablokowany.']);
             }

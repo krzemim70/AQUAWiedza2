@@ -271,7 +271,7 @@ it('reorders a picked-up order handling price changes and unavailable items', fu
         ->assertSee('zmieniła się cena (poprzednio 25,00 zł, obecnie 31,00 zł)')
         ->assertSee('brak towaru lub oferta nie jest już dostępna');
 
-    // Gdy wszystkie pozycje niedostępne — wraca do zamówienia z komunikatem
+    // Gdy wszystkie pozycje niedostępne, wraca do zamówienia z komunikatem
     $offerAvailable->fresh()->update(['free_qty' => 0]);
     DB::table('shop_cart_items')->where('user_id', $customer->id)->delete();
 

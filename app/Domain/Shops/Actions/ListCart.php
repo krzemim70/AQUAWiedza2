@@ -48,7 +48,7 @@ class ListCart
                 $public === null => 'Oferta nie jest już dostępna. Usuń pozycję z koszyka.',
                 $this->access->isMember($user, $offer->shop_id) => 'Nie możesz kupować w swoim sklepie. Usuń pozycję z koszyka.',
                 $qty > $public->freeQty => "Dostępna ilość to {$public->freeQty}. Zmniejsz ilość.",
-                $qty < $bounds['qty_min'] || $qty > $bounds['qty_max'] => "Ilość w pozycji musi mieścić się w zakresie {$bounds['qty_min']}–{$bounds['qty_max']}.",
+                $qty < $bounds['qty_min'] || $qty > $bounds['qty_max'] => "Ilość w pozycji musi mieścić się w zakresie {$bounds['qty_min']}-{$bounds['qty_max']}.",
                 $price !== (int) $row->price_seen_grosze => 'Cena zmieniła się (była '.number_format($row->price_seen_grosze / 100, 2, ',', ' ').' zł). Zaakceptuj nową cenę.',
                 default => null,
             };

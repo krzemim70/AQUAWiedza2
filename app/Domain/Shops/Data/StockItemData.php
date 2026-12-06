@@ -9,7 +9,7 @@ use App\Domain\Shops\Models\VatRate;
 /**
  * Wejście akcji zapisu pozycji kartoteki magazynowej sklepu.
  * Dla pozycji prywatnej spoza katalogu `area` i `legacyId` są `null`.
- * Przy edycji istniejącej pozycji początkowe `sellableQty` i `quarantineQty` są ignorowane — stany zmienia wyłącznie `AdjustStockItem` lub akcje ruchów.
+ * Przy edycji istniejącej pozycji początkowe `sellableQty` i `quarantineQty` są ignorowane; stany zmienia wyłącznie `AdjustStockItem` lub akcje ruchów.
  */
 final readonly class StockItemData
 {

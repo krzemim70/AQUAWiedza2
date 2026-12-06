@@ -59,9 +59,9 @@ class SeedTestShop
 
     public const SHOP_SLUG = 'akwarium-testowe-1234563218';
 
-    public const LOCATION_WARSAW_NAME = 'Warszawa — odbiór osobisty';
+    public const LOCATION_WARSAW_NAME = 'Warszawa, odbiór osobisty';
 
-    public const LOCATION_KRAKOW_NAME = 'Kraków — odbiór i dowóz';
+    public const LOCATION_KRAKOW_NAME = 'Kraków, odbiór i dowóz';
 
     /** @var list<array{name: string, commune: string, voivodeship: string, latitude: float, longitude: float}> */
     private const DELIVERY_LOCALITIES = [
@@ -167,7 +167,7 @@ class SeedTestShop
                 address: 'ul. Testowa 1, 00-001 Warszawa',
                 city: 'Warszawa',
                 phone: '+48 220 000 001',
-                openingHours: 'Pn–Pt 10:00–18:00, Sb 10:00–14:00',
+                openingHours: 'Pn-Pt 10:00-18:00, Sb 10:00-14:00',
                 active: true,
             ),
             deliveryAttributes: [
@@ -188,7 +188,7 @@ class SeedTestShop
                 address: 'ul. Testowa 10, 31-001 Kraków',
                 city: 'Kraków',
                 phone: '+48 120 000 002',
-                openingHours: 'Pn–Pt 10:00–19:00, Sb 10:00–15:00',
+                openingHours: 'Pn-Pt 10:00-19:00, Sb 10:00-15:00',
                 active: true,
             ),
             deliveryAttributes: [

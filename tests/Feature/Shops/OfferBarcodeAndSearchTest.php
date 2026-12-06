@@ -166,7 +166,7 @@ it('finds products by valid barcode in public offers and verified specs without 
         'verified_at' => now(),
     ]);
 
-    // 3. Niezweryfikowana (szkic) specyfikacja — nie może być zwracana
+    // 3. Niezweryfikowana (szkic) specyfikacja, nie może być zwracana
     $draftSpecRecord = Record::where('area', Area::Fauna->value)->where('legacy_id', $idDraftSpec)->firstOrFail();
     RecordSpec::create([
         'record_id' => $draftSpecRecord->id,
@@ -178,7 +178,7 @@ it('finds products by valid barcode in public offers and verified specs without 
         'attributes' => ['ph' => ['min' => 6.0, 'max' => 7.5]],
     ]);
 
-    // 4. Prywatna pozycja kartoteki sklepu z poprawnym kodem EAN-8 — nigdy nieujawniana publicznie
+    // 4. Prywatna pozycja kartoteki sklepu z poprawnym kodem EAN-8, nigdy nieujawniana publicznie
     app(SaveStockItem::class)->handle($owner, $shop, new StockItemData(
         locationId: $location->id,
         name: 'Prywatny towar spoza katalogu',
@@ -204,7 +204,7 @@ it('finds products by valid barcode in public offers and verified specs without 
     expect(app(FindProduct::class)->handle('5901234567893'))->toHaveCount(1)
         ->and(app(FindProduct::class)->handle('5901234567893')[0]->id)->toBe($idOffer);
 
-    // Brak trafienia dla nieznanego poprawnego kodu — bez zgadywania
+    // Brak trafienia dla nieznanego poprawnego kodu, bez zgadywania
     $this->get(route('catalog.search', ['q' => '5905546141239']))
         ->assertOk()
         ->assertSee('Nie znaleziono produktu o tym kodzie')

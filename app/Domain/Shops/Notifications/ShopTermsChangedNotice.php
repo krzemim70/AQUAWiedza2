@@ -23,7 +23,7 @@ class ShopTermsChangedNotice extends Notification implements ShouldQueueAfterCom
             ->format('d.m.Y H:i');
 
         return (new MailMessage)
-            ->subject('Zmiana Regulaminu dla Sklepów — wejście w życie '.$effectiveDate)
+            ->subject('Zmiana Regulaminu dla Sklepów: wejście w życie '.$effectiveDate)
             ->line("Opublikowano nową wersję Regulaminu dla Sklepów ({$this->version->version}).")
             ->line("Data wejścia w życie: {$effectiveDate}.")
             ->line('Podsumowanie zmian: '.$this->version->summary)

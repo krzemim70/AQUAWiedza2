@@ -45,7 +45,7 @@ class LatestOrdersWidget extends TableWidget
                     ->url(fn (array $record): string => self::orderUrl((int) $record['id'])),
                 TextColumn::make('ean13')
                     ->label('Numer EAN')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(),
                 TextColumn::make('shop_name')
                     ->label('Sklep'),

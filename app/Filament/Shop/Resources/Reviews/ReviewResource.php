@@ -68,13 +68,13 @@ class ReviewResource extends Resource
             ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('rating')
-                    ->label('Ocena (1–5)')
+                    ->label('Ocena (1-5)')
                     ->badge()
                     ->color(fn (int $state): string => $state >= 4 ? 'success' : ($state === 3 ? 'warning' : 'danger'))
                     ->sortable(),
                 TextColumn::make('comment')
                     ->label('Komentarz')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap()
                     ->state(fn (Review $record): ?string => $record->hidden_reason === null ? $record->comment : null),
                 TextColumn::make('visibility')

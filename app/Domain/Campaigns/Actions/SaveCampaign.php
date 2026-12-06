@@ -73,7 +73,7 @@ class SaveCampaign
             'ends_at' => ['required', 'date', 'after:starts_at'],
             'min_discount_percent' => ['nullable', 'integer', 'min:1', 'max:99'],
         ], [
-            'slug.regex' => 'Adres (slug) może zawierać wyłącznie małe litery a–z, cyfry i myślniki.',
+            'slug.regex' => 'Adres (slug) może zawierać wyłącznie małe litery a-z, cyfry i myślniki.',
             'ends_at.after' => 'Koniec kampanii musi przypadać po jej początku.',
         ], [
             'name' => 'nazwa kampanii',

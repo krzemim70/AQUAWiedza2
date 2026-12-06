@@ -100,10 +100,10 @@ class BatchResource extends Resource
                     }),
                 TextColumn::make('counts')->label('Rekordy')
                     ->getStateUsing(fn (Batch $r) => implode(', ', array_map(fn (string $area, int $n) => "$area: $n", array_keys($r->counts), $r->counts)) ?: null)
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('errors')->label('Błędy')
-                    ->getStateUsing(fn (Batch $r) => count($r->errors) ?: '—'),
+                    ->getStateUsing(fn (Batch $r) => count($r->errors) ?: 'brak'),
                 TextColumn::make('author.name')->label('Autor')
                     ->placeholder('konsola')
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -114,7 +114,7 @@ class BatchResource extends Resource
                 TextColumn::make('activated_at')->label('Aktywowano')
                     ->dateTime()
                     ->timezone((string) config('app.display_timezone'))
-                    ->placeholder('—'),
+                    ->placeholder('brak danych'),
             ])
             ->filters([
                 SelectFilter::make('state')->label('Stan')->options(self::states()),

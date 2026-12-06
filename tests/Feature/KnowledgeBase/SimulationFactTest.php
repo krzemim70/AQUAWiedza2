@@ -40,7 +40,7 @@ function simulationFactForm(): array
         'conditions' => '{"light_hours":{"min":7,"max":8}}',
         'initial' => '{"stage":"młoda kępa","size_cm":4}',
         'source_ref' => 'Publikacja testowa, tabela 1',
-        'evidence_quote' => 'W próbie kępy osiągnęły 8–10 cm.',
+        'evidence_quote' => 'W próbie kępy osiągnęły 8-10 cm.',
     ];
 }
 

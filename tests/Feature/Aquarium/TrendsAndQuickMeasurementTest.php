@@ -195,7 +195,7 @@ describe('trends view, windows, stock range background and recent summary', func
             ->assertSeeHtml('<rect ')
             ->assertSeeHtml('<polyline ');
 
-        // FN0001 ma rozbieżne pH w tabeli vs opisie (6,8–7,5 vs 7,0–8,5) -> brak tła wspólnego zakresu obsady dla pH
+        // FN0001 ma rozbieżne pH w tabeli vs opisie (6,8-7,5 vs 7,0-8,5) -> brak tła wspólnego zakresu obsady dla pH
         $conflictTank = tankFor($user, 'Konflikt');
         Livestock::create(['tank_id' => $conflictTank->id, 'area' => Area::Fauna, 'catalog_id' => 'FN0001', 'quantity' => 1]);
         $save->handle($user, $conflictTank->id, new MeasurementData(now()->subDays(5), ['ph' => '7.1']));

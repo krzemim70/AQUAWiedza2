@@ -84,7 +84,7 @@ class SettingsPage extends Page implements HasTable
                     ->wrap()
                     ->description(fn (array $record): string => self::keyDescription((string) $record['key'])),
                 TextColumn::make('value')->label('Wartość')->html(),
-                TextColumn::make('next')->label('Zaplanowana zmiana')->html()->placeholder('—')
+                TextColumn::make('next')->label('Zaplanowana zmiana')->html()->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -237,7 +237,7 @@ class SettingsPage extends Page implements HasTable
     {
         $rows = SettingVersion::with('author')->where('key', $key->value)->orderByDesc('effective_from')->get()
             ->map(fn (SettingVersion $v) => '<tr><td>'.e($v->effective_from->timezone((string) config('app.display_timezone'))->format('Y-m-d H:i')).'</td><td>'
-                .e($v->author->name ?? '—').'</td><td>'.e($v->reason).'</td><td>'.self::show($v->value).'</td></tr>')
+                .e($v->author->name ?? 'brak danych').'</td><td>'.e($v->reason).'</td><td>'.self::show($v->value).'</td></tr>')
             ->implode('');
 
         return new HtmlString($rows === ''

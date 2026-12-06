@@ -151,7 +151,7 @@ it('records the full shop lifecycle automatically without duplicates and compute
         idempotencyKey: 'cf-sale-001',
     ));
 
-    // Sprzedaż stornowana: 1 szt. * 21,60 zł = 21,60 zł brutto — storno zeruje jej wpływ na wynik i VAT
+    // Sprzedaż stornowana: 1 szt. * 21,60 zł = 21,60 zł brutto, storno zeruje jej wpływ na wynik i VAT
     $voidedSale = app(RecordCounterSale::class)->handle($owner, $shop, new RecordCounterSaleData(
         locationId: $location->id,
         lines: [new CounterSaleLineData($item->id, 1)],
@@ -207,7 +207,7 @@ it('records the full shop lifecycle automatically without duplicates and compute
     expect($cancelResult->refund)->not->toBeNull();
     app(ProcessPaymentRefund::class)->handle($cancelResult->refund);
 
-    // 5) Ręczna strata RW z sali sprzedaży (1 szt. = 10,00 zł netto) — idempotentnie
+    // 5) Ręczna strata RW z sali sprzedaży (1 szt. = 10,00 zł netto), idempotentnie
     $lossSellable = app(RecordStockLoss::class)->handle($owner, $item->refresh(), new RecordStockLossData(
         sourcePool: StockLossPool::Sellable,
         qty: 1,
@@ -341,12 +341,12 @@ it('enforces tenant isolation and backoffice permissions on cashflow actions, co
     $this->actingAs($ownerA)->get($csvUrl)
         ->assertOk()
         ->assertHeader('content-type', 'text/csv; charset=UTF-8')
-        ->assertSee('Zestawienie operacyjne — nie stanowi księgi podatkowej ani KPiR.')
+        ->assertSee('Zestawienie operacyjne, nie stanowi księgi podatkowej ani KPiR.')
         ->assertSee('100,00');
 
     $this->actingAs($ownerA)->get($printUrl)
         ->assertOk()
-        ->assertSee('Zestawienie operacyjne — nie stanowi księgi podatkowej ani KPiR.')
+        ->assertSee('Zestawienie operacyjne, nie stanowi księgi podatkowej ani KPiR.')
         ->assertSee('Czynsz Sklep A');
 
     // Po wygaśnięciu okna odczytu właściciel A traci dostęp nawet do odczytu i eksportu

@@ -4,7 +4,7 @@ namespace App\Domain\Shops\Contracts;
 
 /**
  * Sprawdza, czy sklepy posiadają zweryfikowane konto submerchanta (`kyc_status = 'verified'`)
- * u operatora płatności online — warunek kwalifikacji ofert „Na stanie”.
+ * u operatora płatności online (warunek kwalifikacji ofert „Na stanie”).
  */
 interface MerchantVerification
 {

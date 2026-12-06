@@ -405,7 +405,7 @@ it('cancels paid in-stock orders with livestock mortality loss without returning
 
     Notification::assertSentTo($buyer, OrderNotice::class, fn (OrderNotice $n) => $n->kind === 'cancelled_by_shop');
 
-    // Ponowne wywołanie jest idempotentne — nie dubluje straty ani zwrotu
+    // Ponowne wywołanie jest idempotentne, nie dubluje straty ani zwrotu
     $repeat = app(CancelInStockOrder::class)->handle($owner, $order, new CancelInStockOrderData(
         reason: InStockCancelReason::LivestockMortalityOrIllness,
         lossQuantities: [$orderItem->id => 3],
@@ -471,7 +471,7 @@ it('suspends shop in-stock status when cancellation threshold is exceeded, sends
     $buyer = aquarist();
     $admin = User::factory()->admin()->create();
 
-    // 9 opłaconych zamówień „Na stanie” — pierwsze anulowanie (1/9 = 11,1%) NIE zawiesza, bo min_orders = 10
+    // 9 opłaconych zamówień „Na stanie”: pierwsze anulowanie (1/9 = 11,1%) NIE zawiesza, bo min_orders = 10
     $orders = [];
     for ($i = 1; $i <= 9; $i++) {
         [$orders[$i]] = createPaidInStockOrder($buyer, $offer->refresh(), 1, "stand-ord-{$i}");

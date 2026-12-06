@@ -35,7 +35,7 @@ class ShopArchiveReadyNotice extends Notification implements ShouldQueueAfterCom
     {
         $this->archive->loadMissing('shop');
         $tz = (string) config('app.display_timezone', 'Europe/Warsaw');
-        $expiresLabel = $this->archive->expires_at?->copy()->setTimezone($tz)->format('d.m.Y H:i') ?? '—';
+        $expiresLabel = $this->archive->expires_at?->copy()->setTimezone($tz)->format('d.m.Y H:i') ?? 'brak danych';
         $downloadUrl = app(ExportShopArchive::class)->signedDownloadUrl($this->archive)
             ?? route('filament.shop.pages.eksport-danych', ['tenant' => $this->archive->shop_id]);
 

@@ -158,7 +158,7 @@ class SimulationFactResource extends Resource
                 TextEntry::make('value')->label('Wartość')->state(function (SimulationFact $record): string {
                     $value = $record->details['value'];
 
-                    return is_array($value) ? $value['min'].'–'.$value['max'].' '.$record->feature->unit() : $value;
+                    return is_array($value) ? $value['min'].'-'.$value['max'].' '.$record->feature->unit() : $value;
                 }),
                 TextEntry::make('conditions')->label('Warunki')->state(fn (SimulationFact $record): string => self::formatConstraints($record, 'conditions')),
                 TextEntry::make('initial')->label('Stan początkowy')->state(fn (SimulationFact $record): string => self::formatConstraints($record, 'initial')),

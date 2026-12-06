@@ -31,7 +31,7 @@ use ZipArchive;
  */
 final class ShopArchiveBuilder
 {
-    public const DISCLAIMER = 'Zestawienie operacyjne — nie stanowi księgi podatkowej.';
+    public const DISCLAIMER = 'Zestawienie operacyjne, nie stanowi księgi podatkowej.';
 
     public const ANONYMIZED = 'Zanonimizowano';
 
@@ -1076,7 +1076,7 @@ final class ShopArchiveBuilder
         $generatedLocal = Carbon::instance($generatedAt)->setTimezone($tz)->format('Y-m-d H:i:s');
 
         $lines = [
-            'Aikwarium — pełny eksport danych sklepu (archiwum ZIP)',
+            'Aikwarium: pełny eksport danych sklepu (archiwum ZIP)',
             '=====================================================',
             '',
             "Sklep: {$shop->name}",
@@ -1094,11 +1094,11 @@ final class ShopArchiveBuilder
             '- Ochrona danych (RODO): zamówienia zanonimizowane lub po upływie okresu przechowywania danych mają wyczyszczone dane kontaktowe i treść wiadomości.',
             '',
             'Lista plików w archiwum:',
-            '- CZYTAJ-MNIE.txt — ten opis zawartości archiwum',
+            '- CZYTAJ-MNIE.txt: ten opis zawartości archiwum',
         ];
 
         foreach ($manifest as $item) {
-            $lines[] = sprintf('- %s — %s (wierszy: %d)', $item['name'], $item['description'], $item['rows']);
+            $lines[] = sprintf('- %s: %s (wierszy: %d)', $item['name'], $item['description'], $item['rows']);
         }
 
         return implode("\n", $lines)."\n";

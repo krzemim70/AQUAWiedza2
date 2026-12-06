@@ -24,7 +24,7 @@ final readonly class CartBatchResult
             }
             $details = array_map(fn (array $s) => "{$s['name']} ({$s['reason']})", $this->shortfalls);
 
-            return 'Nie udało się dodać pozycji do koszyka — brak dostępności: '.implode('; ', $details).'.';
+            return 'Nie udało się dodać pozycji do koszyka (brak dostępności): '.implode('; ', $details).'.';
         }
 
         if ($this->shortfalls === []) {
@@ -32,7 +32,7 @@ final readonly class CartBatchResult
         }
 
         $parts = array_map(
-            fn (array $s) => "{$s['name']} — dodano {$s['added']} z {$s['wanted']} szt. (brakuje {$s['missing']} szt.)",
+            fn (array $s) => "{$s['name']}: dodano {$s['added']} z {$s['wanted']} szt. (brakuje {$s['missing']} szt.)",
             $this->shortfalls,
         );
 

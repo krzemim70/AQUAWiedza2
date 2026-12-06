@@ -6,7 +6,7 @@ namespace App\Domain\Advisor\Engine;
 final readonly class Card
 {
     /**
-     * @param  array<string, int>  $scores  oceny 0–3 po krótkim kluczu kryterium (np. `size`, `ph`), tylko aktywne kryteria
+     * @param  array<string, int>  $scores  oceny 0-3 po krótkim kluczu kryterium (np. `size`, `ph`), tylko aktywne kryteria
      * @param  list<string>  $reasons
      * @param  list<string>  $warnings
      */

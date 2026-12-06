@@ -85,7 +85,7 @@ class ActivationProgress extends StatsOverviewWidget
 
         $activation = match (true) {
             $shop->state === ShopState::Preparation => Stat::make('Oferty do aktywacji', $evaluate->qualifying($shop).' / '.$evaluate->threshold())
-                ->description($exception ? 'Odstępstwo administratora — sklep aktywuje się po dodaniu czynnej placówki' : 'Sklep aktywuje się po osiągnięciu progu i dodaniu czynnej placówki')
+                ->description($exception ? 'Odstępstwo administratora: sklep aktywuje się po dodaniu czynnej placówki' : 'Sklep aktywuje się po osiągnięciu progu i dodaniu czynnej placówki')
                 ->icon(Heroicon::OutlinedCheckBadge)
                 ->color('warning'),
             default => Stat::make('Oferty kwalifikujące się', (string) $evaluate->qualifying($shop))

@@ -132,12 +132,12 @@ final class StocktakeCsvExporter
         $sheet = self::buildSheet($stocktake, $lines, $liveMovementsByItem);
         $totals = $sheet['totals'];
 
-        $openedBy = $stocktake->opener->name ?? '—';
+        $openedBy = $stocktake->opener->name ?? 'brak danych';
         $openedAt = $stocktake->opened_at->copy()->setTimezone($tz)->format('Y-m-d H:i');
-        $closedBy = $stocktake->closer->name ?? '—';
+        $closedBy = $stocktake->closer->name ?? 'brak danych';
         $closedAt = $stocktake->closed_at !== null
             ? $stocktake->closed_at->copy()->setTimezone($tz)->format('Y-m-d H:i')
-            : '—';
+            : 'brak danych';
 
         $csvRows = [
             self::line([

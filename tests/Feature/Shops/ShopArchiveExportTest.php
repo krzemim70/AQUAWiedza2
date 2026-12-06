@@ -334,7 +334,7 @@ it('exports complete shop data to a private ZIP with BOM, Polish headers, amount
 
     // CZYTAJ-MNIE.txt: klauzula operacyjna, data w strefie Europe/Warsaw (10:00 UTC -> 12:00 CEST) i lista plików.
     expect($entries['CZYTAJ-MNIE.txt'])
-        ->toContain('Zestawienie operacyjne — nie stanowi księgi podatkowej')
+        ->toContain('Zestawienie operacyjne, nie stanowi księgi podatkowej')
         ->toContain('2026-06-15 12:00:00 (Europe/Warsaw)')
         ->toContain('01-oferty.csv')
         ->toContain("inwentaryzacje/spis-{$stocktake->id}.csv");
@@ -376,7 +376,7 @@ it('exports complete shop data to a private ZIP with BOM, Polish headers, amount
 
     // Istniejące eksportery: StocktakeCsvExporter i CashflowCsvExporter.
     expect($entries["inwentaryzacje/spis-{$stocktake->id}.csv"])
-        ->toContain('Zestawienie operacyjne — nie stanowi księgi podatkowej')
+        ->toContain('Zestawienie operacyjne, nie stanowi księgi podatkowej')
         ->toContain('RAZEM');
     expect($entries['13-przychody-i-rozchody.csv'])
         ->toContain('PODSUMOWANIE OKRESU')

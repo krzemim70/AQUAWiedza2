@@ -250,7 +250,7 @@ it('fails backup:verify on checksum mismatch or mismatched restored row counts',
     file_put_contents($sqlGzPath, gzencode("SELECT 1;\n"));
     app(TarGzArchive::class)->create($storageGzPath, [], null, '2026-12-05T02:30:00+00:00');
 
-    // Najpierw błędna suma kontrolna — weryfikacja musi przerwać przed uruchomieniem mysql.
+    // Najpierw błędna suma kontrolna, weryfikacja musi przerwać przed uruchomieniem mysql.
     file_put_contents($snapshotDir.DIRECTORY_SEPARATOR.'manifest.json', (string) json_encode([
         'created_at' => '2026-12-05T02:30:00+00:00',
         'database_sha256' => str_repeat('0', 64),

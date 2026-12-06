@@ -143,7 +143,7 @@ class ShopResource extends Resource
                 TextColumn::make('activated_at')->label('Aktywowano')
                     ->dateTime()
                     ->timezone((string) config('app.display_timezone'))
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -181,10 +181,10 @@ class ShopResource extends Resource
                             TextEntry::make('nip')->label('NIP'),
                             TextEntry::make('slug')->label('Slug'),
                             TextEntry::make('owner')->label('Właściciel')
-                                ->state(fn (Shop $r): string => $r->members->first()?->user->email ?? '—'),
-                            TextEntry::make('address')->label('Adres')->placeholder('—'),
-                            TextEntry::make('contact_email')->label('E-mail kontaktowy')->placeholder('—'),
-                            TextEntry::make('contact_phone')->label('Telefon kontaktowy')->placeholder('—'),
+                                ->state(fn (Shop $r): string => $r->members->first()?->user->email ?? 'brak danych'),
+                            TextEntry::make('address')->label('Adres')->placeholder('brak danych'),
+                            TextEntry::make('contact_email')->label('E-mail kontaktowy')->placeholder('brak danych'),
+                            TextEntry::make('contact_phone')->label('Telefon kontaktowy')->placeholder('brak danych'),
                             TextEntry::make('live_offers_count')->label('Opublikowane oferty')
                                 ->state(fn (Shop $r): int => (int) ($r->getAttribute('live_offers_count') ?? $r->offers()->live()->count())),
                         ]),
@@ -198,12 +198,12 @@ class ShopResource extends Resource
                             TextEntry::make('activated_at')->label('Aktywowano')
                                 ->dateTime()
                                 ->timezone((string) config('app.display_timezone'))
-                                ->placeholder('—'),
-                            TextEntry::make('shop_terms_version')->label('Wersja regulaminu')->placeholder('—'),
+                                ->placeholder('brak danych'),
+                            TextEntry::make('shop_terms_version')->label('Wersja regulaminu')->placeholder('brak danych'),
                             TextEntry::make('shop_terms_accepted_at')->label('Akceptacja regulaminu')
                                 ->dateTime()
                                 ->timezone((string) config('app.display_timezone'))
-                                ->placeholder('—'),
+                                ->placeholder('brak danych'),
                             TextEntry::make('prohibited_species_declared_at')->label('Oświadczenie NIP/IGO')
                                 ->dateTime('d.m.Y H:i')
                                 ->timezone((string) config('app.display_timezone'))
@@ -231,14 +231,14 @@ class ShopResource extends Resource
                     TextEntry::make('in_stock_suspended_at')->label('Zawieszono')
                         ->dateTime()
                         ->timezone((string) config('app.display_timezone'))
-                        ->placeholder('—'),
+                        ->placeholder('brak danych'),
                     TextEntry::make('in_stock_restored_at')->label('Ostatnie przywrócenie')
                         ->dateTime()
                         ->timezone((string) config('app.display_timezone'))
-                        ->placeholder('—'),
+                        ->placeholder('brak danych'),
                     TextEntry::make('in_stock_suspension_reason')->label('Powód zawieszenia')
                         ->columnSpanFull()
-                        ->placeholder('—'),
+                        ->placeholder('brak danych'),
                     RepeatableEntry::make('recent_in_stock_cancellations')
                         ->label('Ostatnie anulowania zamówień „Na stanie”')
                         ->columnSpanFull()
@@ -251,9 +251,9 @@ class ShopResource extends Resource
                             ->get()
                             ->map(fn (Order $o): array => [
                                 'order' => $o->ean13 ?? "#{$o->id}",
-                                'cancelled_at' => $o->cancelled_at?->copy()->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i') ?? '—',
-                                'reason' => $o->cancel_reason_code?->label() ?? '—',
-                                'note' => $o->note ?? '—',
+                                'cancelled_at' => $o->cancelled_at?->copy()->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i') ?? 'brak danych',
+                                'reason' => $o->cancel_reason_code?->label() ?? 'brak danych',
+                                'note' => $o->note ?? 'brak danych',
                             ])
                             ->all())
                         ->schema([
@@ -318,16 +318,16 @@ class ShopResource extends Resource
                             return $endpoint->active ? 'success' : 'danger';
                         }),
                     TextEntry::make('webhook_url')->label('Adres webhooka')
-                        ->state(fn (Shop $r): string => $r->webhookEndpoint !== null ? $r->webhookEndpoint->url : '—'),
+                        ->state(fn (Shop $r): string => $r->webhookEndpoint !== null ? $r->webhookEndpoint->url : 'brak danych'),
                     TextEntry::make('webhook_failures')->label('Kolejne błędy dostarczenia')
-                        ->state(fn (Shop $r): string => $r->webhookEndpoint !== null ? (string) $r->webhookEndpoint->consecutive_failures : '—'),
+                        ->state(fn (Shop $r): string => $r->webhookEndpoint !== null ? (string) $r->webhookEndpoint->consecutive_failures : 'brak danych'),
                     TextEntry::make('webhook_disabled_at')->label('Wyłączono awaryjnie')
                         ->state(fn (Shop $r): ?string => $r->webhookEndpoint?->disabled_at?->copy()->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i'))
-                        ->placeholder('—'),
+                        ->placeholder('brak danych'),
                     TextEntry::make('webhook_disabled_reason')->label('Powód wyłączenia webhooka')
                         ->columnSpan(['default' => 1, 'sm' => 1, 'lg' => 3])
                         ->state(fn (Shop $r): ?string => $r->webhookEndpoint?->disabled_reason)
-                        ->placeholder('—'),
+                        ->placeholder('brak danych'),
                 ]),
         ]);
     }

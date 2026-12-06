@@ -22,14 +22,14 @@ class MeasurementWarnings
             }
             $value = $measurement->$param;
             if ($value !== null && ((float) $value < $range['min'] || (float) $value > $range['max'])) {
-                $warnings[] = Measurement::LABELS[$param]." = $value jest poza typowym zakresem {$range['min']}–{$range['max']}. Sprawdź odczyt.";
+                $warnings[] = Measurement::LABELS[$param]." = $value jest poza typowym zakresem {$range['min']}-{$range['max']}. Sprawdź odczyt.";
             }
         }
 
         if ($parameter === null || $parameter === 'ph') {
             $calibrationWarning = match ($measurement->calibration_status) {
-                CalibrationStatus::Due => 'Sonda pomiarowa wymaga kalibracji — wynik może być niedokładny.',
-                CalibrationStatus::Uncalibrated => 'Sonda pomiarowa jest nieskalibrowana — wynik może być niedokładny.',
+                CalibrationStatus::Due => 'Sonda pomiarowa wymaga kalibracji, wynik może być niedokładny.',
+                CalibrationStatus::Uncalibrated => 'Sonda pomiarowa jest nieskalibrowana, wynik może być niedokładny.',
                 CalibrationStatus::Ok, null => null,
             };
             if ($calibrationWarning !== null) {

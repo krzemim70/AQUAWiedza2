@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Nagłówek spisu z natury (inwentaryzacji) w magazynie sklepu.
- * Zestawienie operacyjne — nie stanowi księgi podatkowej.
+ * Zestawienie operacyjne, nie stanowi księgi podatkowej.
  *
  * @property int $id
  * @property int $shop_id
@@ -47,7 +47,7 @@ use Illuminate\Support\Facades\DB;
 #[Table('shop_stocktakes')]
 class Stocktake extends Model
 {
-    public const OPERATIONAL_DISCLAIMER = 'Zestawienie operacyjne — nie stanowi księgi podatkowej.';
+    public const OPERATIONAL_DISCLAIMER = 'Zestawienie operacyjne, nie stanowi księgi podatkowej.';
 
     protected $guarded = [];
 

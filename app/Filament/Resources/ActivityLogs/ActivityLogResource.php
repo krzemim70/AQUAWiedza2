@@ -152,7 +152,7 @@ class ActivityLogResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('event')
                     ->label('Typ')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -222,7 +222,7 @@ class ActivityLogResource extends Resource
                                 ->color(fn (?string $state): string => self::logNameColor($state)),
                             TextEntry::make('event')
                                 ->label('Typ zdarzenia')
-                                ->placeholder('—'),
+                                ->placeholder('brak danych'),
                             TextEntry::make('created_at')
                                 ->label('Data i godzina')
                                 ->dateTime()
@@ -269,7 +269,7 @@ class ActivityLogResource extends Resource
     private static function subjectLabel(Activity $record): string
     {
         if ($record->subject_type === null) {
-            return '—';
+            return 'brak danych';
         }
 
         $label = self::SUBJECT_TYPES[$record->subject_type] ?? class_basename($record->subject_type);

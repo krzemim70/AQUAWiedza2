@@ -150,7 +150,7 @@ class ApplyOfferImport
 
         if ($offer !== null && $offer->isManagedByBackoffice() && $offer->free_qty !== $data->freeQty) {
             throw ValidationException::withMessages([
-                'qty' => 'Ilością oferty powiązanej z magazynem zarządza moduł magazynu — import CSV nie może jej nadpisać.',
+                'qty' => 'Ilością oferty powiązanej z magazynem zarządza moduł magazynu, import CSV nie może jej nadpisać.',
             ]);
         }
 

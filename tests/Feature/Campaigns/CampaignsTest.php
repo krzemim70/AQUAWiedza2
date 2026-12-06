@@ -282,11 +282,11 @@ it('validates campaign discount in grosze, window and state in SetOfferPromotion
     expect(fn () => app(SetOfferPromotion::class)->handle($owner, $offer, 1700, now()->addDays(2), now()->addDays(11), $published->id))
         ->toThrow(ValidationException::class);
 
-    // 17,50 zł przy regularnej 20,00 zł to 12,5% < 15% — odrzucone
+    // 17,50 zł przy regularnej 20,00 zł to 12,5% < 15%, odrzucone
     expect(fn () => app(SetOfferPromotion::class)->handle($owner, $offer, 1750, now()->addDays(2), now()->addDays(5), $published->id))
         ->toThrow(ValidationException::class);
 
-    // 17,00 zł przy regularnej 20,00 zł to dokładnie 15% — przechodzi
+    // 17,00 zł przy regularnej 20,00 zł to dokładnie 15%, przechodzi
     app(SetOfferPromotion::class)->handle($owner, $offer, 1700, now()->addDays(2), now()->addDays(5), $published->id);
     expect($offer->refresh()->campaign_id)->toBe($published->id)
         ->and($offer->promo_price_grosze)->toBe(1700);
@@ -366,9 +366,9 @@ it('renders /promocje and /promocje/{slug} strictly with 30-day price history, n
     app(SetOfferPromotion::class)->handle($ownerPoznan, $offerPoznan, 1700, now(), now()->addDays(5), $campaign->id);
     // 2) Oferta w Krakowie ze zwykłą promocją bez kampanii (z 30-dniową historią cen)
     app(SetOfferPromotion::class)->handle($ownerKrakow, $offerKrakow, 2400, now(), now()->addDays(5));
-    // 3) Oferta z free_qty = 0 przypięta do kampanii — nie powinna się pojawić
+    // 3) Oferta z free_qty = 0 przypięta do kampanii, nie powinna się pojawić
     app(SetOfferPromotion::class)->handle($ownerZero, $offerZeroQty, 1600, now(), now()->addDays(5), $campaign->id);
-    // 4) Oferta bez historii cen sprzed startu promocji — nie może się pojawić na /promocje ani /promocje/{slug}
+    // 4) Oferta bez historii cen sprzed startu promocji, nie może się pojawić na /promocje ani /promocje/{slug}
     app(SetOfferPromotion::class)->handle($ownerNoHist, $offerNoHistory, 1600, now(), now()->addDays(5), $campaign->id);
     DB::table('shop_offer_price_history')->where('offer_id', $offerNoHistory->id)->delete();
 

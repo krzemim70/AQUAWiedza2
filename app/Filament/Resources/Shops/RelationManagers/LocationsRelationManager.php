@@ -25,11 +25,11 @@ class LocationsRelationManager extends RelationManager
             ->defaultSort('id')
             ->columns([
                 TextColumn::make('name')->label('Nazwa')->searchable(),
-                TextColumn::make('city')->label('Miasto')->placeholder('—')->searchable(),
-                TextColumn::make('address')->label('Adres')->placeholder('—')->wrap(),
+                TextColumn::make('city')->label('Miasto')->placeholder('brak danych')->searchable(),
+                TextColumn::make('address')->label('Adres')->placeholder('brak danych')->wrap(),
                 IconColumn::make('active')->label('Aktywna')->boolean(),
-                TextColumn::make('phone')->label('Telefon')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('opening_hours')->label('Godziny otwarcia')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('phone')->label('Telefon')->placeholder('brak danych')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('opening_hours')->label('Godziny otwarcia')->placeholder('brak danych')->wrap()->toggleable(isToggledHiddenByDefault: true),
             ]);
     }
 }

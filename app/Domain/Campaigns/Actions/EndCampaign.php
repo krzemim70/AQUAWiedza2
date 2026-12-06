@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Kończy opublikowaną kampanię przed czasem. Nie zmienia cen promocyjnych ofert sklepów —
+ * Kończy opublikowaną kampanię przed czasem. Nie zmienia cen promocyjnych ofert sklepów:
  * działają dalej jako zwykłe promocje sklepu bez plakietki kampanii i znikają z /promocje/{slug}.
  */
 class EndCampaign

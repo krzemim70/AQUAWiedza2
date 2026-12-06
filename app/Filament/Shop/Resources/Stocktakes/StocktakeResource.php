@@ -138,11 +138,11 @@ class StocktakeResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('opener.name')
                     ->label('Otworzył')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('closer.name')
                     ->label('Zamknął')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('opened_at')
                     ->label('Otwarto')

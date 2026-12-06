@@ -26,11 +26,11 @@ it('shows catalogue evidence after saving and when revisiting the tank', functio
     Livewire::actingAs($user)->test(TankMeasurements::class, ['tankId' => $tank->id])
         ->set('ph', '7,9')->set('temp_c', '20')->call('save')->assertHasNoErrors()
         ->assertSee('Pomiar zapisany')->assertSee('Źródła w katalogu się różnią')
-        ->assertSee('Temperatura 20 °C — poniżej zakresu podanego w katalogu')
+        ->assertSee('Temperatura 20 °C: poniżej zakresu podanego w katalogu')
         ->assertSee('Dlaczego?')->assertDontSee('Acid Buffer')->assertDontSee('Ogrzewanie');
 
     $this->actingAs($user)->get(route('aquarium.tank', ['tank' => $tank->id, 'karta' => 'pomiary']))
-        ->assertOk()->assertSee('Porównanie pomiaru z katalogiem')->assertSee('pH 7,0–8,5');
+        ->assertOk()->assertSee('Porównanie pomiaru z katalogiem')->assertSee("pH 7,0\u{2013}8,5");
 
     Livestock::create(['tank_id' => $tank->id, 'area' => Area::Fauna, 'catalog_id' => 'FN0117', 'quantity' => 1]);
     $this->get(route('aquarium.tank', ['tank' => $tank->id, 'karta' => 'pomiary']))

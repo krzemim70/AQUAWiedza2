@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Operacyjny wpis przychodu lub rozchodu sklepu (zestawienie pomocnicze — nie stanowi księgi podatkowej ani KPiR).
+ * Operacyjny wpis przychodu lub rozchodu sklepu (zestawienie pomocnicze, nie stanowi księgi podatkowej ani KPiR).
  *
  * @property int $id
  * @property int $shop_id

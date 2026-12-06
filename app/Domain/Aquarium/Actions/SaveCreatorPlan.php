@@ -47,7 +47,7 @@ class SaveCreatorPlan
         $byArea = [];
         foreach ($lines as $line) {
             if ($line->quantity < 1 || $line->quantity > LivestockData::MAX_QUANTITY) {
-                throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 1–'.LivestockData::MAX_QUANTITY.'.']);
+                throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 1-'.LivestockData::MAX_QUANTITY.'.']);
             }
             $key = $line->area->value.':'.$line->catalogId;
             if (isset($quantities[$key])) {

@@ -18,13 +18,13 @@ final class DescriptionRange
 
         $parameter = $ph ? 'pH' : 'temperatura';
         $unit = match (true) {
-            $forProduct => '(?![\d\p{L}]|[,.]\d|\h*(?:[°%/–—-]|(?:lub|do)\h+\d))',
+            $forProduct => '(?![\d\p{L}]|[,.]\d|\h*(?:[°%/\x{2013}\x{2014}-]|(?:lub|do)\h+\d))',
             $ph => '(?!\d|[,.]\d|\h*[°%])',
             default => '\h*°\h*C\b',
         };
         $number = '(-?\d+(?:[,.]\d+)?)';
         $qualifier = $forProduct ? 'około|mniej\h+więcej' : 'około';
-        preg_match_all("~\b$parameter\h*(?:[:=]\h*)?(?:(?:$qualifier)\h+)?$number\h*[-–—]\h*$number$unit~iu", $description, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        preg_match_all("~\b$parameter\h*(?:[:=]\h*)?(?:(?:$qualifier)\h+)?$number\h*[-\\x{2013}\\x{2014}]\h*$number$unit~iu", $description, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $bounds = [];
         foreach ($matches as [[$excerpt, $offset], [$low], [$high]]) {
             $min = (float) str_replace(',', '.', $low);

@@ -21,7 +21,7 @@ class SaveEquipment
         DB::transaction(function () use ($actor, $tankId, $data) {
             $tank = $this->access->tank($actor, $tankId, forUpdate: true);
             if ($data->quantity < 1 || $data->quantity > EquipmentData::MAX_QUANTITY) {
-                throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 1–'.EquipmentData::MAX_QUANTITY.'.']);
+                throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 1-'.EquipmentData::MAX_QUANTITY.'.']);
             }
             if ($this->catalog->labels(Area::Equipment, [$data->catalogId]) === []) {
                 throw ValidationException::withMessages(['catalog_id' => 'Wybierz sprzęt z katalogu.']);

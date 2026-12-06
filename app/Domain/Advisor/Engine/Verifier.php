@@ -23,7 +23,7 @@ final class Verifier
 
             return new Question(
                 "verify.$key", $optimal === '' ? $text : "$text Optymalnie dla tego rekordu: $optimal.",
-                Vocabulary::options($options), 42, "Weryfikacja rekordu — {$record->name}",
+                Vocabulary::options($options), 42, "Weryfikacja rekordu: {$record->name}",
                 $answers === [] ? 'Teraz potwierdzamy warunki dla wybranego rekordu.' : null,
             );
         }
