@@ -4,7 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="32x32">
     <link rel="icon" type="image/svg+xml" href="{{ asset('icons/aikwarium-icon.svg') }}">
+    <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
+    <link rel="preload" href="{{ asset('fonts/inter/inter-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
     <meta name="theme-color" content="#176b68">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,6 +29,10 @@
         $seoTitle = $seoOverride !== null ? e($seoOverride->title) : View::yieldContent('title', 'Aikwarium');
         $hasDescription = ! $isPrivateRoute && ($seoOverride !== null || View::hasSection('description'));
         $seoDescription = $seoOverride !== null ? e($seoOverride->description) : View::yieldContent('description');
+        $customImage = trim(View::yieldContent('image'));
+        $ogImage = url($customImage !== '' ? $customImage : config('seo.default_image'));
+        $ogImageWidth = $customImage === '' ? '1600' : trim(View::yieldContent('image_width'));
+        $ogImageHeight = $customImage === '' ? '1000' : trim(View::yieldContent('image_height'));
     @endphp
     <title>{!! $seoTitle !!}</title>
     {{-- Strona jest indeksowana tylko wtedy, gdy ma opis (z widoku lub nadpisania SEO) i serwis jest indeksowalny (config seo.indexable). --}}
@@ -35,15 +42,22 @@
         @hasSection('noindex')
             <meta name="robots" content="noindex">
         @endif
+    @else
+        <meta name="robots" content="noindex">
+    @endif
+    @if ($hasDescription)
         <meta property="og:type" content="website">
         <meta property="og:site_name" content="Aikwarium">
         <meta property="og:locale" content="pl_PL">
         <meta property="og:title" content="{!! $seoTitle !!}">
         <meta property="og:description" content="{!! $seoDescription !!}">
         <meta property="og:url" content="{{ url()->current() }}">
-        <meta property="og:image" content="{{ url(View::yieldContent('image') ?: config('seo.default_image')) }}">
-    @else
-        <meta name="robots" content="noindex">
+        <meta property="og:image" content="{{ $ogImage }}">
+        @if ($ogImageWidth !== '' && $ogImageHeight !== '')
+            <meta property="og:image:width" content="{{ $ogImageWidth }}">
+            <meta property="og:image:height" content="{{ $ogImageHeight }}">
+        @endif
+        <meta name="twitter:card" content="summary_large_image">
     @endif
     @stack('head')
     @vite(['resources/css/app.css', 'resources/js/app.js'])

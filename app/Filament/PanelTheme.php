@@ -37,19 +37,19 @@ final class PanelTheme
                 'primary' => Color::hex('#176b68'),
                 'danger' => Color::hex('#943432'),
                 'gray' => self::SEA_GRAY,
-                'success' => Color::Emerald,
+                'success' => Color::Green,
                 'warning' => Color::Amber,
                 'info' => Color::Sky,
             ])
             ->font('Inter', provider: LocalFontProvider::class)
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->brandLogo(fn (): HtmlString => new HtmlString(
-                '<span class="inline-flex min-w-0 items-center gap-2.5 text-base leading-5 font-bold tracking-tight sm:text-lg">'
-                .'<img src="'.e(asset('icons/aikwarium-icon.svg')).'" alt="" class="h-7 w-7 shrink-0" aria-hidden="true" />'
+                '<span class="inline-flex min-w-0 items-center gap-2 text-base leading-6 font-semibold tracking-normal sm:text-lg">'
+                .'<img src="'.e(asset('icons/aikwarium-icon.svg')).'" alt="" class="size-6 shrink-0" aria-hidden="true" />'
                 .'<span class="truncate">'.e((string) (Filament::getCurrentPanel()?->getBrandName() ?? $panel->getBrandName())).'</span>'
                 .'</span>',
             ))
-            ->brandLogoHeight('1.75rem')
+            ->brandLogoHeight('1.5rem')
             ->favicon(asset('icons/aikwarium-icon.svg'))
             ->sidebarCollapsibleOnDesktop()
             ->unsavedChangesAlerts()
