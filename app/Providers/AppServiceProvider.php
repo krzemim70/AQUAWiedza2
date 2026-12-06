@@ -3,8 +3,8 @@
 namespace App\Providers;
 
 use App\Domain\Advisor\CreatorBundle;
+use App\Domain\Aquarium\Actions\SendLowStockNotices;
 use App\Domain\Aquarium\Contracts\LowStockNotifier;
-use App\Domain\Aquarium\NullLowStockNotifier;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\LegacyAwareHasher;
 use App\Domain\IdentityAccess\Models\Feature;
@@ -49,7 +49,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(Settings::class);
         $this->app->bind(PushTransport::class, WebPushTransport::class);
-        $this->app->bind(LowStockNotifier::class, NullLowStockNotifier::class);
+        $this->app->bind(LowStockNotifier::class, SendLowStockNotices::class);
         $this->app->bind(PanelAlerts::class, FilamentPanelAlerts::class);
         $this->app->bind(MerchantVerification::class, DatabaseMerchantVerification::class);
         $this->app->bind(WebhookDnsResolver::class, SystemWebhookDnsResolver::class);

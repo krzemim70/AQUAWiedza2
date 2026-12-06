@@ -8,7 +8,7 @@ it('adds the security headers to web responses and reports the content security 
         ->assertHeader('X-Content-Type-Options', 'nosniff')
         ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
         ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
-        ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+        ->assertHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
         ->assertHeader('Content-Security-Policy-Report-Only')
         ->assertHeaderMissing('Content-Security-Policy')
         ->assertHeaderMissing('Strict-Transport-Security');
