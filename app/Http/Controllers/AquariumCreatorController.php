@@ -134,6 +134,7 @@ class AquariumCreatorController
                 'simulation' => $simulation,
                 'shopping' => $shopping,
                 'sceneAutoAnchors' => $extended && $stage3d ? $settings->get(SettingKey::CreatorSceneAutoAnchors) : null,
+                'fishTriangleLimit' => $stage3d ? $settings->get(SettingKey::CreatorFishTriangleLimit) : null,
                 'shareLimits' => [
                     'length' => $settings->get(SettingKey::CreatorShareLength),
                     'items' => 500,

@@ -189,7 +189,7 @@
                             <span x-show="recordPlantHeight(sceneRecord(object)) !== null" x-text="' · Wysokość katalogowa: ' + sceneRecord(object)?.plantSize"></span>
                         </p>
                         <p x-show="assetStates[object.instanceId] === 'example'">Przykładowa bryła CC0</p>
-                        <template x-if="bundle?.assets?.[object.catalogId]?.glb">
+                        <template x-if="object.area === 'decorations' && bundle?.assets?.[object.catalogId]?.glb">
                             <p class="text-sm">
                                 <span x-show="!bundle.assets[object.catalogId].glb.scaleCm">Skala elementu &mdash; brak danych.</span>
                                 <span x-show="bundle.assets[object.catalogId].glb.attributionRequired" x-text="[bundle.assets[object.catalogId].glb.author, bundle.assets[object.catalogId].glb.source, bundle.assets[object.catalogId].glb.licence].filter(Boolean).join(' / ')"></span>
@@ -206,7 +206,7 @@
                                 <img :src="scenePhoto(object.catalogId).url" alt="" loading="lazy" decoding="async" x-on:error="failedUrl = $el.getAttribute('src')">
                             </div>
                         </template>
-                        @include('creator._scene-photo-credit', ['asset' => 'sceneAsset(object.catalogId)', 'showCredit' => 'sceneAsset(object.catalogId)?.attributionRequired'])
+                        @include('creator._scene-photo-credit', ['asset' => 'sceneAsset(object.catalogId)', 'kind' => 'sceneAssetKind(object.catalogId)', 'showCredit' => 'sceneAsset(object.catalogId)?.attributionRequired'])
                         <span x-show="!sceneAsset(object.catalogId)">Zdjęcie sceny — brak danych</span>
                     </li>
                 </template>
@@ -305,6 +305,16 @@
             @foreach (json_decode(file_get_contents(public_path('creator-materials/manifest.json')), true, flags: JSON_THROW_ON_ERROR) as $material)
                 <li><a href="{{ $material['source'] }}">{{ $material['name'] }}</a> · {{ implode(', ', $material['authors']) }} · {{ $material['licence'] }}</li>
             @endforeach
+            <template x-for="source in sceneSources" :key="source.key">
+                <li>
+                    <span x-text="[source.name, source.author, source.source].filter(Boolean).join(' · ')"></span>
+                    · <template x-if="source.licence === 'cc_by_4'">
+                        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+                    </template>
+                    <span x-text="{ cc0: 'CC0', own_photo: 'Zdjęcie własne', manufacturer_consent: 'Zgoda producenta' }[source.licence]"></span>
+                    <span x-show="source.kind" x-text="' · ' + source.kind"></span>
+                </li>
+            </template>
         </ul>
         @if ($extendedStage)
             <p>Bryły CC0 przy dekoracjach katalogowych pokazują przykładowy kształt.</p>

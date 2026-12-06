@@ -2003,7 +2003,9 @@ export function registerCreatorComponent() {
                         return {
                             ...object, kind: record?.kind, name: record?.name ?? object.catalogId,
                             heightCm: object.area === 'flora' ? this.previewHeight('flora:' + object.catalogId) ?? this.recordPlantHeight(record) : null,
-                            lengthCm: object.area === 'fauna' ? this.bundle?.assets?.[object.catalogId]?.alpha?.scaleCm : null,
+                            lengthCm: object.area === 'fauna'
+                                ? (this.bundle?.assets?.[object.catalogId]?.glb?.scaleCm ?? this.bundle?.assets?.[object.catalogId]?.alpha?.scaleCm ?? null)
+                                : null,
                             zone: object.area === 'fauna' ? this.fishZone(object.catalogId) : null,
                             schooling: this.simulationResults['fauna:' + object.catalogId]?.schooling,
                         };
@@ -2013,6 +2015,7 @@ export function registerCreatorComponent() {
                         periodWithData: this.simulationRows.some(row => row.value !== null && ['growth', 'maturation', 'population'].includes(row.feature)),
                         admire: this.admire,
                         opening: !(this.selectedAnchor || this.sceneTab === 'scene' || (this.sceneTab === 'add' && this.libraryOpen)),
+                        fishTriangleLimit: this.config.fishTriangleLimit,
                     });
                 }
             },
@@ -2043,11 +2046,46 @@ export function registerCreatorComponent() {
                 })).filter(item => item.qty > 0);
             },
             sceneAsset(id) {
-                return this.bundle?.assets?.[id]?.alpha;
+                const entry = this.bundle?.assets?.[id];
+                if (!entry) return undefined;
+                if (this.recordsByKey['decorations:' + id]) return entry.alpha;
+                return entry.glb ?? entry.alpha;
+            },
+            sceneAssetKind(id) {
+                return !this.recordsByKey['decorations:' + id] && this.bundle?.assets?.[id]?.glb
+                    ? 'model ze zdjęcia'
+                    : 'wycięto tło';
             },
             scenePhoto(id) {
-                const alpha = this.sceneAsset(id);
+                const alpha = this.bundle?.assets?.[id]?.alpha;
                 return alpha?.url.split('?')[0].endsWith('.webp') ? alpha : null;
+            },
+            get sceneSources() {
+                const anchors = this.scene?.objects ?? this.cards.map(item => ({ area: item.area, catalogId: item.id }));
+                const seen = new Map();
+                for (const object of anchors) {
+                    const entry = this.bundle?.assets?.[object.catalogId];
+                    if (!entry) continue;
+                    const record = this.sceneRecord(object);
+                    const name = record?.name ?? object.catalogId;
+                    if (object.area === 'fauna' && record?.kind === 'Ryba') {
+                        if (entry.glb) {
+                            const key = JSON.stringify(['glb', entry.glb.author, entry.glb.source, entry.glb.licence, name]);
+                            if (!seen.has(key)) seen.set(key, { key, name, ...entry.glb, kind: 'model ze zdjęcia' });
+                        } else if (entry.alpha) {
+                            const key = JSON.stringify(['alpha', entry.alpha.author, entry.alpha.source, entry.alpha.licence, name]);
+                            if (!seen.has(key)) seen.set(key, { key, name, ...entry.alpha, kind: 'wycięto tło' });
+                        }
+                    } else if (object.area === 'decorations' && entry.glb) {
+                        const key = JSON.stringify(['decor', entry.glb.author, entry.glb.source, entry.glb.licence, name]);
+                        if (!seen.has(key)) seen.set(key, { key, name, ...entry.glb, kind: null });
+                    }
+                }
+                if (this.sand) {
+                    const key = JSON.stringify(['sand', this.sand.author, this.sand.source, this.sand.licence]);
+                    if (!seen.has(key)) seen.set(key, { key, name: 'Podłoże', ...this.sand, kind: null });
+                }
+                return [...seen.values()];
             },
             destroy() {
                 removed = true;

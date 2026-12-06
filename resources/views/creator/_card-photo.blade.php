@@ -29,6 +29,7 @@
     @if ($sceneCard ?? false)
         @include('creator._scene-photo-credit', [
             'asset' => 'sceneAsset(item.id)',
+            'kind' => 'sceneAssetKind(item.id)',
             'showCredit' => "!scene && item.kind === 'Ryba' && sceneAsset(item.id)?.attributionRequired && !photo?.attributionRequired",
         ])
     @endif
