@@ -1,0 +1,2759 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fotomodel — przegląd wycinków ryb</title>
+  <style>
+    :root {
+      --tlo: #f6f5f0;
+      --karta: #ffffff;
+      --ramka: #c7cfd2;
+      --tekst: #172226;
+      --tekst-cichy: #445258;
+      --akcent: #134e5e;
+      --akcent-hover: #0d3b47;
+      --fokus: #0b5cab;
+      --ok-tlo: #145c3e;
+      --ok-hover: #0e462f;
+      --ok-etykieta-tlo: #e3f3ea;
+      --ok-etykieta-tekst: #104d33;
+      --odrzuc-tlo: #992626;
+      --odrzuc-hover: #781d1d;
+      --odrzuc-etykieta-tlo: #fbeaea;
+      --odrzuc-etykieta-tekst: #7d1d1d;
+      --czek-etykieta-tlo: #eef2f4;
+      --czek-etykieta-tekst: #2d3d44;
+      --uwaga-tlo: #fff4db;
+      --uwaga-ramka: #9a5b00;
+      --uwaga-tekst: #5c3400;
+      --podpowiedz-tlo: #e6f1f5;
+      --podpowiedz-ramka: #134e5e;
+      --podpowiedz-tekst: #0d3b47;
+      --woda-ciemna: #0a151b;
+      --tlo-jasne: #f3f1eb;
+      --wysokosc-naglowka: 200px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+      color: var(--tekst);
+      background: var(--tlo);
+    }
+
+    .pomin {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      padding: 0.75rem 1rem;
+      background: var(--akcent);
+      color: #ffffff;
+      font-weight: 600;
+      text-decoration: none;
+      z-index: 100;
+    }
+
+    .pomin:focus {
+      left: 0.5rem;
+      top: 0.5rem;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--fokus);
+      outline-offset: 2px;
+    }
+
+    .naglowek {
+      background: var(--karta);
+      border-bottom: 1px solid var(--ramka);
+      padding: 0.85rem 1rem;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    @media (max-width: 720px), (max-height: 560px) {
+      .naglowek {
+        position: static;
+      }
+    }
+
+    .kontener {
+      max-width: 1220px;
+      margin: 0 auto;
+    }
+
+    .naglowek-gora {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.35rem 1rem;
+      margin-bottom: 0.65rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.3rem;
+      line-height: 1.25;
+    }
+
+    .sciezka {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--tekst-cichy);
+      word-break: break-word;
+    }
+
+    .podsumowanie {
+      margin: 0;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--tekst);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pasek-narzedzi {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.55rem;
+    }
+
+    .filtry {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .filtr-btn {
+      min-height: 44px;
+      padding: 0.45rem 0.85rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--ramka);
+      background: var(--karta);
+      color: var(--tekst);
+      font: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filtr-btn[data-filtr="do_sprawdzenia"] {
+      border-color: var(--uwaga-ramka);
+      color: var(--uwaga-tekst);
+      background: #fffaf0;
+    }
+
+    .filtr-btn[aria-pressed="true"] {
+      background: var(--akcent);
+      border-color: var(--akcent);
+      color: #ffffff;
+    }
+
+    .filtr-btn[data-filtr="do_sprawdzenia"][aria-pressed="true"] {
+      background: #7a4700;
+      border-color: #7a4700;
+      color: #ffffff;
+    }
+
+    .szukaj-pole {
+      min-height: 44px;
+      min-width: 0;
+      flex: 1 1 200px;
+      max-width: 320px;
+      padding: 0.45rem 0.75rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--ramka);
+      background: var(--karta);
+      color: var(--tekst);
+      font: inherit;
+    }
+
+    .pasek-wsadowy {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 0.85rem;
+      padding-top: 0.55rem;
+      border-top: 1px solid #e2e7e9;
+    }
+
+    .wsad-grupa {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 0.75rem;
+    }
+
+    .btn-wsadowy {
+      min-height: 44px;
+      padding: 0.45rem 0.95rem;
+      border-radius: 0.5rem;
+      border: 0;
+      background: var(--ok-tlo);
+      color: #ffffff;
+      font: inherit;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-wsadowy:hover:not(:disabled) {
+      background: var(--ok-hover);
+    }
+
+    .btn-wsadowy:disabled {
+      background: #cfd8dc;
+      color: #45545c;
+      cursor: not-allowed;
+    }
+
+    .nawigacja-kart {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .btn-drugi {
+      min-height: 44px;
+      padding: 0.4rem 0.75rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--ramka);
+      background: var(--karta);
+      color: var(--tekst);
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-drugi:hover:not(:disabled) {
+      border-color: var(--akcent);
+      background: #f0f6f8;
+    }
+
+    .btn-drugi:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-drugi[aria-pressed="true"] {
+      background: var(--podpowiedz-tlo);
+      border-color: var(--podpowiedz-ramka);
+      color: var(--podpowiedz-tekst);
+    }
+
+    .licznik-aktywnej {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--tekst-cichy);
+      font-variant-numeric: tabular-nums;
+      padding: 0 0.25rem;
+    }
+
+    .pomoc-skroty {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem 0.85rem;
+      margin-top: 0.55rem;
+      padding: 0.4rem 0.65rem;
+      background: #f2f5f6;
+      border: 1px solid #d2dce0;
+      border-radius: 0.5rem;
+      font-size: 0.86rem;
+      color: var(--tekst);
+    }
+
+    .skroty-lista {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem 0.9rem;
+    }
+
+    .skrot-pozycja {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.65em;
+      padding: 0.1rem 0.4rem;
+      border-radius: 0.3rem;
+      border: 1px solid #6b7c84;
+      background: #ffffff;
+      color: var(--tekst);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+      line-height: 1.25;
+      box-shadow: 0 1px 0 #8a99a0;
+    }
+
+    .status-wsadowy {
+      font-size: 0.88rem;
+      color: var(--tekst-cichy);
+    }
+
+    .status-wsadowy.blad {
+      color: var(--odrzuc-tlo);
+      font-weight: 600;
+    }
+
+    main {
+      padding: 1rem;
+    }
+
+    .lista {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .komunikat-pusty {
+      padding: 2rem 1rem;
+      text-align: center;
+      background: var(--karta);
+      border: 1px solid var(--ramka);
+      border-radius: 0.75rem;
+      color: var(--tekst-cichy);
+    }
+
+    .karta {
+      background: var(--karta);
+      border: 1px solid var(--ramka);
+      border-radius: 0.75rem;
+      padding: 1rem;
+      box-shadow: 0 1px 3px rgba(23, 34, 38, 0.06);
+      scroll-margin-top: calc(var(--wysokosc-naglowka) + 16px);
+    }
+
+    .karta.karta-aktywna {
+      border-color: var(--akcent);
+      box-shadow: 0 0 0 3px rgba(19, 78, 94, 0.28);
+    }
+
+    .karta[data-status="zatwierdzona"] {
+      border-left: 5px solid var(--ok-tlo);
+    }
+
+    .karta[data-status="odrzucona"] {
+      border-left: 5px solid var(--odrzuc-tlo);
+    }
+
+    .karta-naglowek {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .karta-tytul {
+      margin: 0;
+      font-size: 1.15rem;
+      word-break: break-word;
+    }
+
+    .karta-meta {
+      font-size: 0.85rem;
+      color: var(--tekst-cichy);
+      margin-top: 0.15rem;
+    }
+
+    .karta-etykiety {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .aktywna-etykieta {
+      display: none;
+      align-items: center;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: var(--akcent);
+      color: #ffffff;
+    }
+
+    .karta.karta-aktywna .aktywna-etykieta {
+      display: inline-flex;
+    }
+
+    .status-etykieta {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .status-oczekuje {
+      background: var(--czek-etykieta-tlo);
+      color: var(--czek-etykieta-tekst);
+      border-color: #b8c4ca;
+    }
+
+    .status-zatwierdzona {
+      background: var(--ok-etykieta-tlo);
+      color: var(--ok-etykieta-tekst);
+      border-color: #8bc4a6;
+    }
+
+    .status-odrzucona {
+      background: var(--odrzuc-etykieta-tlo);
+      color: var(--odrzuc-etykieta-tekst);
+      border-color: #e0a3a3;
+    }
+
+    .uwaga-etykieta {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: var(--uwaga-tlo);
+      color: var(--uwaga-tekst);
+      border: 1px solid var(--uwaga-ramka);
+    }
+
+    .sesja-etykieta {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: var(--podpowiedz-tlo);
+      color: var(--podpowiedz-tekst);
+      border: 1px solid #9dc1cc;
+    }
+
+    .korekta-etykieta {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: var(--ok-etykieta-tlo);
+      color: var(--ok-etykieta-tekst);
+      border: 1px solid #8bc4a6;
+    }
+
+    .korekta-etykieta[hidden] {
+      display: none;
+    }
+
+    .pasek-korekty {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem 0.75rem;
+      margin-bottom: 0.75rem;
+      padding: 0.5rem 0.7rem;
+      background: #f4f7f8;
+      border: 1px solid #cfd9dd;
+      border-radius: 0.5rem;
+    }
+
+    .korekta-grupa {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .btn-korekta {
+      min-height: 44px;
+      padding: 0.35rem 0.7rem;
+      border-radius: 0.45rem;
+      border: 1px solid var(--ramka);
+      background: var(--karta);
+      color: var(--tekst);
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-korekta:hover:not(:disabled) {
+      border-color: var(--akcent);
+      background: #edf4f6;
+    }
+
+    .btn-korekta:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-korekta[aria-pressed="true"] {
+      background: var(--podpowiedz-tlo);
+      border-color: var(--podpowiedz-ramka);
+      color: var(--podpowiedz-tekst);
+    }
+
+    .btn-korekta[data-tryb="podglad"][aria-pressed="true"] {
+      background: var(--akcent);
+      border-color: var(--akcent);
+      color: #ffffff;
+    }
+
+    .btn-korekta[data-tryb="dodaj"][aria-pressed="true"] {
+      background: var(--ok-tlo);
+      border-color: var(--ok-tlo);
+      color: #ffffff;
+    }
+
+    .btn-korekta[data-tryb="usun"][aria-pressed="true"] {
+      background: var(--odrzuc-tlo);
+      border-color: var(--odrzuc-tlo);
+      color: #ffffff;
+    }
+
+    .pedzel-rozmiar {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--tekst);
+    }
+
+    .pedzel-rozmiar input[type="range"] {
+      width: 108px;
+      min-height: 44px;
+    }
+
+    .korekta-status {
+      font-size: 0.82rem;
+      color: var(--tekst-cichy);
+      margin-left: auto;
+    }
+
+    .korekta-status.blad {
+      color: var(--odrzuc-tlo);
+      font-weight: 600;
+    }
+
+    .ostrzezenia-blok {
+      margin: 0 0 0.9rem;
+      padding: 0.65rem 0.85rem;
+      background: var(--uwaga-tlo);
+      border: 1px solid var(--uwaga-ramka);
+      border-left: 4px solid var(--uwaga-ramka);
+      border-radius: 0.5rem;
+      color: var(--uwaga-tekst);
+      font-size: 0.9rem;
+    }
+
+    .ostrzezenia-tytul {
+      margin: 0 0 0.3rem;
+      font-weight: 700;
+    }
+
+    .ostrzezenia-lista {
+      margin: 0;
+      padding-left: 1.2rem;
+    }
+
+    .ostrzezenia-lista li + li {
+      margin-top: 0.2rem;
+    }
+
+    .podpowiedz-etykieta {
+      display: inline-block;
+      margin-left: 0.35rem;
+      padding: 0.1rem 0.45rem;
+      border-radius: 0.35rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--podpowiedz-tlo);
+      color: var(--podpowiedz-tekst);
+      border: 1px solid var(--podpowiedz-ramka);
+      vertical-align: middle;
+    }
+
+    .podpowiedz-etykieta[hidden] {
+      display: none;
+    }
+
+    .podglady {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .podglady.podglady-edycja {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      align-items: start;
+    }
+
+    .podglady.podglady-edycja .kafelek-edytor {
+      grid-row: span 2;
+    }
+
+    .podglady.podglady-edycja .edytor-scroll {
+      aspect-ratio: auto;
+      height: min(62vh, 520px);
+      min-height: 320px;
+    }
+
+    @media (max-width: 820px) {
+      .podglady,
+      .podglady.podglady-edycja {
+        grid-template-columns: 1fr;
+      }
+
+      .podglady.podglady-edycja .kafelek-edytor {
+        grid-row: auto;
+      }
+
+      .podglady.podglady-edycja .edytor-scroll {
+        height: min(56vh, 420px);
+        min-height: 260px;
+      }
+    }
+
+    .podglad-kafelek {
+      margin: 0;
+      border: 1px solid var(--ramka);
+      border-radius: 0.5rem;
+      overflow: hidden;
+      background: var(--karta);
+    }
+
+    .podglad-rama {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      aspect-ratio: 3 / 2;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .podglad-rama.oryginal {
+      background: #e4e7e8;
+    }
+
+    .podglad-rama.edytor-scroll.zoom-aktywny {
+      display: block;
+      overflow: auto;
+    }
+
+    .edytor-scena {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      max-height: 100%;
+      line-height: 0;
+    }
+
+    .edytor-scroll.zoom-aktywny .edytor-scena {
+      display: block;
+      max-width: none;
+      max-height: none;
+      margin: 0 auto;
+    }
+
+    .edytor-canvas {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+
+    .edytor-scroll.zoom-aktywny .edytor-canvas {
+      max-width: none;
+      max-height: none;
+      width: 100%;
+      height: 100%;
+    }
+
+    .edytor-canvas.tryb-malowania {
+      touch-action: none;
+      cursor: crosshair;
+      user-select: none;
+    }
+
+    .edytor-canvas.tryb-przesuwania {
+      cursor: grab;
+      user-select: none;
+    }
+
+    .edytor-canvas.tryb-przesuwania.przesuwanie-aktywne {
+      cursor: grabbing;
+    }
+
+    .kursor-pedzla {
+      position: absolute;
+      left: 0;
+      top: 0;
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      border: 2px solid #12804d;
+      box-shadow: 0 0 0 1px #ffffff, inset 0 0 0 1px #ffffff;
+      z-index: 5;
+    }
+
+    .kursor-pedzla.kursor-usun {
+      border-color: #b82525;
+    }
+
+    .kursor-pedzla[hidden] {
+      display: none;
+    }
+
+    .podglad-rama.ciemne {
+      background: var(--woda-ciemna);
+    }
+
+    .podglad-rama.jasne {
+      background: var(--tlo-jasne);
+    }
+
+    .podglad-rama img,
+    .podglad-rama canvas {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+
+    .podglad-kafelek figcaption {
+      padding: 0.4rem 0.6rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--tekst-cichy);
+      border-top: 1px solid var(--ramka);
+      background: #fafaf8;
+    }
+
+    .edytor-podpis {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.35rem 0.75rem;
+    }
+
+    .legenda-maski {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--tekst-cichy);
+    }
+
+    .legenda-poz {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    .legenda-punkt {
+      display: inline-block;
+      width: 0.7rem;
+      height: 0.7rem;
+      border-radius: 2px;
+      border: 1px solid rgba(23, 34, 38, 0.35);
+    }
+
+    .legenda-punkt.maska {
+      background: rgba(0, 175, 220, 0.65);
+    }
+
+    .legenda-punkt.pletwy {
+      background: rgba(80, 210, 255, 0.45);
+    }
+
+    .legenda-punkt.dodaj {
+      background: rgba(32, 210, 110, 0.75);
+    }
+
+    .legenda-punkt.usun {
+      background: rgba(230, 60, 60, 0.75);
+    }
+
+    .sterowanie {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.85rem 1rem;
+      align-items: start;
+      margin-bottom: 0.9rem;
+    }
+
+    @media (max-width: 820px) {
+      .sterowanie {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .pole {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .pole label,
+    .pole legend {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--tekst);
+    }
+
+    .wartosc-suwaka {
+      font-variant-numeric: tabular-nums;
+      color: var(--akcent);
+      font-weight: 700;
+    }
+
+    .podpowiedz {
+      font-size: 0.82rem;
+      color: var(--tekst-cichy);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      min-height: 44px;
+      accent-color: var(--akcent);
+      cursor: pointer;
+    }
+
+    fieldset.kierunek {
+      border: 0;
+      padding: 0;
+      margin: 0;
+    }
+
+    .przelacznik-grupa {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.45rem;
+      margin-top: 0.35rem;
+    }
+
+    .radio-kafelek {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0.4rem 0.6rem;
+      border: 1px solid var(--ramka);
+      border-radius: 0.5rem;
+      background: var(--karta);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .radio-kafelek input {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+    }
+
+    .radio-kafelek:has(input:checked) {
+      background: var(--akcent);
+      border-color: var(--akcent);
+      color: #ffffff;
+    }
+
+    .radio-kafelek:has(input:focus-visible) {
+      outline: 3px solid var(--fokus);
+      outline-offset: 2px;
+    }
+
+    .dol-karty {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: flex-end;
+    }
+
+    .pole-uwagi {
+      flex: 1 1 240px;
+      min-width: 0;
+    }
+
+    .pole-uwagi textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 0.55rem 0.7rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--ramka);
+      font: inherit;
+      color: var(--tekst);
+      resize: vertical;
+    }
+
+    .akcje {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .btn {
+      min-height: 44px;
+      min-width: 120px;
+      padding: 0.55rem 1rem;
+      border: 0;
+      border-radius: 0.5rem;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-zatwierdz {
+      background: var(--ok-tlo);
+      color: #ffffff;
+    }
+
+    .btn-zatwierdz:hover {
+      background: var(--ok-hover);
+    }
+
+    .btn-odrzuc {
+      background: var(--odrzuc-tlo);
+      color: #ffffff;
+    }
+
+    .btn-odrzuc:hover {
+      background: var(--odrzuc-hover);
+    }
+
+    .btn-anuluj {
+      background: var(--karta);
+      color: var(--tekst);
+      border: 1px solid var(--ramka);
+    }
+
+    .btn-anuluj:hover {
+      background: #eef2f4;
+    }
+
+    .zapis-status {
+      min-height: 1.3em;
+      font-size: 0.85rem;
+      color: var(--tekst-cichy);
+      margin-top: 0.4rem;
+    }
+
+    .zapis-status.blad {
+      color: var(--odrzuc-tlo);
+      font-weight: 600;
+    }
+
+    dialog.dialog-potwierdzenie {
+      max-width: min(520px, calc(100vw - 2rem));
+      padding: 1.25rem;
+      border: 1px solid var(--ramka);
+      border-radius: 0.75rem;
+      background: var(--karta);
+      color: var(--tekst);
+      box-shadow: 0 12px 32px rgba(23, 34, 38, 0.25);
+    }
+
+    dialog.dialog-potwierdzenie::backdrop {
+      background: rgba(15, 25, 30, 0.55);
+    }
+
+    .dialog-tytul {
+      margin: 0 0 0.6rem;
+      font-size: 1.15rem;
+    }
+
+    .dialog-opis {
+      margin: 0 0 1rem;
+      color: var(--tekst-cichy);
+    }
+
+    .dialog-akcje {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
+
+    .tylko-czytnik {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <a class="pomin" href="#lista-ryb">Przejdź do listy ryb</a>
+
+  <header class="naglowek" id="naglowek-strony">
+    <div class="kontener">
+      <div class="naglowek-gora">
+        <div>
+          <h1>Fotomodel — przegląd wycinków ryb</h1>
+          <p class="sciezka" id="katalog-info">Ładowanie listy…</p>
+        </div>
+        <p id="podsumowanie" class="podsumowanie" aria-live="polite"></p>
+      </div>
+
+      <div class="pasek-narzedzi">
+        <div class="filtry" role="group" aria-label="Filtruj ryby">
+          <button type="button" class="filtr-btn" data-filtr="wszystkie" aria-pressed="true">Wszystkie (0)</button>
+          <button type="button" class="filtr-btn" data-filtr="oczekuje" aria-pressed="false">Oczekujące (0)</button>
+          <button type="button" class="filtr-btn" data-filtr="do_sprawdzenia" aria-pressed="false">Do sprawdzenia (0)</button>
+          <button type="button" class="filtr-btn" data-filtr="zatwierdzona" aria-pressed="false">Zatwierdzone (0)</button>
+          <button type="button" class="filtr-btn" data-filtr="odrzucona" aria-pressed="false">Odrzucone (0)</button>
+        </div>
+        <label class="tylko-czytnik" for="szukaj">Szukaj gatunku</label>
+        <input id="szukaj" class="szukaj-pole" type="search" placeholder="Szukaj po nazwie…" autocomplete="off">
+      </div>
+
+      <div class="pasek-wsadowy">
+        <div class="wsad-grupa">
+          <button type="button" class="btn-wsadowy" id="btn-zatwierdz-wsadowo" disabled>
+            Zatwierdź wszystkie bez ostrzeżeń z bieżącym filtrem (0)
+          </button>
+          <span id="status-wsadowy" class="status-wsadowy" aria-live="polite"></span>
+        </div>
+
+        <div class="nawigacja-kart" role="group" aria-label="Nawigacja między kartami">
+          <button type="button" class="btn-drugi" id="btn-poprzednia" disabled>← Poprzednia</button>
+          <span id="licznik-aktywnej" class="licznik-aktywnej">Karta 0 / 0</span>
+          <button type="button" class="btn-drugi" id="btn-nastepna" disabled>Następna →</button>
+        </div>
+      </div>
+
+      <div class="pomoc-skroty" aria-label="Pomoc dotycząca skrótów klawiszowych">
+        <div class="skroty-lista">
+          <span><strong>Skróty:</strong></span>
+          <span class="skrot-pozycja"><kbd>Z</kbd> zatwierdź i dalej</span>
+          <span class="skrot-pozycja"><kbd>O</kbd> odrzuć i dalej</span>
+          <span class="skrot-pozycja"><kbd>←</kbd> <kbd>→</kbd> poprzednia / następna</span>
+          <span class="skrot-pozycja"><kbd>D</kbd> dodaj do ryby</span>
+          <span class="skrot-pozycja"><kbd>U</kbd> usuń z ryby</span>
+          <span class="skrot-pozycja"><kbd>M</kbd> nakładka maski</span>
+          <span class="skrot-pozycja"><kbd>[</kbd> <kbd>]</kbd> rozmiar pędzla</span>
+          <span class="skrot-pozycja"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> przybliżenie</span>
+          <span class="skrot-pozycja"><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> cofnij / ponów</span>
+          <span class="skrot-pozycja"><kbd>Esc</kbd> wyłącz pędzel</span>
+        </div>
+        <button type="button" class="btn-drugi" id="btn-skroty" aria-pressed="true">
+          Skróty klawiszowe: włączone
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="kontener" id="lista-ryb">
+    <div id="ogloszenie-klawiatura" class="tylko-czytnik" role="status" aria-live="polite"></div>
+    <div id="lista" class="lista">
+      <p class="komunikat-pusty">Wczytywanie ryb z katalogu roboczego…</p>
+    </div>
+  </main>
+
+  <dialog id="dialog-wsadowy" class="dialog-potwierdzenie" aria-labelledby="dialog-tytul" aria-describedby="dialog-opis">
+    <h2 id="dialog-tytul" class="dialog-tytul">Potwierdź zatwierdzenie wsadowe</h2>
+    <p id="dialog-opis" class="dialog-opis"></p>
+    <div class="dialog-akcje">
+      <button type="button" class="btn btn-anuluj" id="dialog-anuluj">Anuluj</button>
+      <button type="button" class="btn btn-zatwierdz" id="dialog-potwierdz">Zatwierdź</button>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      const naglowekEl = document.getElementById('naglowek-strony');
+      const listaEl = document.getElementById('lista');
+      const katalogInfoEl = document.getElementById('katalog-info');
+      const podsumowanieEl = document.getElementById('podsumowanie');
+      const szukajEl = document.getElementById('szukaj');
+      const przyciskiFiltrow = [...document.querySelectorAll('.filtr-btn')];
+      const btnWsadowy = document.getElementById('btn-zatwierdz-wsadowo');
+      const statusWsadowyEl = document.getElementById('status-wsadowy');
+      const btnPoprzednia = document.getElementById('btn-poprzednia');
+      const btnNastepna = document.getElementById('btn-nastepna');
+      const licznikAktywnejEl = document.getElementById('licznik-aktywnej');
+      const btnSkroty = document.getElementById('btn-skroty');
+      const ogloszenieEl = document.getElementById('ogloszenie-klawiatura');
+      const dialogWsadowy = document.getElementById('dialog-wsadowy');
+      const dialogOpisEl = document.getElementById('dialog-opis');
+      const dialogAnulujBtn = document.getElementById('dialog-anuluj');
+      const dialogPotwierdzBtn = document.getElementById('dialog-potwierdz');
+
+      const KOREKTA_USUN = 0;
+      const KOREKTA_NEUTRALNA = 128;
+      const KOREKTA_DODAJ = 255;
+      const MAKS_HISTORII_KOREKTY = 30;
+
+      let pasmoKrawedzi = 12;
+      let niskiProgAlfy = 16;
+      let ryby = [];
+      let aktywnyFiltr = 'wszystkie';
+      let aktywnaKartaId = null;
+      let skrotyWlaczone = true;
+      let wsadWTrakcie = false;
+      const stanKart = new Map();
+
+      const preferReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      const ETYKIETY_STATUSU = {
+        oczekuje: 'Oczekuje',
+        zatwierdzona: 'Zatwierdzona',
+        odrzucona: 'Odrzucona',
+      };
+
+      const NAZWY_FILTROW = {
+        wszystkie: 'Wszystkie',
+        oczekuje: 'Oczekujące',
+        do_sprawdzenia: 'Do sprawdzenia',
+        zatwierdzona: 'Zatwierdzone',
+        odrzucona: 'Odrzucone',
+      };
+
+      function aktualizujWysokoscNaglowka() {
+        if (!naglowekEl) return;
+        document.documentElement.style.setProperty(
+          '--wysokosc-naglowka',
+          naglowekEl.offsetHeight + 'px',
+        );
+      }
+
+      aktualizujWysokoscNaglowka();
+      window.addEventListener('resize', () => {
+        aktualizujWysokoscNaglowka();
+        for (const [id, karta] of stanKart.entries()) {
+          if (karta.zoom > 1 && karta.zaladowano) {
+            zastosujRozmiarZoomu(id);
+          }
+        }
+      });
+      if (typeof ResizeObserver === 'function' && naglowekEl) {
+        new ResizeObserver(aktualizujWysokoscNaglowka).observe(naglowekEl);
+      }
+
+      const obserwator = new IntersectionObserver(
+        (wpisy) => {
+          for (const wpis of wpisy) {
+            if (!wpis.isIntersecting) continue;
+            const id = wpis.target.dataset.id;
+            obserwator.unobserve(wpis.target);
+            inicjalizujPodglad(id);
+          }
+        },
+        { rootMargin: '320px 0px' },
+      );
+
+      function formatLiczby(wartosc) {
+        return Number(wartosc).toFixed(2).replace('.', ',');
+      }
+
+      function bezpiecznyTekst(t) {
+        return String(t ?? '');
+      }
+
+      function maOstrzezenia(ryba) {
+        return Array.isArray(ryba.ostrzezenia) && ryba.ostrzezenia.length > 0;
+      }
+
+      function oglos(tekst) {
+        ogloszenieEl.textContent = '';
+        requestAnimationFrame(() => {
+          ogloszenieEl.textContent = tekst;
+        });
+      }
+
+      function wczytajObraz(url) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.decoding = 'async';
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('Nie udało się wczytać obrazu: ' + url));
+          img.src = url;
+        });
+      }
+
+      function wyciagnijPiksele(img, docW = null, docH = null, najblizszy = false) {
+        const c = document.createElement('canvas');
+        c.width = docW || img.naturalWidth;
+        c.height = docH || img.naturalHeight;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        if (najblizszy) {
+          ctx.imageSmoothingEnabled = false;
+        }
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        return ctx.getImageData(0, 0, c.width, c.height);
+      }
+
+      function wygladzMaske(surowa, w, h) {
+        const wynik = new Uint8Array(w * h);
+        for (let y = 0; y < h; y++) {
+          const ym = y > 0 ? y - 1 : 0;
+          const yp = y + 1 < h ? y + 1 : h - 1;
+          const r0 = ym * w;
+          const r1 = y * w;
+          const r2 = yp * w;
+          for (let x = 0; x < w; x++) {
+            const xm = x > 0 ? x - 1 : 0;
+            const xp = x + 1 < w ? x + 1 : w - 1;
+            const suma =
+              surowa[r0 + xm] + 2 * surowa[r0 + x] + surowa[r0 + xp] +
+              2 * surowa[r1 + xm] + 4 * surowa[r1 + x] + 2 * surowa[r1 + xp] +
+              surowa[r2 + xm] + 2 * surowa[r2 + x] + surowa[r2 + xp];
+            wynik[r1 + x] = (suma + 8) >> 4;
+          }
+        }
+        return wynik;
+      }
+
+      function czyMaKorekty(korekta) {
+        if (!korekta) return false;
+        for (let i = 0; i < korekta.length; i++) {
+          if (korekta[i] !== KOREKTA_NEUTRALNA) return true;
+        }
+        return false;
+      }
+
+      function dodajDoHistoriiCofnij(karta, migawka) {
+        karta.historiaCofnij.push(migawka);
+        if (karta.historiaCofnij.length > MAKS_HISTORII_KOREKTY) {
+          karta.historiaCofnij.shift();
+        }
+      }
+
+      function aktualizujUiKorekty(karta) {
+        const maKor = karta.zaladowano ? czyMaKorekty(karta.korekta) : Boolean(karta.ryba.ma_korekty);
+        karta.badgeKorektaEl.hidden = !maKor;
+
+        for (const btn of karta.przyciskiTrybu) {
+          btn.setAttribute('aria-pressed', String(btn.dataset.tryb === karta.trybPedzla));
+        }
+        for (const btn of karta.przyciskiZoomu) {
+          btn.setAttribute('aria-pressed', String(Number(btn.dataset.zoom) === karta.zoom));
+        }
+        karta.btnNakladka.setAttribute('aria-pressed', String(karta.nakladkaWidoczna));
+        karta.btnNakladka.textContent = karta.nakladkaWidoczna
+          ? 'Nakładka maski: wł. (M)'
+          : 'Nakładka maski: wył. (M)';
+        karta.btnCofnij.disabled = karta.historiaCofnij.length === 0;
+        karta.btnPonow.disabled = karta.historiaPonow.length === 0;
+        karta.btnWyczysc.disabled = !maKor;
+        karta.outRozmiarPedzla.textContent = String(karta.rozmiarPedzla);
+        karta.suwakPedzla.value = String(karta.rozmiarPedzla);
+
+        const trybMalowania = karta.trybPedzla === 'dodaj' || karta.trybPedzla === 'usun';
+        karta.podgladyEl.classList.toggle('podglady-edycja', trybMalowania || karta.zoom > 1);
+        karta.canvasEdytor.classList.toggle('tryb-malowania', trybMalowania);
+        karta.canvasEdytor.classList.toggle('tryb-przesuwania', !trybMalowania && karta.zoom > 1);
+        karta.kursorPedzlaEl.classList.toggle('kursor-usun', karta.trybPedzla === 'usun');
+        if (!trybMalowania) {
+          karta.kursorPedzlaEl.hidden = true;
+        }
+      }
+
+      function zastosujRozmiarZoomu(id) {
+        const karta = stanKart.get(id);
+        if (!karta) return;
+        const scroll = karta.edytorScroll;
+        if (karta.zoom <= 1 || !karta.origData) {
+          scroll.classList.remove('zoom-aktywny');
+          karta.edytorScena.style.width = '';
+          karta.edytorScena.style.height = '';
+          scroll.scrollLeft = 0;
+          scroll.scrollTop = 0;
+          return;
+        }
+
+        const poprzednioZoom = scroll.classList.contains('zoom-aktywny');
+        const srodekX = poprzednioZoom && scroll.scrollWidth > 0
+          ? (scroll.scrollLeft + scroll.clientWidth * 0.5) / scroll.scrollWidth
+          : 0.5;
+        const srodekY = poprzednioZoom && scroll.scrollHeight > 0
+          ? (scroll.scrollTop + scroll.clientHeight * 0.5) / scroll.scrollHeight
+          : 0.5;
+
+        scroll.classList.add('zoom-aktywny');
+        const cw = Math.max(120, scroll.clientWidth);
+        const ch = Math.max(120, scroll.clientHeight);
+        const w = karta.origData.width;
+        const h = karta.origData.height;
+        const skala1 = Math.min(cw / w, ch / h);
+        const skala = skala1 * karta.zoom;
+        const docW = Math.max(1, Math.round(w * skala));
+        const docH = Math.max(1, Math.round(h * skala));
+
+        karta.edytorScena.style.width = docW + 'px';
+        karta.edytorScena.style.height = docH + 'px';
+        scroll.scrollLeft = Math.max(0, Math.round(srodekX * docW - scroll.clientWidth * 0.5));
+        scroll.scrollTop = Math.max(0, Math.round(srodekY * docH - scroll.clientHeight * 0.5));
+      }
+
+      function ustawTrybPedzla(id, nowyTryb, { oglosZmiane = false } = {}) {
+        const karta = stanKart.get(id);
+        if (!karta) return;
+        karta.trybPedzla = nowyTryb;
+        if (nowyTryb !== 'podglad' && !karta.nakladkaWidoczna) {
+          karta.nakladkaWidoczna = true;
+        }
+        aktualizujUiKorekty(karta);
+        if (!karta.zaladowano) {
+          inicjalizujPodglad(id);
+        } else {
+          zastosujRozmiarZoomu(id);
+          rysujPodglad(id);
+        }
+        if (oglosZmiane) {
+          const opisy = {
+            podglad: 'Wyłączono pędzel korekty (tryb podglądu).',
+            dodaj: 'Tryb pędzla: Dodaj do ryby.',
+            usun: 'Tryb pędzla: Usuń z ryby.',
+          };
+          oglos(opisy[nowyTryb] || '');
+        }
+      }
+
+      function ustawZoomKarty(id, nowyZoom, { oglosZmiane = false } = {}) {
+        const karta = stanKart.get(id);
+        if (!karta) return;
+        const docelowy = [1, 2, 3].includes(nowyZoom) ? nowyZoom : 1;
+        karta.zoom = docelowy;
+        aktualizujUiKorekty(karta);
+        if (!karta.zaladowano) {
+          inicjalizujPodglad(id);
+        } else {
+          zastosujRozmiarZoomu(id);
+        }
+        if (oglosZmiane) {
+          oglos(`Przybliżenie: ${docelowy}×.`);
+        }
+      }
+
+      function zmienRozmiarPedzla(id, nowyRozmiar) {
+        const karta = stanKart.get(id);
+        if (!karta) return;
+        karta.rozmiarPedzla = Math.max(2, Math.min(60, Math.round(nowyRozmiar)));
+        aktualizujUiKorekty(karta);
+        if (karta.zaladowano && !karta.kursorPedzlaEl.hidden) {
+          const canvasRect = karta.canvasEdytor.getBoundingClientRect();
+          const srednica = Math.max(4, karta.rozmiarPedzla * (canvasRect.width / Math.max(1, karta.origData.width)));
+          karta.kursorPedzlaEl.style.width = srednica + 'px';
+          karta.kursorPedzlaEl.style.height = srednica + 'px';
+        }
+      }
+
+      function przelaczNakladkeKarty(id, { oglosZmiane = false } = {}) {
+        const karta = stanKart.get(id);
+        if (!karta) return;
+        karta.nakladkaWidoczna = !karta.nakladkaWidoczna;
+        aktualizujUiKorekty(karta);
+        rysujPodglad(id);
+        if (oglosZmiane) {
+          oglos(karta.nakladkaWidoczna ? 'Włączono nakładkę maski.' : 'Wyłączono nakładkę maski.');
+        }
+      }
+
+      function punktNaKanwie(karta, e) {
+        const rect = karta.canvasEdytor.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (karta.origData.width / Math.max(1, rect.width));
+        const y = (e.clientY - rect.top) * (karta.origData.height / Math.max(1, rect.height));
+        return {
+          x: Math.max(0, Math.min(karta.origData.width, x)),
+          y: Math.max(0, Math.min(karta.origData.height, y)),
+        };
+      }
+
+      function aktualizujKursorPedzla(karta, e) {
+        if (!karta.zaladowano || karta.trybPedzla === 'podglad' || e.pointerType === 'touch') {
+          karta.kursorPedzlaEl.hidden = true;
+          return;
+        }
+        const scenaRect = karta.edytorScena.getBoundingClientRect();
+        const canvasRect = karta.canvasEdytor.getBoundingClientRect();
+        const srednica = Math.max(4, karta.rozmiarPedzla * (canvasRect.width / Math.max(1, karta.origData.width)));
+        karta.kursorPedzlaEl.style.width = srednica + 'px';
+        karta.kursorPedzlaEl.style.height = srednica + 'px';
+        karta.kursorPedzlaEl.style.left = (e.clientX - scenaRect.left) + 'px';
+        karta.kursorPedzlaEl.style.top = (e.clientY - scenaRect.top) + 'px';
+        karta.kursorPedzlaEl.hidden = false;
+      }
+
+      function malujOdcinekKorekty(karta, x0, y0, x1, y1, wartosc) {
+        const w = karta.origData.width;
+        const h = karta.origData.height;
+        const kor = karta.korekta;
+        const r = Math.max(0.5, karta.rozmiarPedzla * 0.5);
+        const r2 = r * r;
+
+        const minX = Math.max(0, Math.floor(Math.min(x0, x1) - r));
+        const maxX = Math.min(w - 1, Math.ceil(Math.max(x0, x1) + r));
+        const minY = Math.max(0, Math.floor(Math.min(y0, y1) - r));
+        const maxY = Math.min(h - 1, Math.ceil(Math.max(y0, y1) + r));
+
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const len2 = dx * dx + dy * dy;
+        let zmieniono = false;
+
+        for (let y = minY; y <= maxY; y++) {
+          const py = y + 0.5;
+          const wiersz = y * w;
+          for (let x = minX; x <= maxX; x++) {
+            const px = x + 0.5;
+            let t = 0;
+            if (len2 > 1e-6) {
+              t = ((px - x0) * dx + (py - y0) * dy) / len2;
+              if (t < 0) t = 0;
+              else if (t > 1) t = 1;
+            }
+            const ox = px - (x0 + t * dx);
+            const oy = py - (y0 + t * dy);
+            if (ox * ox + oy * oy <= r2) {
+              const idx = wiersz + x;
+              if (kor[idx] !== wartosc) {
+                kor[idx] = wartosc;
+                zmieniono = true;
+              }
+            }
+          }
+        }
+        return zmieniono;
+      }
+
+      function zaplanujRysowaniePodgladu(id) {
+        const karta = stanKart.get(id);
+        if (!karta || karta.odswiezenieZaplanowane) return;
+        karta.odswiezenieZaplanowane = true;
+        requestAnimationFrame(() => {
+          karta.odswiezenieZaplanowane = false;
+          rysujPodglad(id);
+        });
+      }
+
+      function zakodujKorektePngDataUrl(karta) {
+        const w = karta.origData.width;
+        const h = karta.origData.height;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        const imgData = ctx.createImageData(w, h);
+        const out = imgData.data;
+        const kor = karta.korekta;
+        for (let i = 0, p = 0; i < kor.length; i++, p += 4) {
+          const v = kor[i];
+          out[p] = v;
+          out[p + 1] = v;
+          out[p + 2] = v;
+          out[p + 3] = 255;
+        }
+        ctx.putImageData(imgData, 0, 0);
+        return c.toDataURL('image/png');
+      }
+
+      async function zapiszKorekte(id) {
+        const karta = stanKart.get(id);
+        if (!karta || !karta.zaladowano) return;
+        if (karta.zapisKorektyWTrakcie) {
+          karta.zapisKorektyKolejka = true;
+          return;
+        }
+
+        karta.zapisKorektyWTrakcie = true;
+        karta.statusKorektyEl.classList.remove('blad');
+        karta.statusKorektyEl.textContent = 'Zapisywanie korekty…';
+
+        const pusta = !czyMaKorekty(karta.korekta);
+        const payload = pusta
+          ? { id: karta.ryba.id, wyczysc: true }
+          : { id: karta.ryba.id, png: zakodujKorektePngDataUrl(karta) };
+
+        try {
+          const odp = await fetch('/api/korekty', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const dane = await odp.json();
+          if (!odp.ok || !dane.ok) {
+            throw new Error(dane.blad || 'Błąd zapisu korekty.');
+          }
+          karta.ryba.ma_korekty = Boolean(dane.ma_korekty);
+          karta.ryba.korekta = dane.korekta || null;
+          karta.statusKorektyEl.textContent = dane.ma_korekty
+            ? `Zapisano: ${dane.korekta}`
+            : 'Brak aktywnych korekt.';
+          aktualizujUiKorekty(karta);
+        } catch (blad) {
+          karta.statusKorektyEl.textContent = 'Błąd zapisu korekty: ' + blad.message;
+          karta.statusKorektyEl.classList.add('blad');
+          oglos('Błąd zapisu korekty dla ' + karta.ryba.nazwa + ': ' + blad.message);
+        } finally {
+          karta.zapisKorektyWTrakcie = false;
+          if (karta.zapisKorektyKolejka) {
+            karta.zapisKorektyKolejka = false;
+            zapiszKorekte(id);
+          }
+        }
+      }
+
+      function cofnijKorekte(id) {
+        const karta = stanKart.get(id);
+        if (!karta || !karta.zaladowano || karta.historiaCofnij.length === 0) return;
+        karta.historiaPonow.push(karta.korekta.slice());
+        karta.korekta = karta.historiaCofnij.pop();
+        rysujPodglad(id);
+        aktualizujUiKorekty(karta);
+        zapiszKorekte(id);
+        oglos('Cofnięto ostatnią korektę maski.');
+      }
+
+      function ponowKorekte(id) {
+        const karta = stanKart.get(id);
+        if (!karta || !karta.zaladowano || karta.historiaPonow.length === 0) return;
+        dodajDoHistoriiCofnij(karta, karta.korekta.slice());
+        karta.korekta = karta.historiaPonow.pop();
+        rysujPodglad(id);
+        aktualizujUiKorekty(karta);
+        zapiszKorekte(id);
+        oglos('Ponowiono korektę maski.');
+      }
+
+      function wyczyscKorekte(id) {
+        const karta = stanKart.get(id);
+        if (!karta || !karta.zaladowano || !czyMaKorekty(karta.korekta)) return;
+        dodajDoHistoriiCofnij(karta, karta.korekta.slice());
+        karta.historiaPonow = [];
+        karta.korekta.fill(KOREKTA_NEUTRALNA);
+        rysujPodglad(id);
+        aktualizujUiKorekty(karta);
+        zapiszKorekte(id);
+        oglos('Wyczyszczono korekty maski.');
+      }
+
+      function rysujPodglad(id) {
+        const karta = stanKart.get(id);
+        if (!karta || !karta.origData || !karta.maskRaw || !karta.maskSmooth || !karta.korekta) return;
+
+        const {
+          origData,
+          maskRaw,
+          maskSmooth,
+          korekta,
+          canvasEdytor,
+          canvasCiemny,
+          canvasJasny,
+          prog,
+          nakladkaWidoczna,
+        } = karta;
+        const w = origData.width;
+        const h = origData.height;
+        const orig = origData.data;
+
+        if (!karta.wycinekImageData || karta.wycinekImageData.width !== w || karta.wycinekImageData.height !== h) {
+          karta.wycinekImageData = new ImageData(w, h);
+          karta.edytorImageData = new ImageData(w, h);
+        }
+        const wynik = karta.wycinekImageData.data;
+        const edytor = karta.edytorImageData.data;
+
+        const skalaAlfy = 255 / Math.max(1, 255 - niskiProgAlfy);
+        const liczbaPx = w * h;
+
+        for (let idx = 0, p = 0; idx < liczbaPx; idx++, p += 4) {
+          const r = orig[p];
+          const g = orig[p + 1];
+          const b = orig[p + 2];
+          const kor = korekta[idx];
+
+          let outA;
+          if (kor === KOREKTA_DODAJ) {
+            outA = 255;
+          } else if (kor === KOREKTA_USUN) {
+            outA = 0;
+          } else {
+            const m = maskSmooth[idx];
+            outA = m < niskiProgAlfy ? 0 : Math.min(255, Math.round((m - niskiProgAlfy) * skalaAlfy));
+          }
+
+          wynik[p] = r;
+          wynik[p + 1] = g;
+          wynik[p + 2] = b;
+          wynik[p + 3] = outA;
+
+          if (!nakladkaWidoczna) {
+            edytor[p] = r;
+            edytor[p + 1] = g;
+            edytor[p + 2] = b;
+            edytor[p + 3] = 255;
+          } else if (kor === KOREKTA_DODAJ) {
+            edytor[p] = Math.round(r * 0.58 + 32 * 0.42);
+            edytor[p + 1] = Math.round(g * 0.58 + 210 * 0.42);
+            edytor[p + 2] = Math.round(b * 0.58 + 110 * 0.42);
+            edytor[p + 3] = 255;
+          } else if (kor === KOREKTA_USUN) {
+            edytor[p] = Math.round(r * 0.62 + 230 * 0.38);
+            edytor[p + 1] = Math.round(g * 0.62 + 60 * 0.38);
+            edytor[p + 2] = Math.round(b * 0.62 + 60 * 0.38);
+            edytor[p + 3] = 255;
+          } else if (maskRaw[idx] >= prog) {
+            edytor[p] = Math.round(r * 0.64);
+            edytor[p + 1] = Math.round(g * 0.64 + 175 * 0.36);
+            edytor[p + 2] = Math.round(b * 0.64 + 220 * 0.36);
+            edytor[p + 3] = 255;
+          } else if (outA > 0) {
+            const waga = 0.14 + 0.22 * (outA / 255);
+            const inv = 1 - waga;
+            edytor[p] = Math.round(r * inv + 80 * waga);
+            edytor[p + 1] = Math.round(g * inv + 210 * waga);
+            edytor[p + 2] = Math.round(b * inv + 255 * waga);
+            edytor[p + 3] = 255;
+          } else {
+            edytor[p] = r;
+            edytor[p + 1] = g;
+            edytor[p + 2] = b;
+            edytor[p + 3] = 255;
+          }
+        }
+
+        if (canvasEdytor.width !== w || canvasEdytor.height !== h) {
+          canvasEdytor.width = w;
+          canvasEdytor.height = h;
+        }
+        canvasEdytor.getContext('2d').putImageData(karta.edytorImageData, 0, 0);
+
+        for (const canvas of [canvasCiemny, canvasJasny]) {
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, w, h);
+          ctx.putImageData(karta.wycinekImageData, 0, 0);
+        }
+      }
+
+      async function inicjalizujPodglad(id) {
+        const karta = stanKart.get(id);
+        if (!karta || karta.zaladowano || karta.ladowanie) return;
+        karta.ladowanie = true;
+        try {
+          const obietnice = [
+            wczytajObraz('/pliki/' + encodeURI(karta.ryba.oryginal)),
+            wczytajObraz('/pliki/' + encodeURI(karta.ryba.maska)),
+          ];
+          if (karta.ryba.ma_korekty && karta.ryba.korekta) {
+            obietnice.push(
+              wczytajObraz('/pliki/' + encodeURI(karta.ryba.korekta) + '?t=' + Date.now()).catch(() => null),
+            );
+          } else {
+            obietnice.push(Promise.resolve(null));
+          }
+
+          const [origImg, maskImg, korImg] = await Promise.all(obietnice);
+          const origData = wyciagnijPiksele(origImg);
+          const w = origData.width;
+          const h = origData.height;
+          const maskData = wyciagnijPiksele(maskImg, w, h);
+
+          const maskRaw = new Uint8Array(w * h);
+          for (let i = 0, p = 0; i < maskRaw.length; i++, p += 4) {
+            maskRaw[i] = maskData.data[p];
+          }
+          const maskSmooth = wygladzMaske(maskRaw, w, h);
+
+          const korekta = new Uint8Array(w * h);
+          korekta.fill(KOREKTA_NEUTRALNA);
+          if (korImg) {
+            const korData = wyciagnijPiksele(korImg, w, h, true);
+            for (let i = 0, p = 0; i < korekta.length; i++, p += 4) {
+              const v = korData.data[p];
+              if (v > 191) korekta[i] = KOREKTA_DODAJ;
+              else if (v < 64) korekta[i] = KOREKTA_USUN;
+              else korekta[i] = KOREKTA_NEUTRALNA;
+            }
+          }
+
+          karta.origData = origData;
+          karta.maskData = maskData;
+          karta.maskRaw = maskRaw;
+          karta.maskSmooth = maskSmooth;
+          karta.korekta = korekta;
+          karta.zaladowano = true;
+          aktualizujUiKorekty(karta);
+          zastosujRozmiarZoomu(id);
+          rysujPodglad(id);
+        } catch (blad) {
+          karta.statusZapisuEl.textContent = blad.message;
+          karta.statusZapisuEl.classList.add('blad');
+        } finally {
+          karta.ladowanie = false;
+        }
+      }
+
+      function czyPasujeDoFiltra(ryba) {
+        const fraza = szukajEl.value.trim().toLowerCase();
+        const pasujeStatus = aktywnyFiltr === 'wszystkie'
+          || (aktywnyFiltr === 'do_sprawdzenia' ? maOstrzezenia(ryba) : ryba.status === aktywnyFiltr);
+        const pasujeFraza = !fraza
+          || ryba.nazwa.toLowerCase().includes(fraza)
+          || ryba.id.toLowerCase().includes(fraza)
+          || (ryba.plik_zrodlowy || '').toLowerCase().includes(fraza);
+        return pasujeStatus && pasujeFraza;
+      }
+
+      function pobierzWidoczneId() {
+        const wynik = [];
+        for (const r of ryby) {
+          const karta = stanKart.get(r.id);
+          if (karta && !karta.el.hidden) {
+            wynik.push(r.id);
+          }
+        }
+        return wynik;
+      }
+
+      function pobierzDoZatwierdzeniaWsadowego() {
+        const wynik = [];
+        for (const r of ryby) {
+          const karta = stanKart.get(r.id);
+          if (!karta || karta.el.hidden) continue;
+          if (r.status === 'oczekuje' && !maOstrzezenia(r)) {
+            wynik.push(karta);
+          }
+        }
+        return wynik;
+      }
+
+      function aktualizujPrzyciskWsadowy() {
+        const kandydaci = pobierzDoZatwierdzeniaWsadowego();
+        const liczba = kandydaci.length;
+        btnWsadowy.textContent =
+          `Zatwierdź wszystkie bez ostrzeżeń z bieżącym filtrem (${liczba})`;
+        btnWsadowy.disabled = wsadWTrakcie || liczba === 0;
+      }
+
+      function aktualizujPasekNawigacji() {
+        const widoczne = pobierzWidoczneId();
+        const lacznie = widoczne.length;
+        const idx = aktywnaKartaId ? widoczne.indexOf(aktywnaKartaId) : -1;
+
+        if (lacznie === 0 || idx === -1) {
+          licznikAktywnejEl.textContent = `Karta 0 / ${lacznie}`;
+          btnPoprzednia.disabled = lacznie === 0;
+          btnNastepna.disabled = lacznie === 0;
+          return;
+        }
+
+        licznikAktywnejEl.textContent = `Karta ${idx + 1} / ${lacznie}`;
+        btnPoprzednia.disabled = idx <= 0;
+        btnNastepna.disabled = idx >= lacznie - 1;
+      }
+
+      function ustawAktywnaKarte(id, { przewin = false, fokus = false, oglosZmiane = false } = {}) {
+        if (aktywnaKartaId && stanKart.has(aktywnaKartaId)) {
+          stanKart.get(aktywnaKartaId).el.classList.remove('karta-aktywna');
+        }
+        aktywnaKartaId = id && stanKart.has(id) ? id : null;
+        if (aktywnaKartaId) {
+          const karta = stanKart.get(aktywnaKartaId);
+          karta.el.classList.add('karta-aktywna');
+          inicjalizujPodglad(aktywnaKartaId);
+          if (przewin) {
+            karta.el.scrollIntoView({
+              behavior: preferReducedMotion.matches ? 'auto' : 'smooth',
+              block: 'start',
+            });
+          }
+          if (fokus) {
+            karta.el.focus({ preventScroll: true });
+          }
+          if (oglosZmiane) {
+            const widoczne = pobierzWidoczneId();
+            const poz = widoczne.indexOf(aktywnaKartaId) + 1;
+            const uwagaInfo = maOstrzezenia(karta.ryba)
+              ? `, ostrzeżeń: ${karta.ryba.ostrzezenia.length}`
+              : '';
+            oglos(`Karta ${poz} z ${widoczne.length}: ${karta.ryba.nazwa}${uwagaInfo}`);
+          }
+        }
+        aktualizujPasekNawigacji();
+      }
+
+      function przejdzOKrok(krok) {
+        const widoczne = pobierzWidoczneId();
+        if (widoczne.length === 0) return;
+        const biezacyIdx = aktywnaKartaId ? widoczne.indexOf(aktywnaKartaId) : -1;
+        let docelowyIdx;
+        if (biezacyIdx === -1) {
+          docelowyIdx = krok > 0 ? 0 : widoczne.length - 1;
+        } else {
+          docelowyIdx = Math.max(0, Math.min(widoczne.length - 1, biezacyIdx + krok));
+        }
+        ustawAktywnaKarte(widoczne[docelowyIdx], {
+          przewin: true,
+          fokus: true,
+          oglosZmiane: true,
+        });
+      }
+
+      function aktualizujLiczniki() {
+        const liczniki = {
+          wszystkie: ryby.length,
+          oczekuje: 0,
+          do_sprawdzenia: 0,
+          zatwierdzona: 0,
+          odrzucona: 0,
+        };
+        for (const r of ryby) {
+          if (liczniki[r.status] !== undefined) liczniki[r.status]++;
+          if (maOstrzezenia(r)) liczniki.do_sprawdzenia++;
+        }
+        for (const btn of przyciskiFiltrow) {
+          const klucz = btn.dataset.filtr;
+          btn.textContent = `${NAZWY_FILTROW[klucz]} (${liczniki[klucz]})`;
+          btn.setAttribute('aria-pressed', String(klucz === aktywnyFiltr));
+        }
+        podsumowanieEl.textContent =
+          `Zatwierdzonych: ${liczniki.zatwierdzona} · Odrzuconych: ${liczniki.odrzucona} · ` +
+          `Oczekujących: ${liczniki.oczekuje} · Do sprawdzenia: ${liczniki.do_sprawdzenia} ` +
+          `(razem ${liczniki.wszystkie})`;
+      }
+
+      function zastosujFiltry() {
+        let widoczne = 0;
+        let pierwszaWidoczna = null;
+        let aktywnaWidoczna = false;
+
+        for (const r of ryby) {
+          const karta = stanKart.get(r.id);
+          if (!karta) continue;
+          const pokaz = czyPasujeDoFiltra(r);
+          karta.el.hidden = !pokaz;
+          if (pokaz) {
+            widoczne++;
+            if (!pierwszaWidoczna) pierwszaWidoczna = r.id;
+            if (r.id === aktywnaKartaId) aktywnaWidoczna = true;
+          }
+        }
+
+        if (!aktywnaWidoczna) {
+          ustawAktywnaKarte(pierwszaWidoczna, { przewin: false, fokus: false });
+        } else {
+          aktualizujPasekNawigacji();
+        }
+        aktualizujPrzyciskWsadowy();
+
+        let pusty = document.getElementById('brak-wynikow');
+        if (widoczne === 0) {
+          if (!pusty) {
+            pusty = document.createElement('p');
+            pusty.id = 'brak-wynikow';
+            pusty.className = 'komunikat-pusty';
+            listaEl.append(pusty);
+          }
+          pusty.textContent = ryby.length === 0
+            ? 'Brak wyciętych ryb w katalogu roboczym. Uruchom najpierw polecenie wytnij.'
+            : 'Brak ryb spełniających wybrane kryteria filtra.';
+        } else if (pusty) {
+          pusty.remove();
+        }
+      }
+
+      function aktualizujStanGlowyKarty(karta) {
+        const kierunek = karta.glowa;
+        const czyPodpowiedz = Boolean(karta.ryba.glowa_podpowiedz) && !karta.glowaSprawdzona;
+        karta.badgePodpowiedzGlowyEl.hidden = !czyPodpowiedz;
+        const baza = kierunek === 'lewo'
+          ? 'Przy budowaniu GLB tekstura zostanie odbita, aby głowa wskazywała +X.'
+          : 'Głowa jest już po prawej — zgodna z osią +X modelu GLB.';
+        if (czyPodpowiedz) {
+          const stronaTekst = karta.ryba.glowa_podpowiedz === 'lewo' ? 'w lewo' : 'w prawo';
+          karta.outGlowaOpis.textContent =
+            `Automatyczna podpowiedź z maski (${stronaTekst}) — sprawdź ze zdjęciem. ${baza}`;
+        } else {
+          karta.outGlowaOpis.textContent = baza;
+        }
+      }
+
+      async function zapiszDecyzje(id, nowyStatus, { przejdzDalej = false } = {}) {
+        const karta = stanKart.get(id);
+        if (!karta || karta.zapisywanie) return;
+
+        const widocznePrzed = pobierzWidoczneId();
+        const idxPrzed = widocznePrzed.indexOf(id);
+        const kandydatNastepny = idxPrzed >= 0 ? (widocznePrzed[idxPrzed + 1] ?? null) : null;
+        const kandydatPoprzedni = idxPrzed > 0 ? (widocznePrzed[idxPrzed - 1] ?? null) : null;
+
+        const r = karta.ryba;
+        const status = nowyStatus ?? r.status;
+        const cialo = {
+          id: r.id,
+          status,
+          prog_alfy: karta.prog,
+          glowa: karta.glowa,
+          grubosc: karta.grubosc,
+          uwagi: karta.uwagiEl.value.trim(),
+        };
+
+        karta.zapisywanie = true;
+        karta.statusZapisuEl.classList.remove('blad');
+        karta.statusZapisuEl.textContent = 'Zapisywanie…';
+
+        try {
+          const odp = await fetch('/api/decyzje', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cialo),
+          });
+          const dane = await odp.json();
+          if (!odp.ok || !dane.ok) {
+            throw new Error(dane.blad || 'Błąd zapisu decyzji.');
+          }
+          r.status = dane.decyzja.status;
+          r.prog_alfy = dane.decyzja.prog_alfy;
+          r.glowa = dane.decyzja.glowa;
+          r.grubosc = dane.decyzja.grubosc;
+          r.uwagi = dane.decyzja.uwagi;
+          r.glowa_sprawdzona = true;
+          karta.glowaSprawdzona = true;
+
+          karta.el.dataset.status = r.status;
+          karta.badgeEl.className = 'status-etykieta status-' + r.status;
+          karta.badgeEl.textContent = ETYKIETY_STATUSU[r.status] || r.status;
+          karta.statusZapisuEl.textContent =
+            'Zapisano do decyzje.json (' + ETYKIETY_STATUSU[r.status] + ').';
+          aktualizujStanGlowyKarty(karta);
+          aktualizujLiczniki();
+          zastosujFiltry();
+
+          if (przejdzDalej) {
+            const widocznePo = pobierzWidoczneId();
+            if (widocznePo.length === 0) {
+              ustawAktywnaKarte(null);
+              oglos(
+                `Zapisano: ${r.nazwa} (${ETYKIETY_STATUSU[r.status]}). ` +
+                'Brak kolejnych kart w bieżącym filtrze.',
+              );
+            } else if (kandydatNastepny && widocznePo.includes(kandydatNastepny)) {
+              ustawAktywnaKarte(kandydatNastepny, {
+                przewin: true,
+                fokus: true,
+                oglosZmiane: true,
+              });
+            } else if (widocznePo.includes(id)) {
+              ustawAktywnaKarte(id, { przewin: false, fokus: true });
+              oglos(
+                `Zapisano: ${r.nazwa} (${ETYKIETY_STATUSU[r.status]}). ` +
+                'To ostatnia karta w tym filtrze.',
+              );
+            } else if (kandydatPoprzedni && widocznePo.includes(kandydatPoprzedni)) {
+              ustawAktywnaKarte(kandydatPoprzedni, {
+                przewin: true,
+                fokus: true,
+                oglosZmiane: true,
+              });
+            } else {
+              ustawAktywnaKarte(widocznePo[0], {
+                przewin: true,
+                fokus: true,
+                oglosZmiane: true,
+              });
+            }
+          }
+        } catch (blad) {
+          karta.statusZapisuEl.textContent = 'Nie zapisano: ' + blad.message;
+          karta.statusZapisuEl.classList.add('blad');
+          oglos('Błąd zapisu dla ' + r.nazwa + ': ' + blad.message);
+        } finally {
+          karta.zapisywanie = false;
+        }
+      }
+
+      async function wykonajZatwierdzenieWsadowe() {
+        const kandydaci = pobierzDoZatwierdzeniaWsadowego();
+        if (kandydaci.length === 0 || wsadWTrakcie) return;
+
+        wsadWTrakcie = true;
+        aktualizujPrzyciskWsadowy();
+        statusWsadowyEl.classList.remove('blad');
+        statusWsadowyEl.textContent = `Zapisywanie ${kandydaci.length} decyzji…`;
+
+        const payload = {
+          decyzje: kandydaci.map((karta) => ({
+            id: karta.ryba.id,
+            status: 'zatwierdzona',
+            prog_alfy: karta.prog,
+            glowa: karta.glowa,
+            grubosc: karta.grubosc,
+            uwagi: karta.uwagiEl.value.trim(),
+          })),
+        };
+
+        try {
+          const odp = await fetch('/api/decyzje-wsadowo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const dane = await odp.json();
+          if (!odp.ok || !dane.ok) {
+            throw new Error(dane.blad || 'Błąd zapisu wsadowego.');
+          }
+
+          const zapisane = dane.decyzje || {};
+          for (const karta of kandydaci) {
+            const dec = zapisane[karta.ryba.id];
+            if (!dec) continue;
+            karta.ryba.status = dec.status;
+            karta.ryba.prog_alfy = dec.prog_alfy;
+            karta.ryba.glowa = dec.glowa;
+            karta.ryba.grubosc = dec.grubosc;
+            karta.ryba.uwagi = dec.uwagi;
+            karta.ryba.glowa_sprawdzona = true;
+            karta.glowaSprawdzona = true;
+            karta.el.dataset.status = dec.status;
+            karta.badgeEl.className = 'status-etykieta status-' + dec.status;
+            karta.badgeEl.textContent = ETYKIETY_STATUSU[dec.status] || dec.status;
+            karta.statusZapisuEl.classList.remove('blad');
+            karta.statusZapisuEl.textContent = 'Zatwierdzono wsadowo i zapisano do decyzje.json.';
+            aktualizujStanGlowyKarty(karta);
+          }
+
+          aktualizujLiczniki();
+          zastosujFiltry();
+          const komunikat = `Zatwierdzono wsadowo: ${dane.zapisano} ryb bez ostrzeżeń.`;
+          statusWsadowyEl.textContent = komunikat;
+          oglos(komunikat);
+        } catch (blad) {
+          statusWsadowyEl.textContent = 'Nie zapisano wsadowo: ' + blad.message;
+          statusWsadowyEl.classList.add('blad');
+          oglos('Błąd zapisu wsadowego: ' + blad.message);
+        } finally {
+          wsadWTrakcie = false;
+          aktualizujPrzyciskWsadowy();
+        }
+      }
+
+      function otworzDialogWsadowy() {
+        const kandydaci = pobierzDoZatwierdzeniaWsadowego();
+        if (kandydaci.length === 0) return;
+
+        const nazwaFiltra = NAZWY_FILTROW[aktywnyFiltr] || aktywnyFiltr;
+        const fraza = szukajEl.value.trim();
+        const opisFraza = fraza ? ` oraz wyszukiwania „${fraza}”` : '';
+
+        dialogOpisEl.textContent =
+          `Zatwierdzisz ${kandydaci.length} oczekujących ryb bez ostrzeżeń z filtra „${nazwaFiltra}”${opisFraza}. ` +
+          'Dla każdej z nich zapisane zostaną bieżące ustawienia karty (próg alfy, kierunek głowy i grubość). ' +
+          'Ryby z ostrzeżeniami oraz wcześniej odrzucone pozostaną bez zmian.';
+        dialogPotwierdzBtn.textContent = `Zatwierdź (${kandydaci.length})`;
+
+        if (typeof dialogWsadowy.showModal === 'function') {
+          dialogWsadowy.showModal();
+        } else if (window.confirm(dialogOpisEl.textContent)) {
+          wykonajZatwierdzenieWsadowe();
+        }
+      }
+
+      function utworzKarte(ryba) {
+        const art = document.createElement('article');
+        art.className = 'karta';
+        art.tabIndex = -1;
+        art.dataset.id = ryba.id;
+        art.dataset.status = ryba.status;
+
+        const wymiary = ryba.szerokosc && ryba.wysokosc
+          ? `${ryba.szerokosc} × ${ryba.wysokosc} px`
+          : 'wymiary nieznane';
+
+        const nazwaGlowy = 'glowa-' + ryba.id;
+        const idProgu = 'prog-' + ryba.id;
+        const idGrubosci = 'grubosc-' + ryba.id;
+        const idUwag = 'uwagi-' + ryba.id;
+        const idPedzla = 'pedzel-' + ryba.id;
+        const liczbaOstrzezen = maOstrzezenia(ryba) ? ryba.ostrzezenia.length : 0;
+
+        art.innerHTML = `
+          <div class="karta-naglowek">
+            <div>
+              <h2 class="karta-tytul"></h2>
+              <div class="karta-meta"></div>
+            </div>
+            <div class="karta-etykiety">
+              <span class="aktywna-etykieta">Aktywna</span>
+              <span class="sesja-etykieta" data-out="sesja-badge" hidden></span>
+              <span class="korekta-etykieta" data-out="korekta-badge" hidden>Korekta maski</span>
+              ${liczbaOstrzezen > 0
+                ? `<span class="uwaga-etykieta"><span aria-hidden="true">⚠</span> Do sprawdzenia (${liczbaOstrzezen})</span>`
+                : ''}
+              <span class="status-etykieta status-${ryba.status}">${ETYKIETY_STATUSU[ryba.status] || ryba.status}</span>
+            </div>
+          </div>
+
+          <div class="ostrzezenia-slot"></div>
+
+          <div class="pasek-korekty" role="toolbar" aria-label="Narzędzia korekty maski">
+            <div class="korekta-grupa" role="group" aria-label="Tryb pędzla">
+              <button type="button" class="btn-korekta" data-tryb="podglad" aria-pressed="true">Podgląd</button>
+              <button type="button" class="btn-korekta" data-tryb="dodaj" aria-pressed="false">Dodaj do ryby (D)</button>
+              <button type="button" class="btn-korekta" data-tryb="usun" aria-pressed="false">Usuń z ryby (U)</button>
+            </div>
+
+            <div class="pedzel-rozmiar">
+              <label for="${idPedzla}">Pędzel: <span class="wartosc-suwaka" data-out="rozmiar-pedzla">12</span> px</label>
+              <input id="${idPedzla}" type="range" min="2" max="60" step="1" value="12">
+            </div>
+
+            <div class="korekta-grupa" role="group" aria-label="Widok maski i przybliżenie">
+              <button type="button" class="btn-korekta" data-akcja-korekta="nakladka" aria-pressed="true">Nakładka maski: wł. (M)</button>
+              <button type="button" class="btn-korekta" data-zoom="1" aria-pressed="true" aria-label="Przybliżenie 1 raz">1×</button>
+              <button type="button" class="btn-korekta" data-zoom="2" aria-pressed="false" aria-label="Przybliżenie 2 razy">2×</button>
+              <button type="button" class="btn-korekta" data-zoom="3" aria-pressed="false" aria-label="Przybliżenie 3 razy">3×</button>
+            </div>
+
+            <div class="korekta-grupa" role="group" aria-label="Historia korekty">
+              <button type="button" class="btn-korekta" data-akcja-korekta="cofnij" disabled>Cofnij</button>
+              <button type="button" class="btn-korekta" data-akcja-korekta="ponow" disabled>Ponów</button>
+              <button type="button" class="btn-korekta" data-akcja-korekta="wyczysc" disabled>Wyczyść korekty</button>
+            </div>
+
+            <span class="korekta-status" aria-live="polite"></span>
+          </div>
+
+          <div class="podglady">
+            <figure class="podglad-kafelek kafelek-edytor">
+              <div class="podglad-rama oryginal edytor-scroll">
+                <div class="edytor-scena">
+                  <canvas class="edytor-canvas"></canvas>
+                  <div class="kursor-pedzla" aria-hidden="true" hidden></div>
+                </div>
+              </div>
+              <figcaption class="edytor-podpis">
+                <span>Oryginał i nakładka maski</span>
+                <span class="legenda-maski" aria-hidden="true">
+                  <span class="legenda-poz"><span class="legenda-punkt maska"></span>bryła</span>
+                  <span class="legenda-poz"><span class="legenda-punkt pletwy"></span>płetwy</span>
+                  <span class="legenda-poz"><span class="legenda-punkt dodaj"></span>dodane</span>
+                  <span class="legenda-poz"><span class="legenda-punkt usun"></span>usunięte</span>
+                </span>
+              </figcaption>
+            </figure>
+            <figure class="podglad-kafelek">
+              <div class="podglad-rama ciemne">
+                <canvas aria-label="Wycinek na ciemnym tle"></canvas>
+              </div>
+              <figcaption>Wycinek — ciemne tło</figcaption>
+            </figure>
+            <figure class="podglad-kafelek">
+              <div class="podglad-rama jasne">
+                <canvas aria-label="Wycinek na jasnym tle"></canvas>
+              </div>
+              <figcaption>Wycinek — jasne tło</figcaption>
+            </figure>
+          </div>
+
+          <div class="sterowanie">
+            <div class="pole">
+              <label for="${idProgu}">Próg alfy (bryła 3D): <span class="wartosc-suwaka" data-out="prog">${ryba.prog_alfy}</span></label>
+              <input id="${idProgu}" type="range" min="1" max="254" step="1" value="${ryba.prog_alfy}">
+              <span class="podpowiedz">Wyznacza granicę wypukłej bryły; przezroczystość płetw bierze miękką alfę z maski i korekty.</span>
+            </div>
+
+            <fieldset class="pole kierunek">
+              <legend>
+                Kierunek głowy na zdjęciu
+                <span class="podpowiedz-etykieta" data-out="glowa-podpowiedz-badge" hidden>podpowiedź — sprawdź</span>
+              </legend>
+              <div class="przelacznik-grupa">
+                <label class="radio-kafelek">
+                  <input type="radio" name="${nazwaGlowy}" value="prawo" ${ryba.glowa === 'prawo' ? 'checked' : ''}>
+                  <span>Głowa w prawo →</span>
+                </label>
+                <label class="radio-kafelek">
+                  <input type="radio" name="${nazwaGlowy}" value="lewo" ${ryba.glowa === 'lewo' ? 'checked' : ''}>
+                  <span>← Głowa w lewo</span>
+                </label>
+              </div>
+              <span class="podpowiedz" data-out="glowa-opis"></span>
+            </fieldset>
+
+            <div class="pole">
+              <label for="${idGrubosci}">Grubość (ułamek wysokości): <span class="wartosc-suwaka" data-out="grubosc">${formatLiczby(ryba.grubosc)}</span> na stronę</label>
+              <input id="${idGrubosci}" type="range" min="0.04" max="0.30" step="0.01" value="${ryba.grubosc}">
+              <span class="podpowiedz">Płaska ~0,08 · typowa ~0,12 · korpulentna ~0,18.</span>
+            </div>
+          </div>
+
+          <div class="dol-karty">
+            <div class="pole pole-uwagi">
+              <label for="${idUwag}">Uwagi (opcjonalnie)</label>
+              <textarea id="${idUwag}" rows="1" placeholder="Np. znak wodny w rogu, ucięta płetwa, rozmyte krawędzie…"></textarea>
+            </div>
+            <div class="akcje">
+              <button type="button" class="btn btn-zatwierdz" data-akcja="zatwierdzona">Zatwierdź (Z)</button>
+              <button type="button" class="btn btn-odrzuc" data-akcja="odrzucona">Odrzuć (O)</button>
+            </div>
+          </div>
+          <div class="zapis-status" aria-live="polite"></div>
+        `;
+
+        const sesjaTekst = ryba.sesja ? bezpiecznyTekst(ryba.sesja) : 'brak danych';
+        art.querySelector('.karta-tytul').textContent = bezpiecznyTekst(ryba.nazwa);
+        art.querySelector('.karta-meta').textContent =
+          `ID: ${ryba.id} · plik: ${ryba.plik_zrodlowy || '—'} · ${wymiary} · sesja: ${sesjaTekst}`;
+
+        const badgeSesjaEl = art.querySelector('[data-out="sesja-badge"]');
+        if (ryba.sesja) {
+          badgeSesjaEl.textContent = 'Sesja: ' + bezpiecznyTekst(ryba.sesja);
+          badgeSesjaEl.hidden = false;
+        }
+        const badgeKorektaEl = art.querySelector('[data-out="korekta-badge"]');
+        badgeKorektaEl.hidden = !ryba.ma_korekty;
+
+        const ostrzezeniaSlot = art.querySelector('.ostrzezenia-slot');
+        if (liczbaOstrzezen > 0) {
+          const sekcja = document.createElement('section');
+          sekcja.className = 'ostrzezenia-blok';
+          sekcja.setAttribute('aria-label', 'Ostrzeżenia z wycinania');
+
+          const tytul = document.createElement('p');
+          tytul.className = 'ostrzezenia-tytul';
+          tytul.textContent = `Ostrzeżenia przy wycinaniu (${liczbaOstrzezen}) — nie odrzucają automatycznie:`;
+          sekcja.append(tytul);
+
+          const ul = document.createElement('ul');
+          ul.className = 'ostrzezenia-lista';
+          for (const ostrz of ryba.ostrzezenia) {
+            const li = document.createElement('li');
+            const strong = document.createElement('strong');
+            strong.textContent = bezpiecznyTekst(ostrz.etykieta) + ': ';
+            li.append(strong, document.createTextNode(bezpiecznyTekst(ostrz.opis || '')));
+            ul.append(li);
+          }
+          sekcja.append(ul);
+          ostrzezeniaSlot.replaceWith(sekcja);
+        } else {
+          ostrzezeniaSlot.remove();
+        }
+
+        const podgladyEl = art.querySelector('.podglady');
+        const edytorScroll = art.querySelector('.edytor-scroll');
+        const edytorScena = art.querySelector('.edytor-scena');
+        const canvasEdytor = art.querySelector('.edytor-canvas');
+        canvasEdytor.setAttribute('aria-label', `Oryginał z nakładką maski i korektą dla ryby ${ryba.nazwa}`);
+        const kursorPedzlaEl = art.querySelector('.kursor-pedzla');
+        const canvasCiemny = art.querySelector('.podglad-rama.ciemne canvas');
+        const canvasJasny = art.querySelector('.podglad-rama.jasne canvas');
+        const suwakProgu = art.querySelector('#' + CSS.escape(idProgu));
+        const suwakGrubosci = art.querySelector('#' + CSS.escape(idGrubosci));
+        const suwakPedzla = art.querySelector('#' + CSS.escape(idPedzla));
+        const outProg = art.querySelector('[data-out="prog"]');
+        const outGrubosc = art.querySelector('[data-out="grubosc"]');
+        const outRozmiarPedzla = art.querySelector('[data-out="rozmiar-pedzla"]');
+        const outGlowaOpis = art.querySelector('[data-out="glowa-opis"]');
+        const badgePodpowiedzGlowyEl = art.querySelector('[data-out="glowa-podpowiedz-badge"]');
+        const uwagiEl = art.querySelector('#' + CSS.escape(idUwag));
+        const badgeEl = art.querySelector('.status-etykieta');
+        const statusZapisuEl = art.querySelector('.zapis-status');
+        const statusKorektyEl = art.querySelector('.korekta-status');
+        const przyciskiTrybu = [...art.querySelectorAll('[data-tryb]')];
+        const przyciskiZoomu = [...art.querySelectorAll('[data-zoom]')];
+        const btnNakladka = art.querySelector('[data-akcja-korekta="nakladka"]');
+        const btnCofnij = art.querySelector('[data-akcja-korekta="cofnij"]');
+        const btnPonow = art.querySelector('[data-akcja-korekta="ponow"]');
+        const btnWyczysc = art.querySelector('[data-akcja-korekta="wyczysc"]');
+
+        if (ryba.ma_korekty && ryba.korekta) {
+          statusKorektyEl.textContent = `Wczytana korekta: ${ryba.korekta}`;
+        }
+
+        uwagiEl.value = ryba.uwagi || '';
+
+        const rekord = {
+          ryba,
+          el: art,
+          podgladyEl,
+          edytorScroll,
+          edytorScena,
+          canvasEdytor,
+          kursorPedzlaEl,
+          canvasCiemny,
+          canvasJasny,
+          suwakPedzla,
+          outRozmiarPedzla,
+          przyciskiTrybu,
+          przyciskiZoomu,
+          btnNakladka,
+          btnCofnij,
+          btnPonow,
+          btnWyczysc,
+          badgeKorektaEl,
+          statusKorektyEl,
+          uwagiEl,
+          badgeEl,
+          statusZapisuEl,
+          outGlowaOpis,
+          badgePodpowiedzGlowyEl,
+          prog: ryba.prog_alfy,
+          glowa: ryba.glowa,
+          glowaSprawdzona: Boolean(ryba.glowa_sprawdzona),
+          grubosc: ryba.grubosc,
+          origData: null,
+          maskData: null,
+          maskRaw: null,
+          maskSmooth: null,
+          korekta: null,
+          wycinekImageData: null,
+          edytorImageData: null,
+          historiaCofnij: [],
+          historiaPonow: [],
+          trybPedzla: 'podglad',
+          rozmiarPedzla: 12,
+          nakladkaWidoczna: true,
+          zoom: 1,
+          aktywnyPointerId: null,
+          ostatniPunkt: null,
+          zmienionoWPociagnieciu: false,
+          migawkaPrzedPociagnieciem: null,
+          panPointerId: null,
+          panStart: null,
+          odswiezenieZaplanowane: false,
+          zapisKorektyWTrakcie: false,
+          zapisKorektyKolejka: false,
+          zaladowano: false,
+          ladowanie: false,
+          zapisywanie: false,
+        };
+        stanKart.set(ryba.id, rekord);
+        aktualizujStanGlowyKarty(rekord);
+        aktualizujUiKorekty(rekord);
+
+        art.addEventListener('pointerdown', () => {
+          if (aktywnaKartaId !== ryba.id) {
+            ustawAktywnaKarte(ryba.id);
+          }
+        });
+
+        art.addEventListener('focusin', () => {
+          if (aktywnaKartaId !== ryba.id) {
+            ustawAktywnaKarte(ryba.id);
+          }
+        });
+
+        for (const btn of przyciskiTrybu) {
+          btn.addEventListener('click', () => {
+            ustawAktywnaKarte(ryba.id);
+            ustawTrybPedzla(ryba.id, btn.dataset.tryb, { oglosZmiane: true });
+          });
+        }
+
+        for (const btn of przyciskiZoomu) {
+          btn.addEventListener('click', () => {
+            ustawAktywnaKarte(ryba.id);
+            ustawZoomKarty(ryba.id, Number(btn.dataset.zoom), { oglosZmiane: true });
+          });
+        }
+
+        suwakPedzla.addEventListener('input', () => {
+          zmienRozmiarPedzla(ryba.id, Number(suwakPedzla.value));
+        });
+
+        btnNakladka.addEventListener('click', () => {
+          ustawAktywnaKarte(ryba.id);
+          przelaczNakladkeKarty(ryba.id, { oglosZmiane: true });
+        });
+
+        btnCofnij.addEventListener('click', () => {
+          ustawAktywnaKarte(ryba.id);
+          cofnijKorekte(ryba.id);
+        });
+
+        btnPonow.addEventListener('click', () => {
+          ustawAktywnaKarte(ryba.id);
+          ponowKorekte(ryba.id);
+        });
+
+        btnWyczysc.addEventListener('click', () => {
+          ustawAktywnaKarte(ryba.id);
+          wyczyscKorekte(ryba.id);
+        });
+
+        canvasEdytor.addEventListener('pointerdown', (e) => {
+          if (aktywnaKartaId !== ryba.id) {
+            ustawAktywnaKarte(ryba.id);
+          }
+          if (!rekord.zaladowano) {
+            inicjalizujPodglad(ryba.id);
+            return;
+          }
+
+          const czyPan =
+            e.button === 1
+            || (rekord.trybPedzla === 'podglad' && rekord.zoom > 1 && e.button === 0 && e.pointerType === 'mouse');
+          if (czyPan) {
+            e.preventDefault();
+            rekord.panPointerId = e.pointerId;
+            rekord.panStart = {
+              x: e.clientX,
+              y: e.clientY,
+              left: edytorScroll.scrollLeft,
+              top: edytorScroll.scrollTop,
+            };
+            canvasEdytor.classList.add('przesuwanie-aktywne');
+            try {
+              canvasEdytor.setPointerCapture(e.pointerId);
+            } catch (_) {
+              // Ignoruj brak wsparcia capture
+            }
+            return;
+          }
+
+          if (rekord.trybPedzla !== 'dodaj' && rekord.trybPedzla !== 'usun') return;
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          if (rekord.aktywnyPointerId !== null) return;
+
+          e.preventDefault();
+          rekord.aktywnyPointerId = e.pointerId;
+          try {
+            canvasEdytor.setPointerCapture(e.pointerId);
+          } catch (_) {
+            // Ignoruj brak wsparcia capture
+          }
+          rekord.migawkaPrzedPociagnieciem = rekord.korekta.slice();
+          rekord.zmienionoWPociagnieciu = false;
+
+          const pt = punktNaKanwie(rekord, e);
+          rekord.ostatniPunkt = pt;
+          const wartosc = rekord.trybPedzla === 'dodaj' ? KOREKTA_DODAJ : KOREKTA_USUN;
+          if (malujOdcinekKorekty(rekord, pt.x, pt.y, pt.x, pt.y, wartosc)) {
+            rekord.zmienionoWPociagnieciu = true;
+            zaplanujRysowaniePodgladu(ryba.id);
+          }
+          aktualizujKursorPedzla(rekord, e);
+        });
+
+        canvasEdytor.addEventListener('pointermove', (e) => {
+          aktualizujKursorPedzla(rekord, e);
+
+          if (rekord.panPointerId === e.pointerId && rekord.panStart) {
+            e.preventDefault();
+            edytorScroll.scrollLeft = rekord.panStart.left - (e.clientX - rekord.panStart.x);
+            edytorScroll.scrollTop = rekord.panStart.top - (e.clientY - rekord.panStart.y);
+            return;
+          }
+
+          if (rekord.aktywnyPointerId !== e.pointerId) return;
+          e.preventDefault();
+
+          const zdarzenia = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+          const listaZdarzen = zdarzenia.length > 0 ? zdarzenia : [e];
+          const wartosc = rekord.trybPedzla === 'dodaj' ? KOREKTA_DODAJ : KOREKTA_USUN;
+
+          let zmienionoTeraz = false;
+          for (const ev of listaZdarzen) {
+            const pt = punktNaKanwie(rekord, ev);
+            const pop = rekord.ostatniPunkt || pt;
+            if (malujOdcinekKorekty(rekord, pop.x, pop.y, pt.x, pt.y, wartosc)) {
+              zmienionoTeraz = true;
+            }
+            rekord.ostatniPunkt = pt;
+          }
+          if (zmienionoTeraz) {
+            rekord.zmienionoWPociagnieciu = true;
+            zaplanujRysowaniePodgladu(ryba.id);
+          }
+        });
+
+        function zakonczInterakcjeEdytora(e) {
+          if (rekord.panPointerId === e.pointerId) {
+            rekord.panPointerId = null;
+            rekord.panStart = null;
+            canvasEdytor.classList.remove('przesuwanie-aktywne');
+            try {
+              if (canvasEdytor.hasPointerCapture(e.pointerId)) {
+                canvasEdytor.releasePointerCapture(e.pointerId);
+              }
+            } catch (_) {
+              // Ignoruj
+            }
+          }
+
+          if (rekord.aktywnyPointerId !== e.pointerId) return;
+          rekord.aktywnyPointerId = null;
+          rekord.ostatniPunkt = null;
+          try {
+            if (canvasEdytor.hasPointerCapture(e.pointerId)) {
+              canvasEdytor.releasePointerCapture(e.pointerId);
+            }
+          } catch (_) {
+            // Ignoruj
+          }
+
+          if (rekord.zmienionoWPociagnieciu) {
+            rekord.zmienionoWPociagnieciu = false;
+            if (rekord.migawkaPrzedPociagnieciem) {
+              dodajDoHistoriiCofnij(rekord, rekord.migawkaPrzedPociagnieciem);
+              rekord.historiaPonow = [];
+            }
+            rekord.migawkaPrzedPociagnieciem = null;
+            rysujPodglad(ryba.id);
+            aktualizujUiKorekty(rekord);
+            zapiszKorekte(ryba.id);
+          } else {
+            rekord.migawkaPrzedPociagnieciem = null;
+          }
+        }
+
+        canvasEdytor.addEventListener('pointerup', zakonczInterakcjeEdytora);
+        canvasEdytor.addEventListener('pointercancel', zakonczInterakcjeEdytora);
+        canvasEdytor.addEventListener('pointerleave', () => {
+          kursorPedzlaEl.hidden = true;
+        });
+
+        suwakProgu.addEventListener('input', () => {
+          rekord.prog = Number(suwakProgu.value);
+          outProg.textContent = String(rekord.prog);
+          rysujPodglad(ryba.id);
+        });
+
+        suwakGrubosci.addEventListener('input', () => {
+          rekord.grubosc = Number(suwakGrubosci.value);
+          outGrubosc.textContent = formatLiczby(rekord.grubosc);
+        });
+
+        for (const radio of art.querySelectorAll(`input[name="${CSS.escape(nazwaGlowy)}"]`)) {
+          radio.addEventListener('change', () => {
+            if (!radio.checked) return;
+            rekord.glowa = radio.value;
+            rekord.glowaSprawdzona = true;
+            aktualizujStanGlowyKarty(rekord);
+          });
+        }
+
+        for (const btn of art.querySelectorAll('[data-akcja]')) {
+          btn.addEventListener('click', () => {
+            ustawAktywnaKarte(ryba.id);
+            zapiszDecyzje(ryba.id, btn.dataset.akcja, { przejdzDalej: false });
+          });
+        }
+
+        obserwator.observe(art);
+        return art;
+      }
+
+      function czyPoleTekstowe(el) {
+        if (!el || !(el instanceof Element)) return false;
+        const tag = el.tagName;
+        if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+        if (tag === 'INPUT') {
+          const typ = (el.getAttribute('type') || 'text').toLowerCase();
+          return !['range', 'radio', 'checkbox', 'button', 'submit'].includes(typ);
+        }
+        return Boolean(el.isContentEditable);
+      }
+
+      function czyKontrolkaStrzalek(el) {
+        if (czyPoleTekstowe(el)) return true;
+        if (el && el instanceof Element && el.tagName === 'INPUT') {
+          const typ = (el.getAttribute('type') || 'text').toLowerCase();
+          return typ === 'range' || typ === 'radio';
+        }
+        return false;
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (dialogWsadowy.open) return;
+
+        const cel = document.activeElement;
+        const klawisz = e.key.toLowerCase();
+
+        if (skrotyWlaczone && (e.ctrlKey || e.metaKey) && !e.altKey) {
+          if (czyPoleTekstowe(cel)) return;
+          if (!aktywnaKartaId || !stanKart.has(aktywnaKartaId)) return;
+          if (klawisz === 'z' && !e.shiftKey) {
+            e.preventDefault();
+            cofnijKorekte(aktywnaKartaId);
+            return;
+          }
+          if (klawisz === 'y' || (klawisz === 'z' && e.shiftKey)) {
+            e.preventDefault();
+            ponowKorekte(aktywnaKartaId);
+            return;
+          }
+          return;
+        }
+
+        if (!skrotyWlaczone) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        if (e.key === 'Escape') {
+          if (aktywnaKartaId && stanKart.has(aktywnaKartaId)) {
+            const karta = stanKart.get(aktywnaKartaId);
+            if (karta.trybPedzla !== 'podglad') {
+              e.preventDefault();
+              ustawTrybPedzla(aktywnaKartaId, 'podglad', { oglosZmiane: true });
+            }
+          }
+          return;
+        }
+
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          if (czyKontrolkaStrzalek(cel)) return;
+          e.preventDefault();
+          przejdzOKrok(e.key === 'ArrowRight' ? 1 : -1);
+          return;
+        }
+
+        if (czyPoleTekstowe(cel)) return;
+
+        const widoczne = pobierzWidoczneId();
+        if (widoczne.length === 0) return;
+        const docelowyId = aktywnaKartaId && widoczne.includes(aktywnaKartaId)
+          ? aktywnaKartaId
+          : widoczne[0];
+
+        if (klawisz === 'z' || klawisz === 'o') {
+          e.preventDefault();
+          ustawAktywnaKarte(docelowyId);
+          zapiszDecyzje(
+            docelowyId,
+            klawisz === 'z' ? 'zatwierdzona' : 'odrzucona',
+            { przejdzDalej: true },
+          );
+          return;
+        }
+
+        const karta = stanKart.get(docelowyId);
+        if (!karta) return;
+
+        if (klawisz === 'd') {
+          e.preventDefault();
+          ustawAktywnaKarte(docelowyId);
+          ustawTrybPedzla(docelowyId, karta.trybPedzla === 'dodaj' ? 'podglad' : 'dodaj', { oglosZmiane: true });
+        } else if (klawisz === 'u') {
+          e.preventDefault();
+          ustawAktywnaKarte(docelowyId);
+          ustawTrybPedzla(docelowyId, karta.trybPedzla === 'usun' ? 'podglad' : 'usun', { oglosZmiane: true });
+        } else if (klawisz === 'm') {
+          e.preventDefault();
+          ustawAktywnaKarte(docelowyId);
+          przelaczNakladkeKarty(docelowyId, { oglosZmiane: true });
+        } else if (e.key === '[') {
+          e.preventDefault();
+          ustawAktywnaKarte(docelowyId);
+          zmienRozmiarPedzla(docelowyId, karta.rozmiarPedzla - 2);
+        } else if (e.key === ']') {
+          e.preventDefault();
+          ustawAktywnaKarte(docelowyId);
+          zmienRozmiarPedzla(docelowyId, karta.rozmiarPedzla + 2);
+        } else if (e.key === '1' || e.key === '2' || e.key === '3') {
+          e.preventDefault();
+          ustawAktywnaKarte(docelowyId);
+          ustawZoomKarty(docelowyId, Number(e.key), { oglosZmiane: true });
+        }
+      });
+
+      for (const btn of przyciskiFiltrow) {
+        btn.addEventListener('click', () => {
+          aktywnyFiltr = btn.dataset.filtr;
+          aktualizujLiczniki();
+          zastosujFiltry();
+        });
+      }
+
+      szukajEl.addEventListener('input', zastosujFiltry);
+      btnWsadowy.addEventListener('click', otworzDialogWsadowy);
+      btnPoprzednia.addEventListener('click', () => przejdzOKrok(-1));
+      btnNastepna.addEventListener('click', () => przejdzOKrok(1));
+
+      btnSkroty.addEventListener('click', () => {
+        skrotyWlaczone = !skrotyWlaczone;
+        btnSkroty.setAttribute('aria-pressed', String(skrotyWlaczone));
+        btnSkroty.textContent = skrotyWlaczone
+          ? 'Skróty klawiszowe: włączone'
+          : 'Skróty klawiszowe: wyłączone';
+        oglos(skrotyWlaczone ? 'Włączono skróty klawiszowe.' : 'Wyłączono skróty klawiszowe.');
+      });
+
+      dialogAnulujBtn.addEventListener('click', () => {
+        dialogWsadowy.close();
+      });
+
+      dialogPotwierdzBtn.addEventListener('click', () => {
+        dialogWsadowy.close();
+        wykonajZatwierdzenieWsadowe();
+      });
+
+      async function start() {
+        try {
+          const odp = await fetch('/api/dane');
+          if (!odp.ok) throw new Error('Błąd pobierania danych (' + odp.status + ').');
+          const dane = await odp.json();
+          pasmoKrawedzi = Number(dane.pasmo_krawedzi ?? 12);
+          niskiProgAlfy = Number(dane.niski_prog_alfy ?? 16);
+          ryby = Array.isArray(dane.ryby) ? dane.ryby : [];
+          katalogInfoEl.textContent = 'Katalog roboczy: ' + bezpiecznyTekst(dane.katalog);
+
+          listaEl.innerHTML = '';
+          const fragment = document.createDocumentFragment();
+          for (const ryba of ryby) {
+            fragment.append(utworzKarte(ryba));
+          }
+          listaEl.append(fragment);
+          aktualizujLiczniki();
+          zastosujFiltry();
+          aktualizujWysokoscNaglowka();
+        } catch (blad) {
+          listaEl.innerHTML = '';
+          const p = document.createElement('p');
+          p.className = 'komunikat-pusty';
+          p.textContent = 'Nie udało się wczytać danych: ' + blad.message;
+          listaEl.append(p);
+        }
+      }
+
+      start();
+    })();
+  </script>
+</body>
+</html>

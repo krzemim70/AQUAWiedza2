@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fotomodel — podgląd 3D ryb</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/node_modules/three/build/three.module.js",
+      "three/addons/": "/node_modules/three/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --panel-tlo: rgba(11, 22, 28, 0.88);
+      --panel-ramka: rgba(186, 214, 218, 0.28);
+      --tekst: #eef5f4;
+      --tekst-cichy: #b9ced1;
+      --akcent: #1b6f7e;
+      --akcent-aktywny: #258ea0;
+      --fokus: #7fd4ff;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0a151b;
+      color: var(--tekst);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+    }
+
+    #scena {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--fokus);
+      outline-offset: 2px;
+    }
+
+    .hud {
+      position: fixed;
+      left: 0.75rem;
+      right: 0.75rem;
+      top: 0.75rem;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 0.85rem;
+      padding: 0.6rem 0.85rem;
+      background: var(--panel-tlo);
+      border: 1px solid var(--panel-ramka);
+      border-radius: 0.75rem;
+      backdrop-filter: blur(8px);
+    }
+
+    body.tryb-zrzut .hud,
+    body.tryb-zrzut .stopka-info {
+      display: none;
+    }
+
+    .tytul-grupa {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+    }
+
+    .tytul {
+      margin: 0;
+      font-size: 1.02rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .podtytul {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--tekst-cichy);
+    }
+
+    .sterowanie {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .btn, .wybor {
+      min-height: 44px;
+      padding: 0.4rem 0.8rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--panel-ramka);
+      background: rgba(20, 38, 46, 0.92);
+      color: var(--tekst);
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn[aria-pressed="true"] {
+      background: var(--akcent-aktywny);
+      border-color: #6bc8d6;
+      color: #ffffff;
+    }
+
+    .btn:hover, .wybor:hover {
+      border-color: #7fd4ff;
+    }
+
+    .wybor {
+      max-width: 220px;
+    }
+
+    .stopka-info {
+      position: fixed;
+      left: 0.75rem;
+      bottom: 0.75rem;
+      z-index: 10;
+      padding: 0.45rem 0.75rem;
+      background: var(--panel-tlo);
+      border: 1px solid var(--panel-ramka);
+      border-radius: 0.5rem;
+      font-size: 0.82rem;
+      color: var(--tekst-cichy);
+      max-width: calc(100vw - 1.5rem);
+    }
+
+    .komunikat-srodek {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 15;
+      padding: 1rem 1.25rem;
+      background: var(--panel-tlo);
+      border: 1px solid var(--panel-ramka);
+      border-radius: 0.75rem;
+      text-align: center;
+      max-width: min(460px, calc(100vw - 2rem));
+    }
+
+    .komunikat-srodek[hidden] {
+      display: none;
+    }
+
+    .tylko-czytnik {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="scena" aria-label="Podgląd 3D modeli ryb"></div>
+
+  <header class="hud">
+    <div class="tytul-grupa">
+      <h1 class="tytul">Fotomodel — podgląd 3D</h1>
+      <p class="podtytul" id="status-ryb">Ładowanie modeli GLB…</p>
+    </div>
+
+    <div class="sterowanie" role="toolbar" aria-label="Sterowanie podglądem 3D">
+      <button type="button" class="btn" id="btn-bok" aria-pressed="false">Z boku</button>
+      <button type="button" class="btn" id="btn-34" aria-pressed="true">Widok 3/4</button>
+      <button type="button" class="btn" id="btn-pauza" aria-pressed="false">Pauza</button>
+
+      <label class="tylko-czytnik" for="wybor-ryby">Wybierz rybę</label>
+      <select id="wybor-ryby" class="wybor" aria-label="Wybierz rybę">
+        <option value="__wszystkie__">Wszystkie ryby</option>
+      </select>
+
+      <label class="tylko-czytnik" for="wybor-tla">Tło podglądu</label>
+      <select id="wybor-tla" class="wybor" aria-label="Tło podglądu">
+        <option value="woda">Ciemna woda</option>
+        <option value="czarne">Czarne tło</option>
+        <option value="jasne">Jasne tło (test krawędzi)</option>
+      </select>
+    </div>
+  </header>
+
+  <div class="stopka-info" id="stopka-info">
+    Obrót: lewy przycisk · Zbliżenie: kółko · Przesuwanie: prawy przycisk · Parametr <code>?zrzut=1</code> zamraża kadr do porównań.
+  </div>
+
+  <div class="komunikat-srodek" id="komunikat" role="status" aria-live="polite">
+    Wczytywanie modeli 3D…
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+
+    const parametry = new URLSearchParams(window.location.search);
+    const trybZrzut = parametry.get('zrzut') === '1';
+    const widokStart = parametry.get('widok') === 'bok' ? 'bok' : '34';
+    const wybranaStart = parametry.get('ryba') || '__wszystkie__';
+
+    if (trybZrzut) {
+      document.body.classList.add('tryb-zrzut');
+    }
+
+    const kontener = document.getElementById('scena');
+    const statusRybEl = document.getElementById('status-ryb');
+    const komunikatEl = document.getElementById('komunikat');
+    const btnBok = document.getElementById('btn-bok');
+    const btn34 = document.getElementById('btn-34');
+    const btnPauza = document.getElementById('btn-pauza');
+    const wyborRybyEl = document.getElementById('wybor-ryby');
+    const wyborTlaEl = document.getElementById('wybor-tla');
+
+    const TLA = {
+      woda: { kolor: '#0a151b', mgla: '#0a151b', gestoscMgla: 0.055, dno: '#152429' },
+      czarne: { kolor: '#0b0d0c', mgla: '#0b0d0c', gestoscMgla: 0.035, dno: '#111514' },
+      jasne: { kolor: '#e8e4da', mgla: '#e8e4da', gestoscMgla: 0.015, dno: '#d5cebe' },
+    };
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: trybZrzut });
+    renderer.setPixelRatio(trybZrzut ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    kontener.append(renderer.domElement);
+
+    const scena = new THREE.Scene();
+    scena.background = new THREE.Color(TLA.woda.kolor);
+    scena.fog = new THREE.FogExp2(TLA.woda.mgla, TLA.woda.gestoscMgla);
+    scena.environmentIntensity = 0.45;
+
+    const kamera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 80);
+    const kontrola = new OrbitControls(kamera, renderer.domElement);
+    kontrola.enableDamping = !trybZrzut;
+    kontrola.dampingFactor = 0.08;
+    kontrola.minDistance = 0.5;
+    kontrola.maxDistance = 24;
+
+    // Światło jak w kreatorze: ciepłe z lewej góry + wypełnienie z tyłu dla obu boków
+    const slonce = new THREE.DirectionalLight('#fff0d6', 2.65);
+    slonce.position.set(-5.5, 6.8, 5.2);
+    scena.add(slonce);
+
+    const polkula = new THREE.HemisphereLight('#d9eee9', '#16272e', 0.8);
+    scena.add(polkula);
+
+    const wypelnienie = new THREE.DirectionalLight('#bfe0e3', 1.15);
+    wypelnienie.position.set(5.0, 2.8, -5.2);
+    scena.add(wypelnienie);
+
+    const dnoMat = new THREE.MeshStandardMaterial({
+      color: TLA.woda.dno,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+    const dno = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), dnoMat);
+    dno.rotation.x = -Math.PI / 2;
+    dno.position.y = -2.2;
+    scena.add(dno);
+
+    const grupaRyb = new THREE.Group();
+    scena.add(grupaRyb);
+
+    const czasPlywania = { value: trybZrzut ? 0.85 : 0.0 };
+    const preferReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let pauza = trybZrzut || preferReduced.matches;
+    let aktywnyWidok = widokStart;
+    let aktywnyWybor = wybranaStart;
+
+    const zaladowaneRyby = [];
+
+    function zastosujTlo(klucz) {
+      const spec = TLA[klucz] ?? TLA.woda;
+      scena.background = new THREE.Color(spec.kolor);
+      scena.fog = new THREE.FogExp2(spec.mgla, spec.gestoscMgla);
+      dnoMat.color.set(spec.dno);
+    }
+
+    function wstrzyknijShaderPlywania(obiekt, fazaPoczatkowa) {
+      obiekt.traverse((wezel) => {
+        if (!wezel.isMesh || !wezel.geometry) return;
+        wezel.geometry.computeBoundingBox();
+        const box = wezel.geometry.boundingBox;
+        const minX = box ? box.min.x : -0.5;
+        const maxX = box ? box.max.x : 0.5;
+
+        const materialy = Array.isArray(wezel.material) ? wezel.material : [wezel.material];
+        for (const mat of materialy) {
+          if (!mat) continue;
+          mat.alphaTest = 0.01;
+          mat.onBeforeCompile = (shader) => {
+            shader.uniforms.uSwimTime = czasPlywania;
+            shader.uniforms.uSwimPhase = { value: fazaPoczatkowa };
+            shader.uniforms.uSwimFreq = { value: 4.8 };
+            shader.uniforms.uSwimWave = { value: 6.2 };
+            shader.uniforms.uSwimAmp = { value: 0.068 };
+            shader.uniforms.uMinX = { value: minX };
+            shader.uniforms.uMaxX = { value: maxX };
+
+            shader.vertexShader = shader.vertexShader
+              .replace(
+                '#include <common>',
+                `#include <common>
+                uniform float uSwimTime;
+                uniform float uSwimPhase;
+                uniform float uSwimFreq;
+                uniform float uSwimWave;
+                uniform float uSwimAmp;
+                uniform float uMinX;
+                uniform float uMaxX;
+
+                float fishTailParam(float x) {
+                  return clamp((uMaxX - x) / max(0.001, uMaxX - uMinX), 0.0, 1.0);
+                }
+
+                float fishWaveZ(float x) {
+                  float t = fishTailParam(x);
+                  float amp = uSwimAmp * (0.04 + 0.96 * t * t);
+                  float ph = uSwimTime * uSwimFreq - t * uSwimWave + uSwimPhase;
+                  return sin(ph) * amp;
+                }
+
+                float fishWaveSlope(float x) {
+                  float span = max(0.001, uMaxX - uMinX);
+                  float t = fishTailParam(x);
+                  float amp = uSwimAmp * (0.04 + 0.96 * t * t);
+                  float dAmpDt = uSwimAmp * 1.92 * t;
+                  float ph = uSwimTime * uSwimFreq - t * uSwimWave + uSwimPhase;
+                  float dzDt = dAmpDt * sin(ph) - amp * uSwimWave * cos(ph);
+                  return -dzDt / span;
+                }`,
+              )
+              .replace(
+                '#include <beginnormal_vertex>',
+                `#include <beginnormal_vertex>
+                float swimSlope = fishWaveSlope(position.x);
+                objectNormal = normalize(vec3(
+                  objectNormal.x - objectNormal.z * swimSlope,
+                  objectNormal.y,
+                  objectNormal.z
+                ));`,
+              )
+              .replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                transformed.z += fishWaveZ(position.x);`,
+              );
+          };
+          mat.customProgramCacheKey = () => `fotomodel-plywanie-${fazaPoczatkowa.toFixed(2)}`;
+          mat.needsUpdate = true;
+        }
+      });
+    }
+
+    function rozstawRyby() {
+      const widoczne = zaladowaneRyby.filter(
+        (r) => aktywnyWybor === '__wszystkie__' || r.meta.id === aktywnyWybor,
+      );
+      for (const r of zaladowaneRyby) {
+        r.korzen.visible = widoczne.includes(r);
+      }
+
+      const n = widoczne.length;
+      if (n === 0) return;
+
+      const kolumny = n === 1 ? 1 : Math.min(3, Math.ceil(Math.sqrt(n * 1.35)));
+      const wiersze = Math.ceil(n / kolumny);
+      const odstepX = 1.42;
+      const odstepY = 0.78;
+      const odstepZ = 0.34;
+
+      widoczne.forEach((rekord, i) => {
+        const kol = i % kolumny;
+        const wier = Math.floor(i / kolumny);
+        const wWierszu = Math.min(kolumny, n - wier * kolumny);
+        const bx = (kol - (wWierszu - 1) * 0.5) * odstepX;
+        const by = ((wiersze - 1) * 0.5 - wier) * odstepY;
+        const bz = n === 1 ? 0 : (((i % 2 === 0 ? 1 : -1) * 0.5) + (kol - (wWierszu - 1) * 0.5) * 0.25) * odstepZ;
+        rekord.baza.set(bx, by, bz);
+        rekord.korzen.position.copy(rekord.baza);
+        rekord.korzen.rotation.set(0, 0, 0);
+      });
+
+      const minY = -((wiersze - 1) * 0.5 * odstepY) - 1.15;
+      dno.position.y = Math.min(-1.1, minY);
+      ustawKamere(aktywnyWidok);
+    }
+
+    function ustawKamere(widok) {
+      aktywnyWidok = widok;
+      btnBok.setAttribute('aria-pressed', String(widok === 'bok'));
+      btn34.setAttribute('aria-pressed', String(widok === '34'));
+
+      const box = new THREE.Box3();
+      for (const r of zaladowaneRyby) {
+        if (r.korzen.visible) box.expandByObject(r.korzen);
+      }
+      if (box.isEmpty()) {
+        box.set(new THREE.Vector3(-0.6, -0.35, -0.2), new THREE.Vector3(0.6, 0.35, 0.2));
+      }
+
+      const srodek = box.getCenter(new THREE.Vector3());
+      const rozmiar = box.getSize(new THREE.Vector3());
+      const promien = Math.max(0.55, Math.hypot(rozmiar.x, rozmiar.y, rozmiar.z) * 0.5);
+
+      const fovRad = THREE.MathUtils.degToRad(kamera.fov);
+      const vDist = (promien / Math.sin(fovRad * 0.5)) * 1.08;
+      const hFov = 2 * Math.atan(Math.tan(fovRad * 0.5) * kamera.aspect);
+      const hDist = (promien / Math.sin(hFov * 0.5)) * 1.08;
+      const dystans = Math.max(vDist, hDist, 1.55);
+
+      // Widok z boku (lekka elewacja 4° jak w kreatorze) lub widok 3/4 (azymut 36°, elewacja 14°)
+      const azymut = widok === 'bok' ? 0 : 0.63;
+      const elewacja = widok === 'bok' ? 0.07 : 0.24;
+
+      const kierunek = new THREE.Vector3(
+        Math.sin(azymut) * Math.cos(elewacja),
+        Math.sin(elewacja),
+        Math.cos(azymut) * Math.cos(elewacja),
+      );
+      kamera.position.copy(srodek).addScaledVector(kierunek, dystans);
+      kontrola.target.copy(srodek);
+      kamera.lookAt(srodek);
+      kontrola.update();
+    }
+
+    function aktualizujPrzyciskPauzy() {
+      btnPauza.setAttribute('aria-pressed', String(pauza));
+      btnPauza.textContent = pauza ? 'Wznów' : 'Pauza';
+    }
+    aktualizujPrzyciskPauzy();
+
+    btnBok.addEventListener('click', () => ustawKamere('bok'));
+    btn34.addEventListener('click', () => ustawKamere('34'));
+    btnPauza.addEventListener('click', () => {
+      pauza = !pauza;
+      aktualizujPrzyciskPauzy();
+    });
+    wyborRybyEl.addEventListener('change', () => {
+      aktywnyWybor = wyborRybyEl.value;
+      rozstawRyby();
+    });
+    wyborTlaEl.addEventListener('change', () => {
+      zastosujTlo(wyborTlaEl.value);
+    });
+
+    window.addEventListener('resize', () => {
+      kamera.aspect = window.innerWidth / window.innerHeight;
+      kamera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (trybZrzut) {
+        ustawKamere(aktywnyWidok);
+        renderer.render(scena, kamera);
+      }
+    });
+
+    let ostatniCzas = performance.now();
+    function petla(teraz) {
+      const dt = Math.min(0.05, Math.max(0, (teraz - ostatniCzas) / 1000));
+      ostatniCzas = teraz;
+
+      if (!pauza && !trybZrzut) {
+        czasPlywania.value += dt;
+        const t = czasPlywania.value;
+        for (const r of zaladowaneRyby) {
+          if (!r.korzen.visible) continue;
+          const dryfX = Math.sin(t * 0.42 + r.faza) * 0.12;
+          const dryfY = Math.sin(t * 0.78 + r.faza * 1.7) * 0.035;
+          const dryfZ = Math.cos(t * 0.42 + r.faza) * 0.06;
+          r.korzen.position.set(r.baza.x + dryfX, r.baza.y + dryfY, r.baza.z + dryfZ);
+          r.korzen.rotation.y = Math.sin(t * 0.42 + r.faza) * 0.14;
+        }
+      }
+
+      kontrola.update();
+      renderer.render(scena, kamera);
+      if (!trybZrzut) {
+        requestAnimationFrame(petla);
+      }
+    }
+
+    async function start() {
+      const hdrObietnica = new HDRLoader()
+        .loadAsync('/public/creator-materials/studio_small_09/studio_small_09_512.hdr')
+        .then((hdr) => {
+          hdr.mapping = THREE.EquirectangularReflectionMapping;
+          scena.environment = hdr;
+        })
+        .catch(() => {});
+
+      try {
+        const odp = await fetch('/api/ryby');
+        if (!odp.ok) throw new Error('Nie udało się pobrać listy modeli (' + odp.status + ').');
+        const dane = await odp.json();
+        const lista = Array.isArray(dane.ryby) ? dane.ryby : [];
+
+        if (lista.length === 0) {
+          statusRybEl.textContent = 'Brak zbudowanych modeli GLB';
+          komunikatEl.textContent = 'Brak modeli GLB w katalogu roboczym. Zatwierdź ryby w przeglądzie i uruchom polecenie zbuduj.';
+          await hdrObietnica;
+          renderer.render(scena, kamera);
+          document.documentElement.dataset.ready = '1';
+          return;
+        }
+
+        const loader = new GLTFLoader();
+        for (let i = 0; i < lista.length; i++) {
+          const meta = lista[i];
+          const gltf = await loader.loadAsync(meta.url);
+          const korzen = new THREE.Group();
+          korzen.name = meta.id;
+          const faza = trybZrzut ? i * 0.75 : i * 1.37;
+          wstrzyknijShaderPlywania(gltf.scene, faza);
+          korzen.add(gltf.scene);
+          grupaRyb.add(korzen);
+
+          zaladowaneRyby.push({
+            meta,
+            korzen,
+            baza: new THREE.Vector3(),
+            faza,
+          });
+
+          const opt = document.createElement('option');
+          opt.value = meta.id;
+          opt.textContent = `${meta.nazwa} (${meta.rozmiar_kb} KB)`;
+          wyborRybyEl.append(opt);
+        }
+
+        if (wybranaStart !== '__wszystkie__' && zaladowaneRyby.some((r) => r.meta.id === wybranaStart)) {
+          wyborRybyEl.value = wybranaStart;
+          aktywnyWybor = wybranaStart;
+        } else {
+          aktywnyWybor = '__wszystkie__';
+        }
+
+        const sumaKb = lista.reduce((acc, r) => acc + Number(r.rozmiar_kb || 0), 0);
+        statusRybEl.textContent = `Załadowano: ${lista.length} szt. (łącznie ${sumaKb.toFixed(1)} KB)`;
+        komunikatEl.hidden = true;
+
+        await hdrObietnica;
+        rozstawRyby();
+        renderer.render(scena, kamera);
+        document.documentElement.dataset.ready = '1';
+
+        if (!trybZrzut) {
+          ostatniCzas = performance.now();
+          requestAnimationFrame(petla);
+        }
+      } catch (blad) {
+        statusRybEl.textContent = 'Błąd ładowania';
+        komunikatEl.hidden = false;
+        komunikatEl.textContent = 'Nie udało się uruchomić podglądu 3D: ' + blad.message;
+      }
+    }
+
+    start();
+  </script>
+</body>
+</html>
