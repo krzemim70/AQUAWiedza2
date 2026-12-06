@@ -1,6 +1,6 @@
 @php
     $addErrors = $errors->getBag('supply');
-    $formatAmount = static fn (float $value): string => rtrim(rtrim(number_format($value, 2, ',', ' '), '0'), ',');
+    $formatAmount = static fn (float $value): string => rtrim(rtrim(number_format($value, 2, ',', "\u{00A0}"), '0'), ',');
 @endphp
 <div class="[&_a]:scroll-mt-24 [&_button]:scroll-mt-24 [&_input]:scroll-mt-24 [&_select]:scroll-mt-24">
     <div aria-live="polite" aria-atomic="true">
@@ -9,15 +9,21 @@
         @endif
     </div>
 
-    <p class="text-sm text-muted">
+    <p class="text-sm text-muted tabular-nums">
         Stan i liczba dni to szacunek na podstawie wpisanych przez Ciebie dawek, harmonogramu i zdarzeń.
         Limit aktywnych pozycji na tym koncie: {{ count($items) }} / {{ $limit }}.
     </p>
 
     @if ($items === [])
-        <p>Brak zapisanych zapasów w tym zbiorniku.</p>
+        <x-empty-state>
+            <h3>Brak zapisanych zapasów</h3>
+            <p>Dodaj preparat lub karmę z katalogu poniżej, aby śledzić stan opakowania.</p>
+            @unless ($atLimit)
+                <x-button variant="secondary" href="#supply-search">Wyszukaj preparat lub karmę</x-button>
+            @endunless
+        </x-empty-state>
     @else
-        <ul class="m-0 list-none space-y-4 p-0">
+        <ul class="m-0 list-none divide-y divide-line border-t border-line p-0">
             @foreach ($items as $item)
                 @php
                     $row = $item['row'];
@@ -32,7 +38,7 @@
                     $restockKey = (string) \Illuminate\Support\Str::uuid();
                 @endphp
                 <li id="supply-{{ $row->id }}" class="scroll-mt-24">
-                    <x-card class="space-y-4 !p-5">
+                    <div class="space-y-4 py-4">
                         <div class="flex flex-wrap items-start justify-between gap-4">
                             <div class="min-w-0 space-y-1">
                                 <h3 class="!mb-0 wrap-break-word">
@@ -46,17 +52,17 @@
                                     {{ $name === null ? 'Brak rekordu w katalogu' : $row->catalog_id }}
                                 </p>
                                 <p class="!mb-0">
-                                    Pozostało: <strong>{{ $formatAmount($projection->remainingAmount) }} {{ $unitLabel }}</strong>
-                                    <span class="text-muted">(opakowanie {{ $formatAmount((float) $row->package_amount) }} {{ $unitLabel }})</span>
+                                    Pozostało: <strong class="font-semibold tabular-nums">{{ $formatAmount($projection->remainingAmount) }}&nbsp;{{ $unitLabel }}</strong>
+                                    <span class="text-muted">(opakowanie {{ $formatAmount((float) $row->package_amount) }}&nbsp;{{ $unitLabel }})</span>
                                 </p>
                                 <p class="!mb-0 text-sm text-muted">
                                     @if ($row->dose_per_liters !== null)
-                                        Dawka z etykiety: {{ $formatAmount((float) $row->dose_amount) }} {{ $unitLabel }} na {{ $formatAmount((float) $row->dose_per_liters) }} l
+                                        Dawka z etykiety: {{ $formatAmount((float) $row->dose_amount) }}&nbsp;{{ $unitLabel }} na {{ $formatAmount((float) $row->dose_per_liters) }}&nbsp;l
                                         @if ($projection->dosePerUse !== null)
-                                            (dla {{ $tank->volume_liters }} l: {{ $formatAmount($projection->dosePerUse) }} {{ $unitLabel }})
+                                            (dla {{ $tank->volume_liters }}&nbsp;l: {{ $formatAmount($projection->dosePerUse) }}&nbsp;{{ $unitLabel }})
                                         @endif
                                     @else
-                                        Stała porcja: {{ $formatAmount((float) $row->dose_amount) }} {{ $unitLabel }}
+                                        Stała porcja: {{ $formatAmount((float) $row->dose_amount) }}&nbsp;{{ $unitLabel }}
                                     @endif
                                     ·
                                     @if ($row->interval_days !== null)
@@ -74,13 +80,18 @@
 
                             <div class="text-sm">
                                 @if ($projection->missingDataReason !== null)
-                                    <p class="!mb-1 font-semibold text-danger" role="status">
-                                        {{ $projection->missingDataReason }}
+                                    <p class="!mb-1 flex items-start gap-1 font-semibold text-danger" role="status">
+                                        <x-heroicon-o-exclamation-triangle class="size-4 shrink-0" aria-hidden="true" />
+                                        <span>Uwaga: {{ $projection->missingDataReason }}</span>
                                     </p>
                                     <a href="{{ route('calculators.volume') }}" class="inline-flex min-h-11 items-center">Uzupełnij litraż zbiornika</a>
                                 @elseif ($projection->daysRemaining !== null)
-                                    <p class="!mb-0 font-semibold">
-                                        zostało około {{ $projection->daysRemaining }} {{ $projection->daysRemaining === 1 ? 'dnia' : 'dni' }}
+                                    <p class="!mb-0 font-semibold tabular-nums">
+                                        @if ($projection->daysRemaining === 1)
+                                            został około 1 dzień
+                                        @else
+                                            zostało około {{ $projection->daysRemaining }} dni
+                                        @endif
                                     </p>
                                     <p class="!mb-0 text-xs text-muted">Szacunek z harmonogramu użytkownika</p>
                                 @else
@@ -98,7 +109,7 @@
                                 @csrf
                                 <input type="hidden" name="kind" value="use">
                                 <input type="hidden" name="idempotency_key" value="{{ $useKey }}">
-                                <x-button type="submit" :aria-label="'Zastosowałem: '.$displayName">Zastosowałem</x-button>
+                                <x-button type="submit" variant="secondary" :aria-label="'Zastosowałem: '.$displayName">Zastosowałem</x-button>
                             </form>
 
                             <form method="POST" action="{{ route('aquarium.supplies.event', [$tankId, $row->id]) }}" class="!m-0">
@@ -135,16 +146,16 @@
 
                             <form method="POST" action="{{ route('aquarium.supplies.archive', [$tankId, $row->id]) }}" class="!m-0">
                                 @csrf
-                                <x-button type="submit" variant="ghost" :aria-label="'Archiwizuj: '.$displayName">Archiwizuj</x-button>
+                                <x-button type="submit" variant="ghost" :aria-label="'Archiwizuj zapas: '.$displayName">Archiwizuj zapas</x-button>
                             </form>
                         </div>
-                    </x-card>
+                    </div>
                 </li>
             @endforeach
         </ul>
     @endif
 
-    <div id="supply-search" class="mt-8 scroll-mt-24">
+    <div id="supply-search" class="mt-8 scroll-mt-24 border-t border-line pt-6">
         <h3>Dodaj preparat lub karmę</h3>
         @if ($atLimit)
             <x-alert type="info" role="status">
@@ -158,7 +169,7 @@
                     <input id="supply-phrase" type="search" name="szukaj" value="{{ $phrase }}" maxlength="100" class="min-h-11" required>
                 </label>
                 <x-button type="submit" variant="secondary">
-                    <x-heroicon-o-magnifying-glass class="icon" aria-hidden="true" /> Szukaj
+                    <x-heroicon-o-magnifying-glass class="icon" aria-hidden="true" /> Szukaj preparatu
                 </x-button>
             </form>
 
@@ -181,7 +192,7 @@
                         <legend>Wyniki wyszukiwania (pielęgnacja)</legend>
                         <div class="mb-4 space-y-2">
                             @foreach ($results as $entry)
-                                <label class="!m-0 flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line px-3 py-2">
+                                <label class="!m-0 flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-line px-3 py-2">
                                     <input type="radio" name="catalog_id" value="{{ $entry->id }}" class="shrink-0" required
                                         @checked(old('catalog_id') === $entry->id)
                                         @if ($addErrors->has('catalog_id')) aria-invalid="true" @endif>

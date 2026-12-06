@@ -5,9 +5,9 @@
 @component('layouts.aquarist', ['title' => 'Szybki pomiar | Aikwarium'])
 <div class="min-w-0 space-y-6">
     <p class="flex flex-wrap items-center gap-4 text-sm">
-        <a href="{{ route('aquarium.index') }}">&larr; Moje akwarium</a>
+        <a class="inline-flex min-h-11 items-center" href="{{ route('aquarium.index') }}">&larr; Moje akwarium</a>
         @if ($selectedTank !== null)
-            <a href="{{ route('aquarium.tank', ['tank' => $selectedTank->id, 'karta' => 'pomiary']) }}">Pomiary zbiornika</a>
+            <a class="inline-flex min-h-11 items-center" href="{{ route('aquarium.tank', ['tank' => $selectedTank->id, 'karta' => 'pomiary']) }}">Pomiary zbiornika</a>
         @endif
     </p>
 
@@ -15,11 +15,11 @@
     <p class="lead">Wpisz tylko te parametry, które zmierzyłeś. Puste pola oznaczają brak odczytu.</p>
 
     @if ($selectedTank === null)
-        <x-card class="empty-state">
-            <x-heroicon-o-beaker aria-hidden="true" />
-            <p>Nie masz jeszcze żadnego zbiornika, do którego można zapisać pomiar.</p>
+        <x-empty-state>
+            <h2>Nie masz jeszcze żadnego zbiornika</h2>
+            <p>Dodaj zbiornik w panelu Moje akwarium, aby móc zapisać szybki pomiar.</p>
             <x-button :href="route('aquarium.index')">Dodaj zbiornik</x-button>
-        </x-card>
+        </x-empty-state>
     @else
         @if ($tanks->count() > 1)
             <nav aria-label="Wybór zbiornika" class="min-w-0">
@@ -29,7 +29,7 @@
                         @php $isCurrent = $item->id === $selectedTank->id; @endphp
                         <li>
                             <a href="{{ route('aquarium.quick-measurement', ['zbiornik' => $item->id]) }}"
-                                @class(['button', 'button-secondary' => ! $isCurrent])
+                                @class(['button', 'button-secondary', '!border-aqua !bg-aqua-50 !text-aqua-700' => $isCurrent])
                                 @if ($isCurrent) aria-current="page" @endif>
                                 {{ $item->name }}
                             </a>
@@ -38,18 +38,20 @@
                 </ul>
             </nav>
         @else
-            <p class="text-sm text-muted">Zbiornik: <strong>{{ $selectedTank->name }}</strong></p>
+            <p class="text-sm text-muted">Zbiornik: <strong class="font-semibold">{{ $selectedTank->name }}</strong></p>
         @endif
 
         @if ($errors->any())
-            <div class="alert alert-error" role="alert" tabindex="-1">
-                <p class="font-semibold">Sprawdź formularz przed zapisem:</p>
-                <ul class="m-0 list-disc pl-5">
-                    @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
+            <x-alert type="error" role="alert" tabindex="-1">
+                <div>
+                    <p class="font-semibold">Sprawdź formularz przed zapisem:</p>
+                    <ul class="m-0 list-disc pl-6">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            </x-alert>
         @endif
 
         <form method="POST" action="{{ route('aquarium.quick-measurement.store') }}" class="card min-w-0 space-y-6 !max-w-none">
@@ -60,13 +62,13 @@
             <fieldset class="min-w-0">
                 <legend class="mb-3 text-base font-semibold">Metoda pomiaru (opcjonalnie)</legend>
                 @php $selectedMethod = old('method', ''); @endphp
-                <div class="grid grid-cols-1 gap-2 min-[300px]:grid-cols-2 sm:grid-cols-5">
-                    <label class="!m-0 flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 has-[:checked]:border-aqua has-[:checked]:bg-aqua-50">
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-5">
+                    <label class="!m-0 flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 has-[:checked]:border-aqua has-[:checked]:bg-aqua-50">
                         <input type="radio" name="method" value="" class="shrink-0" @checked($selectedMethod === '')>
                         <span class="min-w-0 wrap-break-word text-sm">Nie podawaj</span>
                     </label>
                     @foreach ($methods as $item)
-                        <label class="!m-0 flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 has-[:checked]:border-aqua has-[:checked]:bg-aqua-50">
+                        <label class="!m-0 flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 has-[:checked]:border-aqua has-[:checked]:bg-aqua-50">
                             <input type="radio" name="method" value="{{ $item->value }}" class="shrink-0" @checked($selectedMethod === $item->value)>
                             <span class="min-w-0 wrap-break-word text-sm">{{ $item->label() }}</span>
                         </label>
@@ -99,10 +101,10 @@
                                 value="{{ is_scalar($oldVal) ? $oldVal : '' }}"
                                 aria-describedby="{{ $describedBy }}"
                                 @if ($hasError) aria-invalid="true" @endif>
-                            <small id="{{ $id }}-last">
+                            <small id="{{ $id }}-last" class="tabular-nums">
                                 @if ($last !== null)
                                     Ostatnio: {{ str_replace('.', ',', $last['value']) }}
-                                    ({{ $last['measured_at']->timezone($tz)->format('d.m.Y') }})
+                                    (<time datetime="{{ $last['measured_at']->toIso8601String() }}">{{ $last['measured_at']->timezone($tz)->format('d.m.Y') }}</time>)
                                 @else
                                     Ostatnio: brak odczytu
                                 @endif

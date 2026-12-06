@@ -1,7 +1,7 @@
 @php
     $tz = config('app.display_timezone');
     $formatNumber = static function (float $value, int $decimals = 2): string {
-        $formatted = number_format($value, $decimals, ',', ' ');
+        $formatted = number_format($value, $decimals, ',', "\u{00A0}");
         $trimmed = rtrim(rtrim($formatted, '0'), ',');
 
         return $trimmed === '-0' ? '0' : $trimmed;
@@ -47,10 +47,10 @@
                             $chart = $charts[$item->parameter] ?? null;
                             $decimals = $item->parameter === 'po4' || $item->parameter === 'no2' || $item->parameter === 'nh4' ? 3 : 2;
                         @endphp
-                        <article class="!m-0 min-w-0 space-y-4">
+                        <div class="min-w-0 space-y-4 border-t border-line pt-6">
                             <div class="flex flex-wrap items-baseline justify-between gap-2">
                                 <h4 class="!m-0">{{ $item->label }}</h4>
-                                <span class="text-sm text-muted">Pomiarów w oknie {{ $trendsReport->windowDays }} dni: {{ $trend->pointCount }}</span>
+                                <span class="text-sm text-muted tabular-nums">Pomiarów w oknie {{ $trendsReport->windowDays }} dni: {{ $trend->pointCount }}</span>
                             </div>
 
                             @if (! $trend->enoughData)
@@ -61,11 +61,11 @@
                                 <dl class="!my-0">
                                     <div>
                                         <dt>Zmiana (pierwszy &rarr; ostatni)</dt>
-                                        <dd>{{ $formatSigned($trend->delta ?? 0.0, $decimals) }}</dd>
+                                        <dd class="tabular-nums">{{ $formatSigned($trend->delta ?? 0.0, $decimals) }}</dd>
                                     </div>
                                     <div>
                                         <dt>Średnie tempo na dobę</dt>
-                                        <dd>
+                                        <dd class="tabular-nums">
                                             @if ($trend->ratePerDay !== null)
                                                 {{ $formatSigned($trend->ratePerDay, 3) }} / dobę
                                             @else
@@ -75,7 +75,7 @@
                                     </div>
                                     <div>
                                         <dt>Zakres odczytów</dt>
-                                        <dd>{{ $formatNumber($trend->firstValue ?? 0.0, $decimals) }} &rarr; {{ $formatNumber($trend->lastValue ?? 0.0, $decimals) }}</dd>
+                                        <dd class="tabular-nums">{{ $formatNumber($trend->firstValue ?? 0.0, $decimals) }} &rarr; {{ $formatNumber($trend->lastValue ?? 0.0, $decimals) }}</dd>
                                     </div>
                                 </dl>
 
@@ -94,11 +94,14 @@
                                         $displayTz = new \DateTimeZone($tz);
                                         $firstDate = \DateTimeImmutable::createFromInterface($trend->points[0]->measuredAt)->setTimezone($displayTz)->format('d.m.Y');
                                         $lastDate = \DateTimeImmutable::createFromInterface($trend->points[count($trend->points) - 1]->measuredAt)->setTimezone($displayTz)->format('d.m.Y');
-                                        $ariaLabel = "Wykres historii zmian {$item->label} w oknie {$trendsReport->windowDays} dni: {$trend->pointCount} pomiary, od {$formatNumber($trend->firstValue ?? 0.0, $decimals)} do {$formatNumber($trend->lastValue ?? 0.0, $decimals)}.";
+                                        $pointsWord = $trend->pointCount === 1
+                                            ? 'pomiar'
+                                            : (in_array($trend->pointCount % 10, [2, 3, 4], true) && ! in_array($trend->pointCount % 100, [12, 13, 14], true) ? 'pomiary' : 'pomiarów');
+                                        $ariaLabel = "Wykres historii zmian {$item->label} w oknie {$trendsReport->windowDays} dni: {$trend->pointCount} {$pointsWord}, od {$formatNumber($trend->firstValue ?? 0.0, $decimals)} do {$formatNumber($trend->lastValue ?? 0.0, $decimals)}.";
                                     @endphp
                                     <figure class="m-0 min-w-0">
                                         <svg viewBox="0 0 {{ $chart['width'] }} {{ $chart['height'] }}"
-                                            class="block h-auto w-full max-w-full rounded-xl border border-line bg-white"
+                                            class="block h-auto w-full max-w-full rounded-lg border border-line bg-white"
                                             role="img"
                                             aria-label="{{ $ariaLabel }}">
                                             <title>{{ $item->label }}: historia zmian ({{ $trendsReport->windowDays }} dni)</title>
@@ -108,36 +111,36 @@
                                                     y="{{ $band['y'] }}"
                                                     width="{{ $chart['plotRight'] - $chart['plotLeft'] }}"
                                                     height="{{ $band['height'] }}"
-                                                    fill="#d6f0ea"
+                                                    fill="var(--color-aqua-100)"
                                                     fill-opacity="0.65" />
                                                 @if ($band['hasMax'])
                                                     <line x1="{{ $chart['plotLeft'] }}" y1="{{ $band['y'] }}" x2="{{ $chart['plotRight'] }}" y2="{{ $band['y'] }}"
-                                                        stroke="#176b68" stroke-width="1" stroke-dasharray="4 4" />
+                                                        stroke="var(--color-aqua)" stroke-width="1" stroke-dasharray="4 4" />
                                                 @endif
                                                 @if ($band['hasMin'])
                                                     <line x1="{{ $chart['plotLeft'] }}" y1="{{ $band['y'] + $band['height'] }}" x2="{{ $chart['plotRight'] }}" y2="{{ $band['y'] + $band['height'] }}"
-                                                        stroke="#176b68" stroke-width="1" stroke-dasharray="4 4" />
+                                                        stroke="var(--color-aqua)" stroke-width="1" stroke-dasharray="4 4" />
                                                 @endif
                                             @endforeach
 
                                             @foreach ($chart['yTicks'] as $tick)
                                                 <line x1="{{ $chart['plotLeft'] }}" y1="{{ $tick['y'] }}" x2="{{ $chart['plotRight'] }}" y2="{{ $tick['y'] }}"
-                                                    stroke="#e3e9e7" stroke-width="1" />
+                                                    stroke="var(--color-line)" stroke-width="1" />
                                                 <text x="{{ $chart['plotLeft'] - 8 }}" y="{{ $tick['y'] + 4 }}"
-                                                    fill="#3f4d4a" font-size="11" text-anchor="end">{{ $formatNumber($tick['value'], $decimals) }}</text>
+                                                    fill="var(--color-text-2)" font-size="11" text-anchor="end">{{ $formatNumber($tick['value'], $decimals) }}</text>
                                             @endforeach
 
                                             <line x1="{{ $chart['plotLeft'] }}" y1="{{ $chart['plotBottom'] }}" x2="{{ $chart['plotRight'] }}" y2="{{ $chart['plotBottom'] }}"
-                                                stroke="#bfcbc7" stroke-width="1" />
+                                                stroke="var(--color-line)" stroke-width="1" />
 
-                                            <text x="{{ $chart['plotLeft'] }}" y="{{ $chart['height'] - 10 }}" fill="#3f4d4a" font-size="11" text-anchor="start">{{ $firstDate }}</text>
-                                            <text x="{{ $chart['plotRight'] }}" y="{{ $chart['height'] - 10 }}" fill="#3f4d4a" font-size="11" text-anchor="end">{{ $lastDate }}</text>
+                                            <text x="{{ $chart['plotLeft'] }}" y="{{ $chart['height'] - 10 }}" fill="var(--color-text-2)" font-size="11" text-anchor="start">{{ $firstDate }}</text>
+                                            <text x="{{ $chart['plotRight'] }}" y="{{ $chart['height'] - 10 }}" fill="var(--color-text-2)" font-size="11" text-anchor="end">{{ $lastDate }}</text>
 
-                                            <polyline fill="none" stroke="#176b68" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"
+                                            <polyline fill="none" stroke="var(--color-aqua)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"
                                                 points="{{ $chart['polyline'] }}" />
 
                                             @foreach ($chart['points'] as $pt)
-                                                <circle cx="{{ $pt['x'] }}" cy="{{ $pt['y'] }}" r="4.5" fill="#176b68" stroke="#ffffff" stroke-width="1.5" />
+                                                <circle cx="{{ $pt['x'] }}" cy="{{ $pt['y'] }}" r="4.5" fill="var(--color-aqua)" stroke="var(--color-canvas)" stroke-width="1.5" />
                                             @endforeach
                                         </svg>
 
@@ -167,8 +170,8 @@
                                     <tbody>
                                         @foreach ($item->rows as $entry)
                                             <tr>
-                                                <th scope="row">{{ $entry['measured_at']->timezone($tz)->format('d.m.Y H:i') }}</th>
-                                                <td>{{ str_replace('.', ',', $entry['value']) }}</td>
+                                                <th scope="row"><time datetime="{{ $entry['measured_at']->toIso8601String() }}">{{ $entry['measured_at']->timezone($tz)->format('d.m.Y H:i') }}</time></th>
+                                                <td class="tabular-nums">{{ str_replace('.', ',', $entry['value']) }}</td>
                                                 <td>{{ $entry['method_label'] ?? 'brak danych' }}</td>
                                                 <td>{{ $entry['warnings'] !== [] ? implode(' ', $entry['warnings']) : 'brak' }}</td>
                                             </tr>
@@ -176,17 +179,21 @@
                                     </tbody>
                                 </table>
                             </div>
-                        </article>
+                        </div>
                     @endforeach
                 </div>
             @endif
         </section>
     @endif
 
-    <div class="min-w-0">
+    <div class="min-w-0 border-t border-line pt-6">
         <h3>Wszystkie pomiary</h3>
         @if ($rows->isEmpty())
-            <p>Brak zapisanych pomiarów.</p>
+            <x-empty-state class="mt-4">
+                <h4>Brak zapisanych pomiarów</h4>
+                <p>Dodaj pierwsze odczyty parametrów wody w zakładce Pomiary, aby zobaczyć historię i trendy.</p>
+                <x-button variant="secondary" :href="route('aquarium.tank', ['tank' => $tankId, 'karta' => 'pomiary'])">Przejdź do pomiarów</x-button>
+            </x-empty-state>
         @else
             <div class="table-scroll"><table>
                 <caption>Pomiary od najnowszego</caption>
@@ -203,10 +210,10 @@
                 <tbody>
                     @foreach ($rows as $row)
                         <tr wire:key="m-{{ $row['m']->id }}">
-                            <th scope="row">{{ $row['m']->measured_at->timezone($tz)->format('d.m.Y H:i') }}</th>
+                            <th scope="row"><time datetime="{{ $row['m']->measured_at->toIso8601String() }}">{{ $row['m']->measured_at->timezone($tz)->format('d.m.Y H:i') }}</time></th>
                             <td>{{ $row['m']->method?->label() ?? 'brak danych' }}</td>
                             @foreach ($labels as $param => $label)
-                                <td>{{ $row['m']->$param ?? 'brak' }}</td>
+                                <td class="tabular-nums">{{ $row['m']->$param ?? 'brak' }}</td>
                             @endforeach
                             <td>{{ implode(' ', $row['warnings']) }}</td>
                         </tr>

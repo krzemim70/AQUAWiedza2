@@ -5,18 +5,24 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 id="tanks-heading" class="!mb-0">Moje zbiorniki</h2>
             @if ($tanks->isNotEmpty() && $canQuickMeasure)
-                <x-button :href="route('aquarium.quick-measurement')">Szybki pomiar</x-button>
+                <x-button :variant="$canAdd ? 'secondary' : 'primary'" :href="route('aquarium.quick-measurement')">Szybki pomiar</x-button>
             @endif
         </div>
         @forelse ($tanks as $tank)
             <article>
-                <h3><a href="{{ route('aquarium.tank', $tank->id) }}">{{ $tank->name }}</a></h3>
-                <p>{{ $tank->type->value }}, {{ $tank->size_band?->label() ?? 'bez wielkości' }}@if ($tank->size_band) (ok. {{ $tank->volumeLiters() }} l)@endif</p>
+                <h3><a class="inline-flex min-h-11 items-center" href="{{ route('aquarium.tank', $tank->id) }}">{{ $tank->name }}</a></h3>
+                <p>{{ $tank->type->value }}, {{ $tank->size_band?->label() ?? 'bez wielkości' }}@if ($tank->size_band) (ok. {{ $tank->volumeLiters() }}&nbsp;l)@endif</p>
                 <x-button variant="secondary" :href="route('aquarium.tank', ['tank' => $tank->id, 'karta' => 'wyposazenie'])"
                     :aria-label="'Wyposażenie zbiornika '.$tank->name">Wyposażenie</x-button>
             </article>
         @empty
-            <p>Nie masz jeszcze żadnego zbiornika.</p>
+            <x-empty-state class="mt-4">
+                <h3>Nie masz jeszcze żadnego zbiornika</h3>
+                <p>Dodaj pierwsze akwarium poniżej, aby zapisywać obsadę, pomiary i przypomnienia.</p>
+                @if ($canAdd)
+                    <x-button variant="secondary" href="#add-heading">Przejdź do formularza dodawania</x-button>
+                @endif
+            </x-empty-state>
         @endforelse
     </section>
 
@@ -29,7 +35,13 @@
                     (<a href="{{ route('aquarium.tank', ['tank' => $occurrence->reminder->tank_id, 'karta' => 'przypomnienia']) }}">{{ $occurrence->reminder->tank->name }}</a>)
                 </p>
             @empty
-                <p>Brak zaległych i nadchodzących przypomnień.</p>
+                <x-empty-state class="mt-4">
+                    <h3>Brak nadchodzących przypomnień</h3>
+                    <p>Nie masz zaległych ani zaplanowanych czynności w najbliższym czasie.</p>
+                    @if ($tanks->isNotEmpty())
+                        <x-button variant="secondary" :href="route('aquarium.tank', ['tank' => $tanks->first()->id, 'karta' => 'przypomnienia'])">Przejdź do przypomnień</x-button>
+                    @endif
+                </x-empty-state>
             @endforelse
         </section>
     @endif
@@ -39,8 +51,8 @@
             <h2 id="plans-heading">Plan nowego akwarium</h2>
             <p>Zaplanuj zbiornik, porównaj gatunki według katalogu i zobacz oferty sklepów z okolicy.</p>
             <div class="flex flex-wrap gap-3">
-                <x-button :href="route('creator.show')">Otwórz interaktywny kreator</x-button>
-                <x-button :href="route('plans.index')" variant="secondary">Twoje zapisane plany</x-button>
+                <x-button variant="secondary" :href="route('creator.show')">Otwórz interaktywny kreator</x-button>
+                <x-button variant="secondary" :href="route('plans.index')">Twoje zapisane plany</x-button>
             </div>
         </section>
     @endif

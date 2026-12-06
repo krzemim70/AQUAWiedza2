@@ -1,11 +1,11 @@
 @php($draft = $plan->state === \App\Domain\Aquarium\Models\TankPlan::DRAFT)
 <div>
-    <p><a href="{{ route('plans.index') }}">&larr; Plany</a></p>
+    <p><a class="inline-flex min-h-11 items-center" href="{{ route('plans.index') }}">&larr; Plany</a></p>
     <h1>{{ $plan->name }}</h1>
     @if ($creatorEnabled ?? false)
-        <p><a href="{{ route('creator.show', ['plan' => $plan->id]) }}">Otwórz w kreatorze akwarium</a></p>
+        <p><a class="inline-flex min-h-11 items-center" href="{{ route('creator.show', ['plan' => $plan->id]) }}">Otwórz w kreatorze akwarium</a></p>
     @endif
-    <p>{{ $plan->type->value }}, {{ $plan->size_band->label() }}@if ($plan->liters) ({{ $plan->liters }} l)@endif</p>
+    <p>{{ $plan->type->value }}, {{ $plan->size_band->label() }}@if ($plan->liters) ({{ $plan->liters }}&nbsp;l)@endif</p>
     @error('form')
         <x-alert type="error" role="alert">{{ $message }}</x-alert>
     @enderror
@@ -19,46 +19,62 @@
     <section aria-labelledby="items-heading">
         <h2 id="items-heading">Wybrane przez Ciebie pozycje</h2>
         @forelse ($report->lines as $line)
-            <p wire:key="line-{{ $line['area']->value }}-{{ $line['id'] }}">
-                <a href="{{ route('catalog.show', [$line['area']->value, $line['id']]) }}">{{ $line['entry']?->name ?? $line['id'] }}</a>
-                @if ($line['entry']?->nameLatin)<i>({{ $line['entry']->nameLatin }})</i>@endif
-                , {{ $line['quantity'] }} szt.
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0" wire:key="line-{{ $line['area']->value }}-{{ $line['id'] }}">
+                <p class="!m-0">
+                    <a class="inline-flex min-h-11 items-center" href="{{ route('catalog.show', [$line['area']->value, $line['id']]) }}">{{ $line['entry']?->name ?? $line['id'] }}</a>
+                    @if ($line['entry']?->nameLatin)(<span class="latin-name" lang="la">{{ $line['entry']->nameLatin }}</span>)@endif
+                    , <span class="tabular-nums">{{ $line['quantity'] }}&nbsp;szt.</span>
+                </p>
                 @if ($draft)
-                    <button type="button" wire:click="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')" aria-label="Usuń z planu: {{ $line['entry']?->name ?? $line['id'] }}">Usuń</button>
+                    <x-button type="button" variant="secondary" wire:click="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')" wire:loading.attr="disabled" wire:target="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')" aria-label="Usuń z planu: {{ $line['entry']?->name ?? $line['id'] }}">
+                        <span wire:loading.remove wire:target="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')">Usuń z planu</span>
+                        <span wire:loading.inline wire:target="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')" aria-busy="true">Usuwanie…</span>
+                    </x-button>
                 @endif
-            </p>
+            </div>
         @empty
-            <p>Plan nie ma jeszcze gatunków.</p>
+            <x-empty-state>
+                <h3>Plan nie ma jeszcze gatunków</h3>
+                <p>Dodaj ryby, bezkręgowce lub rośliny poniżej, aby porównać wymagania katalogowe i zobaczyć oferty.</p>
+                @if ($draft)
+                    <x-button variant="secondary" href="#plan-phrase">Wyszukaj gatunek</x-button>
+                @endif
+            </x-empty-state>
         @endforelse
 
         @if ($draft)
-            <h3>Dodaj gatunek</h3>
-            @error('species')
-                <p role="alert">{{ $message }}</p>
-            @enderror
-            <div>
-                <label for="plan-phrase">Szukaj ryby, bezkręgowca lub rośliny</label>
-                <input id="plan-phrase" type="search" wire:model.live.debounce.300ms="phrase" autocomplete="off">
-            </div>
-            <div>
-                <label for="plan-quantity">Ilość</label>
-                <input id="plan-quantity" type="number" min="1" max="9999" wire:model="quantity">
-                @error('quantity')
-                    <p role="alert">{{ $message }}</p>
+            <div class="mt-6 border-t border-line pt-6">
+                <h3>Dodaj gatunek</h3>
+                @error('species')
+                    <x-alert type="error" role="alert">{{ $message }}</x-alert>
                 @enderror
+                <div class="field">
+                    <label for="plan-phrase">Szukaj ryby, bezkręgowca lub rośliny</label>
+                    <input id="plan-phrase" type="search" wire:model.live.debounce.300ms="phrase" autocomplete="off">
+                </div>
+                <div class="field">
+                    <label for="plan-quantity">Ilość</label>
+                    <input id="plan-quantity" type="number" min="1" max="9999" wire:model="quantity">
+                    @error('quantity')
+                        <p role="alert">{{ $message }}</p>
+                    @enderror
+                </div>
+                @if ($phrase !== '')
+                    <ul aria-label="Wyniki wyszukiwania" aria-live="polite">
+                        @forelse ($results as $entry)
+                            <li wire:key="result-{{ $entry->area->value }}-{{ $entry->id }}">
+                                <span>{{ $entry->name }} @if ($entry->nameLatin)(<span class="latin-name" lang="la">{{ $entry->nameLatin }}</span>)@endif</span>
+                                <x-button type="button" variant="secondary" wire:click="add('{{ $entry->area->value }}', '{{ $entry->id }}')" wire:loading.attr="disabled" wire:target="add('{{ $entry->area->value }}', '{{ $entry->id }}')" aria-label="Dodaj do planu: {{ $entry->name }}">
+                                    <span wire:loading.remove wire:target="add('{{ $entry->area->value }}', '{{ $entry->id }}')">Dodaj do planu</span>
+                                    <span wire:loading.inline wire:target="add('{{ $entry->area->value }}', '{{ $entry->id }}')" aria-busy="true">Zapisywanie…</span>
+                                </x-button>
+                            </li>
+                        @empty
+                            <li>Brak wyników (wpisz co najmniej kilka liter nazwy).</li>
+                        @endforelse
+                    </ul>
+                @endif
             </div>
-            @if ($phrase !== '')
-                <ul aria-label="Wyniki wyszukiwania" aria-live="polite">
-                    @forelse ($results as $entry)
-                        <li wire:key="result-{{ $entry->area->value }}-{{ $entry->id }}">
-                            {{ $entry->name }} @if ($entry->nameLatin)<i>({{ $entry->nameLatin }})</i>@endif
-                            <button type="button" wire:click="add('{{ $entry->area->value }}', '{{ $entry->id }}')" aria-label="Dodaj do planu: {{ $entry->name }}">Dodaj</button>
-                        </li>
-                    @empty
-                        <li>Brak wyników (wpisz co najmniej kilka liter nazwy).</li>
-                    @endforelse
-                </ul>
-            @endif
         @endif
     </section>
 
@@ -72,15 +88,19 @@
     <section aria-labelledby="equipment-heading">
         <h2 id="equipment-heading">Sprzęt w katalogu do przejrzenia</h2>
         <p>Filtr katalogu: WielkośćAkwarium zawiera „{{ $plan->size_band->label() }}” lub „Wszystkie”, TypAkwarium zawiera „{{ $plan->type->value }}”. To lista rekordów katalogu do przeglądania, a nie ocena, czego potrzebuje zbiornik.</p>
-        @forelse ($report->categories as $name => $count)
-            <a class="button button-secondary" href="{{ route('plans.show', ['plan' => $plan->id, 'kategoria' => $name]) }}#equipment-heading" @if ($name === $report->category) aria-current="true" @endif>{{ $name }} ({{ $count }})</a>
-        @empty
+        @if ($report->categories !== [])
+            <div class="flex flex-wrap gap-2">
+                @foreach ($report->categories as $name => $count)
+                    <a class="button button-secondary" href="{{ route('plans.show', ['plan' => $plan->id, 'kategoria' => $name]) }}#equipment-heading" @if ($name === $report->category) aria-current="true" @endif>{{ $name }} ({{ $count }})</a>
+                @endforeach
+            </div>
+        @else
             <p>Brak danych: katalog nie ma sprzętu dla tego pasma i typu.</p>
-        @endforelse
+        @endif
         @if ($report->category !== null)
-            <ul aria-label="Sprzęt: {{ $report->category }}">
+            <ul class="mt-4" aria-label="Sprzęt: {{ $report->category }}">
                 @foreach ($report->equipment as $item)
-                    <li><a href="{{ route('catalog.show', [$item->area->value, $item->id]) }}">{{ $item->name }}</a>@if (($item->fields['rodzaj'] ?? '') !== '') ({{ $item->fields['rodzaj'] }})@endif</li>
+                    <li><a class="inline-flex min-h-11 items-center" href="{{ route('catalog.show', [$item->area->value, $item->id]) }}">{{ $item->name }}</a>@if (($item->fields['rodzaj'] ?? '') !== '') ({{ $item->fields['rodzaj'] }})@endif</li>
                 @endforeach
             </ul>
         @endif
@@ -102,7 +122,7 @@
                 <x-alert type="error" role="alert">{{ $errors->first('qty') }}</x-alert>
             @endif
             @foreach ($shopping->groups as $group)
-                <x-card class="mb-4">
+                <div class="mt-4 border-t border-line pt-4">
                     <h3>{{ $group['shop'] }} | {{ $group['location'] }}</h3>
                     <p>{{ $group['address'] }}, {{ $group['city'] }}</p>
                     <div class="table-scroll">
@@ -117,9 +137,9 @@
                                     <tr>
                                         <th scope="row">{{ $line['name'] }}</th>
                                         <td>{{ $line['variant'] !== '' ? $line['variant'] : 'bez wariantu' }}</td>
-                                        <td>{{ $line['wanted'] }}</td>
-                                        <td>{{ $line['freeQty'] }}@if ($line['freeQty'] < $line['wanted']) (dostępne {{ $line['freeQty'] }} z {{ $line['wanted'] }})@endif</td>
-                                        <td><x-offer-price :offer="$line['offer']" :strong="false" /></td>
+                                        <td class="tabular-nums">{{ $line['wanted'] }}</td>
+                                        <td class="tabular-nums">{{ $line['freeQty'] }}@if ($line['freeQty'] < $line['wanted']) (dostępne {{ $line['freeQty'] }} z {{ $line['wanted'] }})@endif</td>
+                                        <td class="tabular-nums"><x-offer-price :offer="$line['offer']" :strong="false" /></td>
                                         <td>
                                             @if ($canCart)
                                                 <form method="POST" action="{{ route('cart.add') }}">
@@ -135,13 +155,13 @@
                             </tbody>
                         </table>
                     </div>
-                </x-card>
+                </div>
             @endforeach
             @if ($shopping->missing !== [])
-                <h3>Pozycje bez ofert</h3>
+                <h3 class="mt-6">Pozycje bez ofert</h3>
                 <ul>
                     @foreach ($shopping->missing as $item)
-                        <li>{{ $item['name'] }} ({{ $item['wanted'] }} szt.): brak ofert w okolicy</li>
+                        <li>{{ $item['name'] }} ({{ $item['wanted'] }}&nbsp;szt.): brak ofert w okolicy</li>
                     @endforeach
                 </ul>
             @endif
@@ -152,7 +172,10 @@
         <h2 id="convert-heading">Zbiornik z planu</h2>
         @if ($draft)
             <p>Po zakupie zamień plan w zbiornik: przeniesiemy nazwę, typ, wielkość, litraż i obsadę. Plan można zamienić tylko raz.</p>
-            <x-button type="button" wire:click="convert" wire:loading.attr="disabled" wire:confirm="Utworzyć zbiornik z tego planu?">Utwórz akwarium z planu</x-button>
+            <x-button type="button" wire:click="convert" wire:loading.attr="disabled" wire:target="convert" wire:confirm="Utworzyć zbiornik z tego planu?">
+                <span wire:loading.remove wire:target="convert">Utwórz akwarium z planu</span>
+                <span wire:loading.inline wire:target="convert" aria-busy="true">Zapisywanie…</span>
+            </x-button>
         @elseif ($tank)
             <p>Plan został zamieniony w zbiornik. <a href="{{ route('aquarium.tank', $tank) }}">Przejdź do zbiornika</a></p>
         @else

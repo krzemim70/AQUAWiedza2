@@ -1,10 +1,10 @@
 @if ($result)
     @if ($result->details['net'] !== null)
-        <p><strong>Po odjęciu: {{ \App\Domain\Aquarium\Data\CalculatorResult::fmt($result->details['net'], 2) }} l</strong></p>
+        <p class="tabular-nums"><strong class="font-semibold">Po odjęciu: {{ \App\Domain\Aquarium\Data\CalculatorResult::fmt($result->details['net'], 2) }}&nbsp;l</strong></p>
     @endif
-    <p>Pasmo „{{ $result->details['band']->label() }}”. Do wyznaczenia pasma zaokrąglamy litraż w dół do pełnych litrów ({{ $result->details['band_liters'] }} l), bez wcześniejszego zaokrąglania do dwóch miejsc po przecinku.</p>
+    <p>Pasmo „{{ $result->details['band']->label() }}”. Do wyznaczenia pasma zaokrąglamy litraż w dół do pełnych litrów ({{ $result->details['band_liters'] }}&nbsp;l), bez wcześniejszego zaokrąglania do dwóch miejsc po przecinku.</p>
     @if ($saved)
-        <p role="status">Zapisano litraż {{ $saved }} w zbiorniku.</p>
+        <x-alert type="success" role="status">Zapisano litraż {{ $saved }} w zbiorniku.</x-alert>
     @endif
     @auth
         @if ($tanks !== [])
@@ -18,7 +18,7 @@
                         <option value="{{ $id }}">{{ $name }}</option>
                     @endforeach
                 </x-calc-field>
-                <button type="submit">Zapisz {{ round($result->details['save']) }} l w zbiorniku</button>
+                <x-button type="submit" variant="secondary">Zapisz {{ round($result->details['save']) }}&nbsp;l w zbiorniku</x-button>
             </form>
         @endif
     @endauth
