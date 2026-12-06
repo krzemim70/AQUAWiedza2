@@ -51,7 +51,7 @@ class SeedTestShop extends Command
         }
 
         if (! $result->hasActiveCatalog) {
-            $this->warn('Brak aktywnej partii katalogu — nie utworzono ofert.');
+            $this->warn('Brak aktywnej partii katalogu: nie utworzono ofert.');
         }
 
         return self::SUCCESS;

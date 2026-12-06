@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Doradca akwarystyczny — Aikwarium')
+@section('title', 'Doradca akwarystyczny | Aikwarium')
 @section('description', 'Doradca akwarystyczny Aikwarium: szybki dobór ryb, kreator zbiornika i ranking obsady dla Twojego akwarium.')
 @section('main', 'page-shell advisor-shell')
 
@@ -15,7 +15,7 @@
             <article class="card flex flex-col items-start">
                 <span class="icon-badge" aria-hidden="true"><x-heroicon-o-squares-plus /></span>
                 <h2>Zaplanuj nowe akwarium krok po kroku</h2>
-                <p class="text-text-2">Ułóż litraż, obsadę, rośliny, sprzęt i pielęgnację z porównaniem zgodności oraz ofertami sklepów — bez logowania.</p>
+                <p class="text-text-2">Ułóż litraż, obsadę, rośliny, sprzęt i pielęgnację z porównaniem zgodności oraz ofertami sklepów, bez logowania.</p>
                 <x-button class="mt-auto" :href="route('creator.show')">Otwórz kreator <x-heroicon-o-arrow-right class="icon" aria-hidden="true" /></x-button>
             </article>
         @endif

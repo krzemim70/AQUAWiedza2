@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Kalkulatory — Aikwarium')
+@section('title', 'Kalkulatory | Aikwarium')
 @section('description', 'Kalkulatory akwarystyczne: oblicz litraż zbiornika z wymiarów, przelicz dawkowanie z etykiety, oszacuj CO₂ z KH i pH oraz obciążenie obsadą.')
 
 @section('content')

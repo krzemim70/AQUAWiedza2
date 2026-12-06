@@ -85,7 +85,7 @@ final class CompatibilityEngine
         }
         $sizeNote = $smaller ? ' Wybrane pasmo jest niższe od pasm w katalogu.' : '';
         $out[] = [Check::TankTooSmall, $hasData, $this->found(
-            [$r->id], "{$r->name} — wielkość akwarium w katalogu: $labels. Wybrane pasmo zbiornika: $tankLabel.$sizeNote",
+            [$r->id], "{$r->name}, wielkość akwarium w katalogu: $labels. Wybrane pasmo zbiornika: $tankLabel.$sizeNote",
             $sizeEvidence, $smaller ? null : Severity::Info,
         )];
 
@@ -106,7 +106,7 @@ final class CompatibilityEngine
             if ($t->temperature !== null && $tempMismatch !== null) {
                 $found = $this->found(
                     [$r->id],
-                    "Temperatura — brak danych do porównania z ustawieniem zbiornika dla {$r->name}. Źródła w katalogu się różnią: pasmo w tabeli {$tempMismatch['bandLabel']}, opis „{$tempMismatch['excerpt']}”.",
+                    "Temperatura: brak danych do porównania z ustawieniem zbiornika dla {$r->name}. Źródła w katalogu się różnią: pasmo w tabeli {$tempMismatch['bandLabel']}, opis „{$tempMismatch['excerpt']}”.",
                     [
                         new Evidence('Temperatura', $tempMismatch['tableValue'], $r->id),
                         new Evidence('Opis', $tempMismatch['excerpt'], $r->id),
@@ -128,7 +128,7 @@ final class CompatibilityEngine
             if ($t->ph !== null && $phMismatch !== null) {
                 $found = $this->found(
                     [$r->id],
-                    "pH — brak danych do porównania z ustawieniem zbiornika dla {$r->name}. Źródła w katalogu się różnią: pasmo w tabeli {$phMismatch['bandLabel']}, opis „{$phMismatch['excerpt']}”.",
+                    "pH: brak danych do porównania z ustawieniem zbiornika dla {$r->name}. Źródła w katalogu się różnią: pasmo w tabeli {$phMismatch['bandLabel']}, opis „{$phMismatch['excerpt']}”.",
                     [
                         new Evidence('pH', $phMismatch['tableValue'], $r->id),
                         new Evidence('Opis', $phMismatch['excerpt'], $r->id),
@@ -145,7 +145,7 @@ final class CompatibilityEngine
 
             $temperament = $r->temperament?->label();
             $out[] = [Check::Temperament, $temperament !== null, $this->found(
-                [$r->id], "{$r->name} — temperament w katalogu: ".($temperament ?? 'brak danych').'.',
+                [$r->id], "{$r->name}, temperament w katalogu: ".($temperament ?? 'brak danych').'.',
                 $temperament === null ? [] : [new Evidence('Temperament', $temperament, $r->id)], Severity::Info,
             )];
         } else {
@@ -236,7 +236,7 @@ final class CompatibilityEngine
 
         return $this->found(
             $ids,
-            "{$column} — brak danych do porównania ({$a->name} i {$b->name}). Źródła w katalogu się różnią: ".implode('; ', $details).'.',
+            "{$column}: brak danych do porównania ({$a->name} i {$b->name}). Źródła w katalogu się różnią: ".implode('; ', $details).'.',
             $evidence,
             Severity::Info,
         );

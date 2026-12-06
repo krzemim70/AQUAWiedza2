@@ -36,7 +36,7 @@
                         Ilość
                         <input type="number" name="qty" value="1" min="1" max="{{ $offer->freeQty }}" required>
                     </label>
-                    <x-button type="submit" :aria-label="'Dodaj do koszyka: '.$name.' — '.$offer->shopName">Dodaj do koszyka</x-button>
+                    <x-button type="submit" :aria-label="'Dodaj do koszyka: '.$name.', '.$offer->shopName">Dodaj do koszyka</x-button>
                 </form>
             @endif
         </li>

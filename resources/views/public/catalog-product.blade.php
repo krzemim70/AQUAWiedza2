@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', $entry->name.' — Aikwarium')
+@section('title', $entry->name.' | Aikwarium')
 
 @section('description', $metaDescription)
 @section('image', $photo['url'] ?? '')

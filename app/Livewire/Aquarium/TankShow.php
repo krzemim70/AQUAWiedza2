@@ -16,7 +16,7 @@ use Livewire\Component;
  * Strona zbiornika z zakładkami. Zakładki Fishroom są w Tank widoczne jako zaproszenie: bez ładowania zawartości.
  */
 #[Layout('layouts.aquarist')]
-#[Title('Zbiornik — Aikwarium')]
+#[Title('Zbiornik | Aikwarium')]
 class TankShow extends Component
 {
     /**

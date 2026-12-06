@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <meta name="theme-color" content="#176b68">
-    <title>Połączenie niedostępne — Aikwarium</title>
+    <title>Połączenie niedostępne | Aikwarium</title>
     <style>
         :root { color: #14201f; background: #fafbfa; font-family: system-ui, -apple-system, sans-serif; font-size: 16px; }
         * { box-sizing: border-box; }
@@ -51,8 +51,8 @@
                     unavailableState.hidden = isOffline;
                 }
                 document.title = isOffline
-                    ? 'Brak połączenia — Aikwarium'
-                    : 'Serwis chwilowo nie odpowiada — Aikwarium';
+                    ? 'Brak połączenia | Aikwarium'
+                    : 'Serwis chwilowo nie odpowiada | Aikwarium';
             };
 
             syncState();

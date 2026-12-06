@@ -52,7 +52,7 @@
                                     $blockReason = $waterReport->productBlockReasonsByParameter[$hint->parameter] ?? null;
                                 @endphp
                                 @if ($product && $hint->parameter === 'ph' && $hint->productDirection === 'down')
-                                    <p>pH {{ str_replace('.', ',', (string) (float) $waterReport->measurement->ph) }} — powyżej zakresu podanego w katalogu dla wszystkich gatunków w zbiorniku.</p>
+                                    <p>pH {{ str_replace('.', ',', (string) (float) $waterReport->measurement->ph) }}: powyżej zakresu podanego w katalogu dla wszystkich gatunków w zbiorniku.</p>
                                 @else
                                     <p>{{ $hint->message }}</p>
                                 @endif
@@ -60,7 +60,7 @@
                                 @if ($product)
                                     @php $productRoute = ['area' => 'care', 'id' => $product->evidence->recordId]; @endphp
                                     <x-card class="mt-3">
-                                        <h5 class="mb-2 font-semibold">Opcja z katalogu — {{ $product->name }}</h5>
+                                        <h5 class="mb-2 font-semibold">Opcja z katalogu: {{ $product->name }}</h5>
                                         <figure class="mb-4">
                                             <figcaption class="text-sm text-muted">
                                                 @if ($product->sourceLabel)
@@ -79,7 +79,7 @@
                                         </div>
                                     </x-card>
                                 @elseif ($blockReason)
-                                    <p class="text-sm text-muted">Brak podpowiedzi preparatu — {{ $blockReason }}.</p>
+                                    <p class="text-sm text-muted">Brak podpowiedzi preparatu: {{ $blockReason }}.</p>
                                 @endif
                             </li>
                         @endforeach
@@ -145,7 +145,7 @@
 
         <x-field name="measured_at" type="datetime-local" label="Data i godzina pomiaru" required />
         <x-field name="method" label="Metoda pomiaru (opcjonalnie)" as="select">
-            <option value="">— nie podawaj —</option>
+            <option value="">Nie podawaj</option>
             @foreach ($methods as $item)
                 <option value="{{ $item->value }}">{{ $item->label() }}</option>
             @endforeach

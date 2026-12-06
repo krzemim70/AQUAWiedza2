@@ -113,7 +113,7 @@
                                     @csrf
                                     <input type="hidden" name="offer_id" value="{{ $reorderOffer->id }}">
                                     <input type="hidden" name="qty" value="1">
-                                    <x-button type="submit" variant="secondary" :aria-label="'Zamów ponownie: '.$displayName.' — '.$reorderOffer->shopName">
+                                    <x-button type="submit" variant="secondary" :aria-label="'Zamów ponownie: '.$displayName.', '.$reorderOffer->shopName">
                                         Zamów ponownie ({{ $reorderOffer->shopName }})
                                     </x-button>
                                     <span class="text-sm text-muted">
@@ -188,7 +188,7 @@
                                     <span class="min-w-0 wrap-break-word">
                                         {{ $entry->name }}
                                         @if (($entry->fields['producent'] ?? '') !== '')
-                                            — {{ $entry->fields['producent'] }}
+                                            ({{ $entry->fields['producent'] }})
                                         @endif
                                         <span class="text-muted">· {{ $entry->id }}</span>
                                     </span>
@@ -244,7 +244,7 @@
                         <label for="supply-shop" class="!m-0 sm:col-span-2">
                             Preferowany sklep do ponownego zamówienia (opcjonalnie)
                             <select id="supply-shop" name="preferred_shop_id" class="min-h-11">
-                                <option value="">— oferty z okolicy —</option>
+                                <option value="">Oferty z okolicy</option>
                                 @foreach ($shopNames as $shopId => $shopName)
                                     <option value="{{ $shopId }}" @selected((string) old('preferred_shop_id') === (string) $shopId)>{{ $shopName }}</option>
                                 @endforeach

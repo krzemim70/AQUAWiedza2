@@ -26,7 +26,7 @@
                     </p>
                 @else
                     <p class="text-gray-600">
-                        Zestawienie operacyjne — nie stanowi księgi podatkowej. Dostęp działa także w trybie „Tylko odczyt i eksport”.
+                        Zestawienie operacyjne, nie stanowi księgi podatkowej. Dostęp działa także w trybie „Tylko odczyt i eksport”.
                     </p>
                 @endif
             </div>

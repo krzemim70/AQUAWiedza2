@@ -11,7 +11,7 @@
                         <x-button type="submit" variant="secondary" :aria-label="'Do koszyka: '.$name">Do koszyka</x-button>
                     </form>
                 @elseif ($availableOffer && $guest)
-                    <x-button :href="$loginUrl" variant="secondary" :aria-label="'Do koszyka: '.$name.' — zaloguj się'">Do koszyka</x-button>
+                    <x-button :href="$loginUrl" variant="secondary" :aria-label="'Do koszyka: '.$name.', zaloguj się'">Do koszyka</x-button>
                 @elseif (! $availableOffer)
                     <span class="text-muted">Chwilowo niedostępne</span>
                 @endif

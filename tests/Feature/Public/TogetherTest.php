@@ -15,7 +15,7 @@ it('renders the public together page for a guest without parameters as indexable
         ->assertSee('Szukaj gatunku')
         ->getContent();
 
-    expect($html)->toContain('<title>Czy te ryby mogą być razem? — Aikwarium</title>')
+    expect($html)->toContain('<title>Czy te ryby mogą być razem? | Aikwarium</title>')
         ->toContain('<meta name="description" content=')
         ->toContain('<link rel="canonical" href="'.route('advisor.together').'">')
         ->not->toContain('<meta name="robots" content="noindex">');

@@ -178,12 +178,12 @@ export function calculateVolume(input, rules) {
         if (liters === null) {
             errors.liters = 'Podaj litraż zbiornika.';
         } else if (Number.isNaN(liters) || liters <= 0 || liters < volLimits.min || liters > volLimits.max) {
-            errors.liters = `Litraż musi mieścić się w zakresie ${volLimits.min}–${volLimits.max} l.`;
+            errors.liters = `Litraż musi mieścić się w zakresie ${volLimits.min}-${volLimits.max} l.`;
         }
 
         const deduct = parseNumber(input?.deduct);
         if (deduct !== null && (Number.isNaN(deduct) || deduct < 0 || deduct > volLimits.max)) {
-            errors.deduct = `Litry do odjęcia muszą mieścić się w zakresie 0–${volLimits.max} l.`;
+            errors.deduct = `Litry do odjęcia muszą mieścić się w zakresie 0-${volLimits.max} l.`;
         }
 
         if (Object.keys(errors).length > 0) {
@@ -232,7 +232,7 @@ export function calculateVolume(input, rules) {
                 return null;
             }
             if (Number.isNaN(val) || val <= 0 || val < dimLimits.min || val > dimLimits.max) {
-                errors[key] = `${label} musi mieścić się w zakresie ${dimLimits.min}–${dimLimits.max} cm.`;
+                errors[key] = `${label} musi mieścić się w zakresie ${dimLimits.min}-${dimLimits.max} cm.`;
 
                 return null;
             }
@@ -256,7 +256,7 @@ export function calculateVolume(input, rules) {
 
         const deduct = parseNumber(input?.deduct);
         if (deduct !== null && (Number.isNaN(deduct) || deduct < 0 || deduct > volLimits.max)) {
-            errors.deduct = `Litry do odjęcia muszą mieścić się w zakresie 0–${volLimits.max} l.`;
+            errors.deduct = `Litry do odjęcia muszą mieścić się w zakresie 0-${volLimits.max} l.`;
         }
 
         if (Object.keys(errors).length > 0) {
@@ -537,7 +537,7 @@ function hasCo2Equipment(selectedItems, equipmentById) {
 }
 
 /**
- * 3. Zgodność obsady według katalogu (1:1 z CompatibilityEngine.php + rozbieżności tabela–opis).
+ * 3. Zgodność obsady według katalogu (1:1 z CompatibilityEngine.php + rozbieżności tabela-opis).
  */
 export function checkCompatibility(bundle, tankContext, selectedItems, candidate = null) {
     const faunaById = indexById(bundle.fauna);
@@ -629,7 +629,7 @@ export function checkCompatibility(bundle, tankContext, selectedItems, candidate
             hasSizeData,
             {
                 ids: [r.id],
-                text: `${r.name} — wielkość akwarium w katalogu: ${sizeLabels}. Wybrane pasmo zbiornika: ${tankLabel}.${sizeNote}`,
+                text: `${r.name}, wielkość akwarium w katalogu: ${sizeLabels}. Wybrane pasmo zbiornika: ${tankLabel}.${sizeNote}`,
                 evidence: sizeEvidence,
                 severity: smaller ? null : 'info',
             },
@@ -657,7 +657,7 @@ export function checkCompatibility(bundle, tankContext, selectedItems, candidate
                 const tableValue = r.temp !== null ? dicts.tempBands[r.temp].label : '';
                 tempFound = {
                     ids: [r.id],
-                    text: `Temperatura — brak danych do porównania z ustawieniem zbiornika dla ${r.name}. Źródła w katalogu się różnią: pasmo w tabeli ${tempMismatch.bandRange}, opis „${tempMismatch.excerpt}”.`,
+                    text: `Temperatura: brak danych do porównania z ustawieniem zbiornika dla ${r.name}. Źródła w katalogu się różnią: pasmo w tabeli ${tempMismatch.bandRange}, opis „${tempMismatch.excerpt}”.`,
                     evidence: [makeEvidence('Temperatura', tableValue, r.id, null), makeEvidence('Opis', tempMismatch.excerpt, r.id, null)],
                     severity: 'info',
                 };
@@ -678,7 +678,7 @@ export function checkCompatibility(bundle, tankContext, selectedItems, candidate
             if (tankPh !== null && phMismatch !== null) {
                 phFound = {
                     ids: [r.id],
-                    text: `pH — brak danych do porównania z ustawieniem zbiornika dla ${r.name}. Źródła w katalogu się różnią: pasmo w tabeli ${phMismatch.bandRange}, opis „${phMismatch.excerpt}”.`,
+                    text: `pH: brak danych do porównania z ustawieniem zbiornika dla ${r.name}. Źródła w katalogu się różnią: pasmo w tabeli ${phMismatch.bandRange}, opis „${phMismatch.excerpt}”.`,
                     evidence: [makeEvidence('pH', phLabels(r.ph), r.id, null), makeEvidence('Opis', phMismatch.excerpt, r.id, null)],
                     severity: 'info',
                 };
@@ -699,7 +699,7 @@ export function checkCompatibility(bundle, tankContext, selectedItems, candidate
                 temperament !== null,
                 {
                     ids: [r.id],
-                    text: `${r.name} — temperament w katalogu: ${temperament ?? 'brak danych'}.`,
+                    text: `${r.name}, temperament w katalogu: ${temperament ?? 'brak danych'}.`,
                     evidence: temperament === null ? [] : [makeEvidence('Temperament', temperament, r.id, null)],
                     severity: 'info',
                 },
@@ -738,7 +738,7 @@ export function checkCompatibility(bundle, tankContext, selectedItems, candidate
 
         return {
             ids,
-            text: `${column} — brak danych do porównania (${a.name} i ${b.name}). Źródła w katalogu się różnią: ${details.join('; ')}.`,
+            text: `${column}: brak danych do porównania (${a.name} i ${b.name}). Źródła w katalogu się różnią: ${details.join('; ')}.`,
             evidence,
             severity: 'info',
         };
@@ -873,7 +873,7 @@ export function checkCompatibility(bundle, tankContext, selectedItems, candidate
                 id: r.id,
                 name: r.name,
                 column: d.column,
-                text: `${r.name} — ${d.column}: brak danych do porównania. Źródła w katalogu się różnią — sprawdź u sprzedawcy (pasmo w katalogu: ${d.bandRange}, opis: „${d.excerpt}”).`,
+                text: `${r.name}, ${d.column}: brak danych do porównania. Źródła w katalogu się różnią, sprawdź u sprzedawcy (pasmo w katalogu: ${d.bandRange}, opis: „${d.excerpt}”).`,
                 evidence: [
                     makeEvidence(d.column, bandLabel, r.id, bundle.batchId ?? null),
                     makeEvidence('Opis', d.excerpt, r.id, bundle.batchId ?? null),

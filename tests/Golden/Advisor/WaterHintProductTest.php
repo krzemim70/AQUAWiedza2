@@ -38,7 +38,7 @@ it('shows the full evidence for CH0089 at the inclusive freshness limit', functi
         ->and($report->productBlockReason)->toBeNull();
 
     $this->actingAs($this->user)->get(route('aquarium.tank', ['tank' => $this->tank->id, 'karta' => 'pomiary']))
-        ->assertOk()->assertSee('pH 7,9 — powyżej zakresu podanego w katalogu dla wszystkich gatunków w zbiorniku.')
+        ->assertOk()->assertSee('pH 7,9: powyżej zakresu podanego w katalogu dla wszystkich gatunków w zbiorniku.')
         ->assertSeeHtml('<blockquote>„'.$quote.'”</blockquote>')
         ->assertSee('CH0089')->assertSee('partia bazy '.$this->batch->id)
         ->assertSeeHtml(route('catalog.show', ['area' => 'care', 'id' => 'CH0089']))

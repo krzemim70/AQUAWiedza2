@@ -5,7 +5,7 @@
     @if ($tanks->isNotEmpty())
         <form wire:submit="prefill">
             <x-field name="tank" label="Wczytaj ostatni pomiar ze zbiornika (opcjonalnie)" as="select">
-                <option value="">— wybierz zbiornik —</option>
+                <option value="">Wybierz zbiornik</option>
                 @foreach ($tanks as $item)
                     <option value="{{ $item->id }}">{{ $item->name }}</option>
                 @endforeach

@@ -79,7 +79,7 @@ it('offers the catalogue option after saving and links to offers from the accoun
 
     Livewire::actingAs($user)->test(TankMeasurements::class, ['tankId' => $tank->id])
         ->set('ph', '7,9')->call('save')->assertHasNoErrors()
-        ->assertSee('Opcja z katalogu — Acid Buffer')->assertSee('Oferty w okolicy');
+        ->assertSee('Opcja z katalogu: Acid Buffer')->assertSee('Oferty w okolicy');
 
     $product = ['area' => 'care', 'id' => 'CH0089'];
     $this->actingAs($user)->get(route('catalog.show', $product + ['oferty' => 'okolica']))

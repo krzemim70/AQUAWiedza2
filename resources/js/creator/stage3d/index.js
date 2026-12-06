@@ -271,7 +271,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
             const fish = area === 'fauna';
             if (!url || (fish && (!size.measured || !(object.lengthCm > 0)))) {
                 entry.missing = url ? 'skala' : 'zasób sceny';
-                if (fish) label(entry, url ? 'Skala — brak danych' : 'Zdjęcie sceny — brak danych');
+                if (fish) label(entry, url ? 'Skala: brak danych' : 'Zdjęcie sceny: brak danych');
                 onAsset(instanceId, 'missing');
                 continue;
             }
@@ -286,7 +286,7 @@ export function mount(viewport, sceneList, onFailure, onAsset = () => {}, onMove
                     card.receiveShadow = true;
                     entry.card = card;
                     group.add(card);
-                    label(entry, 'Zachowanie — brak danych');
+                    label(entry, 'Zachowanie: brak danych');
                 } else {
                     const mesh = example ? composeDecoration(example, resource, decorationMaterials) : resource.clone(true);
                     const holder = new THREE.Group();

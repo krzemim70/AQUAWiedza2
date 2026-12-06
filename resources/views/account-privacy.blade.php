@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Prywatność — Moje konto')
+@section('title', 'Prywatność | Moje konto')
 
 @section('content')
     <div class="mx-auto max-w-3xl">

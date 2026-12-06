@@ -25,8 +25,7 @@
             <h2 id="upcoming-heading">Najbliższe przypomnienia</h2>
             @forelse ($upcoming as $occurrence)
                 <p>
-                    <time datetime="{{ $occurrence->due_on->toDateString() }}">{{ $occurrence->due_on->format('d.m.Y') }}</time>
-                    — {{ $occurrence->reminder->title() }}
+                    <time datetime="{{ $occurrence->due_on->toDateString() }}">{{ $occurrence->due_on->format('d.m.Y') }}</time>: {{ $occurrence->reminder->title() }}
                     (<a href="{{ route('aquarium.tank', ['tank' => $occurrence->reminder->tank_id, 'karta' => 'przypomnienia']) }}">{{ $occurrence->reminder->tank->name }}</a>)
                 </p>
             @empty

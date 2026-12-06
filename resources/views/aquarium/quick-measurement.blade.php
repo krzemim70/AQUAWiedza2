@@ -2,7 +2,7 @@
     $tz = config('app.display_timezone');
 @endphp
 
-@component('layouts.aquarist', ['title' => 'Szybki pomiar — Aikwarium'])
+@component('layouts.aquarist', ['title' => 'Szybki pomiar | Aikwarium'])
 <div class="min-w-0 space-y-6">
     <p class="flex flex-wrap items-center gap-4 text-sm">
         <a href="{{ route('aquarium.index') }}">&larr; Moje akwarium</a>

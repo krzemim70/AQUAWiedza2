@@ -1,8 +1,8 @@
 @extends('layouts.public')
 
-@section('title', $campaign->name.' — Promocje — Aikwarium')
+@section('title', $campaign->name.' | Promocje | Aikwarium')
 
-@section('description', $campaign->description !== null ? \Illuminate\Support\Str::limit($campaign->description, 160, '…', preserveWords: true) : $campaign->name.' — aktualne oferty promocyjne sklepów akwarystycznych z najniższą ceną z 30 dni przed obniżką.')
+@section('description', $campaign->description !== null ? \Illuminate\Support\Str::limit($campaign->description, 160, '…', preserveWords: true) : $campaign->name.': aktualne oferty promocyjne sklepów akwarystycznych z najniższą ceną z 30 dni przed obniżką.')
 
 @section('content')
     <nav aria-label="Ścieżka nawigacji" class="mb-6 text-sm text-muted">
@@ -22,7 +22,7 @@
         <p class="text-sm text-muted">
             Termin kampanii:
             {{ \Illuminate\Support\Carbon::instance($campaign->startsAt)->timezone($displayTimezone)->format('d.m.Y H:i') }}
-            –
+            do
             {{ \Illuminate\Support\Carbon::instance($campaign->endsAt)->timezone($displayTimezone)->format('d.m.Y H:i') }}
         </p>
         <div class="mt-4">

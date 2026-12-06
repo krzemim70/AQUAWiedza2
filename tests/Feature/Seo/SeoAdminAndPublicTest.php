@@ -177,7 +177,7 @@ it('overrides metadata for public pages and catalog cards with versioning, resto
     $delete->handle($this->admin, $entryV3, 'Powrót do domyślnych');
 
     $defaultHtml = $this->get('/kreator-akwarium')->assertOk()->getContent();
-    expect($defaultHtml)->toContain('<title>Kreator akwarium — Aikwarium</title>')
+    expect($defaultHtml)->toContain('<title>Kreator akwarium | Aikwarium</title>')
         ->and(Activity::query()->where('log_name', 'seo_entries')->where('subject_id', $entry->id)->where('event', 'deleted')->exists())->toBeTrue();
 
     // Nadpisanie dla gatunku /katalog/fauna/FN0001.

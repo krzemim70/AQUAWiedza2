@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', $result->query !== '' ? 'Wyniki wyszukiwania: '.$result->query.' — Aikwarium' : 'Szukaj produktu lub kodu kreskowego — Aikwarium')
+@section('title', $result->query !== '' ? 'Wyniki wyszukiwania: '.$result->query.' | Aikwarium' : 'Szukaj produktu lub kodu kreskowego | Aikwarium')
 @section('description', 'Wyszukaj ryby, rośliny, sprzęt lub preparaty akwarystyczne po nazwie, ID rekordu albo kodzie kreskowym EAN-13, EAN-8 i UPC-A.')
 @if ($result->query !== '')
     @section('noindex', '1')

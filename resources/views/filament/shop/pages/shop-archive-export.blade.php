@@ -244,7 +244,7 @@
                                         @endif
                                     </td>
                                     <td>
-                                        {{ $item->expires_at !== null ? $item->expires_at->copy()->setTimezone($tz)->format('d.m.Y H:i') : '—' }}
+                                        {{ $item->expires_at !== null ? $item->expires_at->copy()->setTimezone($tz)->format('d.m.Y H:i') : 'brak danych' }}
                                     </td>
                                     <td>{{ $item->downloads_count }}</td>
                                     <td>
@@ -253,7 +253,7 @@
                                                 Pobierz ZIP
                                             </a>
                                         @else
-                                            <span class="shop-archive-meta">—</span>
+                                            <span class="shop-archive-meta">brak danych</span>
                                         @endif
                                     </td>
                                 </tr>

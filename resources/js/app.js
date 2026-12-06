@@ -26,7 +26,7 @@ document.querySelectorAll('[data-copy-link]').forEach((button) => {
         } catch {
             target.select();
             if (status) {
-                status.textContent = 'Zaznaczono link — skopiuj go ręcznie.';
+                status.textContent = 'Zaznaczono link. Skopiuj go ręcznie.';
             }
         }
     });
@@ -289,7 +289,7 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
             }
             const dist = haversineKm(locLat, locLon, lat, lon);
             if (dist > radiusKm) {
-                statusEl.textContent = `Ta placówka dowozi do ${formatKm(radiusKm)} km — Twoja miejscowość jest w odległości ${formatKm(dist)} km.`;
+                statusEl.textContent = `Ta placówka dowozi do ${formatKm(radiusKm)} km. Twoja miejscowość jest w odległości ${formatKm(dist)} km.`;
                 statusEl.className = 'mt-1 mb-0 text-sm font-semibold text-red-700';
             } else {
                 const feeNote = deliveryFee === 0 ? 'darmowy dowóz' : `opłata za dowóz: ${formatMoney(deliveryFee)}`;

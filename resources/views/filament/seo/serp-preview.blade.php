@@ -12,7 +12,7 @@
         @else
             <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                 <x-heroicon-o-exclamation-triangle class="h-4 w-4" aria-hidden="true" />
-                Indeksowanie wyłączone (APP_INDEXABLE=false — strony wysyłają noindex)
+                Indeksowanie wyłączone (APP_INDEXABLE=false, strony wysyłają noindex)
             </span>
         @endif
     </div>
@@ -38,7 +38,7 @@
             @endif
             <span>Tytuł: {{ $titleLength }} / 160 znaków</span>
             @if ($titleTooLong)
-                <span>(zalecane maks. 60 — powyżej może zostać ucięty)</span>
+                <span>(zalecane maks. 60, powyżej może zostać ucięty)</span>
             @endif
         </div>
 
@@ -48,7 +48,7 @@
             @endif
             <span>Opis: {{ $descriptionLength }} / 320 znaków</span>
             @if ($descriptionTooLong)
-                <span>(zalecane maks. 160 — powyżej może zostać ucięty)</span>
+                <span>(zalecane maks. 160, powyżej może zostać ucięty)</span>
             @endif
         </div>
     </div>

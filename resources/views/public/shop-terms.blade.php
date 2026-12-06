@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Regulamin dla Sklepów — Aikwarium')
+@section('title', 'Regulamin dla Sklepów | Aikwarium')
 @section('description', 'Aktualny Regulamin dla Sklepów serwisu Aikwarium oraz zaplanowane zmiany.')
 
 @section('content')
@@ -16,7 +16,7 @@
             <p><a href="{{ route('home') }}">Wróć na stronę główną</a></p>
         @else
             <p class="lead">
-                Wersja {{ $selected->version }} — obowiązuje od {{ $selected->effective_from->copy()->timezone($tz)->format('d.m.Y H:i') }}.
+                Wersja {{ $selected->version }}, obowiązuje od {{ $selected->effective_from->copy()->timezone($tz)->format('d.m.Y H:i') }}.
             </p>
         @endif
     </div>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Arkusz spisu z natury: {{ $stocktake->name }} — {{ $shop->name }}</title>
+    <title>Arkusz spisu z natury: {{ $stocktake->name }} | {{ $shop->name }}</title>
     <style>
         :root {
             --ink: #14201f;
@@ -171,7 +171,7 @@
         $tz = (string) config('app.display_timezone', 'Europe/Warsaw');
     @endphp
     <header class="toolbar">
-        <strong>Arkusz spisu z natury — {{ $stocktake->name }}</strong>
+        <strong>Arkusz spisu z natury: {{ $stocktake->name }}</strong>
         <div class="toolbar-actions">
             <button type="button" class="btn" onclick="window.print()">Drukuj / Zapisz PDF</button>
             <a class="btn btn-secondary" href="{{ route('shop.backoffice.stocktake-csv', ['shop' => $shop, 'stocktake' => $stocktake]) }}">Pobierz CSV dla księgowej</a>
@@ -191,13 +191,13 @@
             </div>
             <div>
                 <p class="meta">Data spisu: <strong>{{ $stocktake->stocktake_date->format('d.m.Y') }}</strong> · Stan: <strong>{{ $stocktake->state->label() }}</strong></p>
-                <p class="meta">Otworzył: {{ $stocktake->opener->name ?? '—' }} ({{ $stocktake->opened_at->copy()->timezone($tz)->format('d.m.Y H:i') }})</p>
+                <p class="meta">Otworzył: {{ $stocktake->opener->name ?? 'brak danych' }} ({{ $stocktake->opened_at->copy()->timezone($tz)->format('d.m.Y H:i') }})</p>
                 <p class="meta">
                     Zamknął:
                     @if ($stocktake->closed_at !== null)
-                        {{ $stocktake->closer->name ?? '—' }} ({{ $stocktake->closed_at->copy()->timezone($tz)->format('d.m.Y H:i') }})
+                        {{ $stocktake->closer->name ?? 'brak danych' }} ({{ $stocktake->closed_at->copy()->timezone($tz)->format('d.m.Y H:i') }})
                     @else
-                        —
+                        brak danych
                     @endif
                 </p>
             </div>
@@ -260,7 +260,7 @@
                                 ({{ $item->variant }})
                             @endif
                             <div class="meta">
-                                {{ $item->internal_ean13 ?: '—' }}
+                                {{ $item->internal_ean13 ?: 'brak danych' }}
                                 @if ($item->ean !== null)
                                     · EAN: {{ $item->ean }}
                                 @endif
@@ -272,10 +272,10 @@
                         <td>{{ $item->unit->label() }}</td>
                         <td class="num">{{ $row['expected_qty'] }}</td>
                         <td class="num">{{ $row['movements_qty'] === 0 ? '0' : sprintf('%+d', $row['movements_qty']) }}</td>
-                        <td class="num">{{ $row['counted_qty'] !== null ? $row['counted_qty'] : '—' }}</td>
+                        <td class="num">{{ $row['counted_qty'] !== null ? $row['counted_qty'] : 'brak danych' }}</td>
                         <td class="num @if ($diff !== null && $diff < 0) diff-neg @elseif ($diff !== null && $diff > 0) diff-pos @endif">
                             @if ($diff === null)
-                                —
+                                brak danych
                             @elseif ($diff === 0)
                                 0
                             @else

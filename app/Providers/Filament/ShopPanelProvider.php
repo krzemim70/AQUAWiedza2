@@ -26,7 +26,7 @@ class ShopPanelProvider extends PanelProvider
         $panel = $panel
             ->id('shop')
             ->path('panel-sklepu')
-            ->brandName('Aikwarium — panel sklepu')
+            ->brandName('Aikwarium | panel sklepu')
             ->navigationGroups([
                 'Sprzedaż',
                 'Magazyn',

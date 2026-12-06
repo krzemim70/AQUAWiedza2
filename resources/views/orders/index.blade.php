@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Moje zamówienia — Aikwarium')
+@section('title', 'Moje zamówienia | Aikwarium')
 
 @section('content')
     @php($tz = config('app.display_timezone'))
@@ -42,13 +42,13 @@
                                 {{ $order->payment_mode->label() }}
                                 <br><small>{{ $order->fulfilment_method->label() }}</small>
                             </td>
-                            <td>{{ $order->ean13 ?? '—' }}</td>
+                            <td>{{ $order->ean13 ?? 'brak danych' }}</td>
                             <td>
                                 @php($unread = $unreadByOrder[$order->id] ?? 0)
                                 @if ($unread > 0)
                                     <span class="order-unread-badge">{{ $unread }} nowe</span>
                                 @else
-                                    —
+                                    brak
                                 @endif
                             </td>
                             <td>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</td>

@@ -16,7 +16,7 @@ use Livewire\Component;
 
 /** Lista planów nowego akwarium i formularz nowego planu; limit i walidacja w akcjach domeny. */
 #[Layout('layouts.aquarist')]
-#[Title('Plan nowego akwarium — Aikwarium')]
+#[Title('Plan nowego akwarium | Aikwarium')]
 class PlanIndex extends Component
 {
     public string $name = '';

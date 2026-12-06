@@ -282,7 +282,7 @@
                 <span class="st-kpi-label">Wartość różnic netto</span>
                 <span class="st-kpi-val">{{ \App\Filament\Shop\Support::money($totals['diff_value_net_grosze']) }}</span>
                 <span class="st-kpi-sub">
-                    Otworzył: {{ $stocktake->opener->name ?? '—' }}
+                    Otworzył: {{ $stocktake->opener->name ?? 'brak danych' }}
                     @if ($stocktake->closer !== null)
                         · Zamknął: {{ $stocktake->closer->name }}
                     @endif
@@ -299,7 +299,7 @@
             >
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 id="stocktake-scanner-heading" class="text-base font-semibold">Skanuj lub wyszukaj pozycję</h2>
-                    <span class="st-meta">Czytnik USB działa jak klawiatura — Enter dodaje +1 do licznika</span>
+                    <span class="st-meta">Czytnik USB działa jak klawiatura, Enter dodaje +1 do licznika</span>
                 </div>
 
                 <form wire:submit="submitScan" class="st-row" data-barcode-form>
@@ -337,7 +337,7 @@
                     data-barcode-panel
                 >
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <strong>Podgląd aparatu — skieruj na kod kreskowy</strong>
+                        <strong>Podgląd aparatu: skieruj na kod kreskowy</strong>
                         <button type="button" class="st-btn st-btn-secondary" data-barcode-close>Zamknij aparat</button>
                     </div>
                     <video class="st-camera-video" playsinline muted data-barcode-video></video>
@@ -373,7 +373,7 @@
                                         <span class="st-meta">
                                             {{ $match['internal_ean13'] ?: ($match['ean'] ?: 'Bez EAN') }}
                                             · księgowo: {{ $match['expected_qty'] }}
-                                            · policzono: {{ $match['counted_qty'] !== null ? $match['counted_qty'] : '—' }} {{ $match['unit_label'] }}
+                                            · policzono: {{ $match['counted_qty'] !== null ? $match['counted_qty'] : 'brak danych' }} {{ $match['unit_label'] }}
                                         </span>
                                     </button>
                                 @endforeach
@@ -441,7 +441,7 @@
                                         <span class="st-meta">({{ $item->variant }})</span>
                                     @endif
                                     <div class="st-meta">
-                                        {{ $item->internal_ean13 ?: '—' }}
+                                        {{ $item->internal_ean13 ?: 'brak danych' }}
                                         @if ($item->ean !== null)
                                             · EAN {{ $item->ean }}
                                         @endif
@@ -474,7 +474,7 @@
                                                 wire:model="countedInputs.{{ $itemId }}"
                                                 wire:keydown.enter.prevent="saveLine({{ $itemId }})"
                                                 class="st-qty-input"
-                                                placeholder="—"
+                                                placeholder="brak"
                                             >
                                             <button
                                                 type="button"
@@ -484,12 +484,12 @@
                                             >+</button>
                                         </div>
                                     @else
-                                        <span>{{ $row['counted_qty'] !== null ? $row['counted_qty'] : '—' }}</span>
+                                        <span>{{ $row['counted_qty'] !== null ? $row['counted_qty'] : 'brak danych' }}</span>
                                     @endif
                                 </td>
                                 <td class="num @if ($diff !== null && $diff < 0) st-diff-neg @elseif ($diff !== null && $diff > 0) st-diff-pos @endif">
                                     @if ($diff === null)
-                                        —
+                                        brak danych
                                     @elseif ($diff === 0)
                                         0
                                     @else
@@ -511,7 +511,7 @@
                                             placeholder="Uwaga…"
                                         >
                                     @else
-                                        <span>{{ $line->note ?: '—' }}</span>
+                                        <span>{{ $line->note ?: 'brak danych' }}</span>
                                     @endif
                                 </td>
                                 @if ($stocktake->isOpen() && $canWrite)

@@ -162,7 +162,7 @@
                     </ul>
                 </details>
             @else
-                <p x-show="scene && scene.period !== 'today'" x-cloak role="status">Wzrost w tym okresie — brak danych. Wielkość na podglądzie bez zmian.</p>
+                <p x-show="scene && scene.period !== 'today'" x-cloak role="status">Wzrost w tym okresie: brak danych. Wielkość na podglądzie bez zmian.</p>
             @endif
         </div>
     @endif
@@ -183,7 +183,7 @@
                     <li data-stage-card x-data="{ failedUrl: null }"
                         :data-area="object.area === 'fauna' && sceneRecord(object)?.kind === 'Ryba' ? 'fish' : object.area"
                         :data-zone="fishZone(object.catalogId) ?? ''" :data-x="object.x" :data-z="object.z" :data-rotation="object.rotationDeg">
-                        <span class="text-sm" x-show="['missing', 'failed'].includes(assetStates[object.instanceId])">Zas&oacute;b sceny &mdash; brak danych lub nie uda&#322;o si&#281; go pobra&#263;.</span>
+                        <span class="text-sm" x-show="['missing', 'failed'].includes(assetStates[object.instanceId])">Zasób sceny: brak danych lub nie udało się go pobrać.</span>
                         <p x-show="object.area === 'flora' && !futurePreview">
                             Model w przygotowaniu
                             <span x-show="recordPlantHeight(sceneRecord(object)) !== null" x-text="' · Wysokość katalogowa: ' + sceneRecord(object)?.plantSize"></span>
@@ -191,7 +191,7 @@
                         <p x-show="assetStates[object.instanceId] === 'example'">Przykładowa bryła CC0</p>
                         <template x-if="bundle?.assets?.[object.catalogId]?.glb">
                             <p class="text-sm">
-                                <span x-show="!bundle.assets[object.catalogId].glb.scaleCm">Skala elementu &mdash; brak danych.</span>
+                                <span x-show="!bundle.assets[object.catalogId].glb.scaleCm">Skala elementu: brak danych.</span>
                                 <span x-show="bundle.assets[object.catalogId].glb.attributionRequired" x-text="[bundle.assets[object.catalogId].glb.author, bundle.assets[object.catalogId].glb.source, bundle.assets[object.catalogId].glb.licence].filter(Boolean).join(' / ')"></span>
                             </p>
                         </template>
@@ -207,7 +207,7 @@
                             </div>
                         </template>
                         @include('creator._scene-photo-credit', ['asset' => 'sceneAsset(object.catalogId)', 'showCredit' => 'sceneAsset(object.catalogId)?.attributionRequired'])
-                        <span x-show="!sceneAsset(object.catalogId)">Zdjęcie sceny — brak danych</span>
+                        <span x-show="!sceneAsset(object.catalogId)">Zdjęcie sceny: brak danych</span>
                     </li>
                 </template>
             @endif
@@ -218,7 +218,7 @@
                     @if ($simulation)
                         <p x-show="item.area === 'fauna'" x-text="fishBehavior(item.id)"></p>
                     @else
-                        <span x-show="item.area === 'fauna'" x-text="' · Strefa pływania — ' + (bundle?.dicts.zones[item.zone] ?? 'brak danych')"></span>
+                        <span x-show="item.area === 'fauna'" x-text="' · Strefa pływania: ' + (bundle?.dicts.zones[item.zone] ?? 'brak danych')"></span>
                     @endif
                     @include('creator._card-photo', ['sceneCard' => true])
                 </li>

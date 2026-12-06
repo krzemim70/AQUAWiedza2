@@ -23,7 +23,7 @@ use Livewire\Component;
 
 /** Plan nowego akwarium: pozycje, porównanie katalogowe, sprzęt do przeglądania, lista zakupów i zamiana w zbiornik. */
 #[Layout('layouts.aquarist')]
-#[Title('Plan nowego akwarium — Aikwarium')]
+#[Title('Plan nowego akwarium | Aikwarium')]
 class PlanShow extends Component
 {
     #[Locked]

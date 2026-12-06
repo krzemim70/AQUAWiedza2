@@ -101,7 +101,7 @@
                                             class="block h-auto w-full max-w-full rounded-xl border border-line bg-white"
                                             role="img"
                                             aria-label="{{ $ariaLabel }}">
-                                            <title>{{ $item->label }} — historia zmian ({{ $trendsReport->windowDays }} dni)</title>
+                                            <title>{{ $item->label }}: historia zmian ({{ $trendsReport->windowDays }} dni)</title>
 
                                             @foreach ($chart['bands'] as $band)
                                                 <rect x="{{ $chart['plotLeft'] }}"
@@ -169,8 +169,8 @@
                                             <tr>
                                                 <th scope="row">{{ $entry['measured_at']->timezone($tz)->format('d.m.Y H:i') }}</th>
                                                 <td>{{ str_replace('.', ',', $entry['value']) }}</td>
-                                                <td>{{ $entry['method_label'] ?? '—' }}</td>
-                                                <td>{{ $entry['warnings'] !== [] ? implode(' ', $entry['warnings']) : '—' }}</td>
+                                                <td>{{ $entry['method_label'] ?? 'brak danych' }}</td>
+                                                <td>{{ $entry['warnings'] !== [] ? implode(' ', $entry['warnings']) : 'brak' }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -204,9 +204,9 @@
                     @foreach ($rows as $row)
                         <tr wire:key="m-{{ $row['m']->id }}">
                             <th scope="row">{{ $row['m']->measured_at->timezone($tz)->format('d.m.Y H:i') }}</th>
-                            <td>{{ $row['m']->method?->label() ?? '—' }}</td>
+                            <td>{{ $row['m']->method?->label() ?? 'brak danych' }}</td>
                             @foreach ($labels as $param => $label)
-                                <td>{{ $row['m']->$param ?? '—' }}</td>
+                                <td>{{ $row['m']->$param ?? 'brak' }}</td>
                             @endforeach
                             <td>{{ implode(' ', $row['warnings']) }}</td>
                         </tr>

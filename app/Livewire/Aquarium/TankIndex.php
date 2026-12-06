@@ -12,7 +12,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.aquarist')]
-#[Title('Moje akwarium — Aikwarium')]
+#[Title('Moje akwarium | Aikwarium')]
 class TankIndex extends Component
 {
     public function render(): View

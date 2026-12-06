@@ -6,10 +6,10 @@
 
     $selectedNames = array_map(fn ($entry) => $entry->name, $result->species);
     $pageTitle = count($selectedNames) >= $result->minSpecies
-        ? 'Czy razem: '.implode(', ', array_slice($selectedNames, 0, 2)).(count($selectedNames) > 2 ? ' i '.(count($selectedNames) - 2).' inne' : '').' — Aikwarium'
-        : 'Czy te ryby mogą być razem? — Aikwarium';
+        ? 'Czy razem: '.implode(', ', array_slice($selectedNames, 0, 2)).(count($selectedNames) > 2 ? ' i '.(count($selectedNames) - 2).' inne' : '').' | Aikwarium'
+        : 'Czy te ryby mogą być razem? | Aikwarium';
     $pageDescription = count($selectedNames) >= $result->minSpecies
-        ? 'Porównanie wymagań katalogowych dla: '.implode(', ', $selectedNames).' — temperatura, pH, wielkość akwarium i temperament z dowodami z bazy wiedzy.'
+        ? 'Porównanie wymagań katalogowych dla: '.implode(', ', $selectedNames).'. Temperatura, pH, wielkość akwarium i temperament z dowodami z bazy wiedzy.'
         : 'Sprawdź w katalogu Aikwarium, czy wybrane gatunki ryb mogą być w jednym akwarium. Porównanie pasm temperatury, pH i wielkości zbiornika z dowodami.';
 
     $selectedSet = array_flip($result->selectedIds);
@@ -56,7 +56,7 @@
 
     <section class="card" aria-labelledby="species-picker-heading">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="species-picker-heading">Wybrane gatunki ({{ count($result->selectedIds) }} z {{ $result->minSpecies }}–{{ $result->maxSpecies }})</h2>
+            <h2 id="species-picker-heading">Wybrane gatunki ({{ count($result->selectedIds) }} z {{ $result->minSpecies }}-{{ $result->maxSpecies }})</h2>
             @if ($result->selectedIds !== [])
                 <a class="inline-flex min-h-11 items-center text-sm" href="{{ route('advisor.together') }}">Wyczyść wybór</a>
             @endif

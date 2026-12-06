@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Koszyk — Aikwarium')
+@section('title', 'Koszyk | Aikwarium')
 
 @section('content')
     <h1>Koszyk</h1>
@@ -37,7 +37,7 @@
                     <h2 class="!mb-0">{{ $first->shopName }}</h2>
                     @if ($meta['inStock'])
                         <span class="inline-flex items-center rounded-full border border-aqua bg-aqua-50 px-3 py-1 text-xs font-semibold text-ink">
-                            Na stanie — odbiór {{ $first->locationName }}
+                            Na stanie: odbiór {{ $first->locationName }}
                         </span>
                     @elseif ($meta['mixed'])
                         <span class="inline-flex items-center rounded-full border border-line bg-tint px-3 py-1 text-xs font-semibold text-ink">
@@ -86,7 +86,7 @@
                                     <td>
                                         {{ $line->name }}@if ($line->variant !== '') ({{ $line->variant }})@endif
                                         <br>
-                                        <small>{{ $line->inStock ? 'Na stanie — Kup i zapłać' : 'Dostępność do potwierdzenia' }}</small>
+                                        <small>{{ $line->inStock ? 'Na stanie: Kup i zapłać' : 'Dostępność do potwierdzenia' }}</small>
                                         @if ($line->issue)
                                             <br><small role="alert">{{ $line->issue }}</small>
                                         @endif
@@ -136,7 +136,7 @@
             @elseif ($hasInStockGroups && $hasToConfirmGroups)
                 <p>Koszyk zawiera zarówno oferty „Na stanie” (natychmiastowa rezerwacja i płatność online), jak i oferty „Do potwierdzenia” (decyzja sklepu przed realizacją). Dla każdego sklepu powstanie osobne zamówienie.</p>
             @else
-                <p>Rezerwacja online z odbiorem osobistym — płacisz gotówką lub kartą bezpośrednio w sklepie przy odbiorze towaru (po potwierdzeniu dostępności przez sklep).</p>
+                <p>Rezerwacja online z odbiorem osobistym: płacisz gotówką lub kartą bezpośrednio w sklepie przy odbiorze towaru (po potwierdzeniu dostępności przez sklep).</p>
                 <p>Powstanie {{ $groups->count() }} {{ $groups->count() === 1 ? 'zamówienie' : 'zamówień' }} (po jednym w każdym sklepie). Każdy sklep zdecyduje o swoim zamówieniu i zarezerwuje dostępne sztuki.</p>
             @endif
             <p>Każdy sklep zobaczy Twój nick ({{ auth()->user()->name }}), adres e-mail ({{ auth()->user()->email }}) i telefon podany poniżej. Adres dostawy przekazujemy wyłącznie przy wyborze dowozu lokalnego (a dane firmy wyłącznie, gdy poprosisz o fakturę).</p>
@@ -165,7 +165,7 @@
                         @if (($meta['offersDelivery'] ?? false) && ! $meta['mixed'])
                             <fieldset class="rounded-xl border border-line bg-tint/40 p-4">
                                 <legend class="px-1 text-sm font-bold text-ink">
-                                    Sposób realizacji — {{ $first->shopName }}
+                                    Sposób realizacji: {{ $first->shopName }}
                                 </legend>
                                 <div class="space-y-2 pt-2">
                                     <label for="fulfilment-pickup-{{ $first->shopId }}" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3">
@@ -200,8 +200,7 @@
                                         >
                                         <span>
                                             <strong class="block text-sm text-ink">
-                                                Dowóz lokalny do {{ $meta['deliveryRadiusKm'] }} km od {{ $meta['locationCity'] }}
-                                                —
+                                                Dowóz lokalny do {{ $meta['deliveryRadiusKm'] }} km od {{ $meta['locationCity'] }}:
                                                 @if ($meta['effectiveDeliveryFeeGrosze'] === 0)
                                                     darmowy
                                                 @else
@@ -227,7 +226,7 @@
                                 @enderror
 
                                 <div class="mt-4 space-y-3 rounded-lg border border-line bg-white p-4" data-delivery-fields>
-                                    <p class="!mt-0 !mb-1 text-sm font-semibold text-ink">Adres dostawy — {{ $first->shopName }}</p>
+                                    <p class="!mt-0 !mb-1 text-sm font-semibold text-ink">Adres dostawy: {{ $first->shopName }}</p>
 
                                     <div class="field !m-0">
                                         <label for="delivery-locality-search-{{ $first->shopId }}">Wyszukaj miejscowość po nazwie</label>
@@ -249,7 +248,7 @@
                                             data-locality-select
                                             @error("delivery_addresses.{$first->shopId}.locality_id") aria-invalid="true" aria-describedby="delivery-locality-error-{{ $first->shopId }}" @enderror
                                         >
-                                            <option value="">— Wybierz miejscowość z listy —</option>
+                                            <option value="">Wybierz miejscowość z listy</option>
                                             @foreach ($deliveryLocalities as $locality)
                                                 <option
                                                     value="{{ $locality->id }}"
@@ -308,7 +307,7 @@
 
                         <fieldset class="rounded-xl border border-line bg-tint/40 p-4">
                             <legend class="px-1 text-sm font-bold text-ink">
-                                Sposób płatności — {{ $first->shopName }}
+                                Sposób płatności: {{ $first->shopName }}
                             </legend>
 
                             @if ($meta['inStock'])
@@ -327,7 +326,7 @@
                                         <span>
                                             <strong class="block text-sm text-ink">Płatność online (BLIK, szybki przelew, karta)</strong>
                                             <span class="block text-sm text-text-2">
-                                                Oferta „Na stanie” — towar jest rezerwowany natychmiast. Masz {{ $checkoutPaymentMinutes }} min na opłacenie online. Bez dodatkowych opłat za wybór metody płatności.
+                                                Oferta „Na stanie”: towar jest rezerwowany natychmiast. Masz {{ $checkoutPaymentMinutes }} min na opłacenie online. Bez dodatkowych opłat za wybór metody płatności.
                                             </span>
                                         </span>
                                     </label>

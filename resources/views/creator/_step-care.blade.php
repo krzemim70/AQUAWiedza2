@@ -6,7 +6,7 @@
 >
     <p class="eyebrow">Krok 5 z 6</p>
     <h2 id="creator-heading-5" tabindex="-1" x-ref="stepHeading5">Pielęgnacja</h2>
-    <p class="creator-step-lead">Opcjonalnie wybierz produkty startowe, pokarmy, nawozy i testy wody. Nie narzucamy dawek — dawkowanie sprawdzaj zawsze na etykiecie producenta.</p>
+    <p class="creator-step-lead">Opcjonalnie wybierz produkty startowe, pokarmy, nawozy i testy wody. Nie narzucamy dawek. Dawkowanie sprawdzaj zawsze na etykiecie producenta.</p>
 
     <div class="creator-notice creator-notice-warn" role="status" aria-live="polite" x-show="careResult.snailFoodMissing" x-cloak>
         <p class="m-0 text-sm font-semibold" x-text="careResult.snailFoodNote || 'Pokarmy dla ślimaków: brak danych w bazie.'">

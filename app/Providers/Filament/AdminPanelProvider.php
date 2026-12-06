@@ -28,7 +28,7 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->brandName('Aikwarium — panel administratora')
+            ->brandName('Aikwarium | panel administratora')
             ->navigationGroups([
                 'Konta i sklepy',
                 'Baza wiedzy',

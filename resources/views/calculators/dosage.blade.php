@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Dawkowanie z etykiety — Aikwarium')
+@section('title', 'Dawkowanie z etykiety | Aikwarium')
 @section('description', 'Przelicz dawkę preparatu lub nawozu z etykiety producenta proporcjonalnie do litrażu Twojego akwarium lub podmienianej wody.')
 
 @section('content')
@@ -14,7 +14,7 @@
         @if ($tanks !== [])
             <form class="profile-form" method="GET" action="{{ route('calculators.dosage') }}">
                 <x-calc-field as="select" name="tank" label="Wstaw litraż zapisanego zbiornika (opcjonalnie)">
-                    <option value="">— wybierz zbiornik —</option>
+                    <option value="">Wybierz zbiornik</option>
                     @foreach ($tanks as $id => $name)
                         <option value="{{ $id }}" @selected((string) ($in['tank'] ?? '') === (string) $id)>{{ $name }}</option>
                     @endforeach

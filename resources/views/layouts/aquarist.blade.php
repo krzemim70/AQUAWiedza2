@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#176b68">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Aikwarium">
-    <title>{{ $title ?? 'Moje akwarium — Aikwarium' }}</title>
+    <title>{{ $title ?? 'Moje akwarium | Aikwarium' }}</title>
     <meta name="robots" content="noindex">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>

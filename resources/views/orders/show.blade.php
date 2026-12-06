@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Zamówienie — Aikwarium')
+@section('title', 'Zamówienie | Aikwarium')
 
 @section('content')
     @php
@@ -51,11 +51,11 @@
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::AwaitingCustomer)
             <p>Sklep zaproponował zmienioną ilość. Zapoznaj się ze szczegółami korekty poniżej i zdecyduj, czy akceptujesz zmianę.</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Rejected)
-            <p>Powód odrzucenia: {{ $order->rejection_code === 'inne' ? $order->note : (\App\Domain\Shops\Models\Order::REJECTION_CODES[$order->rejection_code] ?? '—') }}</p>
+            <p>Powód odrzucenia: {{ $order->rejection_code === 'inne' ? $order->note : (\App\Domain\Shops\Models\Order::REJECTION_CODES[$order->rejection_code] ?? 'brak danych') }}</p>
             <p>Numer sprawy: <strong>{{ $order->ean13 }}</strong></p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Confirmed)
             @if ($isAtPickup)
-                <p>Zamówienie potwierdzone i zarezerwowane przez sklep. Poczekaj na informację o gotowości do odbioru — zapłacisz na miejscu przy odbiorze osobistym.</p>
+                <p>Zamówienie potwierdzone i zarezerwowane przez sklep. Poczekaj na informację o gotowości do odbioru. Zapłacisz na miejscu przy odbiorze osobistym.</p>
             @elseif ($order->isInStock())
                 <p>Towar został zarezerwowany w magazynie sklepu. Dokończ płatność online, aby sklep rozpoczął kompletację zamówienia.</p>
                 @if ($order->payment_due_at)
@@ -96,7 +96,7 @@
             <p>Sklep przygotowuje Twoje zamówienie {{ $isDelivery ? 'do dowozu lokalnego' : 'do odbioru osobistego' }}.</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Ready)
             @if ($isDelivery)
-                <p>Zamówienie jest gotowe do dowozu lokalnego na adres: {{ $deliveryAddress ?? '—' }}.</p>
+                <p>Zamówienie jest gotowe do dowozu lokalnego na adres: {{ $deliveryAddress ?? 'brak danych' }}.</p>
             @else
                 <p>Odbiór osobisty: {{ $order->location->name }}, {{ $order->location->address }}, {{ $order->location->city }}@if ($order->location->opening_hours) ({{ $order->location->opening_hours }})@endif.</p>
                 @if ($order->pickup_due_at)
@@ -254,7 +254,7 @@
                             <td>{{ number_format($item->price_grosze / 100, 2, ',', ' ') }} zł</td>
                             <td>{{ $item->qty }}</td>
                             @if ($hasAdjustedItems)
-                                <td>{{ $item->qty_confirmed ?? '—' }}</td>
+                                <td>{{ $item->qty_confirmed ?? 'brak danych' }}</td>
                             @endif
                             <td>{{ number_format($item->price_grosze * $effectiveQty / 100, 2, ',', ' ') }} zł</td>
                         </tr>
@@ -329,7 +329,7 @@
         <ol>
             @foreach ($order->events as $event)
                 <li>
-                    {{ $event->occurred_at->timezone($tz)->format('d.m.Y H:i') }} — {{ $event->to_state->label() }}
+                    {{ $event->occurred_at->timezone($tz)->format('d.m.Y H:i') }}: {{ $event->to_state->label() }}
                 </li>
             @endforeach
         </ol>

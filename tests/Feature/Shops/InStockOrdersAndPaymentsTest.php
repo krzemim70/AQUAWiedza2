@@ -548,7 +548,7 @@ it('renders cart with default online payment for in-stock offers without dark pa
     $this->actingAs($buyer)
         ->get('/koszyk')
         ->assertOk()
-        ->assertSee('Na stanie — odbiór')
+        ->assertSee('Na stanie: odbiór')
         ->assertSee('Dostępność do potwierdzenia')
         ->assertSee('Płatność online (BLIK, szybki przelew, karta)')
         ->assertSee('Płatność w sklepie przy odbiorze (gotówką lub kartą)')

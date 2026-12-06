@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'Doradca — Aikwarium')
+@section('title', 'Doradca | Aikwarium')
 
 @section('content')
     <h1>Doradca</h1>
