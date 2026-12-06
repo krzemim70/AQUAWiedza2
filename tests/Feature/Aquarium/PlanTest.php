@@ -168,7 +168,7 @@ describe('shopping list', function () {
 
         $this->actingAs($user)->get(route('plans.show', $plan->id))->assertOk()
             ->assertSee('Sklep Poznań')->assertDontSee('Sklep Warszawa')
-            ->assertSee('dostępne 2 z 4')->assertSee('brak ofert w okolicy')->assertSee('15,00 zł');
+            ->assertSee('dostępne 2 z 4')->assertSee('brak ofert w okolicy')->assertSee("15,00\u{00A0}zł");
     });
 
     it('shows offers from every city when the account has no city, and filters when it has one', function () {

@@ -5,7 +5,7 @@
 
 @section('content')
     <div class="page-hero">
-        <p><a href="{{ route('calculators.index') }}">&larr; Kalkulatory</a></p>
+        <p><a class="inline-flex min-h-11 items-center" href="{{ route('calculators.index') }}">&larr; Kalkulatory</a></p>
         <h1>Cm ryby na litr</h1>
         <p class="lead">Policz orientacyjny wskaźnik z litrażu netto i podanych przez Ciebie długości dorosłych ryb.</p>
     </div>
@@ -19,7 +19,7 @@
                         <option value="{{ $id }}" @selected((string) ($in['tank'] ?? '') === (string) $id)>{{ $name }}</option>
                     @endforeach
                 </x-calc-field>
-                <button type="submit" class="button-secondary">Wczytaj</button>
+                <x-button type="submit" variant="secondary">Wczytaj obsadę zbiornika</x-button>
             </form>
         @endif
     @endauth
@@ -40,8 +40,10 @@
                 <x-calc-field name="length[{{ $i }}]" label="Długość dorosłej ryby (cm)" sr-suffix="(pozycja {{ $n }})" :value="$in['length'][$i] ?? ''" />
             </fieldset>
         @endfor
-        <button type="submit" name="oblicz" value="1">Oblicz</button>
-        <button type="submit" name="wiersze" value="{{ min(40, $rows + 4) }}" class="button-secondary">Dodaj 4 pozycje</button>
+        <div class="mt-4 flex flex-wrap gap-3">
+            <x-button type="submit" name="oblicz" value="1">Oblicz obciążenie</x-button>
+            <x-button type="submit" variant="secondary" name="wiersze" value="{{ min(40, $rows + 4) }}">Dodaj 4 pozycje</x-button>
+        </div>
     </form>
 
     @include('calculators._result', ['headline' => 'Obciążenie'])

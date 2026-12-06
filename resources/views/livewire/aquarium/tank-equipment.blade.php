@@ -10,16 +10,20 @@
     </div>
 
     @if ($rows->isEmpty())
-        <p>Brak zapisanego wyposażenia.</p>
+        <x-empty-state>
+            <h3>Brak zapisanego wyposażenia</h3>
+            <p>Wyszukaj filtr, grzałkę lub inny sprzęt z katalogu poniżej, aby dodać go do zbiornika.</p>
+            <x-button variant="secondary" href="#equipment-search">Wyszukaj sprzęt</x-button>
+        </x-empty-state>
     @else
-        <ul class="m-0 list-none space-y-3 p-0">
+        <ul class="m-0 list-none divide-y divide-line border-t border-line p-0">
             @foreach ($rows as $row)
                 @php
                     $name = $row->area === \App\Domain\KnowledgeBase\Models\Area::Equipment ? ($names[$row->catalog_id] ?? null) : null;
                     $rowErrors = $errors->getBag('equipment-'.$row->id);
                 @endphp
                 <li id="equipment-{{ $row->id }}" class="scroll-mt-24">
-                    <x-card class="flex flex-wrap items-end justify-between gap-4 !p-4">
+                    <div class="flex flex-wrap items-end justify-between gap-4 py-4">
                         <div class="min-w-0">
                             <h3 class="!mb-0 wrap-break-word">
                                 @if ($name !== null)
@@ -50,16 +54,16 @@
                             <form method="POST" action="{{ route('aquarium.equipment.destroy', [$tankId, $row->id]) }}" class="!m-0">
                                 @csrf
                                 @method('DELETE')
-                                <x-button type="submit" variant="secondary" :aria-label="'Usuń: '.($name ?? $row->catalog_id)">Usuń</x-button>
+                                <x-button type="submit" variant="secondary" :aria-label="'Usuń sprzęt: '.($name ?? $row->catalog_id)">Usuń sprzęt</x-button>
                             </form>
                         </div>
-                    </x-card>
+                    </div>
                 </li>
             @endforeach
         </ul>
     @endif
 
-    <div id="equipment-search" class="mt-8 scroll-mt-24">
+    <div id="equipment-search" class="mt-8 scroll-mt-24 border-t border-line pt-6">
         <h3>Dodaj sprzęt</h3>
         <form method="GET" action="{{ route('aquarium.tank', $tankId) }}#equipment-search" role="search" aria-label="Katalog sprzętu" class="flex flex-wrap items-end gap-3 !mt-0">
             <input type="hidden" name="karta" value="wyposazenie">
@@ -68,7 +72,7 @@
                 <input id="equipment-phrase" type="search" name="szukaj" value="{{ $phrase }}" maxlength="100" class="min-h-11" required>
             </label>
             <x-button type="submit" variant="secondary">
-                <x-heroicon-o-magnifying-glass class="icon" aria-hidden="true" /> Szukaj
+                <x-heroicon-o-magnifying-glass class="icon" aria-hidden="true" /> Szukaj sprzętu
             </x-button>
         </form>
 
@@ -89,7 +93,7 @@
                     <legend>Wyniki wyszukiwania</legend>
                     <div class="mb-4 space-y-2">
                         @foreach ($results as $entry)
-                            <label class="!m-0 flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line px-3 py-2">
+                            <label class="!m-0 flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-line px-3 py-2">
                                 <input type="radio" name="catalog_id" value="{{ $entry->id }}" class="shrink-0" required
                                     @checked(old('catalog_id') === $entry->id)
                                     @if ($addErrors->has('catalog_id')) aria-invalid="true" @endif>

@@ -5,6 +5,8 @@
 @section('content')
     @php
         $tz = config('app.display_timezone');
+        $money = static fn (int $grosze): string => number_format($grosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
+        $nb = "\u{00A0}";
         $isAtPickup = $order->payment_mode === \App\Domain\Shops\Models\PaymentMode::AtPickup;
         $isDelivery = $order->isDelivery();
         $snapshot = is_array($order->seller_snapshot) ? $order->seller_snapshot : null;
@@ -16,6 +18,9 @@
         $hasAdjustedItems = $order->items->contains(fn ($item) => $item->qty_confirmed !== null && $item->qty_confirmed !== $item->qty);
         $deliveryAddress = $order->contactVisible() ? $order->contact?->formattedDeliveryAddress() : null;
         $deliveryDistanceKm = $order->contactVisible() ? $order->contact?->delivery_distance_km : null;
+        $hasPrimaryAction = ($order->state === \App\Domain\Shops\Models\OrderState::Confirmed && ! $isAtPickup && ($canPayOnline ?? false))
+            || $order->state === \App\Domain\Shops\Models\OrderState::AwaitingCustomer
+            || ($canReview ?? false);
     @endphp
 
     <p><a href="{{ route('orders.index') }}" class="inline-flex min-h-11 items-center">Wszystkie zamówienia</a></p>
@@ -34,7 +39,7 @@
         <p><strong>Metoda realizacji:</strong> {{ $order->fulfilment_method->label() }}.</p>
         @if ($isDelivery && $deliveryAddress !== null)
             <p>
-                <strong>Adres dostawy:</strong> {{ $deliveryAddress }}@if ($deliveryDistanceKm !== null) ({{ \App\Domain\Shops\LocalDelivery::formatKm($deliveryDistanceKm) }} km od placówki)@endif.
+                <strong>Adres dostawy:</strong> {{ $deliveryAddress }}@if ($deliveryDistanceKm !== null) ({{ \App\Domain\Shops\LocalDelivery::formatKm($deliveryDistanceKm) }}{{ $nb }}km od placówki)@endif.
             </p>
         @endif
         @if ($isAtPickup)
@@ -46,20 +51,20 @@
         @if ($order->state === \App\Domain\Shops\Models\OrderState::New)
             <p>Sklep jeszcze nie zdecydował. Dostępna ilość może się zmienić do czasu decyzji sklepu.</p>
             @if ($order->decision_due_at)
-                <p>Termin decyzji sklepu: <strong>{{ $order->decision_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong>.</p>
+                <p>Termin decyzji sklepu: <strong class="tabular-nums"><time datetime="{{ $order->decision_due_at->toIso8601String() }}">{{ $order->decision_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</time></strong>.</p>
             @endif
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::AwaitingCustomer)
             <p>Sklep zaproponował zmienioną ilość. Zapoznaj się ze szczegółami korekty poniżej i zdecyduj, czy akceptujesz zmianę.</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Rejected)
             <p>Powód odrzucenia: {{ $order->rejection_code === 'inne' ? $order->note : (\App\Domain\Shops\Models\Order::REJECTION_CODES[$order->rejection_code] ?? 'brak danych') }}</p>
-            <p>Numer sprawy: <strong>{{ $order->ean13 }}</strong></p>
+            <p>Numer sprawy: <strong class="tabular-nums">{{ $order->ean13 }}</strong></p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Confirmed)
             @if ($isAtPickup)
                 <p>Zamówienie potwierdzone i zarezerwowane przez sklep. Poczekaj na informację o gotowości do odbioru. Zapłacisz na miejscu przy odbiorze osobistym.</p>
             @elseif ($order->isInStock())
                 <p>Towar został zarezerwowany w magazynie sklepu. Dokończ płatność online, aby sklep rozpoczął kompletację zamówienia.</p>
                 @if ($order->payment_due_at)
-                    <p>Termin opłacenia: <strong>{{ $order->payment_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong> (po upływie terminu rezerwacja zostanie zwolniona).</p>
+                    <p>Termin opłacenia: <strong class="tabular-nums"><time datetime="{{ $order->payment_due_at->toIso8601String() }}">{{ $order->payment_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</time></strong> (po upływie terminu rezerwacja zostanie zwolniona).</p>
                 @endif
                 <div class="my-4 flex flex-wrap gap-3">
                     @if ($canPayOnline ?? false)
@@ -91,7 +96,7 @@
                 @endif
             @endif
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Paid)
-            <p>Zamówienie zostało opłacone online ({{ number_format($order->paid_grosze / 100, 2, ',', ' ') }} zł). Sklep przygotuje towar {{ $isDelivery ? 'do dowozu lokalnego' : 'do odbioru osobistego' }}.</p>
+            <p>Zamówienie zostało opłacone online (<span class="tabular-nums">{{ $money($order->paid_grosze) }}</span>). Sklep przygotuje towar {{ $isDelivery ? 'do dowozu lokalnego' : 'do odbioru osobistego' }}.</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Preparing)
             <p>Sklep przygotowuje Twoje zamówienie {{ $isDelivery ? 'do dowozu lokalnego' : 'do odbioru osobistego' }}.</p>
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::Ready)
@@ -100,11 +105,11 @@
             @else
                 <p>Odbiór osobisty: {{ $order->location->name }}, {{ $order->location->address }}, {{ $order->location->city }}@if ($order->location->opening_hours) ({{ $order->location->opening_hours }})@endif.</p>
                 @if ($order->pickup_due_at)
-                    <p>Termin odbioru: <strong>{{ $order->pickup_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong>.</p>
+                    <p>Termin odbioru: <strong class="tabular-nums"><time datetime="{{ $order->pickup_due_at->toIso8601String() }}">{{ $order->pickup_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</time></strong>.</p>
                 @endif
             @endif
             @if (! $isAtPickup && $order->pickup_code_encrypted !== null)
-                <p>Twój 6-cyfrowy kod odbioru (podaj {{ $isDelivery ? 'przy odbiorze przesyłki' : 'sprzedawcy przy ladzie' }}): <strong id="pickup-code">{{ $order->pickup_code_encrypted }}</strong></p>
+                <p>Twój 6-cyfrowy kod odbioru (podaj {{ $isDelivery ? 'przy odbiorze przesyłki' : 'sprzedawcy przy ladzie' }}): <strong id="pickup-code" class="tabular-nums">{{ $order->pickup_code_encrypted }}</strong></p>
             @endif
         @elseif ($order->state === \App\Domain\Shops\Models\OrderState::PickedUp)
             <p>{{ $isDelivery ? 'Zamówienie zostało dostarczone.' : 'Zamówienie zostało odebrane w sklepie.' }}</p>
@@ -113,65 +118,68 @@
                 <p>Powód zamknięcia: {{ $order->note }}</p>
             @endif
             @if ($order->refunded_grosze > 0)
-                <p>Zwrócona kwota: <strong>{{ number_format($order->refunded_grosze / 100, 2, ',', ' ') }} zł</strong>.</p>
+                <p>Zwrócona kwota: <strong class="tabular-nums">{{ $money($order->refunded_grosze) }}</strong>.</p>
             @elseif ($order->refunds->isNotEmpty())
-                <p>Zlecono automatyczny zwrot: <strong>{{ number_format($order->refunds->sum('amount_grosze') / 100, 2, ',', ' ') }} zł</strong>.</p>
+                <p>Zlecono automatyczny zwrot: <strong class="tabular-nums">{{ $money((int) $order->refunds->sum('amount_grosze')) }}</strong>.</p>
             @endif
         @endif
 
         @if ($order->ean13 && $order->state !== \App\Domain\Shops\Models\OrderState::Rejected)
             @if ($isAtPickup)
-                <p>Numer rezerwacji (EAN-13): <strong id="order-number">{{ $order->ean13 }}</strong>
+                <p class="flex flex-wrap items-center gap-3">
+                    <span>Numer rezerwacji (EAN-13): <strong id="order-number" class="tabular-nums">{{ $order->ean13 }}</strong></span>
                     <x-button type="button" variant="secondary" data-copy-text="{{ $order->ean13 }}" data-copy-status="copy-order-status" data-copy-message="Skopiowano numer zamówienia.">Kopiuj numer zamówienia</x-button>
                 </p>
-                <p id="copy-order-status" class="sr-only" role="status" aria-live="polite"></p>
-                <p class="mb-0">Kwota do zapłaty przy odbiorze: <strong>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong>. Sprzedawca: {{ $sellerName }}.</p>
+                <p id="copy-order-status" class="mt-1 text-sm font-medium text-aqua-700 empty:hidden" role="status" aria-live="polite"></p>
+                <p class="mb-0">Kwota do zapłaty przy odbiorze: <strong class="tabular-nums">{{ $money($order->total_grosze) }}</strong>. Sprzedawca: {{ $sellerName }}.</p>
             @else
-                <p>Numer zamówienia i tytuł przelewu: <strong id="order-number">{{ $order->ean13 }}</strong>
+                <p class="flex flex-wrap items-center gap-3">
+                    <span>Numer zamówienia i tytuł przelewu: <strong id="order-number" class="tabular-nums">{{ $order->ean13 }}</strong></span>
                     <x-button type="button" variant="secondary" data-copy-text="{{ $order->ean13 }}" data-copy-status="copy-order-status" data-copy-message="Skopiowano tytuł przelewu.">Kopiuj tytuł przelewu</x-button>
                 </p>
-                <p id="copy-order-status" class="sr-only" role="status" aria-live="polite"></p>
-                <p class="mb-0">Kwota: <strong>{{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong>. Odbiorca: {{ $sellerName }}.</p>
+                <p id="copy-order-status" class="mt-1 text-sm font-medium text-aqua-700 empty:hidden" role="status" aria-live="polite"></p>
+                <p class="mb-0">Kwota: <strong class="tabular-nums">{{ $money($order->total_grosze) }}</strong>. Odbiorca: {{ $sellerName }}.</p>
             @endif
         @endif
     </x-card>
 
     @if ($order->state === \App\Domain\Shops\Models\OrderState::AwaitingCustomer)
-        @php($proposedTotal = $order->items->sum(fn ($item) => $item->price_grosze * (int) ($item->qty_confirmed ?? 0)) + $order->delivery_fee_grosze)
+        @php $proposedTotal = $order->items->sum(fn ($item) => $item->price_grosze * (int) ($item->qty_confirmed ?? 0)) + $order->delivery_fee_grosze; @endphp
         <x-card class="mb-6 border-aqua bg-aqua-50/50" role="region" aria-labelledby="adjustment-heading">
             <h2 id="adjustment-heading">Propozycja korekty ilości</h2>
             @if ($order->adjustment_reason)
                 <p><strong>Powód od sklepu:</strong> {{ $order->adjustment_reason }}</p>
             @endif
             @if ($order->customer_due_at)
-                <p>Termin ważności propozycji: <strong>{{ $order->customer_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</strong> (po upływie terminu rezerwacja zostanie automatycznie zamknięta).</p>
+                <p>Termin ważności propozycji: <strong class="tabular-nums"><time datetime="{{ $order->customer_due_at->toIso8601String() }}">{{ $order->customer_due_at->copy()->timezone($tz)->format('d.m.Y H:i') }}</time></strong> (po upływie terminu rezerwacja zostanie automatycznie zamknięta).</p>
             @endif
             <div class="table-scroll">
                 <table>
+                    <caption class="sr-only">Propozycja korekty ilości zamówienia</caption>
                     <thead>
                         <tr>
-                            <th>Pozycja</th>
-                            <th>Cena</th>
-                            <th>Zamówiono</th>
-                            <th>Dostępne</th>
-                            <th>Nowa wartość</th>
+                            <th scope="col">Pozycja</th>
+                            <th scope="col" class="text-right">Cena</th>
+                            <th scope="col" class="text-right">Zamówiono</th>
+                            <th scope="col" class="text-right">Dostępne</th>
+                            <th scope="col" class="text-right">Nowa wartość</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($order->items as $item)
-                            @php($availableQty = (int) ($item->qty_confirmed ?? 0))
+                            @php $availableQty = (int) ($item->qty_confirmed ?? 0); @endphp
                             <tr>
                                 <td>{{ $item->name }}@if ($item->variant !== '') ({{ $item->variant }})@endif</td>
-                                <td>{{ number_format($item->price_grosze / 100, 2, ',', ' ') }} zł</td>
-                                <td>{{ $item->qty }}</td>
-                                <td><strong>{{ $availableQty }}</strong></td>
-                                <td>{{ number_format($item->price_grosze * $availableQty / 100, 2, ',', ' ') }} zł</td>
+                                <td class="text-right tabular-nums">{{ $money($item->price_grosze) }}</td>
+                                <td class="text-right tabular-nums">{{ $item->qty }}</td>
+                                <td class="text-right tabular-nums"><strong>{{ $availableQty }}</strong></td>
+                                <td class="text-right tabular-nums">{{ $money($item->price_grosze * $availableQty) }}</td>
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
             </div>
-            <p class="mt-4"><strong>Nowa kwota zamówienia: {{ number_format($proposedTotal / 100, 2, ',', ' ') }} zł</strong> (poprzednio: {{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł).</p>
+            <p class="mt-4"><strong class="tabular-nums">Nowa kwota zamówienia: {{ $money($proposedTotal) }}</strong> (poprzednio: <span class="tabular-nums">{{ $money($order->total_grosze) }}</span>).</p>
             <div class="flex flex-wrap gap-3">
                 <form method="POST" action="{{ route('orders.accept-adjustment', $order->id) }}">
                     @csrf
@@ -205,6 +213,7 @@
             :contact-email="$sellerEmail"
             :contact-phone="$sellerPhone"
             :open="true"
+            :framed="false"
         />
     </x-card>
 
@@ -233,30 +242,31 @@
         <h2>Pozycje</h2>
         <div class="table-scroll">
             <table>
+                <caption class="sr-only">Pozycje zamówienia</caption>
                 <thead>
                     <tr>
-                        <th>Pozycja</th>
-                        <th>Cena</th>
+                        <th scope="col">Pozycja</th>
+                        <th scope="col" class="text-right">Cena</th>
                         @if ($hasAdjustedItems)
-                            <th>Zamówiono</th>
-                            <th>Potwierdzono</th>
+                            <th scope="col" class="text-right">Zamówiono</th>
+                            <th scope="col" class="text-right">Potwierdzono</th>
                         @else
-                            <th>Ilość</th>
+                            <th scope="col" class="text-right">Ilość</th>
                         @endif
-                        <th>Razem</th>
+                        <th scope="col" class="text-right">Razem</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($order->items as $item)
-                        @php($effectiveQty = $order->state !== \App\Domain\Shops\Models\OrderState::AwaitingCustomer && $item->qty_confirmed !== null ? $item->qty_confirmed : $item->qty)
+                        @php $effectiveQty = $order->state !== \App\Domain\Shops\Models\OrderState::AwaitingCustomer && $item->qty_confirmed !== null ? $item->qty_confirmed : $item->qty; @endphp
                         <tr>
                             <td>{{ $item->name }}@if ($item->variant !== '') ({{ $item->variant }})@endif</td>
-                            <td>{{ number_format($item->price_grosze / 100, 2, ',', ' ') }} zł</td>
-                            <td>{{ $item->qty }}</td>
+                            <td class="text-right tabular-nums">{{ $money($item->price_grosze) }}</td>
+                            <td class="text-right tabular-nums">{{ $item->qty }}</td>
                             @if ($hasAdjustedItems)
-                                <td>{{ $item->qty_confirmed ?? 'brak danych' }}</td>
+                                <td class="text-right tabular-nums">{{ $item->qty_confirmed ?? 'brak danych' }}</td>
                             @endif
-                            <td>{{ number_format($item->price_grosze * $effectiveQty / 100, 2, ',', ' ') }} zł</td>
+                            <td class="text-right tabular-nums">{{ $money($item->price_grosze * $effectiveQty) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -265,10 +275,10 @@
         @if ($isDelivery)
             <p class="mt-4 mb-1">
                 Opłata za dowóz:
-                <strong>{{ $order->delivery_fee_grosze > 0 ? number_format($order->delivery_fee_grosze / 100, 2, ',', ' ').' zł' : 'Darmowy dowóz (0,00 zł)' }}</strong>
+                <strong class="tabular-nums">{{ $order->delivery_fee_grosze > 0 ? $money($order->delivery_fee_grosze) : 'Darmowy dowóz ('.$money(0).')' }}</strong>
             </p>
         @endif
-        <p class="{{ $isDelivery ? 'mt-1' : 'mt-4' }} mb-0"><strong>Suma: {{ number_format($order->total_grosze / 100, 2, ',', ' ') }} zł</strong></p>
+        <p class="{{ $isDelivery ? 'mt-1' : 'mt-4' }} mb-0"><strong class="tabular-nums">Suma: {{ $money($order->total_grosze) }}</strong></p>
     </x-card>
 
     <x-card id="wiadomosci" class="mb-6" role="region" aria-labelledby="order-messages-heading">
@@ -317,7 +327,7 @@
                         <p id="order-message-error" class="field-error" role="alert">{{ $message }}</p>
                     @enderror
                 </div>
-                <x-button type="submit">Wyślij wiadomość</x-button>
+                <x-button type="submit" :variant="$hasPrimaryAction ? 'secondary' : 'primary'">Wyślij wiadomość</x-button>
             </form>
         @else
             <p class="mt-4 mb-0 text-muted">{{ $sendMessageReason ?? 'Wysyłanie nowych wiadomości jest zablokowane. Wątek jest dostępny wyłącznie do odczytu.' }}</p>
@@ -329,7 +339,7 @@
         <ol>
             @foreach ($order->events as $event)
                 <li>
-                    {{ $event->occurred_at->timezone($tz)->format('d.m.Y H:i') }}: {{ $event->to_state->label() }}
+                    <time class="tabular-nums" datetime="{{ $event->occurred_at->toIso8601String() }}">{{ $event->occurred_at->timezone($tz)->format('d.m.Y H:i') }}</time>: {{ $event->to_state->label() }}
                 </li>
             @endforeach
         </ol>

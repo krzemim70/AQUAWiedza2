@@ -42,7 +42,7 @@ function usedKeys(TestResponse $response): array
 
 it('shows the short form to a guest with labelled fields and private headers', function () {
     $response = $this->get('/dobor')->assertOk()
-        ->assertSee('Wielkość akwarium (wymagane)')->assertSee('Wielkość ryby')->assertSee('Temperatura')->assertSee('pH')
+        ->assertSee('Wielkość akwarium')->assertSee('Wielkość ryby (opcjonalnie)')->assertSee('Temperatura (opcjonalnie)')->assertSee('pH (opcjonalnie)')
         ->assertSee('Nano (&lt; 40L)', false);
 
     expect($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');

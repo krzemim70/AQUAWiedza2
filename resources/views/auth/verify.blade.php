@@ -9,8 +9,12 @@
     <p>Kliknij link z wiadomości, którą wysłaliśmy po rejestracji. Możesz zamówić nowy link.</p>
     <form method="POST" action="{{ route('verification.send') }}">
         @csrf
-        <p><label>E-mail <input type="email" name="email" value="{{ old('email') }}" required></label> @error("email")<span class="field-error" role="alert">{{ $message }}</span>@enderror</p>
-        <p><button type="submit">Wyślij ponownie</button></p>
+        <div class="field">
+            <label for="verify-email">E-mail</label>
+            <input id="verify-email" type="email" name="email" value="{{ old('email') }}" required autocomplete="email" @error('email') aria-invalid="true" aria-describedby="verify-email-error" @enderror>
+            @error('email')<p id="verify-email-error" class="field-error" role="alert">{{ $message }}</p>@enderror
+        </div>
+        <p><x-button type="submit">Wyślij ponownie link</x-button></p>
     </form>
 </div>
 @endsection

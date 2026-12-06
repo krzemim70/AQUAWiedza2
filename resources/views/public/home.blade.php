@@ -18,34 +18,33 @@
 @php
     $pozycji = fn (int $n) => $n === 1 ? 'pozycja' : (in_array($n % 10, [2, 3, 4], true) && ! in_array($n % 100, [12, 13, 14], true) ? 'pozycje' : 'pozycji');
     $areas = [
-        ['fauna', 'Fauna', 'Ryby i inne zwierzęta dobrane do wielkości zbiornika, temperatury i pH.', 'heroicon-o-heart'],
-        ['flora', 'Flora', 'Rośliny z informacją o trudności, świetle i potrzebie CO₂.', 'heroicon-o-sun'],
-        ['equipment', 'Sprzęt', 'Filtry, oświetlenie i grzałki pasujące do akwarium.', 'heroicon-o-wrench-screwdriver'],
-        ['care', 'Pielęgnacja', 'Środki i zadania do regularnej opieki nad wodą.', 'heroicon-o-beaker'],
+        ['fauna', 'Fauna', 'Ryby i inne zwierzęta dobrane do wielkości zbiornika, temperatury i pH.', $advisorUrl, 'Dobierz gatunki'],
+        ['flora', 'Flora', 'Rośliny z informacją o trudności, świetle i potrzebie CO₂.', route('catalog.search'), 'Szukaj roślin'],
+        ['equipment', 'Sprzęt', 'Filtry, oświetlenie i grzałki pasujące do akwarium.', route('catalog.search'), 'Szukaj sprzętu'],
+        ['care', 'Pielęgnacja', 'Środki i zadania do regularnej opieki nad wodą.', route('catalog.search'), 'Szukaj preparatów'],
     ];
+    [$leadArea, $otherAreas] = [$areas[0], array_slice($areas, 1)];
 @endphp
 
 @section('content')
-    <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-glow" aria-hidden="true"></div>
+    <section class="hero !py-8 md:!py-12" aria-labelledby="hero-title">
         <div class="container hero-grid">
             <div class="hero-copy">
-                <p class="eyebrow">Doradca akwarystyczny</p>
                 <h1 id="hero-title">Obsada akwarium dobrana do Twojego zbiornika</h1>
                 <p class="lead">Podaj wielkość akwarium. Zobaczysz gatunek, który do niego pasuje.</p>
-                <div class="hero-actions">
+                <div class="hero-actions mt-6 items-center gap-4">
                     <x-button size="lg" :href="$advisorUrl">Dobierz obsadę <x-heroicon-o-arrow-right aria-hidden="true" class="icon" /></x-button>
                     @if ($creatorEnabled ?? false)
-                        <x-button size="lg" variant="secondary" :href="route('creator.show')">Kreator akwarium</x-button>
+                        <a class="inline-flex min-h-11 items-center text-base font-medium text-aqua underline underline-offset-4 hover:no-underline" href="{{ route('creator.show') }}">Kreator akwarium</a>
                     @endif
                     @guest
-                        <x-button size="lg" variant="secondary" :href="route('register')">Załóż konto</x-button>
+                        <a class="inline-flex min-h-11 items-center text-base font-medium text-aqua underline underline-offset-4 hover:no-underline" href="{{ route('register') }}">Załóż konto</a>
                     @else
-                        <x-button size="lg" variant="secondary" :href="route('aquarium.index')">Moje akwarium</x-button>
+                        <a class="inline-flex min-h-11 items-center text-base font-medium text-aqua underline underline-offset-4 hover:no-underline" href="{{ route('aquarium.index') }}">Moje akwarium</a>
                     @endguest
                 </div>
             </div>
-            <img class="hero-image" src="{{ asset('images/aikwarium-akwarium-1600.jpg') }}"
+            <img class="hero-image max-h-80 lg:max-h-96" src="{{ asset('images/aikwarium-akwarium-1600.jpg') }}"
                 srcset="{{ asset('images/aikwarium-akwarium-800.jpg') }} 800w, {{ asset('images/aikwarium-akwarium-1600.jpg') }} 1600w"
                 sizes="(min-width: 960px) 540px, 100vw" width="1600" height="1000" fetchpriority="high" decoding="async"
                 alt="Akwarium z roślinami, korzeniem i jasnymi promieniami światła w wodzie">
@@ -55,10 +54,28 @@
     <section class="section" aria-labelledby="steps-title">
         <div class="container">
             <h2 id="steps-title">Jak to działa</h2>
-            <ol class="grid grid-3 steps">
-                <li class="card"><span class="step-no" aria-hidden="true">1</span><h3>Opisz akwarium</h3><p>Wybierz wielkość. Temperaturę, pH i wielkość ryby możesz dodać, jeśli je znasz.</p></li>
-                <li class="card"><span class="step-no" aria-hidden="true">2</span><h3>Zobacz dopasowanie</h3><p>Doradca porównuje wymagania gatunków z Twoim zbiornikiem i podaje wynik w procentach.</p></li>
-                <li class="card"><span class="step-no" aria-hidden="true">3</span><h3>Kup w lokalnym sklepie</h3><p>Wybierz ofertę sklepu w okolicy i odbierz zakup osobiście.</p></li>
+            <ol class="mt-6 max-w-3xl list-none divide-y divide-line border-y border-line p-0">
+                <li class="flex items-start gap-4 py-4">
+                    <span class="w-6 shrink-0 text-lg font-semibold text-aqua tabular-nums" aria-hidden="true">1.</span>
+                    <div>
+                        <h3 class="mb-1 text-lg font-semibold">Opisz akwarium</h3>
+                        <p class="!mb-0 text-text-2">Wybierz wielkość. Temperaturę, pH i wielkość ryby możesz dodać, jeśli je znasz.</p>
+                    </div>
+                </li>
+                <li class="flex items-start gap-4 py-4">
+                    <span class="w-6 shrink-0 text-lg font-semibold text-aqua tabular-nums" aria-hidden="true">2.</span>
+                    <div>
+                        <h3 class="mb-1 text-lg font-semibold">Zobacz dopasowanie</h3>
+                        <p class="!mb-0 text-text-2">Doradca porównuje wymagania gatunków z Twoim zbiornikiem i podaje wynik w procentach.</p>
+                    </div>
+                </li>
+                <li class="flex items-start gap-4 py-4">
+                    <span class="w-6 shrink-0 text-lg font-semibold text-aqua tabular-nums" aria-hidden="true">3.</span>
+                    <div>
+                        <h3 class="mb-1 text-lg font-semibold">Kup w lokalnym sklepie</h3>
+                        <p class="!mb-0 text-text-2">Wybierz ofertę sklepu w okolicy i odbierz zakup osobiście.</p>
+                    </div>
+                </li>
             </ol>
         </div>
     </section>
@@ -67,16 +84,35 @@
         <div class="container">
             <h2 id="areas-title">Cztery obszary doradcy</h2>
             <p class="lead">Jedna baza wiedzy dla całego akwarium.</p>
-            <ul class="grid grid-4 areas">
-                @foreach ($areas as [$key, $label, $text, $icon])
-                    <li class="card">
-                        <span class="icon-badge"><x-dynamic-component :component="$icon" aria-hidden="true" /></span>
-                        <h3>{{ $label }}</h3>
-                        <p>{{ $text }}</p>
-                        <p class="count">@if ($counts[$key] > 0){{ number_format($counts[$key], 0, ',', "\u{00a0}") }} {{ $pozycji($counts[$key]) }}@else Katalog w przygotowaniu @endif</p>
-                    </li>
-                @endforeach
-            </ul>
+            <div class="mt-8 grid gap-6 lg:grid-cols-12 lg:items-start">
+                <div class="flex flex-col justify-between gap-4 rounded-lg border border-line bg-white p-6 lg:col-span-5">
+                    <div>
+                        <h3 class="mb-2 text-xl font-semibold">
+                            <a href="{{ $leadArea[3] }}" class="inline-flex min-h-11 items-center text-ink underline underline-offset-4 hover:text-aqua">{{ $leadArea[1] }}</a>
+                        </h3>
+                        <p class="text-text-2">{{ $leadArea[2] }}</p>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                        <p class="!mb-0 text-sm font-semibold text-aqua-700 tabular-nums">@if ($counts[$leadArea[0]] > 0){{ number_format($counts[$leadArea[0]], 0, ',', "\u{00a0}") }} {{ $pozycji($counts[$leadArea[0]]) }}@else Katalog w przygotowaniu @endif</p>
+                        <a href="{{ $leadArea[3] }}" class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-aqua underline underline-offset-4 hover:no-underline">
+                            {{ $leadArea[4] }} <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
+                        </a>
+                    </div>
+                </div>
+                <ul class="m-0 list-none divide-y divide-line border-y border-line p-0 lg:col-span-7">
+                    @foreach ($otherAreas as [$key, $label, $text, $url, $cta])
+                        <li class="flex flex-wrap items-baseline justify-between gap-4 py-4">
+                            <div class="min-w-0 flex-1">
+                                <h3 class="mb-1 text-lg font-semibold">
+                                    <a href="{{ $url }}" class="inline-flex min-h-11 items-center text-ink underline underline-offset-4 hover:text-aqua">{{ $label }}</a>
+                                </h3>
+                                <p class="!mb-0 text-sm text-text-2">{{ $text }}</p>
+                            </div>
+                            <p class="!mb-0 shrink-0 text-sm font-semibold text-aqua-700 tabular-nums">@if ($counts[$key] > 0){{ number_format($counts[$key], 0, ',', "\u{00a0}") }} {{ $pozycji($counts[$key]) }}@else Katalog w przygotowaniu @endif</p>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
         </div>
     </section>
 
@@ -116,26 +152,36 @@
     <section class="section section-tint" aria-labelledby="plans-title">
         <div class="container">
             <h2 id="plans-title">Plany</h2>
-            <ul class="grid grid-3 plans">
-                <li class="card">
-                    <h3>Drop</h3>
-                    <p class="plan-price">Bez konta</p>
-                    <p>Jeden szybki dobór dla gościa.</p>
-                    <x-button variant="secondary" :href="route('drop.show')">Wypróbuj</x-button>
-                </li>
-                <li class="card plan-featured">
-                    <h3>Tank</h3>
-                    <p class="plan-price">Bezpłatnie</p>
-                    <p>Konto z jednym zbiornikiem, rankingiem gatunków i kalkulatorem Redfielda.</p>
-                    <x-button :href="route('register')">Załóż konto</x-button>
-                </li>
-                <li class="card">
-                    <h3>Fishroom</h3>
-                    <p class="plan-price">{{ $price ?? 'Płatny' }}</p>
-                    <p>Historia i trendy pomiarów, dziennik, przypomnienia i prowadzony dobór.</p>
-                    <x-button variant="secondary" :href="route('register')">Zacznij od konta</x-button>
-                </li>
-            </ul>
+            <div class="mt-8 grid gap-6 lg:grid-cols-12 lg:items-start">
+                <article class="flex flex-col items-start gap-4 rounded-lg border-2 border-aqua bg-white p-6 lg:col-span-5">
+                    <h3 class="!mb-0 text-xl font-semibold">Tank</h3>
+                    <p class="!mb-0 text-2xl font-semibold text-ink">Bezpłatnie</p>
+                    <p class="!mb-0 text-text-2">Konto z jednym zbiornikiem, rankingiem gatunków i kalkulatorem Redfielda.</p>
+                    <x-button variant="secondary" :href="route('register')">Załóż konto</x-button>
+                </article>
+                <ul class="m-0 list-none divide-y divide-line border-y border-line p-0 lg:col-span-7">
+                    <li class="flex flex-wrap items-center justify-between gap-4 py-6">
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex flex-wrap items-baseline gap-3">
+                                <h3 class="!mb-0 text-lg font-semibold">Drop</h3>
+                                <p class="!mb-0 text-base font-semibold text-ink">Bez konta</p>
+                            </div>
+                            <p class="!mb-0 text-sm text-text-2">Jeden szybki dobór dla gościa.</p>
+                        </div>
+                        <x-button variant="secondary" :href="route('drop.show')">Wypróbuj szybki dobór</x-button>
+                    </li>
+                    <li class="flex flex-wrap items-center justify-between gap-4 py-6">
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex flex-wrap items-baseline gap-3">
+                                <h3 class="!mb-0 text-lg font-semibold">Fishroom</h3>
+                                <p class="!mb-0 text-base font-semibold text-ink tabular-nums">{{ $price ?? 'Płatny' }}</p>
+                            </div>
+                            <p class="!mb-0 text-sm text-text-2">Historia i trendy pomiarów, dziennik, przypomnienia i prowadzony dobór.</p>
+                        </div>
+                        <x-button variant="secondary" :href="route('register')">Zacznij od konta</x-button>
+                    </li>
+                </ul>
+            </div>
         </div>
     </section>
 
@@ -147,7 +193,7 @@
                     <h2 id="forshops-title">Masz sklep akwarystyczny?</h2>
                     <p>Dodaj ofertę, pokaż ją klientom z okolicy i przyjmuj zamówienia do odbioru osobistego. Zgłoszenie weryfikujemy przed publikacją.</p>
                 </div>
-                <x-button size="lg" :href="route('register.create', 'sklep')">Zarejestruj sklep</x-button>
+                <x-button size="lg" variant="secondary" :href="route('register.create', 'sklep')">Zarejestruj sklep</x-button>
             </div>
         </div>
     </section>

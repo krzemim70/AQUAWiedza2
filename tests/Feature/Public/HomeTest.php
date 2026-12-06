@@ -27,5 +27,5 @@ it('serves placeholder content pages', function (string $url) {
 })->with(['/regulamin', '/prywatnosc', '/kontakt', '/dla-sklepow']);
 
 it('serves the guest quick selection under /dobor', function () {
-    $this->get('/dobor')->assertOk()->assertSee('Wielkość akwarium (wymagane)');
+    $this->get('/dobor')->assertOk()->assertSee('Wielkość akwarium')->assertSee('Wielkość ryby (opcjonalnie)');
 });

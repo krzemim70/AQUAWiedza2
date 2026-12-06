@@ -35,7 +35,7 @@ it('rounds the calculated volume down to classify its band', function (string $h
         ->and($result->details['band_liters'])->toBe($liters);
 
     $this->get(route('calculators.volume', $input + ['oblicz' => '1']))->assertOk()
-        ->assertSee($band->label())->assertSee("w dół do pełnych litrów ($liters l)");
+        ->assertSee($band->label())->assertSee("w dół do pełnych litrów ($liters&nbsp;l)", false);
 })->with([
     '39,99 l' => ['39,99', '', 39, TankBand::Nano],
     '100,5 l' => ['100,5', '', 100, TankBand::Small],
@@ -103,12 +103,12 @@ it('does not show a total for incomplete stocking inputs', function (array $inpu
 it('serves calculators to guests without login and renders results accessibly', function () {
     $this->get('/kalkulatory')->assertOk()->assertSee('Cm ryby na litr');
     $this->get('/kalkulatory/co2?kh=4&ph=6.8&oblicz=1')->assertOk()
-        ->assertSee('aria-live="polite"', false)->assertSee('19,0 mg/l')->assertSee('Jak policzono')
+        ->assertSee('aria-live="polite"', false)->assertSee('19,0&nbsp;mg/l', false)->assertSee('Jak policzono')
         ->assertSee('słodką wodę')->assertSee('zasadowość pochodzi głównie z wodorowęglanów');
     $this->get('/kalkulatory/co2?kh=-4&ph=6.8&oblicz=1')->assertOk()
         ->assertSee('role="alert"', false)->assertSee('aria-invalid="true"', false)->assertSee('c-kh-error', false)->assertDontSee('mg/l</h2>', false);
     $this->get('/kalkulatory/litraz?length=60&width=30&height=35&oblicz=1')->assertOk()->assertSee('63')->assertSee('Małe (40L - 100L)');
-    $this->get('/kalkulatory/dawkowanie?dose=5&unit=ml&label_volume=100&volume=63&oblicz=1')->assertOk()->assertSee('3,15 ml');
+    $this->get('/kalkulatory/dawkowanie?dose=5&unit=ml&label_volume=100&volume=63&oblicz=1')->assertOk()->assertSee('3,15&nbsp;ml', false);
     $this->get('/kalkulatory/obsada')->assertOk();
 });
 

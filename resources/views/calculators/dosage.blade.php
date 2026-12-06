@@ -5,7 +5,7 @@
 
 @section('content')
     <div class="page-hero">
-        <p><a href="{{ route('calculators.index') }}">&larr; Kalkulatory</a></p>
+        <p><a class="inline-flex min-h-11 items-center" href="{{ route('calculators.index') }}">&larr; Kalkulatory</a></p>
         <h1>Dawkowanie z etykiety</h1>
         <p class="lead">Przeliczamy dawkę z opakowania na Twój litraż. Nie podpowiadamy preparatu, dawki ani częstotliwości.</p>
     </div>
@@ -19,9 +19,9 @@
                         <option value="{{ $id }}" @selected((string) ($in['tank'] ?? '') === (string) $id)>{{ $name }}</option>
                     @endforeach
                 </x-calc-field>
-                <button type="submit" class="button-secondary">Wstaw litraż</button>
+                <x-button type="submit" variant="secondary">Wstaw litraż zbiornika</x-button>
                 @if (($in['tank'] ?? '') !== '' && $tankVolume === null)
-                    <p role="status">Ten zbiornik nie ma zapisanego litrażu. Policz go w <a href="{{ route('calculators.volume') }}">kalkulatorze litrażu</a>.</p>
+                    <x-alert type="info" role="status">Ten zbiornik nie ma zapisanego litrażu. Policz go w <a href="{{ route('calculators.volume') }}">kalkulatorze litrażu</a>.</x-alert>
                 @endif
             </form>
         @endif
@@ -38,7 +38,7 @@
             <x-calc-field name="label_volume" label="Na ile litrów wody podaje ją etykieta (l)" :value="$in['label_volume'] ?? ''" />
             <x-calc-field name="volume" label="Litraż do przeliczenia (l)" :value="$in['volume'] ?? ''" hint="Cały zbiornik albo objętość podmienianej wody, zależnie od tego, co podaje etykieta." />
         </fieldset>
-        <button type="submit" name="oblicz" value="1">Przelicz</button>
+        <x-button type="submit" name="oblicz" value="1">Przelicz dawkę</x-button>
     </form>
 
     @include('calculators._result', ['headline' => 'Przeliczona dawka'])

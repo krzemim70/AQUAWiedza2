@@ -83,9 +83,9 @@ it('searches care catalogue, adds per-liter and fixed-portion supplies and displ
 
     Carbon::setTestNow(Carbon::parse('2026-12-15 08:00:00', 'UTC'));
     $this->get(route('aquarium.tank', $tab))->assertOk()
-        ->assertSee('243,7 ml')
+        ->assertSee('243,7&nbsp;ml', false)
         ->assertSee('zostało około 539 dni')
-        ->assertSee('72 g')
+        ->assertSee('72&nbsp;g', false)
         ->assertSee('zostało około 36 dni');
 });
 

@@ -7,7 +7,7 @@
     <h1>Moje konto</h1>
     @include('auth._messages')
     <p>E-mail: {{ $user->email }}</p>
-    <p>Poziom konta: {{ $tier->label() }}@if ($tier === \App\Domain\IdentityAccess\Models\Tier::Fishroom) (do {{ $user->fishroom_ends_at->timezone(config('app.display_timezone'))->format('d.m.Y') }})@endif</p>
+    <p>Poziom konta: {{ $tier->label() }}@if ($tier === \App\Domain\IdentityAccess\Models\Tier::Fishroom) (do <time datetime="{{ $user->fishroom_ends_at->toIso8601String() }}">{{ $user->fishroom_ends_at->timezone(config('app.display_timezone'))->format('d.m.Y') }}</time>)@endif</p>
     @if ($shops->isNotEmpty())
         <p>Sklepy: {{ $shops->pluck('name')->join(', ') }}</p>
     @endif
@@ -21,19 +21,24 @@
     <h2>Nazwa</h2>
     <form method="POST" action="{{ route('account.name') }}">
         @csrf
-        <p><label>Nazwa <input type="text" name="name" value="{{ old('name', $user->name) }}" required></label></p>
+        <div class="field">
+            <label for="account-name">Nazwa</label>
+            <input id="account-name" type="text" name="name" value="{{ old('name', $user->name) }}" required autocomplete="name" @error('name') aria-invalid="true" aria-describedby="account-name-error" @enderror>
+            @error('name')<p id="account-name-error" class="field-error" role="alert">{{ $message }}</p>@enderror
+        </div>
         <p><x-button type="submit">Zapisz nazwę</x-button></p>
     </form>
 
     <h2>Miasto</h2>
     <form method="POST" action="{{ route('account.city') }}">
         @csrf
-        <p>
-            <label for="account-city">Miasto (opcjonalnie)</label><br>
-            <input id="account-city" type="text" name="city" value="{{ old('city', $user->city) }}" maxlength="100" autocomplete="address-level2" aria-describedby="account-city-hint">
-        </p>
-        <p id="account-city-hint"><small>Do powiadomień o dostępności używamy aktualnego miasta z konta. Przy pustym polu sprawdzamy oferty z całej Polski.</small></p>
-        <p><x-button type="submit">Zapisz miasto</x-button></p>
+        <div class="field">
+            <label for="account-city">Miasto (opcjonalnie)</label>
+            <input id="account-city" type="text" name="city" value="{{ old('city', $user->city) }}" maxlength="100" autocomplete="address-level2" aria-describedby="account-city-hint{{ $errors->has('city') ? ' account-city-error' : '' }}" @error('city') aria-invalid="true" @enderror>
+            <small id="account-city-hint">Do powiadomień o dostępności używamy aktualnego miasta z konta. Przy pustym polu sprawdzamy oferty z całej Polski.</small>
+            @error('city')<p id="account-city-error" class="field-error" role="alert">{{ $message }}</p>@enderror
+        </div>
+        <p><x-button type="submit" variant="secondary">Zapisz miasto</x-button></p>
     </form>
 
     @if ($canPush)
@@ -92,20 +97,20 @@
         <form method="POST" action="{{ route('account.order-messages-preferences') }}">
             @csrf
             <input type="hidden" name="order_messages_email" value="0">
-            <p>
-                <label class="flex min-h-11 cursor-pointer items-center gap-2">
-                    <input type="checkbox" name="order_messages_email" value="1" @checked($orderMessagesEmailEnabled) aria-describedby="order-messages-prefs-hint">
-                    Otrzymuj e-maile o nowych wiadomościach w zamówieniach
+            <div class="field">
+                <label for="order-messages-email" class="!mb-0 flex min-h-11 cursor-pointer items-center gap-2">
+                    <input id="order-messages-email" type="checkbox" name="order_messages_email" value="1" class="shrink-0" @checked($orderMessagesEmailEnabled) aria-describedby="order-messages-prefs-hint">
+                    <span>Otrzymuj e-maile o nowych wiadomościach w zamówieniach</span>
                 </label>
-            </p>
+            </div>
             @if ($canPush)
                 <input type="hidden" name="order_messages_push" value="0">
-                <p>
-                    <label class="flex min-h-11 cursor-pointer items-center gap-2">
-                        <input type="checkbox" name="order_messages_push" value="1" @checked($orderMessagesPushEnabled) aria-describedby="order-messages-prefs-hint">
-                        Otrzymuj powiadomienia push o nowych wiadomościach w zamówieniach
+                <div class="field">
+                    <label for="order-messages-push" class="!mb-0 flex min-h-11 cursor-pointer items-center gap-2">
+                        <input id="order-messages-push" type="checkbox" name="order_messages_push" value="1" class="shrink-0" @checked($orderMessagesPushEnabled) aria-describedby="order-messages-prefs-hint">
+                        <span>Otrzymuj powiadomienia push o nowych wiadomościach w zamówieniach</span>
                     </label>
-                </p>
+                </div>
             @endif
             <p><x-button type="submit" variant="secondary">Zapisz powiadomienia</x-button></p>
         </form>
@@ -114,10 +119,31 @@
     <h2>Hasło</h2>
     <form method="POST" action="{{ route('account.password') }}">
         @csrf
-        <p><label>Obecne hasło <input type="password" name="current_password" required autocomplete="current-password"></label></p>
-        <p><label>Nowe hasło <input type="password" name="password" required autocomplete="new-password"></label></p>
-        <p><label>Powtórz nowe hasło <input type="password" name="password_confirmation" required autocomplete="new-password"></label></p>
-        <p><x-button type="submit">Zmień hasło</x-button></p>
+        <div class="field">
+            <label for="account-current-password">Obecne hasło</label>
+            <div class="mt-2 flex items-center gap-2">
+                <input id="account-current-password" class="!mt-0 flex-1" type="password" name="current_password" required autocomplete="current-password" @error('current_password') aria-invalid="true" aria-describedby="account-current-password-error" @enderror>
+                <x-button type="button" variant="secondary" class="min-h-11 shrink-0" data-password-toggle="account-current-password" aria-pressed="false" aria-controls="account-current-password">Pokaż hasło</x-button>
+            </div>
+            @error('current_password')<p id="account-current-password-error" class="field-error" role="alert">{{ $message }}</p>@enderror
+        </div>
+        <div class="field">
+            <label for="account-password">Nowe hasło</label>
+            <div class="mt-2 flex items-center gap-2">
+                <input id="account-password" class="!mt-0 flex-1" type="password" name="password" required autocomplete="new-password" @error('password') aria-invalid="true" aria-describedby="account-password-error" @enderror>
+                <x-button type="button" variant="secondary" class="min-h-11 shrink-0" data-password-toggle="account-password" aria-pressed="false" aria-controls="account-password">Pokaż hasło</x-button>
+            </div>
+            @error('password')<p id="account-password-error" class="field-error" role="alert">{{ $message }}</p>@enderror
+        </div>
+        <div class="field">
+            <label for="account-password-confirmation">Powtórz nowe hasło</label>
+            <div class="mt-2 flex items-center gap-2">
+                <input id="account-password-confirmation" class="!mt-0 flex-1" type="password" name="password_confirmation" required autocomplete="new-password" @error('password_confirmation') aria-invalid="true" aria-describedby="account-password-confirmation-error" @enderror>
+                <x-button type="button" variant="secondary" class="min-h-11 shrink-0" data-password-toggle="account-password-confirmation" aria-pressed="false" aria-controls="account-password-confirmation">Pokaż hasło</x-button>
+            </div>
+            @error('password_confirmation')<p id="account-password-confirmation-error" class="field-error" role="alert">{{ $message }}</p>@enderror
+        </div>
+        <p><x-button type="submit" variant="secondary">Zmień hasło</x-button></p>
     </form>
 </div>
 @endsection

@@ -4,9 +4,11 @@
     @if ($average === null)
         <span>Za mało opinii</span>
     @else
-        <span class="inline-flex flex-wrap items-center gap-x-1 font-semibold text-ink">
+        @php($formattedAverage = number_format($average, 1, ',', "\u{00A0}"))
+        <span class="inline-flex flex-wrap items-center gap-1 font-semibold text-ink tabular-nums">
             <x-heroicon-s-star class="icon" aria-hidden="true" />
-            Średnia ocena sklepu {{ number_format($average, 1, ',', ' ') }} z 5 (liczba opinii {{ $count }})
+            <span aria-hidden="true">{{ $formattedAverage }} ({{ $count }})</span>
+            <span class="sr-only">Średnia ocena sklepu {{ $formattedAverage }} z 5 (liczba opinii {{ $count }})</span>
         </span>
     @endif
     <span class="block">Opinie wyłącznie po odebranym zamówieniu.</span>

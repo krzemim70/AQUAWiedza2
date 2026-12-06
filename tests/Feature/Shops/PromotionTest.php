@@ -210,8 +210,8 @@ it('shows the label and the reference price, with no strikethrough and no percen
     app(SetOfferPromotion::class)->handle($owner, $offer, 1800, now(), now()->addDays(5));
     $html = Blade::render('<x-offer-price :offer="$o" />', ['o' => publicOf($offer)]);
 
-    expect($html)->toContain('18,00 zł')->toContain('Promocja do 18.12')
-        ->toContain('Najniższa cena od rozpoczęcia sprzedaży: 20,00 zł')
+    expect($html)->toContain("18,00\u{00A0}zł")->toContain('Promocja do 18.12')
+        ->toContain("Najniższa cena od rozpoczęcia sprzedaży: 20,00\u{00A0}zł")
         ->not->toContain('%')->not->toContain('<s>')->not->toContain('<del')->not->toContain('line-through');
 
     later(40);
@@ -220,7 +220,7 @@ it('shows the label and the reference price, with no strikethrough and no percen
 
     app(SetOfferPromotion::class)->handle($owner, $offer, 1700, now(), now()->addDays(5));
     $html = Blade::render('<x-offer-price :offer="$o" />', ['o' => publicOf($offer)]);
-    expect($html)->toContain('Najniższa cena z 30 dni przed obniżką: 20,00 zł');
+    expect($html)->toContain("Najniższa cena z 30 dni przed obniżką: 20,00\u{00A0}zł");
 });
 
 it('sorts offers of one record by effective price', function () {

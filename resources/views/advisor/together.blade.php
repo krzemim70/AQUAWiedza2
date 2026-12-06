@@ -46,7 +46,6 @@
     </nav>
 
     <header class="page-hero">
-        <p class="eyebrow">Porównanie katalogowe</p>
         <h1>Czy te ryby mogą być razem?</h1>
         <p class="lead">
             Wybierz od {{ $result->minSpecies }} do {{ $result->maxSpecies }} gatunków fauny z katalogu Aikwarium.
@@ -96,7 +95,7 @@
                         $removeUrl = route('advisor.together', $removeParams);
                         $label = $entry?->name ?? $selectedId;
                     @endphp
-                    <li class="inline-flex flex-wrap items-center gap-2 rounded-full border border-line bg-tint py-1 pr-2 pl-4">
+                    <li class="inline-flex flex-wrap items-center gap-2 rounded-md border border-line bg-tint py-1 pr-2 pl-4">
                         @if ($entry)
                             <a href="{{ route('catalog.show', ['fauna', $entry->id]) }}" class="inline-flex min-h-11 items-center text-sm">
                                 {{ $entry->name }}
@@ -123,7 +122,7 @@
                 <input id="together-search" type="search" name="szukaj" value="{{ $search }}" autocomplete="off"
                     placeholder="np. Gupik, Neon, FN0001">
             </div>
-            <x-button type="submit">Szukaj</x-button>
+            <x-button type="submit">Szukaj gatunku</x-button>
         </form>
 
         @if ($search !== '')
@@ -172,7 +171,7 @@
             <h2 id="together-result-heading">Wynik porównania katalogowego</h2>
             <p role="status" class="text-lg font-semibold">{{ $verdict->label() }}</p>
 
-            <div class="my-6 rounded-xl border border-line bg-tint p-4">
+            <div class="my-6 rounded-lg bg-tint p-4">
                 <label for="together-share-url">Link do udostępnienia tego porównania</label>
                 <div class="mt-2 flex flex-wrap items-center gap-2">
                     <input id="together-share-url" type="url" readonly value="{{ $shareUrl }}" class="!mt-0 min-w-60 flex-1 bg-white">
@@ -244,8 +243,8 @@
                                 @if ($row->checked === 0 && $row->noData === 0)
                                     <td colspan="2">Brak danych</td>
                                 @else
-                                    <td>{{ $row->checked }} {{ $row->check->unit() }}</td>
-                                    <td>{{ $row->noData }} {{ $row->check->unit() }}</td>
+                                    <td class="tabular-nums">{{ $row->checked }} {{ $row->check->unit() }}</td>
+                                    <td class="tabular-nums">{{ $row->noData }} {{ $row->check->unit() }}</td>
                                 @endif
                             </tr>
                         @endforeach

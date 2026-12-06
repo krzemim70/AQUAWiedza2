@@ -35,26 +35,11 @@
 
     @include('auth._messages')
 
-    <div class="catalog-product-grid">
-        <div class="min-w-0">
-            <h1 class="wrap-break-word">{{ $entry->name }}</h1>
-            @if ($entry->nameLatin)
-                <p class="latin-name text-lg" lang="la">{{ $entry->nameLatin }}</p>
-            @endif
-            @if ($entry->area === \App\Domain\KnowledgeBase\Models\Area::Fauna)
-                <div class="mt-4">
-                    <x-button variant="secondary" :href="route('advisor.together', ['gatunki' => $entry->id])">
-                        <x-heroicon-o-scale class="icon" aria-hidden="true" />
-                        Czy może być z innymi gatunkami?
-                    </x-button>
-                </div>
-            @endif
-        </div>
-
-        <figure class="catalog-product-photo m-0">
+    <div class="grid items-start gap-8 lg:grid-cols-12 lg:gap-12">
+        <figure class="catalog-product-photo m-0 lg:col-span-7">
             @if ($photo)
-                <img src="{{ $photo['url'] }}" alt="{{ $entry->name }}" decoding="async"
-                    class="aspect-[4/3] w-full rounded-panel border border-line bg-tint object-contain">
+                <img src="{{ $photo['url'] }}" alt="{{ $entry->name }}" width="800" height="600" fetchpriority="high" decoding="async"
+                    class="aspect-[4/3] w-full rounded-lg border border-line bg-tint object-contain">
                 @if (($photo['is_test'] ?? false) || ($photo['shop_name'] ?? null) || $photo['author'] || $photo['licence'])
                     <figcaption class="mt-2 text-sm text-muted">
                         @if ($photo['is_test'] ?? false) Zdjęcie poglądowe @endif
@@ -78,7 +63,7 @@
                         <summary class="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-aqua-700 underline underline-offset-4">
                             Zgłoś błędne zdjęcie
                         </summary>
-                        <form method="POST" action="{{ route('catalog.photo.report', [$entry->area->value, $entry->id, $photo['id']]) }}" class="mt-3 rounded-card border border-line bg-tint p-4">
+                        <form method="POST" action="{{ route('catalog.photo.report', [$entry->area->value, $entry->id, $photo['id']]) }}" class="mt-3 rounded-lg border border-line bg-tint p-4">
                             @csrf
                             <input type="hidden" name="_photo_report" value="1">
                             @if ($errors->photoReport->any())
@@ -103,24 +88,42 @@
                     </details>
                 @endif
             @else
-                <img src="{{ asset('images/aikwarium-akwarium-800.jpg') }}" alt="Zdjęcie poglądowe akwarium z roślinami"
-                    width="800" height="500" decoding="async" class="aspect-[4/3] w-full rounded-panel border border-line object-cover">
+                <div class="flex aspect-[4/3] w-full items-center justify-center rounded-lg border border-line bg-tint p-6 text-center text-sm text-muted">
+                    <span>Zdjęcie w przygotowaniu</span>
+                </div>
             @endif
         </figure>
 
-        @if ($parameters)
-            <x-card class="min-w-0">
-                <h2>Parametry</h2>
-                <dl class="!mb-0">
-                    @foreach ($parameters as $label => $value)
-                        <div>
-                            <dt>{{ $label }}</dt>
-                            <dd class="wrap-break-word">{{ $value }}</dd>
-                        </div>
-                    @endforeach
-                </dl>
-            </x-card>
-        @endif
+        <div class="min-w-0 space-y-6 lg:sticky lg:top-24 lg:col-span-5">
+            <div>
+                <h1 class="wrap-break-word">{{ $entry->name }}</h1>
+                @if ($entry->nameLatin)
+                    <p class="latin-name text-lg" lang="la">{{ $entry->nameLatin }}</p>
+                @endif
+                @if ($entry->area === \App\Domain\KnowledgeBase\Models\Area::Fauna)
+                    <div class="mt-4">
+                        <x-button variant="secondary" :href="route('advisor.together', ['gatunki' => $entry->id])">
+                            <x-heroicon-o-scale class="icon" aria-hidden="true" />
+                            Czy może być z innymi gatunkami?
+                        </x-button>
+                    </div>
+                @endif
+            </div>
+
+            @if ($parameters)
+                <x-card class="min-w-0">
+                    <h2>Parametry</h2>
+                    <dl class="!mb-0">
+                        @foreach ($parameters as $label => $value)
+                            <div>
+                                <dt>{{ $label }}</dt>
+                                <dd class="wrap-break-word">{{ $value }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                </x-card>
+            @endif
+        </div>
     </div>
 
     <div class="mt-8">

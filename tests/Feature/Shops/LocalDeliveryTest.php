@@ -273,9 +273,9 @@ it('validates delivery address fields and cart endpoints server-side', function 
     $this->actingAs($customer)
         ->get(route('cart.show'))
         ->assertOk()
-        ->assertSee('Dowóz lokalny do 15 km od Poznań')
-        ->assertSee('15,00 zł')
-        ->assertSee('100,00 zł');
+        ->assertSee("Dowóz lokalny do 15\u{00A0}km od Poznań")
+        ->assertSee("15,00\u{00A0}zł")
+        ->assertSee("100,00\u{00A0}zł");
 
     // Wyszukiwarka miejscowości zwraca odległość i komunikat dla miejscowości poza promieniem
     $this->actingAs($customer)

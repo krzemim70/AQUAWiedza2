@@ -52,7 +52,8 @@ it('marks the creator link as active in navigation when on /kreator-akwarium', f
 
 it('keeps /dobor, simple plan Livewire creation and /moje-akwarium/plany/{plan} working', function () {
     $this->get(route('drop.show'))->assertOk()
-        ->assertSee('Wielkość akwarium (wymagane)');
+        ->assertSee('Wielkość akwarium')
+        ->assertSee('Wielkość ryby (opcjonalnie)');
 
     $user = aquarist();
 

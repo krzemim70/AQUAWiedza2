@@ -1,10 +1,10 @@
 <div>
-    <form wire:submit="save">
+    <form wire:submit="save" wire:loading.attr="aria-busy" wire:target="save">
         @error('form')
-            <p role="alert">{{ $message }}</p>
+            <x-alert type="error" role="alert">{{ $message }}</x-alert>
         @enderror
         @if ($saved)
-            <p role="status">Zapisano zmiany.</p>
+            <x-alert type="success" role="status">Zapisano zmiany.</x-alert>
         @endif
 
         <x-field name="name" label="Nazwa zbiornika" maxlength="100" required />
@@ -46,12 +46,18 @@
 
         <x-field name="notes" label="Notatka (opcjonalnie)" as="textarea" maxlength="2000" rows="3" />
 
-        <button type="submit" wire:loading.attr="disabled">{{ $tankId === null ? 'Dodaj zbiornik' : 'Zapisz zbiornik' }}</button>
+        <x-button type="submit" wire:loading.attr="disabled" wire:target="save">
+            <span wire:loading.remove wire:target="save">{{ $tankId === null ? 'Dodaj zbiornik' : 'Zapisz zbiornik' }}</span>
+            <span wire:loading.inline wire:target="save" aria-busy="true">Zapisywanie…</span>
+        </x-button>
     </form>
 
     @if ($tankId !== null)
-        <form wire:submit="delete">
-            <button type="submit" wire:confirm="Usunąć zbiornik wraz z obsadą, pomiarami, dziennikiem i przypomnieniami? Tej operacji nie można cofnąć.">Usuń zbiornik</button>
+        <form wire:submit="delete" wire:loading.attr="aria-busy" wire:target="delete" class="mt-6 border-t border-line pt-6">
+            <x-button type="submit" variant="secondary" wire:loading.attr="disabled" wire:target="delete" wire:confirm="Usunąć zbiornik wraz z obsadą, pomiarami, dziennikiem i przypomnieniami? Tej operacji nie można cofnąć.">
+                <span wire:loading.remove wire:target="delete">Usuń zbiornik</span>
+                <span wire:loading.inline wire:target="delete" aria-busy="true">Usuwanie…</span>
+            </x-button>
         </form>
     @endif
 </div>

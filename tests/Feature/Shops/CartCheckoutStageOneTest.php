@@ -334,7 +334,7 @@ it('handles the full HTTP quantity adjustment flow for both customer acceptance 
         ->assertSee('Zostały tylko 2 sztuki pierwszej pozycji i 1 drugiej.')
         ->assertSee('Zamówiono')
         ->assertSee('Dostępne')
-        ->assertSee('50,00 zł')
+        ->assertSee("50,00\u{00A0}zł")
         ->assertSee('Akceptuję zmienioną ilość i kwotę')
         ->assertSee('Rezygnuję z zamówienia');
 

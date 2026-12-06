@@ -1,11 +1,15 @@
-<x-card :id="$nearbyOnly ? 'oferty' : null" class="scroll-mt-24">
+<section @if ($nearbyOnly) id="oferty" @endif @class(['scroll-mt-24', 'card' => $productPage, 'border-t border-line pt-4' => ! $productPage && ! $offersOnly])>
     @if ($nearbyOnly)<h2>Oferty w okolicy</h2>@elseif ($productPage)<h2>Gdzie kupić</h2>@else<h3>Gdzie kupić</h3>@endif
 
     @forelse ($offers as $offer)
         @if ($loop->first)<ul class="offer-list m-0 list-none divide-y divide-line p-0">@endif
+        @php
+            $offerValidTo = $offer->validTo->timezone(config('app.display_timezone'));
+            $isPrimaryOffer = $productPage && $availableOffer !== null && $offer->id === $availableOffer->id;
+        @endphp
         <li class="flex flex-wrap items-center justify-between gap-3 py-4">
             <div class="min-w-0 flex-1">
-                <strong>{{ $offer->shopName }}, {{ $offer->locationName }} ({{ $offer->locationCity }})</strong>
+                <strong class="font-semibold">{{ $offer->shopName }}, {{ $offer->locationName }} ({{ $offer->locationCity }})</strong>
                 @if ($offer->locationAddress !== '')
                     <span class="text-muted">· {{ $offer->locationAddress }}</span>
                 @endif
@@ -25,7 +29,7 @@
                         @endif
                     </span>
                 </div>
-                <small>Oferta ważna do {{ $offer->validTo->timezone(config('app.display_timezone'))->format('d.m.Y') }}</small>
+                <small>Oferta ważna do <time datetime="{{ $offerValidTo->toIso8601String() }}">{{ $offerValidTo->format('d.m.Y') }}</time></small>
                 <x-seller-omnibus-card :offer="$offer" />
             </div>
             @if ($canCart && $offer->freeQty > 0)
@@ -36,7 +40,7 @@
                         Ilość
                         <input type="number" name="qty" value="1" min="1" max="{{ $offer->freeQty }}" required>
                     </label>
-                    <x-button type="submit" :aria-label="'Dodaj do koszyka: '.$name.', '.$offer->shopName">Dodaj do koszyka</x-button>
+                    <x-button type="submit" :variant="$isPrimaryOffer ? 'primary' : 'secondary'" :aria-label="'Dodaj do koszyka: '.$name.', '.$offer->shopName">Dodaj do koszyka</x-button>
                 </form>
             @endif
         </li>
@@ -57,4 +61,4 @@
         <x-button :href="$loginUrl" variant="secondary" :aria-label="'Zaloguj się, aby kupić: '.$name">Zaloguj się, aby kupić</x-button>
     @endif
     @include('watches._card-action')
-</x-card>
+</section>

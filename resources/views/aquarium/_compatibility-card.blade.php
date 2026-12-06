@@ -1,5 +1,5 @@
 {{-- Karta „Zgodność obsady”. Zmienne: $report (CompatibilityReport), $hasStock. --}}
-<x-card class="mb-6">
+<div class="space-y-4">
     <h3 id="compat-heading">Zgodność obsady według katalogu</h3>
     @if (! $hasStock)
         <p>Brak danych do porównania. Obsada jest pusta.</p>
@@ -28,8 +28,8 @@
                             @if ($row->checked === 0 && $row->noData === 0)
                                 <td colspan="2">Brak danych</td>
                             @else
-                                <td>{{ $row->checked }} {{ $row->check->unit() }}</td>
-                                <td>{{ $row->noData }} {{ $row->check->unit() }}</td>
+                                <td class="tabular-nums">{{ $row->checked }} {{ $row->check->unit() }}</td>
+                                <td class="tabular-nums">{{ $row->noData }} {{ $row->check->unit() }}</td>
                             @endif
                         </tr>
                     @endforeach
@@ -40,4 +40,4 @@
             <p class="text-sm text-muted">Brak danych katalogowych dla {{ $report->unknown }} pozycji obsady.</p>
         @endif
     @endif
-</x-card>
+</div>

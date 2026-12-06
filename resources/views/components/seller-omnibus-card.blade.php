@@ -7,6 +7,7 @@
     'contactEmail' => null,
     'contactPhone' => null,
     'open' => false,
+    'framed' => true,
 ])
 
 @php
@@ -17,7 +18,11 @@
     $sellerPhone = $contactPhone ?? $seller?->contactPhone ?? $offer?->shopContactPhone ?? null;
 @endphp
 
-<details {{ $attributes->class(['mt-2 rounded-xl border border-line bg-tint/60 px-4 py-2 text-sm']) }} @if ($open) open @endif>
+<details {{ $attributes->class([
+    'mt-2 text-sm',
+    'rounded-lg border border-line bg-tint/60 px-4 py-2' => $framed,
+    'border-t border-line pt-3' => ! $framed,
+]) }} @if ($open) open @endif>
     <summary class="min-h-11 cursor-pointer py-2 font-semibold text-ink">Dane sprzedawcy i zasady zakupu</summary>
     <div class="space-y-2 pb-2 text-text-2">
         <p class="!mb-0 font-semibold text-ink">{{ $sellerName !== '' ? $sellerName : 'brak danych' }}</p>

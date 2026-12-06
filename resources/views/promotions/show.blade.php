@@ -13,17 +13,21 @@
         </ol>
     </nav>
 
+    @php
+        $campaignStarts = \Illuminate\Support\Carbon::instance($campaign->startsAt)->timezone($displayTimezone);
+        $campaignEnds = \Illuminate\Support\Carbon::instance($campaign->endsAt)->timezone($displayTimezone);
+    @endphp
     <div class="page-hero">
-        <span class="eyebrow">{{ $campaign->badgeText }}</span>
+        <p class="!mb-2 text-sm font-medium text-aqua-700">{{ $campaign->badgeText }}</p>
         <h1>{{ $campaign->name }}</h1>
         @if ($campaign->description !== null)
             <p class="lead">{{ $campaign->description }}</p>
         @endif
         <p class="text-sm text-muted">
             Termin kampanii:
-            {{ \Illuminate\Support\Carbon::instance($campaign->startsAt)->timezone($displayTimezone)->format('d.m.Y H:i') }}
+            <time datetime="{{ $campaignStarts->toIso8601String() }}">{{ $campaignStarts->format('d.m.Y H:i') }}</time>
             do
-            {{ \Illuminate\Support\Carbon::instance($campaign->endsAt)->timezone($displayTimezone)->format('d.m.Y H:i') }}
+            <time datetime="{{ $campaignEnds->toIso8601String() }}">{{ $campaignEnds->format('d.m.Y H:i') }}</time>
         </p>
         <div class="mt-4">
             <x-button variant="secondary" :href="route('promotions.index')">

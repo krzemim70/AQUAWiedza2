@@ -1,10 +1,10 @@
 <li class="relative">
     <div class="flex min-w-0 items-center gap-3">
         @if (isset($thumbnails[$match->record->id]))
-            <img src="{{ $thumbnails[$match->record->id] }}" alt="" width="56" height="56"
-                class="size-14 shrink-0 rounded-lg border border-line bg-tint object-cover" loading="lazy" decoding="async">
+            <img src="{{ $thumbnails[$match->record->id] }}" alt="" width="64" height="64"
+                class="size-16 shrink-0 rounded-lg border border-line bg-tint object-cover" loading="lazy" decoding="async">
         @else
-            <span class="flex size-14 shrink-0 items-center justify-center rounded-lg border border-line bg-tint">
+            <span class="flex size-16 shrink-0 items-center justify-center rounded-lg border border-line bg-tint">
                 <x-heroicon-o-photo class="size-6 text-muted" aria-hidden="true" />
             </span>
         @endif

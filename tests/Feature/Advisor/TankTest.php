@@ -42,7 +42,7 @@ it('ranks the first tank by default using its saved bands', function () {
         ->assertSee('Razbora zielonooka (93%)')
         ->assertSee('Ocenionych gatunków: 142, pominiętych: 58')
         ->assertDontSee('Jak Doradca to policzył')
-        ->assertDontSee('<h4>Dowiedz się więcej</h4>', false);
+        ->assertDontSee('<h3>Dowiedz się więcej</h3>', false);
 });
 
 it('selects the tank from the query, derives the fish size and enforces ownership', function () {
@@ -73,9 +73,9 @@ it('shows the description of one chosen card from the top group and nothing for 
     $user = User::factory()->create();
     $tank = advisorTank($user);
 
-    $this->actingAs($user)->get(route('advisor.tank', ['tank' => $tank->id, 'card' => 'FN0001']))->assertSee('Gupik pawie oczko', false)->assertSee('<h4>Dowiedz się więcej</h4>', false);
+    $this->actingAs($user)->get(route('advisor.tank', ['tank' => $tank->id, 'card' => 'FN0001']))->assertSee('Gupik pawie oczko', false)->assertSee('<h3>Dowiedz się więcej</h3>', false);
     // FN0188 jest poza grupą najlepszych, więc nie odsłaniamy jego opisu
-    $this->actingAs($user)->get(route('advisor.tank', ['tank' => $tank->id, 'card' => 'FN0188']))->assertDontSee('<h4>Dowiedz się więcej</h4>', false);
+    $this->actingAs($user)->get(route('advisor.tank', ['tank' => $tank->id, 'card' => 'FN0188']))->assertDontSee('<h3>Dowiedz się więcej</h3>', false);
 });
 
 it('shows the winner with its description and the criterion that decided an equal percent', function () {
@@ -85,7 +85,7 @@ it('shows the winner with its description and the criterion that decided an equa
     $this->actingAs($user)->get(route('advisor.tank'))
         ->assertSee('Polecany gatunek:')->assertSee('(80%)')
         ->assertSee('O wyborze decyduje temperatura.')
-        ->assertSee('<h4>Dowiedz się więcej</h4>', false);
+        ->assertSee('<h3>Dowiedz się więcej</h3>', false);
 });
 
 it('links from the tank page to the advisor for that tank', function () {
