@@ -31,11 +31,11 @@ class PhotosRelationManager extends RelationManager
                     ->state(fn (Photo $record): ?string => $record->url ? url($record->url) : $record->file_path)
                     ->placeholder('brak')
                     ->extraImgAttributes(['loading' => 'lazy', 'referrerpolicy' => 'no-referrer']),
-                TextColumn::make('author')->label('Autor')->placeholder('—')->wrap(),
+                TextColumn::make('author')->label('Autor')->placeholder('brak danych')->wrap(),
                 IconColumn::make('verified')->label('Zweryfikowane')->boolean(),
-                TextColumn::make('licence')->label('Licencja')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('url')->label('Adres URL')->limit(50)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('file_path')->label('Plik')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('licence')->label('Licencja')->placeholder('brak danych')->wrap()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('url')->label('Adres URL')->limit(50)->placeholder('brak danych')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('file_path')->label('Plik')->placeholder('brak danych')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->headerActions([$this->save('add', 'Dodaj zdjęcie')->icon(Heroicon::OutlinedPlus)])
             ->recordActions([

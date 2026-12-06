@@ -105,7 +105,7 @@ class RecordSpecResource extends Resource
         $name = $record->record->activeEntry?->label();
 
         return $name !== null
-            ? "{$record->record->legacy_id} — {$name}"
+            ? "{$record->record->legacy_id}: {$name}"
             : $record->record->legacy_id;
     }
 
@@ -119,7 +119,7 @@ class RecordSpecResource extends Resource
         return [
             'Obszar' => $record->record->area->label(),
             'Stan' => $record->status->label(),
-            'EAN' => $record->ean ?? '—',
+            'EAN' => $record->ean ?? 'brak danych',
         ];
     }
 
@@ -172,7 +172,7 @@ class RecordSpecResource extends Resource
                                     Select::make('attributes.water_type')
                                         ->label('Rodzaj wody')
                                         ->options(RecordSpecValidator::WATER_TYPES)
-                                        ->placeholder('— nie określono —')
+                                        ->placeholder('Nie określono')
                                         ->visible(fn (Get $get, ?RecordSpec $record): bool => in_array(self::resolveArea($get, $record), [Area::Care, Area::Equipment], true)),
 
                                     TextInput::make('source_ref')
@@ -202,12 +202,12 @@ class RecordSpecResource extends Resource
                                     Select::make('attributes.parameter')
                                         ->label('Parametr wody')
                                         ->options(RecordSpecValidator::CARE_PARAMETERS)
-                                        ->placeholder('— brak / nie dotyczy —'),
+                                        ->placeholder('Brak / nie dotyczy'),
 
                                     Select::make('attributes.direction')
                                         ->label('Kierunek działania')
                                         ->options(RecordSpecValidator::CARE_DIRECTIONS)
-                                        ->placeholder('— wybierz —'),
+                                        ->placeholder('Wybierz'),
 
                                     TextInput::make('attributes.dose_amount')
                                         ->label('Dawka z etykiety')
@@ -217,7 +217,7 @@ class RecordSpecResource extends Resource
                                     Select::make('attributes.unit')
                                         ->label('Jednostka')
                                         ->options(RecordSpecValidator::CARE_UNITS)
-                                        ->placeholder('— wybierz —'),
+                                        ->placeholder('Wybierz'),
 
                                     TextInput::make('attributes.dose_per_liters')
                                         ->label('Na ile litrów')
@@ -250,7 +250,7 @@ class RecordSpecResource extends Resource
                                 ]),
 
                             Section::make('Zakresy parametrów wody gatunku')
-                                ->description('Zakresy min–max potwierdzone cytatem z opisu lub literatury.')
+                                ->description('Zakresy min-max potwierdzone cytatem z opisu lub literatury.')
                                 ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveArea($get, $record) === Area::Fauna)
                                 ->columns(['default' => 1, 'sm' => 2])
                                 ->schema(self::faunaRangeFields()),
@@ -283,17 +283,17 @@ class RecordSpecResource extends Resource
                             TextEntry::make('verified_info')
                                 ->label('Weryfikacja')
                                 ->state(fn (?RecordSpec $record): string => $record?->verified_at !== null
-                                    ? ($record->verifier->name ?? '—').' ('.$record->verified_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i').')'
+                                    ? ($record->verifier->name ?? 'brak danych').' ('.$record->verified_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i').')'
                                     : 'Niezweryfikowane'),
                             TextEntry::make('disabled_reason_info')
                                 ->label('Powód wyłączenia')
-                                ->state(fn (?RecordSpec $record): string => $record->disabled_reason ?? '—')
+                                ->state(fn (?RecordSpec $record): string => $record->disabled_reason ?? 'brak danych')
                                 ->visible(fn (?RecordSpec $record): bool => $record !== null && $record->disabled_reason !== null),
                             TextEntry::make('updated_at_display')
                                 ->label('Ostatnia zmiana')
                                 ->state(fn (?RecordSpec $record): string => $record !== null
                                     ? $record->updated_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i')
-                                    : '—')
+                                    : 'brak danych')
                                 ->visible(fn (?RecordSpec $record): bool => $record !== null),
                         ]),
                 ]),
@@ -329,22 +329,22 @@ class RecordSpecResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('ean')
                     ->label('EAN')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('verifier.name')
                     ->label('Zweryfikował')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('verified_at')
                     ->label('Data weryfikacji')
                     ->dateTime()
                     ->timezone((string) config('app.display_timezone'))
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('disabled_reason')
                     ->label('Powód wyłączenia')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -549,11 +549,11 @@ class RecordSpecResource extends Resource
         $fields = [];
         foreach (RecordSpecValidator::FAUNA_PARAMETERS as $param => $label) {
             $fields[] = TextInput::make("attributes.{$param}.min")
-                ->label("{$label} — min")
+                ->label("{$label} (min)")
                 ->numeric()
                 ->step('any');
             $fields[] = TextInput::make("attributes.{$param}.max")
-                ->label("{$label} — maks.")
+                ->label("{$label} (maks.)")
                 ->numeric()
                 ->step('any');
         }
@@ -580,7 +580,7 @@ class RecordSpecResource extends Resource
             ->limit(25)
             ->get()
             ->mapWithKeys(fn (Entry $entry): array => [
-                $entry->record_id => "{$entry->record->area->label()} — {$entry->record->legacy_id} ({$entry->label()})",
+                $entry->record_id => "{$entry->record->area->label()}: {$entry->record->legacy_id} ({$entry->label()})",
             ])
             ->all();
     }
@@ -597,8 +597,8 @@ class RecordSpecResource extends Resource
         $name = $record->activeEntry?->label();
 
         return $name !== null
-            ? "{$record->area->label()} — {$record->legacy_id} ({$name})"
-            : "{$record->area->label()} — {$record->legacy_id}";
+            ? "{$record->area->label()}: {$record->legacy_id} ({$name})"
+            : "{$record->area->label()}: {$record->legacy_id}";
     }
 
     private static function resolveRecord(Get $get, ?RecordSpec $record): ?Record

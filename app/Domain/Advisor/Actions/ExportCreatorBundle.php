@@ -258,7 +258,7 @@ class ExportCreatorBundle
                 'volume' => $band->volume(),
             ], TankBand::cases()),
             'equipmentCategories' => self::EQUIPMENT_CATEGORIES,
-            'equipmentMissingSpecsNote' => 'Moc i przepływ: brak danych w bazie — sprawdź na opakowaniu.',
+            'equipmentMissingSpecsNote' => 'Moc i przepływ: brak danych w bazie. Sprawdź na opakowaniu.',
             'careGroups' => [
                 'startTaskCategory' => 'Start / przygotowanie',
                 'fishFoodDomain' => 'Pokarmy dla ryb',

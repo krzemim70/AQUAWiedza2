@@ -31,7 +31,7 @@ class ListReviews extends ListRecords
                 ->badge($hidden)
                 ->badgeColor('danger')
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereNotNull('hidden_reason')),
-            'low_rating' => Tab::make('Niskie oceny (1–2)')
+            'low_rating' => Tab::make('Niskie oceny (1-2)')
                 ->badge($low)
                 ->badgeColor('warning')
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('rating', '<=', 2)),

@@ -38,7 +38,7 @@ final class LocalDelivery
 
     public static function outOfRangeMessage(int $radiusKm, float $distanceKm): string
     {
-        return "Ta placówka dowozi do {$radiusKm} km — Twoja miejscowość jest w odległości ".self::formatKm($distanceKm).' km.';
+        return "Ta placówka dowozi do {$radiusKm} km. Twoja miejscowość jest w odległości ".self::formatKm($distanceKm).' km.';
     }
 
     public static function formatKm(float $km): string

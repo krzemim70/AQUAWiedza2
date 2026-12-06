@@ -160,7 +160,7 @@ class StockItemResource extends Resource
         }
 
         return [
-            'EAN' => $record->internal_ean13 ?? $record->ean ?? '—',
+            'EAN' => $record->internal_ean13 ?? $record->ean ?? 'brak danych',
             'Na sprzedaży' => $record->sellable_qty.' '.$record->unit->label(),
             'Cena det.' => Support::money($record->retail_price_grosze),
         ];
@@ -205,16 +205,16 @@ class StockItemResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('internal_ean13')
                     ->label('EAN wewnętrzny')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->copyable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('ean')
                     ->label('EAN producenta')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('sku')
                     ->label('SKU')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('location.name')
                     ->label('Placówka')
@@ -297,11 +297,11 @@ class StockItemResource extends Resource
                                 ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                                 ->schema([
                                     TextEntry::make('name')->label('Nazwa'),
-                                    TextEntry::make('variant')->label('Wariant')->placeholder('—'),
+                                    TextEntry::make('variant')->label('Wariant')->placeholder('brak danych'),
                                     TextEntry::make('location.name')->label('Placówka'),
-                                    TextEntry::make('internal_ean13')->label('EAN wewnętrzny (29…)')->placeholder('—')->copyable(),
-                                    TextEntry::make('ean')->label('EAN producenta')->placeholder('—')->copyable(),
-                                    TextEntry::make('sku')->label('SKU sklepu')->placeholder('—'),
+                                    TextEntry::make('internal_ean13')->label('EAN wewnętrzny (29…)')->placeholder('brak danych')->copyable(),
+                                    TextEntry::make('ean')->label('EAN producenta')->placeholder('brak danych')->copyable(),
+                                    TextEntry::make('sku')->label('SKU sklepu')->placeholder('brak danych'),
                                     TextEntry::make('catalog_ref')
                                         ->label('Powiązanie z katalogiem')
                                         ->getStateUsing(fn (StockItem $r): string => $r->isPrivate()
@@ -322,7 +322,7 @@ class StockItemResource extends Resource
                                             'sellable' => (string) $b->remaining_sellable_qty,
                                             'quarantine' => (string) $b->remaining_quarantine_qty,
                                             'cost' => Support::money($b->unit_cost_net_grosze),
-                                            'origin' => $b->origin_doc_ref ?? '—',
+                                            'origin' => $b->origin_doc_ref ?? 'brak danych',
                                         ])->all())
                                         ->schema([
                                             TextEntry::make('batch')->label('Nr partii'),
@@ -343,7 +343,7 @@ class StockItemResource extends Resource
                                             'kind' => self::movementLabel($m->kind),
                                             'delta' => sprintf('%+d / kw. %+d', $m->delta_free, $m->delta_quarantine),
                                             'after' => $m->free_after.' (rez. '.$m->reserved_after.')',
-                                            'reason' => $m->reason ?? '—',
+                                            'reason' => $m->reason ?? 'brak danych',
                                         ])->all())
                                         ->schema([
                                             TextEntry::make('at')->label('Kiedy'),
@@ -378,7 +378,7 @@ class StockItemResource extends Resource
                                 ->formatStateUsing(fn (VatRate $state): string => $state->label()),
                             TextEntry::make('last_cost_net_grosze')
                                 ->label('Ostatni koszt zakupu netto')
-                                ->formatStateUsing(fn (?int $state): string => $state !== null ? Support::money($state) : '—'),
+                                ->formatStateUsing(fn (?int $state): string => $state !== null ? Support::money($state) : 'brak danych'),
                             TextEntry::make('offer_status')
                                 ->label('Oferta publiczna')
                                 ->badge()
@@ -479,13 +479,13 @@ class StockItemResource extends Resource
                         ->maxValue($r->quarantine_qty)
                         ->required(),
                     Select::make('batch_id')
-                        ->label('Partia (opcjonalnie — domyślnie FEFO)')
+                        ->label('Partia (opcjonalnie, domyślnie FEFO)')
                         ->options(fn (): array => $r->batches()
                             ->where('remaining_quarantine_qty', '>', 0)
                             ->fefo()
                             ->get()
                             ->mapWithKeys(fn (StockBatch $b): array => [
-                                $b->id => ($b->batch_code ?: '#'.$b->id).' — '.$b->remaining_quarantine_qty.' szt.',
+                                $b->id => ($b->batch_code ?: '#'.$b->id).': '.$b->remaining_quarantine_qty.' szt.',
                             ])
                             ->all())
                         ->placeholder('Automatycznie wg FEFO'),
@@ -634,7 +634,7 @@ class StockItemResource extends Resource
             ->searchable()
             ->disabled($hasLinkedOffer)
             ->getSearchResultsUsing(fn (string $search): array => collect($catalog->search($search))
-                ->mapWithKeys(fn ($e): array => [$e->area->value.':'.$e->id => $e->area->label().' — '.$e->name])
+                ->mapWithKeys(fn ($e): array => [$e->area->value.':'.$e->id => $e->area->label().': '.$e->name])
                 ->all())
             ->getOptionLabelUsing(function (string $value) use ($catalog): string {
                 [$area, $id] = explode(':', $value, 2);
@@ -645,7 +645,7 @@ class StockItemResource extends Resource
         $fields[] = TextInput::make('name')->label('Nazwa w kartotece sklepu')->required()->maxLength(255);
         $fields[] = TextInput::make('variant')->label('Wariant (np. rozmiar, gramatura)')->maxLength(120);
         $fields[] = TextInput::make('sku')->label('Własny symbol / SKU')->maxLength(64);
-        $fields[] = TextInput::make('ean')->label('Kod EAN producenta (8–14 cyfr)')->maxLength(14);
+        $fields[] = TextInput::make('ean')->label('Kod EAN producenta (8-14 cyfr)')->maxLength(14);
         $fields[] = Select::make('unit')
             ->label('Jednostka')
             ->options(collect(StockUnit::cases())->mapWithKeys(fn (StockUnit $u): array => [$u->value => $u->label()])->all())

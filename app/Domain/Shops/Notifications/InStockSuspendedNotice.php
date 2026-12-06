@@ -42,11 +42,11 @@ class InStockSuspendedNotice extends Notification implements ShouldQueueAfterCom
         $panelUrl = route('filament.shop.resources.zamowienia.index', ['tenant' => $this->shop->id]);
 
         return (new MailMessage)
-            ->subject("Zawieszono status ofert „Na stanie” — {$this->shop->name}")
+            ->subject("Zawieszono status ofert „Na stanie”: {$this->shop->name}")
             ->line("Status ofert „Na stanie” dla sklepu {$this->shop->name} został czasowo zawieszony po przekroczeniu dopuszczalnego progu anulowań.")
             ->line("Uzasadnienie: {$this->reason}")
             ->line("Okno oceny: {$this->windowDays} dni · anulowania: {$this->cancelledCount} z {$this->paidCount} opłaconych zamówień „Na stanie” (próg: {$maxPct}%).")
-            ->line('Wszystkie aktywne oferty sklepu pozostają widoczne w serwisie jako „Do potwierdzenia” — klienci nadal mogą składać rezerwacje wymagające potwierdzenia sklepu.')
+            ->line('Wszystkie aktywne oferty sklepu pozostają widoczne w serwisie jako „Do potwierdzenia”. Klienci nadal mogą składać rezerwacje wymagające potwierdzenia sklepu.')
             ->line('Zgodnie z Regulaminem dla Sklepów (rozporządzenie P2B) możesz złożyć wyjaśnienie i wnieść o ręczny przegląd operatora w celu przywrócenia statusu „Na stanie”. [Treść klauzuli odwoławczej do weryfikacji prawnika]')
             ->action('Przejdź do panelu sklepu', $panelUrl);
     }

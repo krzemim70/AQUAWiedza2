@@ -122,7 +122,7 @@ class CounterSalePage extends Page
             $this->scannedOrder = [
                 'id' => $result->orderId,
                 'ean13' => $result->orderEan13,
-                'state_label' => $result->orderState?->label() ?? '—',
+                'state_label' => $result->orderState?->label() ?? 'brak danych',
                 'total_grosze' => (int) $result->orderTotalGrosze,
                 'location_mismatch' => $result->locationMismatch,
                 'view_url' => OrderResource::getUrl('view', ['record' => $result->orderId]),

@@ -165,7 +165,7 @@ class CampaignResource extends Resource
                                         ->prefix('/promocje/')
                                         ->disabled(fn (?Campaign $record): bool => $record !== null && $record->state !== CampaignState::Draft)
                                         ->dehydrated()
-                                        ->helperText('Małe litery a–z, cyfry i myślniki. Po publikacji adres nie może zostać zmieniony.'),
+                                        ->helperText('Małe litery a-z, cyfry i myślniki. Po publikacji adres nie może zostać zmieniony.'),
 
                                     TextInput::make('badge_text')
                                         ->label('Tekst plakietki')
@@ -238,21 +238,21 @@ class CampaignResource extends Resource
 
                             TextEntry::make('creator_name')
                                 ->label('Utworzył')
-                                ->state(fn (?Campaign $record): string => $record->creator->name ?? '—')
+                                ->state(fn (?Campaign $record): string => $record->creator->name ?? 'brak danych')
                                 ->visible(fn (?Campaign $record): bool => $record !== null),
 
                             TextEntry::make('created_at_display')
                                 ->label('Utworzono')
                                 ->state(fn (?Campaign $record): string => $record !== null
                                     ? $record->created_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i')
-                                    : '—')
+                                    : 'brak danych')
                                 ->visible(fn (?Campaign $record): bool => $record !== null),
 
                             TextEntry::make('updated_at_display')
                                 ->label('Ostatnia zmiana')
                                 ->state(fn (?Campaign $record): string => $record !== null
                                     ? $record->updated_at->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i')
-                                    : '—')
+                                    : 'brak danych')
                                 ->visible(fn (?Campaign $record): bool => $record !== null),
                         ]),
                 ]),
@@ -446,7 +446,7 @@ class CampaignResource extends Resource
         $tz = (string) config('app.display_timezone');
 
         return $campaign->starts_at->timezone($tz)->format('d.m.Y H:i')
-            .' – '
+            .' do '
             .$campaign->ends_at->timezone($tz)->format('d.m.Y H:i');
     }
 

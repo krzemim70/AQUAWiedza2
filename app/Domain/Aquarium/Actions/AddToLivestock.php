@@ -45,7 +45,7 @@ class AddToLivestock
             $current = $stock->lockForUpdate()->first();
 
             if ($data->quantity < 1 || $data->quantity > LivestockData::MAX_QUANTITY - ($current->quantity ?? 0)) {
-                throw ValidationException::withMessages(['quantity' => 'Łączna ilość w zbiorniku musi mieścić się w przedziale 1–'.LivestockData::MAX_QUANTITY.'.']);
+                throw ValidationException::withMessages(['quantity' => 'Łączna ilość w zbiorniku musi mieścić się w przedziale 1-'.LivestockData::MAX_QUANTITY.'.']);
             }
 
             $findings = $this->access->allows($actor, Feature::CompatibilityCheck) ? $this->fit->forTank($tank, $data)->findings : [];

@@ -34,7 +34,7 @@ class ListShopDpa extends ListRecords
                     /** @var array{version: string, title: string} $dpa */
                     $dpa = app(Settings::class)->get(SettingKey::ShopDpaTerms);
 
-                    return "Aktualna wersja {$dpa['version']} — {$dpa['title']}";
+                    return "Aktualna wersja {$dpa['version']}: {$dpa['title']}";
                 })
                 ->modalContent(function (): HtmlString {
                     /** @var array{summary: string, body: string} $dpa */

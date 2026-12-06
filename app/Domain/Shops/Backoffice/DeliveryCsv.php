@@ -150,12 +150,12 @@ final class DeliveryCsv
             $qtyTrimmed = ltrim($qtyRaw, '0');
             $qty = ($qtyRaw !== '' && ctype_digit($qtyRaw) && strlen($qtyTrimmed) <= 7) ? (int) $qtyRaw : null;
             if ($qty === null || $qty < 1 || $qty > $maxQty) {
-                $lineErrors[] = "Podaj całkowitą ilość w zakresie 1–{$maxQty}.";
+                $lineErrors[] = "Podaj całkowitą ilość w zakresie 1-{$maxQty}.";
             }
 
             $netPrice = ImportRow::price($fields['cena_zakupu_netto'] ?? '');
             if ($netPrice === null || $netPrice < 0 || $netPrice > $maxPriceGrosze) {
-                $lineErrors[] = sprintf('Podaj cenę zakupu netto w zakresie 0,00–%.2f zł.', $maxPriceGrosze / 100);
+                $lineErrors[] = sprintf('Podaj cenę zakupu netto w zakresie 0,00-%.2f zł.', $maxPriceGrosze / 100);
             }
 
             $grossRaw = trim($fields['cena_zakupu_brutto'] ?? '');
@@ -163,7 +163,7 @@ final class DeliveryCsv
             if ($grossRaw !== '') {
                 $grossPrice = ImportRow::price($grossRaw);
                 if ($grossPrice === null || $grossPrice < 0 || $grossPrice > $maxPriceGrosze) {
-                    $lineErrors[] = sprintf('Podaj cenę zakupu brutto w zakresie 0,00–%.2f zł.', $maxPriceGrosze / 100);
+                    $lineErrors[] = sprintf('Podaj cenę zakupu brutto w zakresie 0,00-%.2f zł.', $maxPriceGrosze / 100);
                 }
             }
 
@@ -181,7 +181,7 @@ final class DeliveryCsv
             if ($retailRaw !== '') {
                 $retailPrice = ImportRow::price($retailRaw);
                 if ($retailPrice === null || $retailPrice < 1 || $retailPrice > $maxPriceGrosze) {
-                    $lineErrors[] = sprintf('Podaj cenę detaliczną brutto w zakresie 0,01–%.2f zł.', $maxPriceGrosze / 100);
+                    $lineErrors[] = sprintf('Podaj cenę detaliczną brutto w zakresie 0,01-%.2f zł.', $maxPriceGrosze / 100);
                 }
             }
 

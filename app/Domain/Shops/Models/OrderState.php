@@ -18,7 +18,7 @@ enum OrderState: string
     {
         return match ($this) {
             self::New => 'Czeka na decyzję sklepu',
-            self::AwaitingCustomer => 'Propozycja zmiany ilości — czeka na decyzję klienta',
+            self::AwaitingCustomer => 'Propozycja zmiany ilości (czeka na decyzję klienta)',
             self::Confirmed => 'Potwierdzone',
             self::Rejected => 'Odrzucone',
             self::Paid => 'Opłacone',

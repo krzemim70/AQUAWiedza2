@@ -44,7 +44,7 @@ class RecordAvailableNotice extends PreferenceMail
         $price = number_format($offer->priceGrosze / 100, 2, ',', ' ');
 
         return (new MailMessage)
-            ->subject('Dostępność — '.$this->label)
+            ->subject('Dostępność: '.$this->label)
             ->greeting($this->label)
             ->line('Dane oferty w chwili wykrycia')
             ->line('Sklep: '.$offer->shopName)

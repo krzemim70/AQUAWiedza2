@@ -146,17 +146,17 @@ class CatalogPhotos extends Page implements HasTable
                     ->wrap(),
                 TextColumn::make('author')
                     ->label('Autor')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap(),
                 TextColumn::make('shop_description')
                     ->label('Opis')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap()
                     ->toggleable(),
                 TextColumn::make('shop_status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(fn (?ShopPhotoStatus $state): string => $state?->label() ?? '—')
+                    ->formatStateUsing(fn (?ShopPhotoStatus $state): string => $state?->label() ?? 'brak danych')
                     ->color(fn (?ShopPhotoStatus $state): string => match ($state) {
                         ShopPhotoStatus::Approved => 'success',
                         ShopPhotoStatus::Pending => 'warning',
@@ -165,7 +165,7 @@ class CatalogPhotos extends Page implements HasTable
                     }),
                 TextColumn::make('rejected_reason')
                     ->label('Powód odrzucenia')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap(),
                 TextColumn::make('created_at')
                     ->label('Dodano')
@@ -203,7 +203,7 @@ class CatalogPhotos extends Page implements HasTable
                 ->helperText("Wpisz co najmniej {$minChars} znaki nazwy polskiej, łacińskiej, produktu lub ID.")
                 ->getSearchResultsUsing(fn (string $search): array => collect($catalog->search($search))
                     ->mapWithKeys(fn ($e): array => [
-                        $e->area->value.':'.$e->id => $e->area->label().' — '.$e->name.($e->nameLatin ? ' ('.$e->nameLatin.')' : ''),
+                        $e->area->value.':'.$e->id => $e->area->label().': '.$e->name.($e->nameLatin ? ' ('.$e->nameLatin.')' : ''),
                     ])->all())
                 ->getOptionLabelUsing(function (string $value) use ($catalog): string {
                     if (! str_contains($value, ':')) {
@@ -217,7 +217,7 @@ class CatalogPhotos extends Page implements HasTable
                     $entry = $catalog->find($area, $id);
 
                     return $entry !== null
-                        ? $entry->area->label().' — '.$entry->name.($entry->nameLatin ? ' ('.$entry->nameLatin.')' : '')
+                        ? $entry->area->label().': '.$entry->name.($entry->nameLatin ? ' ('.$entry->nameLatin.')' : '')
                         : $value;
                 }),
             Radio::make('source_type')

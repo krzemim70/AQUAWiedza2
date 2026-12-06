@@ -101,7 +101,7 @@ class PhotoResource extends Resource
                     ->alt(fn (Photo $record): string => 'Zdjęcie: '.($record->record->activeEntry?->label() ?? $record->record->legacy_id))
                     ->extraImgAttributes(['loading' => 'lazy', 'referrerpolicy' => 'no-referrer']),
                 TextColumn::make('record.legacy_id')->label('ID rekordu')->searchable(),
-                TextColumn::make('name')->label('Nazwa')->state(fn (Photo $record): ?string => $record->record->activeEntry?->label())->placeholder('—'),
+                TextColumn::make('name')->label('Nazwa')->state(fn (Photo $record): ?string => $record->record->activeEntry?->label())->placeholder('brak danych'),
                 TextColumn::make('status_label')->label('Status')->badge()
                     ->state(fn (Photo $record): string => self::statusLabel($record))
                     ->color(fn (string $state): string => match ($state) {
@@ -118,9 +118,9 @@ class PhotoResource extends Resource
                         : ($record->is_test ? 'Testowe' : 'Redakcja'))
                     ->wrap()
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('author')->label('Autor')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('licence')->label('Licencja')->placeholder('—')->wrap()->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('source_url')->label('Adres źródła')->limit(40)->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('author')->label('Autor')->placeholder('brak danych')->wrap()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('licence')->label('Licencja')->placeholder('brak danych')->wrap()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('source_url')->label('Adres źródła')->limit(40)->placeholder('brak danych')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('reports_count')
                     ->label('Zgłoszenia')
                     ->badge()

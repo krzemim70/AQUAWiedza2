@@ -69,7 +69,7 @@ class ReminderDueNotice extends Notification implements ShouldQueueAfterCommit, 
             $item = $this->items[0];
 
             return new PushPayload(
-                title: 'Przypomnienie — '.$item['tank_name'],
+                title: 'Przypomnienie: '.$item['tank_name'],
                 body: $item['title'],
                 url: route('aquarium.tank', ['tank' => $item['tank_id'], 'karta' => 'przypomnienia'], false),
                 tag: 'reminder-'.$item['tank_id'],

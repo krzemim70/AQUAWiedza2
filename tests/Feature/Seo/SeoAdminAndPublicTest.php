@@ -131,7 +131,7 @@ it('overrides metadata for public pages and catalog cards with versioning, resto
         path: '/kreator-akwarium',
         area: null,
         legacyId: null,
-        title: 'Własny tytuł kreatora — Aikwarium',
+        title: 'Własny tytuł kreatora | Aikwarium',
         description: 'Własny opis kreatora akwarium dla wyszukiwarek.',
         reason: 'Optymalizacja CTR',
     ));
@@ -140,9 +140,9 @@ it('overrides metadata for public pages and catalog cards with versioning, resto
         ->and(SeoEntryVersion::query()->where('seo_entry_id', $entry->id)->count())->toBe(1);
 
     $html = $this->get('/kreator-akwarium')->assertOk()->getContent();
-    expect($html)->toContain('<title>Własny tytuł kreatora — Aikwarium</title>')
+    expect($html)->toContain('<title>Własny tytuł kreatora | Aikwarium</title>')
         ->toContain('<meta name="description" content="Własny opis kreatora akwarium dla wyszukiwarek.">')
-        ->toContain('<meta property="og:title" content="Własny tytuł kreatora — Aikwarium">')
+        ->toContain('<meta property="og:title" content="Własny tytuł kreatora | Aikwarium">')
         ->toContain('<meta property="og:description" content="Własny opis kreatora akwarium dla wyszukiwarek.">');
 
     // Aktualizacja do wersji 2 (z czyszczeniem HTML).
@@ -166,7 +166,7 @@ it('overrides metadata for public pages and catalog cards with versioning, resto
     $entryV3 = $restore->handle($this->admin, $entryV2, 1, 'Powrót do wersji 1');
 
     expect($entryV3->version)->toBe(3)
-        ->and($entryV3->title)->toBe('Własny tytuł kreatora — Aikwarium')
+        ->and($entryV3->title)->toBe('Własny tytuł kreatora | Aikwarium')
         ->and($entryV3->description)->toBe('Własny opis kreatora akwarium dla wyszukiwarek.')
         ->and(SeoEntryVersion::query()->where('seo_entry_id', $entry->id)->orderBy('version')->pluck('version')->all())->toBe([1, 2, 3]);
 
@@ -187,19 +187,19 @@ it('overrides metadata for public pages and catalog cards with versioning, resto
         path: null,
         area: Area::Fauna,
         legacyId: 'FN0001',
-        title: 'Gupik pawie oczko — wymagania i opis',
+        title: 'Gupik pawie oczko: wymagania i opis',
         description: 'Sprawdź wymagania temperatury i pH dla gatunku FN0001 oraz oferty sklepów.',
         reason: 'Opis karty gatunku',
     ));
 
     $speciesHtml = $this->get('/katalog/fauna/FN0001')->assertOk()->getContent();
-    expect($speciesHtml)->toContain('<title>Gupik pawie oczko — wymagania i opis</title>')
+    expect($speciesHtml)->toContain('<title>Gupik pawie oczko: wymagania i opis</title>')
         ->toContain('<meta name="description" content="Sprawdź wymagania temperatury i pH dla gatunku FN0001 oraz oferty sklepów.">')
-        ->toContain('<meta property="og:title" content="Gupik pawie oczko — wymagania i opis">')
+        ->toContain('<meta property="og:title" content="Gupik pawie oczko: wymagania i opis">')
         ->toContain('<meta property="og:description" content="Sprawdź wymagania temperatury i pH dla gatunku FN0001 oraz oferty sklepów.">');
 
     $delete->handle($this->admin, $speciesEntry, 'Reset gatunku');
-    $this->get('/katalog/fauna/FN0001')->assertOk()->assertDontSee('Gupik pawie oczko — wymagania i opis');
+    $this->get('/katalog/fauna/FN0001')->assertOk()->assertDontSee('Gupik pawie oczko: wymagania i opis');
 
     // Nieistniejący rekord katalogu oraz niedozwolona ścieżka prywatna są odrzucane.
     expect(fn () => $save->handle(new SaveSeoEntryData($this->admin, SeoEntry::KIND_CATALOG, null, Area::Fauna, 'FN9999', 'Tytuł', 'Opis', 'Powód')))
@@ -290,7 +290,7 @@ it('manages SEO metadata, version history, sitemap sections and redirects in the
         ->fillForm([
             'kind' => SeoEntry::KIND_PAGE,
             'path' => '/kreator-akwarium',
-            'title' => 'Kreator panelowy — Aikwarium',
+            'title' => 'Kreator panelowy | Aikwarium',
             'description' => 'Opis kreatora zapisany z panelu administratora.',
             'reason' => 'Pierwsza wersja z panelu',
         ])
@@ -304,7 +304,7 @@ it('manages SEO metadata, version history, sitemap sections and redirects in the
     // Edycja, przywrócenie wersji z modala historii oraz przywrócenie domyślnych.
     Livewire::test(EditSeoEntry::class, ['record' => $entry->getKey()])
         ->fillForm([
-            'title' => 'Kreator wersja druga — Aikwarium',
+            'title' => 'Kreator wersja druga | Aikwarium',
             'description' => 'Drugi opis z panelu.',
             'reason' => 'Korekta opisu',
         ])
@@ -317,7 +317,7 @@ it('manages SEO metadata, version history, sitemap sections and redirects in the
         ->assertHasNoActionErrors();
 
     expect($entry->refresh()->version)->toBe(3)
-        ->and($entry->title)->toBe('Kreator panelowy — Aikwarium');
+        ->and($entry->title)->toBe('Kreator panelowy | Aikwarium');
 
     Livewire::test(EditSeoEntry::class, ['record' => $entry->getKey()])
         ->callAction('restoreDefaults', data: [

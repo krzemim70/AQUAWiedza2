@@ -6,11 +6,11 @@ use Carbon\CarbonImmutable;
 
 /**
  * Wygenerowany Protokół strat (RW) placówki sklepu z wyceną netto po cenach zakupu partii.
- * Zestawienie operacyjne — nie stanowi księgi podatkowej.
+ * Zestawienie operacyjne, nie stanowi księgi podatkowej.
  */
 final readonly class LossProtocol
 {
-    public const OPERATIONAL_DISCLAIMER = 'Zestawienie operacyjne — nie stanowi księgi podatkowej.';
+    public const OPERATIONAL_DISCLAIMER = 'Zestawienie operacyjne, nie stanowi księgi podatkowej.';
 
     /**
      * @param  list<LossProtocolLine>  $lines

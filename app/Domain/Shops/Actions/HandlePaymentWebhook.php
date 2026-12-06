@@ -162,7 +162,7 @@ class HandlePaymentWebhook
             }
 
             if ($order->state->isFinal()) {
-                // Wyścig: wpłata dotarła po wygaśnięciu lub zamknięciu zamówienia — nie wznawiamy rezerwacji, zlecamy 100% zwrot.
+                // Wyścig: wpłata dotarła po wygaśnięciu lub zamknięciu zamówienia, nie wznawiamy rezerwacji, zlecamy 100% zwrot.
                 $order->forceFill([
                     'paid_grosze' => $allocation->gross_grosze,
                     'paid_at' => $paidAt,
@@ -188,7 +188,7 @@ class HandlePaymentWebhook
                     ]);
 
                     $order->increment('version');
-                    $this->orders->event($order, $order->state, null, 'Spóźniona wpłata po wygaśnięciu — zlecono automatyczny zwrot 100%');
+                    $this->orders->event($order, $order->state, null, 'Spóźniona wpłata po wygaśnięciu: zlecono automatyczny zwrot 100%');
                     $refundId = $refund->id;
                     DB::afterCommit(static fn () => ProcessPaymentRefundJob::dispatch($refundId));
                     $this->orders->notify($order, 'late_payment_refunded');

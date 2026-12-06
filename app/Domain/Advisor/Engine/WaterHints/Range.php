@@ -61,7 +61,7 @@ final readonly class Range
             $this->min === -INF => 'poniżej '.$this->format($this->max).$unit,
             $this->max === INF => 'powyżej '.$this->format($this->min).$unit,
             $this->min === $this->max => $this->format($this->min).$unit,
-            default => $this->format($this->min).'–'.$this->format($this->max).$unit,
+            default => $this->format($this->min).'-'.$this->format($this->max).$unit,
         };
     }
 

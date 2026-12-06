@@ -232,7 +232,7 @@ class BuildWaterHints
 
             $hasIncomplete = $unknownFauna > 0 || $unknownFlora > 0 || $this->hasMissingKind($fauna);
             if ($hasIncomplete && $this->hasContraindicatedSpecForParameter($param, $careSpecs, $careEntries)) {
-                return [null, "{$reason} — ukryto preparat z przeciwwskazaniem (niepełne dane obsady)"];
+                return [null, "{$reason}: ukryto preparat z przeciwwskazaniem (niepełne dane obsady)"];
             }
 
             return $isPh ? [null, $reason] : [null, null];

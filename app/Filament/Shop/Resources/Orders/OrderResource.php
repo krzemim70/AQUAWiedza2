@@ -184,7 +184,7 @@ class OrderResource extends Resource
         return [
             'Status' => $record->state->label(),
             'Kwota' => Support::money($record->total_grosze),
-            'Placówka' => $record->location->name ?? '—',
+            'Placówka' => $record->location->name ?? 'brak danych',
         ];
     }
 
@@ -241,7 +241,7 @@ class OrderResource extends Resource
 
                         return $count > 0 ? "Nieprzeczytane wiadomości: {$count}" : null;
                     })
-                    ->placeholder('—'),
+                    ->placeholder('brak danych'),
                 TextColumn::make('unread_messages_count')
                     ->label('Wiadomości')
                     ->badge()
@@ -254,7 +254,7 @@ class OrderResource extends Resource
                         return $count > 0 ? "{$count} nowe" : null;
                     })
                     ->color('info')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('total_grosze')
                     ->label('Suma')
@@ -266,12 +266,12 @@ class OrderResource extends Resource
                     ),
                 TextColumn::make('ean13')
                     ->label('Numer EAN')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('location.name')
                     ->label('Placówka')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('payment_mode')
                     ->label('Płatność')
@@ -338,7 +338,7 @@ class OrderResource extends Resource
                                 ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                                 ->schema([
                                     TextEntry::make('id')->label('Nr zamówienia')->prefix('#'),
-                                    TextEntry::make('ean13')->label('Numer EAN')->placeholder('—'),
+                                    TextEntry::make('ean13')->label('Numer EAN')->placeholder('brak danych'),
                                     TextEntry::make('fulfilment_mode')->label('Tryb oferty')->badge()
                                         ->formatStateUsing(fn (FulfilmentMode $state): string => $state->label())
                                         ->color(fn (FulfilmentMode $state): string => $state === FulfilmentMode::InStock ? 'success' : 'gray'),
@@ -349,14 +349,14 @@ class OrderResource extends Resource
                                         ->formatStateUsing(fn (PaymentMode $state): string => $state->label()),
                                     TextEntry::make('location.name')
                                         ->label(fn (Order $r): string => $r->isDelivery() ? 'Placówka realizująca dowóz' : 'Placówka odbioru')
-                                        ->placeholder('—'),
+                                        ->placeholder('brak danych'),
                                     TextEntry::make('cancel_reason_code')->label('Powód anulowania „Na stanie”')
-                                        ->formatStateUsing(fn (Order $r): string => ($r->cancel_reason_code?->label() ?? '—').($r->note !== null ? " ({$r->note})" : ''))
+                                        ->formatStateUsing(fn (Order $r): string => ($r->cancel_reason_code?->label() ?? 'brak danych').($r->note !== null ? " ({$r->note})" : ''))
                                         ->columnSpanFull()
                                         ->visible(fn (Order $r): bool => $r->cancel_reason_code !== null),
-                                    TextEntry::make('rejection_code')->label('Powód odrzucenia')->placeholder('—')
+                                    TextEntry::make('rejection_code')->label('Powód odrzucenia')->placeholder('brak danych')
                                         ->formatStateUsing(fn (Order $r): string => match (true) {
-                                            $r->rejection_code === null => '—',
+                                            $r->rejection_code === null => 'brak danych',
                                             $r->rejection_code === 'inne' => $r->note ?? 'Inne',
                                             default => Order::REJECTION_CODES[$r->rejection_code] ?? $r->rejection_code,
                                         })
@@ -373,10 +373,10 @@ class OrderResource extends Resource
                                         ->placeholder('Dane usunięte po okresie przechowywania'),
                                     TextEntry::make('email')->label('E-mail')
                                         ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->contact?->email : null)
-                                        ->placeholder('—'),
+                                        ->placeholder('brak danych'),
                                     TextEntry::make('phone')->label('Telefon')
                                         ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->contact?->phone : null)
-                                        ->placeholder('—'),
+                                        ->placeholder('brak danych'),
                                 ]),
                             Section::make('Adres dostawy')
                                 ->columns(['default' => 1, 'sm' => 3])
@@ -392,7 +392,7 @@ class OrderResource extends Resource
                                         ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() && $r->contact?->delivery_distance_km !== null
                                             ? LocalDelivery::formatKm($r->contact->delivery_distance_km).' km'
                                             : null)
-                                        ->placeholder('—'),
+                                        ->placeholder('brak danych'),
                                 ]),
                             Section::make('Faktura na firmę (nabij NIP na paragonie)')
                                 ->columns(['default' => 1, 'sm' => 3])
@@ -400,13 +400,13 @@ class OrderResource extends Resource
                                 ->schema([
                                     TextEntry::make('invoice_nip')->label('NIP nabywcy')
                                         ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->invoice?->buyer_nip : null)
-                                        ->placeholder('—'),
+                                        ->placeholder('brak danych'),
                                     TextEntry::make('invoice_company')->label('Nazwa firmy')
                                         ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->invoice?->company_name : null)
-                                        ->placeholder('—'),
+                                        ->placeholder('brak danych'),
                                     TextEntry::make('invoice_address')->label('Adres firmy')
                                         ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->invoice?->address : null)
-                                        ->placeholder('—'),
+                                        ->placeholder('brak danych'),
                                 ]),
                             Section::make('Pozycje')
                                 ->schema([
@@ -416,7 +416,7 @@ class OrderResource extends Resource
                                             'name' => $i->name.($i->variant !== '' ? " ({$i->variant})" : ''),
                                             'price' => Support::money($i->price_grosze),
                                             'qty' => $i->qty,
-                                            'qty_confirmed' => $i->qty_confirmed ?? '—',
+                                            'qty_confirmed' => $i->qty_confirmed ?? 'brak',
                                             'sum' => Support::money($i->price_grosze * $i->qty),
                                         ])->all())
                                         ->schema([
@@ -440,7 +440,7 @@ class OrderResource extends Resource
                                             'at' => $e->occurred_at->timezone($tz)->format('d.m.Y H:i'),
                                             'state' => $e->to_state->label(),
                                             'actor' => $e->actor->name ?? 'system',
-                                            'reason' => $e->reason ?? '—',
+                                            'reason' => $e->reason ?? 'brak danych',
                                         ])->all())
                                         ->schema([
                                             TextEntry::make('at')->label('Kiedy'),
@@ -495,11 +495,11 @@ class OrderResource extends Resource
                             TextEntry::make('decided_at')->label('Decyzja sklepu')
                                 ->dateTime()
                                 ->timezone($tz)
-                                ->placeholder('—'),
+                                ->placeholder('brak danych'),
                             TextEntry::make('finished_at')->label('Zakończone')
                                 ->dateTime()
                                 ->timezone($tz)
-                                ->placeholder('—'),
+                                ->placeholder('brak danych'),
                             TextEntry::make('version')->label('Wersja'),
                         ]),
                 ]),

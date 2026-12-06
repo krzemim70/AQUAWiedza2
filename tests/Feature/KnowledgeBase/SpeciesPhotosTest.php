@@ -303,7 +303,7 @@ it('imports a test photo from URL via Filament action, auto-fills source_url and
     $this->actingAs($this->admin, 'admin');
 
     $component = Livewire::test(SpeciesPhotos::class)->mountTableAction('uploadPhoto', $guppy);
-    expect($component->effects['partials']['action-modals'])->toContain('Używaj zdjęć, do których masz prawa albo zgodę autora (np. sklepu). Zapisz autora i licencję — bez nich zdjęcie nie może zostać zweryfikowane.');
+    expect($component->effects['partials']['action-modals'])->toContain('Używaj zdjęć, do których masz prawa albo zgodę autora (np. sklepu). Zapisz autora i licencję, bez nich zdjęcie nie może zostać zweryfikowane.');
 
     $component
         ->set('mountedActions.0.data.source_type', 'url')

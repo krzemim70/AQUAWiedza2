@@ -15,7 +15,7 @@ use UnitEnum;
 
 /**
  * Strona „Przychody i rozchody”: okresowe zestawienie przychodów, kosztów, VAT wg stawek,
- * szacunkowej marży oraz eksport CSV / wydruk dla księgowej (wyłącznie pomocniczo — nie stanowi KPiR).
+ * szacunkowej marży oraz eksport CSV / wydruk dla księgowej (wyłącznie pomocniczo, nie stanowi KPiR).
  */
 class CashflowReportPage extends Page
 {
@@ -31,7 +31,7 @@ class CashflowReportPage extends Page
 
     protected static string|array $routeMiddleware = 'access:shop_panel';
 
-    protected ?string $subheading = 'Zestawienie operacyjne — nie stanowi księgi podatkowej ani KPiR.';
+    protected ?string $subheading = 'Zestawienie operacyjne, nie stanowi księgi podatkowej ani KPiR.';
 
     protected string $view = 'filament.shop.pages.cashflow-report';
 

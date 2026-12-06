@@ -103,7 +103,7 @@ class CountStocktake extends ViewRecord
 
         $stocktake = $this->stocktake();
         if (! $stocktake->isOpen()) {
-            $this->scanError = 'Ten spis nie jest już otwarty — liczenie jest zablokowane.';
+            $this->scanError = 'Ten spis nie jest już otwarty, liczenie jest zablokowane.';
 
             return;
         }
@@ -149,7 +149,7 @@ class CountStocktake extends ViewRecord
             'unit_label' => $line->stockItem->unit->label(),
         ], array_slice($matches, 0, 12));
 
-        $this->scanMessage = 'Znaleziono '.count($matches).' pasujących pozycji — wybierz właściwą, aby dodać +1.';
+        $this->scanMessage = 'Znaleziono '.count($matches).' pasujących pozycji. Wybierz właściwą, aby dodać +1.';
     }
 
     public function incrementItem(int $stockItemId): void
@@ -180,7 +180,7 @@ class CountStocktake extends ViewRecord
         $this->countedInputs[$stockItemId] = (string) ($line->counted_qty ?? 0);
         $this->lastTouchedStockItemId = $stockItemId;
         $label = $line->stockItem->name.($line->stockItem->variant !== '' ? " ({$line->stockItem->variant})" : '');
-        $this->scanMessage = "Dodano +1: {$label} — policzono {$line->counted_qty} {$line->stockItem->unit->label()}.";
+        $this->scanMessage = "Dodano +1: {$label}, policzono {$line->counted_qty} {$line->stockItem->unit->label()}.";
         $this->dispatch('stocktake-focus-input');
     }
 
@@ -396,7 +396,7 @@ class CountStocktake extends ViewRecord
         $this->noteInputs[$stockItemId] = $line->note ?? '';
         $this->lastTouchedStockItemId = $stockItemId;
         $label = $line->stockItem->name.($line->stockItem->variant !== '' ? " ({$line->stockItem->variant})" : '');
-        $this->scanMessage = "Zapisano: {$label} — policzono {$line->counted_qty} {$line->stockItem->unit->label()}.";
+        $this->scanMessage = "Zapisano: {$label}, policzono {$line->counted_qty} {$line->stockItem->unit->label()}.";
     }
 
     /**

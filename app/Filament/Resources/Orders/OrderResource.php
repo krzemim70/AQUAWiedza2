@@ -120,7 +120,7 @@ class OrderResource extends Resource
         }
 
         return [
-            'Sklep' => $record->shop->name ?? '—',
+            'Sklep' => $record->shop->name ?? 'brak danych',
             'Status' => $record->state->label(),
             'Suma' => self::money($record->total_grosze),
         ];
@@ -141,7 +141,7 @@ class OrderResource extends Resource
             ])
             ->columns([
                 TextColumn::make('id')->label('Nr')->sortable(),
-                TextColumn::make('ean13')->label('Numer EAN')->placeholder('—')->searchable(),
+                TextColumn::make('ean13')->label('Numer EAN')->placeholder('brak danych')->searchable(),
                 TextColumn::make('shop.name')->label('Sklep')->searchable(),
                 TextColumn::make('state')->label('Status')->badge()
                     ->formatStateUsing(fn (OrderState $state): string => $state->label())
@@ -192,8 +192,8 @@ class OrderResource extends Resource
                                 ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                                 ->schema([
                                     TextEntry::make('id')->label('Nr zamówienia')->prefix('#'),
-                                    TextEntry::make('ean13')->label('Numer EAN')->placeholder('—'),
-                                    TextEntry::make('shop.name')->label('Sklep')->placeholder('—'),
+                                    TextEntry::make('ean13')->label('Numer EAN')->placeholder('brak danych'),
+                                    TextEntry::make('shop.name')->label('Sklep')->placeholder('brak danych'),
                                     TextEntry::make('location_summary')
                                         ->label('Placówka odbioru')
                                         ->state(fn (Order $record): string => self::formatLocation($record))
@@ -204,7 +204,7 @@ class OrderResource extends Resource
                                     TextEntry::make('rejection_reason')
                                         ->label('Powód odrzucenia')
                                         ->state(fn (Order $record): ?string => self::rejectionLabel($record))
-                                        ->placeholder('—')
+                                        ->placeholder('brak danych')
                                         ->columnSpanFull(),
                                     TextEntry::make('adjustment_reason')
                                         ->label('Powód korekty')
@@ -219,7 +219,7 @@ class OrderResource extends Resource
                                             'catalog' => $item->area->label().' · '.$item->legacy_id,
                                             'name' => $item->name.($item->variant !== '' ? " ({$item->variant})" : ''),
                                             'price' => self::money($item->price_grosze),
-                                            'regular_price' => $item->regular_price_grosze !== null ? self::money($item->regular_price_grosze) : '—',
+                                            'regular_price' => $item->regular_price_grosze !== null ? self::money($item->regular_price_grosze) : 'brak',
                                             'qty_sum' => $item->qty.' szt. · '.self::money($item->price_grosze * $item->qty),
                                         ])->all())
                                         ->schema([
@@ -237,9 +237,9 @@ class OrderResource extends Resource
                                         ->hiddenLabel()
                                         ->getStateUsing(fn (Order $record): array => $record->events()->with('actor')->get()->map(fn (OrderEvent $event): array => [
                                             'occurred_at' => $event->occurred_at->timezone($tz)->format('d.m.Y H:i'),
-                                            'transition' => ($event->from_state?->label() ?? '—').' → '.$event->to_state->label(),
+                                            'transition' => ($event->from_state?->label() ?? 'brak danych').' → '.$event->to_state->label(),
                                             'actor' => $event->actor->name ?? 'system',
-                                            'reason' => $event->reason ?? '—',
+                                            'reason' => $event->reason ?? 'brak danych',
                                         ])->all())
                                         ->schema([
                                             TextEntry::make('occurred_at')->label('Kiedy'),
@@ -265,11 +265,11 @@ class OrderResource extends Resource
                             TextEntry::make('decided_at')->label('Decyzja sklepu')
                                 ->dateTime()
                                 ->timezone($tz)
-                                ->placeholder('—'),
+                                ->placeholder('brak danych'),
                             TextEntry::make('finished_at')->label('Zakończone')
                                 ->dateTime()
                                 ->timezone($tz)
-                                ->placeholder('—'),
+                                ->placeholder('brak danych'),
                             TextEntry::make('version')->label('Wersja'),
                         ]),
                 ]),
@@ -286,7 +286,7 @@ class OrderResource extends Resource
         $order->loadMissing('location');
         $location = $order->location;
         if ($location === null) {
-            return '—';
+            return 'brak danych';
         }
 
         $parts = array_filter([
@@ -295,7 +295,7 @@ class OrderResource extends Resource
             $location->address,
         ], static fn (?string $part): bool => filled($part));
 
-        return $parts !== [] ? implode(', ', $parts) : '—';
+        return $parts !== [] ? implode(', ', $parts) : 'brak danych';
     }
 
     private static function rejectionLabel(Order $order): ?string

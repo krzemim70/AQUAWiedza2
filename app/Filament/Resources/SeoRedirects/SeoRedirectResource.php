@@ -89,12 +89,12 @@ class SeoRedirectResource extends Resource
                     ->sortable(),
                 TextColumn::make('reason')
                     ->label('Powód')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap()
                     ->toggleable(),
                 TextColumn::make('updater.name')
                     ->label('Zmienił')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(),
                 TextColumn::make('updated_at')
                     ->label('Zmieniono')

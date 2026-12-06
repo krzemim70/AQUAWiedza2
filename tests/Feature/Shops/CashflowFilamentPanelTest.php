@@ -41,7 +41,7 @@ it('gates CashflowReportPage, CashflowEntryResource and CashflowMonthWidget via 
         ->and(CashflowMonthWidget::canView())->toBeTrue();
 
     Livewire::test(CashflowReportPage::class)
-        ->assertSee('Zestawienie operacyjne — nie stanowi księgi podatkowej ani KPiR.')
+        ->assertSee('Zestawienie operacyjne, nie stanowi księgi podatkowej ani KPiR.')
         ->assertSee('Tryb tylko do odczytu');
 
     // Obcy sklep nie ma dostępu do panelu tego tenanta
@@ -97,7 +97,7 @@ it('manages manual costs, payment status, period filtering and widgets in Filame
 
     // Dodanie ręcznego kosztu na CashflowEntryResource i oznaczenie jako opłacone
     Livewire::test(ListCashflowEntries::class)
-        ->assertSee('Zestawienie operacyjne — nie stanowi księgi podatkowej ani KPiR.')
+        ->assertSee('Zestawienie operacyjne, nie stanowi księgi podatkowej ani KPiR.')
         ->callAction('addExpense', [
             'category' => CashflowCategory::Rent->value,
             'location_id' => $location->id,
@@ -126,7 +126,7 @@ it('manages manual costs, payment status, period filtering and widgets in Filame
 
     // Strona raportu i widżet pokazują kwoty okresu oraz zastrzeżenie nieksięgowe
     Livewire::test(CashflowReportPage::class)
-        ->assertSee('Zestawienie operacyjne — nie stanowi księgi podatkowej ani KPiR.')
+        ->assertSee('Zestawienie operacyjne, nie stanowi księgi podatkowej ani KPiR.')
         ->assertSee('123,00 zł')
         ->assertSee('Czynsz za lokal')
         ->call('setPreviousMonth')

@@ -80,7 +80,7 @@ class SupplierResource extends Resource
                     ->wrap(),
                 TextColumn::make('nip')
                     ->label('NIP')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->searchable(),
                 TextColumn::make('default_payment_days')
                     ->label('Termin (dni)')
@@ -91,11 +91,11 @@ class SupplierResource extends Resource
                     ->boolean(),
                 TextColumn::make('email')
                     ->label('E-mail')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('phone')
                     ->label('Telefon')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('deliveries_count')
                     ->label('Dostawy PZ')

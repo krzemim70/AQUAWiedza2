@@ -301,7 +301,7 @@ class CashflowRecorder
             'paid_at' => $loss->occurred_at,
             'source_type' => CashflowEntry::SOURCE_STOCK_LOSS,
             'source_id' => $loss->id,
-            'description' => mb_substr("Strata RW #{$loss->id}: {$itemLabel} — {$loss->reason_code->label()}", 0, 255),
+            'description' => mb_substr("Strata RW #{$loss->id}: {$itemLabel}, {$loss->reason_code->label()}", 0, 255),
             'created_by' => $loss->recorded_by,
         ]);
     }

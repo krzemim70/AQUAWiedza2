@@ -129,7 +129,7 @@ class EditSeoEntry extends EditRecord
         return $entry->versions()
             ->get()
             ->mapWithKeys(fn (SeoEntryVersion $v): array => [
-                $v->version => "Wersja {$v->version} — {$v->title} ({$v->reason})",
+                $v->version => "Wersja {$v->version}: {$v->title} ({$v->reason})",
             ])
             ->all();
     }
@@ -147,7 +147,7 @@ class EditSeoEntry extends EditRecord
 
         $rows = $versions->map(function (SeoEntryVersion $v) use ($tz): string {
             $when = e($v->created_at->timezone($tz)->format('Y-m-d H:i'));
-            $author = e($v->author->name ?? '—');
+            $author = e($v->author->name ?? 'brak danych');
             $reason = e($v->reason);
             $title = e($v->title);
             $description = e($v->description);

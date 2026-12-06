@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Rejestr strat magazynowych (śnięcia, przeterminowania, uszkodzenia) — podstawa Protokołu strat (RW).
+ * Rejestr strat magazynowych (śnięcia, przeterminowania, uszkodzenia): podstawa Protokołu strat (RW).
  *
  * @property int $id
  * @property int $shop_id

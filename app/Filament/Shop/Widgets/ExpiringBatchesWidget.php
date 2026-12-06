@@ -56,7 +56,7 @@ class ExpiringBatchesWidget extends TableWidget
                     ->wrap(),
                 TextColumn::make('batch_code')
                     ->label('Partia')
-                    ->placeholder('—'),
+                    ->placeholder('brak danych'),
                 TextColumn::make('expires_at')
                     ->label('Ważna do')
                     ->date('d.m.Y')

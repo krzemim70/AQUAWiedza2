@@ -205,7 +205,7 @@ class ReceiveDelivery
                     $this->validateOfferPriceUpdate($offer, $line->retailPriceGrosze, $minPrice, $maxPrice, $now, $index);
                 } elseif ($line->retailPriceGrosze < 0 || $line->retailPriceGrosze > $maxPrice) {
                     throw ValidationException::withMessages([
-                        "lines.{$index}.retail_price_grosze" => "Cena detaliczna musi mieścić się w zakresie 0–{$maxPrice} gr.",
+                        "lines.{$index}.retail_price_grosze" => "Cena detaliczna musi mieścić się w zakresie 0-{$maxPrice} gr.",
                     ]);
                 }
             }
@@ -429,7 +429,7 @@ class ReceiveDelivery
         if ($newPriceGrosze < $minPrice || $newPriceGrosze > $maxPrice) {
             throw ValidationException::withMessages([
                 "lines.{$lineIndex}.retail_price_grosze" => sprintf(
-                    'Cena regularna oferty musi mieścić się w zakresie %.2f–%.2f zł.',
+                    'Cena regularna oferty musi mieścić się w zakresie %.2f-%.2f zł.',
                     $minPrice / 100,
                     $maxPrice / 100,
                 ),

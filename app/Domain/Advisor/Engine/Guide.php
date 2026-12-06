@@ -9,7 +9,7 @@ use LogicException;
  * jest deterministyczny, a cofnięcie to usunięcie ostatniej odpowiedzi.
  *
  * Ścieżka: cel → litraż → typ akwarium → pytania obszaru (kolejność z {@see Vocabulary::plan()}) → wynik; albo „Znajdź produkt”:
- * wyszukanie rekordu → pytania weryfikacji → werdykt. Pytanie z liczbą opcji spoza 2–8 jest pomijane bez zapisu odpowiedzi
+ * wyszukanie rekordu → pytania weryfikacji → werdykt. Pytanie z liczbą opcji spoza 2-8 jest pomijane bez zapisu odpowiedzi
  * (wyjątek: jedyny typ fauny trzeba potwierdzić).
  */
 final class Guide
@@ -251,7 +251,7 @@ final class Guide
         };
         $detail = $kind === null ? '' : ($answers[$kind] ?? $answers[$category] ?? '');
 
-        return $detail === '' ? $area->label() : "{$area->label()} — $detail";
+        return $detail === '' ? $area->label() : "{$area->label()}: $detail";
     }
 
     /**

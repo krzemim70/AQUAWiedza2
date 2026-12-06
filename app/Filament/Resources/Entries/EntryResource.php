@@ -158,7 +158,7 @@ class EntryResource extends Resource
                 TextColumn::make('label')->label('Nazwa')->getStateUsing(fn (Entry $r): string => $r->label())
                     ->searchable(query: fn (Builder $query, string $search) => $query->where('search_text', 'like', '%'.addcslashes(Catalog::fold($search), '%_\\').'%')),
                 TextColumn::make('name_latin')->label('Nazwa łacińska')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('has_description')->label('Opis')->boolean()->getStateUsing(fn (Entry $r): bool => $r->description !== null),
                 TextColumn::make('photos_count')->label('Zdjęcia')
@@ -193,7 +193,7 @@ class EntryResource extends Resource
                                         ->placeholder('Brak opisu'),
                                     TextEntry::make('description.source_ref')
                                         ->label('Źródło opisu')
-                                        ->placeholder('—'),
+                                        ->placeholder('brak danych'),
                                 ]),
                             Section::make('Rejestr pochodzenia zasobów')
                                 ->schema([
@@ -234,7 +234,7 @@ class EntryResource extends Resource
                                 ->icon(fn (Area $state): ?Heroicon => StatusBadges::icon($state)),
                             TextEntry::make('record.legacy_id')->label('ID'),
                             TextEntry::make('label')->label('Nazwa')->getStateUsing(fn (Entry $r): string => $r->label()),
-                            TextEntry::make('name_latin')->label('Nazwa łacińska')->placeholder('—'),
+                            TextEntry::make('name_latin')->label('Nazwa łacińska')->placeholder('brak danych'),
                             TextEntry::make('photos_count')
                                 ->label('Liczba zdjęć')
                                 ->state(fn (Entry $record): int => $record->photos()->count()),

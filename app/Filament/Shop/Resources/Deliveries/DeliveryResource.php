@@ -147,7 +147,7 @@ class DeliveryResource extends Resource
                 TextColumn::make('due_on')
                     ->label('Termin płatności')
                     ->date('d.m.Y')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('items_count')
                     ->label('Pozycji')
@@ -206,9 +206,9 @@ class DeliveryResource extends Resource
                                     TextEntry::make('issued_on')->label('Data wystawienia')->date('d.m.Y'),
                                     TextEntry::make('received_at')->label('Data przyjęcia')->dateTime('d.m.Y H:i')->timezone($tz),
                                     TextEntry::make('source')->label('Źródło')->formatStateUsing(fn (DeliverySource $state): string => $state->label()),
-                                    TextEntry::make('ksef_ref')->label('Numer KSeF')->placeholder('—'),
-                                    TextEntry::make('receiver.name')->label('Przyjął')->placeholder('—'),
-                                    TextEntry::make('note')->label('Uwagi')->placeholder('—')->columnSpanFull(),
+                                    TextEntry::make('ksef_ref')->label('Numer KSeF')->placeholder('brak danych'),
+                                    TextEntry::make('receiver.name')->label('Przyjął')->placeholder('brak danych'),
+                                    TextEntry::make('note')->label('Uwagi')->placeholder('brak danych')->columnSpanFull(),
                                 ]),
                             Section::make('Pozycje dostawy i utworzone partie')
                                 ->schema([
@@ -220,7 +220,7 @@ class DeliveryResource extends Resource
                                             'cost_net' => Support::money($i->unit_cost_net_grosze),
                                             'vat' => $i->vat_rate->label(),
                                             'pool' => $i->to_quarantine ? 'Kwarantanna' : 'Sprzedaż',
-                                            'batch' => ($i->batch_code ?: ($i->batch !== null ? '#'.$i->batch->id : '—')).($i->expires_at !== null ? ' · ważna do '.$i->expires_at->format('d.m.Y') : ''),
+                                            'batch' => ($i->batch_code ?: ($i->batch !== null ? '#'.$i->batch->id : 'brak danych')).($i->expires_at !== null ? ' · ważna do '.$i->expires_at->format('d.m.Y') : ''),
                                         ])->all())
                                         ->schema([
                                             TextEntry::make('name')->label('Pozycja'),
@@ -245,7 +245,7 @@ class DeliveryResource extends Resource
                             TextEntry::make('due_on')
                                 ->label('Termin płatności')
                                 ->date('d.m.Y')
-                                ->placeholder('—'),
+                                ->placeholder('brak danych'),
                             TextEntry::make('payment_status')
                                 ->label('Status płatności')
                                 ->badge()
@@ -260,7 +260,7 @@ class DeliveryResource extends Resource
                                 ->label('Opłacono')
                                 ->dateTime('d.m.Y H:i')
                                 ->timezone($tz)
-                                ->placeholder('—'),
+                                ->placeholder('brak danych'),
                         ]),
                 ]),
         ]);

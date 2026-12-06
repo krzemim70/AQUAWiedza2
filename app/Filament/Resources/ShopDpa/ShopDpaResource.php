@@ -77,7 +77,7 @@ class ShopDpaResource extends Resource
                     ->timezone($tz),
                 TextColumn::make('author.email')
                     ->label('Opublikował')
-                    ->placeholder('—'),
+                    ->placeholder('brak danych'),
                 TextColumn::make('reason')
                     ->label('Powód zmiany')
                     ->limit(60),
@@ -94,7 +94,7 @@ class ShopDpaResource extends Resource
                     ->modalHeading(function (SettingVersion $record): string {
                         $payload = self::payload($record);
 
-                        return "Wersja {$payload['version']} — {$payload['title']}";
+                        return "Wersja {$payload['version']}: {$payload['title']}";
                     })
                     ->modalContent(function (SettingVersion $record): HtmlString {
                         $payload = self::payload($record);
@@ -118,8 +118,8 @@ class ShopDpaResource extends Resource
         $value = is_array($record->value) ? $record->value : [];
 
         return [
-            'version' => (string) ($value['version'] ?? '—'),
-            'title' => (string) ($value['title'] ?? '—'),
+            'version' => (string) ($value['version'] ?? 'brak danych'),
+            'title' => (string) ($value['title'] ?? 'brak danych'),
             'summary' => (string) ($value['summary'] ?? ''),
             'body' => (string) ($value['body'] ?? ''),
         ];

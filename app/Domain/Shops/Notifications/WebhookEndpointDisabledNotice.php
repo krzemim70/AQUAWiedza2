@@ -39,7 +39,7 @@ class WebhookEndpointDisabledNotice extends Notification implements ShouldQueueA
         $panelUrl = url("/panel-sklepu/{$this->shop->id}/integracja-api");
 
         return (new MailMessage)
-            ->subject("Wyłączono endpoint webhooków — {$this->shop->name}")
+            ->subject("Wyłączono endpoint webhooków: {$this->shop->name}")
             ->line("Endpoint webhooków sklepu {$this->shop->name} ({$this->endpointUrl}) został automatycznie wyłączony po {$this->consecutiveFailures} kolejnych nieudanych próbach dostarczenia.")
             ->line("Ostatni błąd: {$this->reason}")
             ->line('Po usunięciu awarii po stronie systemu sklepu włącz endpoint ponownie w panelu sklepu i pobierz pominięte zamówienia przez GET /api/v1/shop/orders?updated_since=...')

@@ -171,8 +171,8 @@ class CreatePaymentIntent
                 totalGrosze: $totalGrosze,
                 currency: 'PLN',
                 description: count($lockedOrders) === 1
-                    ? 'Aikwarium — zamówienie '.($lockedOrders[0]->ean13 ?? "#{$lockedOrders[0]->id}")
-                    : 'Aikwarium — zamówienia ('.count($lockedOrders).')',
+                    ? 'Aikwarium: zamówienie '.($lockedOrders[0]->ean13 ?? "#{$lockedOrders[0]->id}")
+                    : 'Aikwarium: zamówienia ('.count($lockedOrders).')',
                 buyerEmail: $actor->email,
                 returnUrl: $returnUrl ?? url('/zamowienia'),
                 notifyUrl: $notifyUrl ?? url("/webhooki/platnosci/{$provider}"),

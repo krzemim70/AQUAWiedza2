@@ -42,7 +42,7 @@ class SetAvailableQuantity
                 throw ValidationException::withMessages(['version' => "Ilość została w międzyczasie zmieniona (teraz: {$offer->free_qty}). Sprawdź i spróbuj ponownie."]);
             }
             if ($newQty < 0 || $newQty + $offer->reserved_qty > $max) {
-                throw ValidationException::withMessages(['qty' => "Dostępna ilość wraz z zarezerwowaną ({$offer->reserved_qty}) musi mieścić się w zakresie 0–$max."]);
+                throw ValidationException::withMessages(['qty' => "Dostępna ilość wraz z zarezerwowaną ({$offer->reserved_qty}) musi mieścić się w zakresie 0-$max."]);
             }
 
             StockMovement::create([

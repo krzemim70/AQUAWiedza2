@@ -31,7 +31,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use UnitEnum;
 
-/** Operacyjny rejestr przychodów i rozchodów sklepu (zestawienie pomocnicze — nie stanowi księgi podatkowej). */
+/** Operacyjny rejestr przychodów i rozchodów sklepu (zestawienie pomocnicze, nie stanowi księgi podatkowej). */
 class CashflowEntryResource extends Resource
 {
     protected static ?string $model = CashflowEntry::class;
@@ -80,7 +80,7 @@ class CashflowEntryResource extends Resource
         $tz = (string) config('app.display_timezone', 'Europe/Warsaw');
 
         return $table
-            ->description('Zestawienie operacyjne — nie stanowi księgi podatkowej ani KPiR.')
+            ->description('Zestawienie operacyjne, nie stanowi księgi podatkowej ani KPiR.')
             ->defaultSort('occurred_on', 'desc')
             ->modifyQueryUsing(fn (Builder $query) => $query->with('location'))
             ->columns([
@@ -123,22 +123,22 @@ class CashflowEntryResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('amount_net_grosze')
                     ->label('Netto')
-                    ->formatStateUsing(fn (?int $state): string => $state !== null ? Support::money($state) : '—')
+                    ->formatStateUsing(fn (?int $state): string => $state !== null ? Support::money($state) : 'brak')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('vat_rate')
                     ->label('Stawka VAT')
-                    ->formatStateUsing(fn (?VatRate $state): string => $state?->label() ?? '—')
+                    ->formatStateUsing(fn (?VatRate $state): string => $state?->label() ?? 'brak')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('due_on')
                     ->label('Termin płatności')
                     ->date('d.m.Y')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('paid_at')
                     ->label('Opłacono')
                     ->dateTime('d.m.Y H:i')
                     ->timezone($tz)
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('location.name')
                     ->label('Placówka')

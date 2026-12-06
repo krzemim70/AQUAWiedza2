@@ -84,8 +84,8 @@ it('G01 fauna Nano / Ogólne / Ryba: every step, then FN0013 94% and FN0105 89%'
         ->and($result->cards[0]->role)->toBe(CardRole::Main)->and($result->cards[1]->role)->toBe(CardRole::Alternative)
         ->and($result->cards[0]->fit)->toBe('Dopasowanie bardzo wysokie')
         ->and($result->cards[0]->reasons)->toBe([
-            'Wielkość: Nano, do 3 cm — pasuje', 'Strefa: Dolna — pasuje',
-            'Temperament: Spokojny — pasuje', 'Temperatura: Grzałka często, 22–25,5 — pasuje częściowo',
+            'Wielkość: Nano, do 3 cm (pasuje)', 'Strefa: Dolna (pasuje)',
+            'Temperament: Spokojny (pasuje)', 'Temperatura: Grzałka często, 22-25,5 (pasuje częściowo)',
         ])
         ->and($result->insufficient)->toBeFalse()->and($result->label)->toBe('Fauna');
 });
@@ -156,17 +156,17 @@ it('G06 equipment external filter / Medium / Ogólne / Premium / Eheim: pool 11,
     $result = $state->step;
     expect($result)->toBeInstanceOf(Result::class)
         ->and($result->type)->toBe(GroupType::Tiebreak)->and($result->ranked)->toBe(11)
-        ->and($result->label)->toBe('Sprzęt — Filtr zewnętrzny')
+        ->and($result->label)->toBe('Sprzęt: Filtr zewnętrzny')
         ->and(guidedCards($result))->toBe(['SP0005:100', 'SP0009:100', 'SP0008:100'])
         ->and([$result->cards[0]->points, $result->cards[0]->maxPoints])->toBe([12, 12])
         ->and($result->cards[0]->reasons)->toBe([
-            'Kategoria: Filtracja — pasuje', 'Rodzaj: Filtr zewnętrzny — pasuje',
-            'Marka: Premium — pasuje', 'Producent: Eheim — pasuje',
+            'Kategoria: Filtracja (pasuje)', 'Rodzaj: Filtr zewnętrzny (pasuje)',
+            'Marka: Premium (pasuje)', 'Producent: Eheim (pasuje)',
         ])
         ->and($result->notice)->toContain('lepiej pasuje do typu Twojego akwarium');
 });
 
-it('G07 care "Czyszczenie szyb" with brand and maker skipped: CH0001–CH0003 full tie at 9/9', function () {
+it('G07 care "Czyszczenie szyb" with brand and maker skipped: CH0001-CH0003 full tie at 9/9', function () {
     [$state] = guidedWalk(
         'Pielęgnacja', 'Małe (40L - 100L)', 'Roślinne', 'Pielęgnacja na co dzień', 'Cięcie i pielęgnacja', 'Czyszczenie szyb', 'Nie wiem', 'Nie wiem',
     );
@@ -177,7 +177,7 @@ it('G07 care "Czyszczenie szyb" with brand and maker skipped: CH0001–CH0003 fu
         ->and(guidedCards($result))->toBe(['CH0001:100', 'CH0002:100', 'CH0003:100'])
         ->and(array_map(fn ($c) => $c->role, $result->cards))->toBe([CardRole::Tie, CardRole::Tie, CardRole::Tie])
         ->and([$result->cards[0]->points, $result->cards[0]->maxPoints])->toBe([9, 9])
-        ->and($result->label)->toBe('Pielęgnacja — Cięcie i pielęgnacja');
+        ->and($result->label)->toBe('Pielęgnacja: Cięcie i pielęgnacja');
 
     [$other] = guidedWalk('Pielęgnacja', 'Duże (251L - 500L)', 'Specjalistyczne', 'Pielęgnacja na co dzień', 'Cięcie i pielęgnacja', 'Czyszczenie szyb', 'Nie wiem', 'Nie wiem');
     expect(guidedCards($other->step))->toBe(guidedCards($result)); // litraż i typ nie zmieniają rankingu pielęgnacji

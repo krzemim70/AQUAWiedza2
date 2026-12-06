@@ -22,7 +22,7 @@ class ChangeLivestock
             $tank = $this->access->tank($actor, $tankId, forUpdate: true);
 
             if ($data->quantity < 0 || $data->quantity > LivestockData::MAX_QUANTITY) {
-                throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 0–'.LivestockData::MAX_QUANTITY.'.']);
+                throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 0-'.LivestockData::MAX_QUANTITY.'.']);
             }
             $key = ['tank_id' => $tank->id, 'area' => $data->area->value, 'catalog_id' => $data->catalogId];
 

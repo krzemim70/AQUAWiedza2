@@ -104,7 +104,7 @@ class CloseStocktake
             $uncountedCount = $lines->filter(static fn (StocktakeLine $line): bool => $line->counted_qty === null)->count();
             if ($uncountedCount > 0 && ! $data->treatUncountedAsZero) {
                 throw ValidationException::withMessages([
-                    'stocktake' => "Nie można zamknąć spisu — pozostało niepoliczonych pozycji: {$uncountedCount}. Policz je albo włącz opcję wyzerowania niepoliczonych.",
+                    'stocktake' => "Nie można zamknąć spisu, pozostało niepoliczonych pozycji: {$uncountedCount}. Policz je albo włącz opcję wyzerowania niepoliczonych.",
                 ]);
             }
 

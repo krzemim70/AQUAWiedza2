@@ -47,10 +47,10 @@ class QuarantineBatchesWidget extends TableWidget
                     ->wrap(),
                 TextColumn::make('batch_code')
                     ->label('Partia')
-                    ->placeholder('—'),
+                    ->placeholder('brak danych'),
                 TextColumn::make('origin_doc_ref')
                     ->label('Dokument CITES / PLW')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('received_at')
                     ->label('Przyjęto')

@@ -127,7 +127,7 @@ class ApiIntegrationPage extends Page
         Notification::make()
             ->success()
             ->title('Utworzono token API sklepu')
-            ->body('Skopiuj pełny token teraz — nie będzie można go wyświetlić ponownie.')
+            ->body('Skopiuj pełny token teraz. Nie będzie można go wyświetlić ponownie.')
             ->send();
     }
 
@@ -259,7 +259,7 @@ class ApiIntegrationPage extends Page
 
         $delivery->refresh();
         $statusInfo = $delivery->last_http_status !== null ? " (HTTP {$delivery->last_http_status})" : '';
-        $this->pingStatusMessage = "Zarejestrowano przesyłkę testową {$delivery->public_id} — status: {$delivery->state}{$statusInfo}.";
+        $this->pingStatusMessage = "Zarejestrowano przesyłkę testową {$delivery->public_id}, status: {$delivery->state}{$statusInfo}.";
 
         Notification::make()
             ->success()

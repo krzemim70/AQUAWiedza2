@@ -114,7 +114,7 @@ class CounterSaleResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('seller.name')
                     ->label('Sprzedawca')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('sold_at')
                     ->label('Data sprzedaży')
@@ -160,7 +160,7 @@ class CounterSaleResource extends Resource
                                         ->label('Forma płatności')
                                         ->formatStateUsing(fn (CounterSalePaymentMethod $state): string => $state->label()),
                                     TextEntry::make('sold_at')->label('Data sprzedaży')->dateTime('d.m.Y H:i')->timezone($tz),
-                                    TextEntry::make('seller.name')->label('Sprzedawca')->placeholder('—'),
+                                    TextEntry::make('seller.name')->label('Sprzedawca')->placeholder('brak danych'),
                                     TextEntry::make('void_reason')
                                         ->label('Powód storna')
                                         ->visible(fn (CounterSale $r): bool => $r->isVoided())
@@ -187,7 +187,7 @@ class CounterSaleResource extends Resource
                                         ->columns(['default' => 2, 'sm' => 3, 'lg' => 5]),
                                 ]),
                             Section::make('Podsumowanie stawek PTU (do wbicia na kasę fiskalną)')
-                                ->description('Zestawienie operacyjne — nie stanowi paragonu ani kasy fiskalnej.')
+                                ->description('Zestawienie operacyjne, nie stanowi paragonu ani kasy fiskalnej.')
                                 ->schema([
                                     RepeatableEntry::make('ptu')
                                         ->hiddenLabel()

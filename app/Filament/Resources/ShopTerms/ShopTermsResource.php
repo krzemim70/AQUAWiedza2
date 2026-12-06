@@ -63,14 +63,14 @@ class ShopTermsResource extends Resource
                 TextColumn::make('version')->label('Wersja')->searchable(),
                 TextColumn::make('title')->label('Tytuł')->searchable(),
                 TextColumn::make('effective_from')->label('Obowiązuje od')->dateTime('d.m.Y H:i')->timezone($tz),
-                TextColumn::make('publisher.email')->label('Opublikował')->placeholder('—'),
-                TextColumn::make('notified_at')->label('Powiadomiono sklepy')->dateTime('d.m.Y H:i')->timezone($tz)->placeholder('—'),
+                TextColumn::make('publisher.email')->label('Opublikował')->placeholder('brak danych'),
+                TextColumn::make('notified_at')->label('Powiadomiono sklepy')->dateTime('d.m.Y H:i')->timezone($tz)->placeholder('brak danych'),
             ])
             ->recordActions([
                 Action::make('preview')
                     ->label('Podgląd')
                     ->icon(Heroicon::OutlinedEye)
-                    ->modalHeading(fn (ShopTermsVersion $record): string => "Wersja {$record->version} — {$record->title}")
+                    ->modalHeading(fn (ShopTermsVersion $record): string => "Wersja {$record->version}: {$record->title}")
                     ->modalContent(fn (ShopTermsVersion $record): HtmlString => new HtmlString(
                         '<div class="space-y-4 text-sm">'
                         .'<p><strong>Podsumowanie zmian:</strong> '.e($record->summary).'</p>'

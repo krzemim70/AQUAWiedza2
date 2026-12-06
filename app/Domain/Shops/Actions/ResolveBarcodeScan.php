@@ -121,7 +121,7 @@ class ResolveBarcodeScan
                     code: $code,
                     found: true,
                     message: count($matches) > 1
-                        ? 'Kod EAN pasuje do kilku wariantów w tej placówce — wybierz właściwy.'
+                        ? 'Kod EAN pasuje do kilku wariantów w tej placówce. Wybierz właściwy.'
                         : null,
                     stockItem: count($matches) === 1 ? $matches[0] : null,
                     stockItemMatches: $matches,
@@ -149,7 +149,7 @@ class ResolveBarcodeScan
                     code: $code,
                     found: true,
                     message: count($matches) > 1
-                        ? 'Kod EAN pasuje do kilku pozycji w sklepie — wybierz właściwą.'
+                        ? 'Kod EAN pasuje do kilku pozycji w sklepie. Wybierz właściwą.'
                         : null,
                     stockItem: count($matches) === 1 ? $matches[0] : null,
                     stockItemMatches: $matches,

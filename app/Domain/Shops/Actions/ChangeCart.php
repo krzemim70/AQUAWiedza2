@@ -41,7 +41,7 @@ class ChangeCart
             $current = (int) DB::table('shop_cart_items')->where('user_id', $user->id)->where('offer_id', $offer->id)->value('qty');
             $new = $add ? $current + $qty : $qty;
 
-            $new >= $bounds['qty_min'] && $new <= $bounds['qty_max'] || throw ValidationException::withMessages(['qty' => "Ilość w pozycji musi mieścić się w zakresie {$bounds['qty_min']}–{$bounds['qty_max']}."]);
+            $new >= $bounds['qty_min'] && $new <= $bounds['qty_max'] || throw ValidationException::withMessages(['qty' => "Ilość w pozycji musi mieścić się w zakresie {$bounds['qty_min']}-{$bounds['qty_max']}."]);
             $new <= $offer->freeQty || throw ValidationException::withMessages(['qty' => "Dostępna ilość to {$offer->freeQty}."]);
 
             $otherLocation = DB::table('shop_cart_items')->join('shop_offers', 'shop_offers.id', '=', 'shop_cart_items.offer_id')

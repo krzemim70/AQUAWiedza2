@@ -170,7 +170,7 @@ final class Ranker
     }
 
     /**
-     * Typ grupy, liczba równorzędnych na szczycie i opis. Przy 1–2 kryteriach remis liczy się bez dogrywki technicznej
+     * Typ grupy, liczba równorzędnych na szczycie i opis. Przy 1-2 kryteriach remis liczy się bez dogrywki technicznej
      * (zamiast sztucznego lidera pokazujemy ex aequo), przy większej liczbie dogrywka może wskazać lidera.
      *
      * @param  list<Scored>  $scored  posortowane

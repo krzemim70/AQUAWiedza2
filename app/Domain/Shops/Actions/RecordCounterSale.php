@@ -148,7 +148,7 @@ class RecordCounterSale
                 $unitPrice = $line->unitPriceGrossGrosze ?? $item->retail_price_grosze;
                 if ($unitPrice < 0 || $unitPrice > $maxPrice) {
                     throw ValidationException::withMessages([
-                        "lines.{$index}.unit_price_gross_grosze" => "Cena sprzedaży brutto musi mieścić się w zakresie 0–{$maxPrice} gr.",
+                        "lines.{$index}.unit_price_gross_grosze" => "Cena sprzedaży brutto musi mieścić się w zakresie 0-{$maxPrice} gr.",
                     ]);
                 }
 

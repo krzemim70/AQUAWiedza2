@@ -111,18 +111,18 @@ class LocationResource extends Resource
                     ->getStateUsing(fn (Location $r): ?string => $r->offersDelivery()
                         ? ($r->delivery_fee_grosze > 0 ? Support::money($r->delivery_fee_grosze) : 'Darmowy')
                         : null)
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('address')
                     ->label('Adres')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('phone')
                     ->label('Telefon')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('opening_hours')
                     ->label('Godziny otwarcia')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->wrap()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -185,7 +185,7 @@ class LocationResource extends Resource
                                 ->minValue(-90)
                                 ->maxValue(90)
                                 ->placeholder('np. 52.406374')
-                                ->helperText('Stopnie dziesiętne (dla Polski ok. 49.0–54.9).')
+                                ->helperText('Stopnie dziesiętne (dla Polski ok. 49.0-54.9).')
                                 ->required(fn (Get $get): bool => (bool) $get('delivery_enabled')),
                             TextInput::make('longitude')
                                 ->label('Długość geograficzna (E/W)')
@@ -194,7 +194,7 @@ class LocationResource extends Resource
                                 ->minValue(-180)
                                 ->maxValue(180)
                                 ->placeholder('np. 16.925168')
-                                ->helperText('Stopnie dziesiętne (dla Polski ok. 14.1–24.2).')
+                                ->helperText('Stopnie dziesiętne (dla Polski ok. 14.1-24.2).')
                                 ->required(fn (Get $get): bool => (bool) $get('delivery_enabled')),
                         ]),
                     Grid::make(3)

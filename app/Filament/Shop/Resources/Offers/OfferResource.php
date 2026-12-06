@@ -127,7 +127,7 @@ class OfferResource extends Resource
 
         return [
             'ID' => $record->legacy_id,
-            'Placówka' => $record->location->name ?? '—',
+            'Placówka' => $record->location->name ?? 'brak danych',
             'Cena' => Support::money($record->price_grosze),
             'Status' => $record->state->label(),
         ];
@@ -171,17 +171,17 @@ class OfferResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('external_sku')
                     ->label('SKU zewnętrzne')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('ean')
                     ->label('Kod EAN')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('variant')
                     ->label('Wariant')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('location.name')
@@ -192,7 +192,7 @@ class OfferResource extends Resource
                     ->getStateUsing(fn (Offer $r): ?string => $r->promo_to?->isFuture()
                         ? Support::money((int) $r->promo_price_grosze).' do '.$r->promo_to->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i')
                         : null)
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('valid_to')
                     ->label('Ważna do')
@@ -251,7 +251,7 @@ class OfferResource extends Resource
                             ->schema([
                                 Select::make('campaign_id')
                                     ->label('Kampania promocyjna (opcjonalnie)')
-                                    ->placeholder('Bez kampanii — zwykła promocja sklepu')
+                                    ->placeholder('Bez kampanii (zwykła promocja sklepu)')
                                     ->options(fn (): array => self::campaignOptions())
                                     ->helperText('Wybierz aktywną lub zaplanowaną kampanię, aby oferta pojawiła się na stronie kampanii z jej plakietką.'),
                                 TextInput::make('promo_price')->label('Cena promocyjna (zł)')->numeric()->minValue(0.01)->step(0.01)->required()
@@ -429,7 +429,7 @@ class OfferResource extends Resource
         return [
             Select::make('record')->label('Pozycja z katalogu')->required()->searchable()
                 ->getSearchResultsUsing(fn (string $search) => collect($catalog->search($search))
-                    ->mapWithKeys(fn ($e) => [$e->area->value.':'.$e->id => $e->area->label().' — '.$e->name])->all())
+                    ->mapWithKeys(fn ($e) => [$e->area->value.':'.$e->id => $e->area->label().': '.$e->name])->all())
                 ->getOptionLabelUsing(function (string $value) use ($catalog) {
                     [$area, $id] = explode(':', $value, 2);
 
@@ -483,7 +483,7 @@ class OfferResource extends Resource
         $options = [];
         foreach (app(Campaigns::class)->forShopSelection() as $campaign) {
             $window = Carbon::instance($campaign->startsAt)->timezone($tz)->format('d.m.Y H:i')
-                .'–'
+                .' do '
                 .Carbon::instance($campaign->endsAt)->timezone($tz)->format('d.m.Y H:i');
             $threshold = $campaign->minDiscountPercent !== null
                 ? " · min. obniżka {$campaign->minDiscountPercent}%"

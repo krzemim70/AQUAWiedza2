@@ -213,7 +213,7 @@ it('lets admin view and publish ShopDpaTerms versions in /admin', function () {
     Livewire::test(ListShopDpa::class)
         ->callAction('publish', [
             'version' => '2.0',
-            'title' => 'Umowa powierzenia RODO — wersja 2.0',
+            'title' => 'Umowa powierzenia RODO: wersja 2.0',
             'summary' => 'Doprecyzowanie zakresu podpowierzenia.',
             'body' => str_repeat('Pełna treść umowy powierzenia danych RODO. ', 3),
             'effective_from' => now()->timezone(config('app.display_timezone'))->toDateTimeString(),

@@ -146,7 +146,7 @@ final class KsefPurchaseXml
 
             $loaded = $dom->loadXML($xmlBytes, LIBXML_NONET | LIBXML_COMPACT | LIBXML_NOCDATA);
             if (! $loaded) {
-                throw new InvalidArgumentException('Nie udało się odczytać pliku XML — sprawdź poprawność składni pliku.');
+                throw new InvalidArgumentException('Nie udało się odczytać pliku XML. Sprawdź poprawność składni pliku.');
             }
 
             if ($dom->doctype !== null) {
@@ -264,7 +264,7 @@ final class KsefPurchaseXml
             $qtyRaw = $this->text($xpath, "{$prefix}P_8B", $node);
             $qty = self::parseWholeQty($qtyRaw);
             if ($qty === null || $qty < 1 || $qty > $maxQty) {
-                throw new InvalidArgumentException("Pozycja {$lineNumber} („{$name}”): ilość (P_8B) musi być liczbą całkowitą w zakresie 1–{$maxQty}.");
+                throw new InvalidArgumentException("Pozycja {$lineNumber} („{$name}”): ilość (P_8B) musi być liczbą całkowitą w zakresie 1-{$maxQty}.");
             }
 
             $rawVatRate = $this->text($xpath, "{$prefix}P_12", $node) ?? '23';
@@ -386,7 +386,7 @@ final class KsefPurchaseXml
 
         if ($unitNetGrosze < 0 || $unitNetGrosze > $maxPriceGrosze || $unitGrossGrosze > $maxPriceGrosze) {
             throw new InvalidArgumentException(sprintf(
-                'Pozycja %d („%s”): cena jednostkowa musi mieścić się w zakresie 0,00–%.2f zł.',
+                'Pozycja %d („%s”): cena jednostkowa musi mieścić się w zakresie 0,00-%.2f zł.',
                 $lineNumber,
                 $name,
                 $maxPriceGrosze / 100,

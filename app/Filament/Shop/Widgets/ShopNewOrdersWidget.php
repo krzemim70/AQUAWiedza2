@@ -51,7 +51,7 @@ class ShopNewOrdersWidget extends TableWidget
                 TextColumn::make('customer')
                     ->label('Klient')
                     ->getStateUsing(fn (Order $record): ?string => $record->contactVisible() ? $record->contact?->nick : null)
-                    ->placeholder('—'),
+                    ->placeholder('brak danych'),
                 TextColumn::make('total_grosze')
                     ->label('Kwota')
                     ->formatStateUsing(fn (int $state): string => Support::money($state)),
@@ -63,7 +63,7 @@ class ShopNewOrdersWidget extends TableWidget
                     ->icon(fn (OrderState $state): ?Heroicon => StatusBadges::icon($state)),
                 TextColumn::make('location.name')
                     ->label('Placówka')
-                    ->placeholder('—')
+                    ->placeholder('brak danych')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->label('Złożone')

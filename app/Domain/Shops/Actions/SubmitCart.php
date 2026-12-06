@@ -283,7 +283,7 @@ class SubmitCart
                         }
                         $decisionInStock = $eligibility->evaluate($offer, at: $now);
                         if (! $decisionInStock->eligible) {
-                            $inStockProblems[] = "{$l->name}: oferta utraciła status „Na stanie” — odśwież koszyk, aby złożyć ją jako „Do potwierdzenia”.";
+                            $inStockProblems[] = "{$l->name}: oferta utraciła status „Na stanie”. Odśwież koszyk, aby złożyć ją jako „Do potwierdzenia”.";
                         }
                     }
                 }
@@ -610,7 +610,7 @@ class SubmitCart
                 }
 
                 if ($isInStock) {
-                    $this->orders->event($order, null, $user, 'Zamówienie „Na stanie” — rezerwacja do czasu opłacenia');
+                    $this->orders->event($order, null, $user, 'Zamówienie „Na stanie”: rezerwacja do czasu opłacenia');
                     $inStockOrdersForEan[] = $order;
                 } else {
                     $this->orders->event($order, null, $user);

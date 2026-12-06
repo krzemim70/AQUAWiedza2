@@ -186,7 +186,7 @@ final class DropEngine
     }
 
     /**
-     * Grupa równorzędnych na szczycie. Przy 1–2 kryteriach liczy się tylko wynik widoczny, przy większej liczbie
+     * Grupa równorzędnych na szczycie. Przy 1-2 kryteriach liczy się tylko wynik widoczny, przy większej liczbie
      * także dogrywka techniczna (dopasowanie akwarium i typu), która może wskazać jednego zwycięzcę.
      *
      * @param  list<array{ScoredRecord, array{int, int}}>  $rows

@@ -92,7 +92,7 @@ final class CashflowCsvExporter
             ]);
         }
 
-        $rows[] = self::line(['# PODSUMOWANIE OKRESU (Zestawienie operacyjne — nie stanowi KPiR)']);
+        $rows[] = self::line(['# PODSUMOWANIE OKRESU (Zestawienie operacyjne, nie stanowi KPiR)']);
         $rows[] = self::line(['Utarg skorygowany (sprzedaż - storna - zwroty) brutto (zł)', self::zl($report->netSalesGrossGrosze)]);
         if ($report->netSalesNetGrosze !== null) {
             $rows[] = self::line(['Sprzedaż netto ze znanych stawek VAT (zł)', self::zl($report->netSalesNetGrosze)]);
