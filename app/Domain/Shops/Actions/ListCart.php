@@ -60,6 +60,7 @@ class ListCart
                 $public === null ? null : new ShopRating($public->shopRatingAvg, $public->shopRatingCount),
                 $offer->price_grosze, $public,
                 $public->inStock ?? false,
+                $offer->canBeShipped(),
             );
         }
         usort($lines, fn (CartLine $a, CartLine $b) => [$a->shopId, $a->locationId, $a->offerId] <=> [$b->shopId, $b->locationId, $b->offerId]);

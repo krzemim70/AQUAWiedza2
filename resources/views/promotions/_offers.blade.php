@@ -54,6 +54,7 @@
                                     Na stanie
                                 </span>
                             @endif
+                            <x-offer-shipping-badges :offer="$card->offer" />
                         </div>
 
                         <h3 class="!mb-0 text-base font-semibold">

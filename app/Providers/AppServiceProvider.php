@@ -26,10 +26,12 @@ use App\Domain\Shops\Contracts\PaymentGateway;
 use App\Domain\Shops\DatabaseMerchantVerification;
 use App\Domain\Shops\Gateways\DisabledPaymentGateway;
 use App\Domain\Shops\Gateways\FakePaymentGateway;
+use App\Domain\Shops\Models\ShippingMethod;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopArchiveExport;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\OnlinePayments;
+use App\Domain\Shops\Policies\ShippingMethodPolicy;
 use App\Domain\Shops\Policies\ShopArchivePolicy;
 use App\Domain\Shops\Webhooks\SystemWebhookDnsResolver;
 use App\Domain\Shops\Webhooks\WebhookDnsResolver;
@@ -87,6 +89,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
         Gate::policy(SimulationFact::class, SimulationFactPolicy::class);
         Gate::policy(ShopArchiveExport::class, ShopArchivePolicy::class);
+        Gate::policy(ShippingMethod::class, ShippingMethodPolicy::class);
 
         $bundleKeys = [
             SettingKey::CompatSeverity->value => SettingKey::CompatSeverity,

@@ -111,6 +111,7 @@ enum SettingKey: string
     case ShopInStockPolicy = 'shops.in_stock.policy';
     case ShopDpaTerms = 'shops.dpa.terms';
     case ShopLocalDelivery = 'shops.local_delivery';
+    case ShopShipping = 'shops.shipping';
     case ShopIntegrationApi = 'shops.integration.api';
     case ShopOrderMessages = 'shops.orders.messages';
     case ShopArchiveExport = 'shops.archive.export';
@@ -651,6 +652,19 @@ TEXT,
                     'max_free_from_grosze' => self::int(1, 100000000),
                 ]),
                 'Dowóz lokalny placówek: maks. promień (km), maks. opłata i maks. próg darmowego dowozu (grosze)', $shops,
+            ],
+            self::ShopShipping => [
+                [
+                    'max_methods_per_location' => 10,
+                    'max_fee_grosze' => 50000,
+                    'max_free_from_grosze' => 1000000,
+                ],
+                self::obj([
+                    'max_methods_per_location' => self::int(1, 50),
+                    'max_fee_grosze' => self::int(0, 100000000),
+                    'max_free_from_grosze' => self::int(1, 100000000),
+                ]),
+                'Wysyłka kurierska placówek: maks. metod na placówkę, maks. cena i maks. próg darmowej wysyłki (grosze)', $shops,
             ],
             self::ShopIntegrationApi => [
                 [

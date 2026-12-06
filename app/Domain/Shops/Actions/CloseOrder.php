@@ -53,7 +53,7 @@ class CloseOrder
                 ]);
             }
 
-            $paid = $order->payment_mode === PaymentMode::Online && in_array($order->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true);
+            $paid = $order->payment_mode === PaymentMode::Online && in_array($order->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready, OrderState::Shipped], true);
             $paid && trim((string) $settlement) === '' && throw ValidationException::withMessages(['settlement' => 'Wpływ został potwierdzony. Opisz rozliczenie poza platformą (np. zwrot przelewu).']);
 
             $user = $actor instanceof User ? $actor : null;

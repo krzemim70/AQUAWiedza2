@@ -26,16 +26,21 @@ class AccountData
         $cart = DB::table('shop_cart_items')->where('user_id', $userId)->orderBy('offer_id')
             ->get(['shop_id', 'offer_id', 'qty', 'price_seen_grosze', 'created_at', 'updated_at'])->all();
         $orders = Order::withoutGlobalScopes()->where('user_id', $userId)->orderBy('id')->with([
-            'contact:order_id,nick,email,phone',
+            'contact:order_id,nick,email,phone,shipping_recipient_name,shipping_street,shipping_postal_code,shipping_city,shipping_phone',
             'invoice:order_id,buyer_nip,company_name,address',
             'items:id,order_id,offer_id,area,legacy_id,name,variant,price_grosze,terms_version,qty,qty_confirmed',
             'events:id,order_id,from_state,to_state,occurred_at',
             'messages:id,order_id,author_role,body,read_at,pseudonymized_at,created_at',
         ])->get()->map(fn (Order $order) => Arr::only($order->toArray(), [
-            'id', 'shop_id', 'location_id', 'state', 'payment_mode', 'total_grosze', 'ean13', 'rejection_code',
+            'id', 'shop_id', 'location_id', 'state', 'payment_mode', 'fulfilment_method',
+            'shipping_method_name', 'shipping_fee_grosze', 'shipping_carrier', 'tracking_number', 'shipped_at',
+            'total_grosze', 'ean13', 'rejection_code',
             'seller_snapshot', 'created_at', 'decided_at', 'finished_at', 'items', 'events',
         ]) + [
-            'contact' => $order->contactVisible() ? $order->contact?->only(['nick', 'email', 'phone']) : null,
+            'contact' => $order->contactVisible() ? $order->contact?->only([
+                'nick', 'email', 'phone',
+                'shipping_recipient_name', 'shipping_street', 'shipping_postal_code', 'shipping_city', 'shipping_phone',
+            ]) : null,
             'invoice' => $order->contactVisible() ? $order->invoice?->only(['buyer_nip', 'company_name', 'address']) : null,
             'messages' => $order->contactVisible()
                 ? $order->messages

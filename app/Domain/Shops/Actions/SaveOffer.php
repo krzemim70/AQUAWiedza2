@@ -107,6 +107,11 @@ class SaveOffer
             $new = ! $offer->exists;
             $shouldSetSku = $new ? ($normalizedSku !== null) : $data->updateExternalSku;
             $shouldSetEan = $new ? ($normalizedEan !== null) : $data->updateEan;
+            $shouldSetShippable = $new || $data->updateShippable || $data->shippable !== null;
+            $shippable = $data->shippable ?? ($new ? Offer::defaultShippableFor($offer->area) : $offer->shippable);
+            if ($shouldSetShippable && $shippable && ! Offer::allowsShippingForArea($offer->area)) {
+                throw ValidationException::withMessages(['shippable' => 'Żywe zwierzęta nie mogą być wysyłane kurierem.']);
+            }
             if ($shouldSetSku && $normalizedSku !== null) {
                 $skuTaken = Offer::where('shop_id', $shop->id)
                     ->where('location_id', $offer->location_id)
@@ -122,7 +127,7 @@ class SaveOffer
             $offer->forceFill([
                 'variant' => trim($data->variant), 'variant_key' => $variantKey, 'price_grosze' => $data->priceGrosze,
                 'valid_from' => $data->validFrom, 'valid_to' => $data->validTo,
-            ] + ($new ? ['free_qty' => $data->freeQty] : []) + ($shouldSetSku ? ['external_sku' => $normalizedSku] : []) + ($shouldSetEan ? ['ean' => $normalizedEan] : []))->save();
+            ] + ($new ? ['free_qty' => $data->freeQty] : []) + ($shouldSetSku ? ['external_sku' => $normalizedSku] : []) + ($shouldSetEan ? ['ean' => $normalizedEan] : []) + ($shouldSetShippable ? ['shippable' => $shippable] : []))->save();
 
             if ($priceChanged && $offer->state === OfferState::Published) {
                 $this->history->changeRegular($offer);

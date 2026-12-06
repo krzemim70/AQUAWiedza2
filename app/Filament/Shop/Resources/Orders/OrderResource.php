@@ -8,7 +8,9 @@ use App\Domain\Shops\Actions\CancelInStockOrder;
 use App\Domain\Shops\Actions\CloseOrder;
 use App\Domain\Shops\Actions\ProposeOrderAdjustment;
 use App\Domain\Shops\Actions\RejectOrder;
+use App\Domain\Shops\Actions\ShipOrder;
 use App\Domain\Shops\Data\CancelInStockOrderData;
+use App\Domain\Shops\Data\ShipOrderData;
 use App\Domain\Shops\LocalDelivery;
 use App\Domain\Shops\Models\FulfilmentMethod;
 use App\Domain\Shops\Models\FulfilmentMode;
@@ -222,7 +224,7 @@ class OrderResource extends Resource
                     ->label('Realizacja')
                     ->badge()
                     ->formatStateUsing(fn (FulfilmentMethod $state): string => $state->label())
-                    ->color(fn (FulfilmentMethod $state): string => $state === FulfilmentMethod::Delivery ? 'info' : 'gray')
+                    ->color(fn (FulfilmentMethod $state): string => in_array($state, [FulfilmentMethod::Delivery, FulfilmentMethod::Shipping], true) ? 'info' : 'gray')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('state')
                     ->label('Status')
@@ -344,11 +346,18 @@ class OrderResource extends Resource
                                         ->color(fn (FulfilmentMode $state): string => $state === FulfilmentMode::InStock ? 'success' : 'gray'),
                                     TextEntry::make('fulfilment_method')->label('Metoda realizacji')->badge()
                                         ->formatStateUsing(fn (FulfilmentMethod $state): string => $state->label())
-                                        ->color(fn (FulfilmentMethod $state): string => $state === FulfilmentMethod::Delivery ? 'info' : 'gray'),
+                                        ->color(fn (FulfilmentMethod $state): string => in_array($state, [FulfilmentMethod::Delivery, FulfilmentMethod::Shipping], true) ? 'info' : 'gray'),
+                                    TextEntry::make('shipping_method_name')->label('Metoda wysyłki')
+                                        ->placeholder('brak danych')
+                                        ->visible(fn (Order $r): bool => $r->isShipping()),
                                     TextEntry::make('payment_mode')->label('Płatność')
                                         ->formatStateUsing(fn (PaymentMode $state): string => $state->label()),
                                     TextEntry::make('location.name')
-                                        ->label(fn (Order $r): string => $r->isDelivery() ? 'Placówka realizująca dowóz' : 'Placówka odbioru')
+                                        ->label(fn (Order $r): string => match (true) {
+                                            $r->isShipping() => 'Placówka nadania',
+                                            $r->isDelivery() => 'Placówka realizująca dowóz',
+                                            default => 'Placówka odbioru',
+                                        })
                                         ->placeholder('brak danych'),
                                     TextEntry::make('cancel_reason_code')->label('Powód anulowania „Na stanie”')
                                         ->formatStateUsing(fn (Order $r): string => ($r->cancel_reason_code?->label() ?? 'brak danych').($r->note !== null ? " ({$r->note})" : ''))
@@ -380,18 +389,51 @@ class OrderResource extends Resource
                                 ]),
                             Section::make('Adres dostawy')
                                 ->columns(['default' => 1, 'sm' => 3])
-                                ->visible(fn (Order $r): bool => $r->isDelivery())
+                                ->visible(fn (Order $r): bool => $r->isDelivery() || $r->isShipping())
                                 ->schema([
                                     TextEntry::make('delivery_address')
                                         ->label('Adres dostawy')
                                         ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->contact?->formattedDeliveryAddress() : null)
                                         ->placeholder('Dane usunięte po okresie przechowywania')
+                                        ->visible(fn (Order $r): bool => $r->isDelivery())
                                         ->columnSpan(['default' => 1, 'sm' => 2]),
                                     TextEntry::make('delivery_distance')
                                         ->label('Odległość od placówki')
                                         ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() && $r->contact?->delivery_distance_km !== null
                                             ? LocalDelivery::formatKm($r->contact->delivery_distance_km).' km'
                                             : null)
+                                        ->placeholder('brak danych')
+                                        ->visible(fn (Order $r): bool => $r->isDelivery()),
+                                    TextEntry::make('shipping_recipient_name')
+                                        ->label('Odbiorca')
+                                        ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->contact?->shipping_recipient_name : null)
+                                        ->placeholder('Dane usunięte po okresie przechowywania')
+                                        ->visible(fn (Order $r): bool => $r->isShipping()),
+                                    TextEntry::make('shipping_address')
+                                        ->label('Adres dostawy')
+                                        ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->contact?->formattedShippingAddress() : null)
+                                        ->placeholder('Dane usunięte po okresie przechowywania')
+                                        ->visible(fn (Order $r): bool => $r->isShipping()),
+                                    TextEntry::make('shipping_phone')
+                                        ->label('Telefon dla kuriera')
+                                        ->getStateUsing(fn (Order $r): ?string => $r->contactVisible() ? $r->contact?->shipping_phone : null)
+                                        ->placeholder('brak danych')
+                                        ->visible(fn (Order $r): bool => $r->isShipping()),
+                                ]),
+                            Section::make('Przesyłka kurierska')
+                                ->columns(['default' => 1, 'sm' => 3])
+                                ->visible(fn (Order $r): bool => $r->isShipping() && ($r->shipping_carrier !== null || $r->tracking_number !== null))
+                                ->schema([
+                                    TextEntry::make('shipping_carrier')
+                                        ->label('Przewoźnik')
+                                        ->placeholder('brak danych'),
+                                    TextEntry::make('tracking_number')
+                                        ->label('Numer przesyłki')
+                                        ->placeholder('brak danych'),
+                                    TextEntry::make('shipped_at')
+                                        ->label('Wysłano')
+                                        ->dateTime()
+                                        ->timezone($tz)
                                         ->placeholder('brak danych'),
                                 ]),
                             Section::make('Faktura na firmę (nabij NIP na paragonie)')
@@ -463,6 +505,9 @@ class OrderResource extends Resource
                             TextEntry::make('delivery_fee_grosze')->label('Opłata za dowóz')
                                 ->formatStateUsing(fn (int $state): string => $state > 0 ? Support::money($state) : 'Darmowy dowóz')
                                 ->visible(fn (Order $r): bool => $r->isDelivery()),
+                            TextEntry::make('shipping_fee_grosze')->label('Koszt wysyłki')
+                                ->formatStateUsing(fn (int $state): string => $state > 0 ? Support::money($state) : 'Darmowa wysyłka')
+                                ->visible(fn (Order $r): bool => $r->isShipping()),
                             TextEntry::make('paid_grosze')->label('Wpłacono online')
                                 ->formatStateUsing(fn (int $state): string => Support::money($state))
                                 ->visible(fn (Order $r): bool => $r->paid_grosze > 0),
@@ -584,24 +629,57 @@ class OrderResource extends Resource
             $step(
                 'markReady',
                 fn (Order $r): string => $r->isDelivery() ? 'Gotowe do dowozu' : 'Gotowe do odbioru',
-                fn (Order $r): bool => $r->state === OrderState::Preparing
+                fn (Order $r): bool => ! $r->isShipping() && (
+                    $r->state === OrderState::Preparing
                     || ($r->payment_mode === PaymentMode::AtPickup && $r->state === OrderState::Confirmed)
-                    || ($r->isInStock() && $r->state === OrderState::Paid),
+                    || ($r->isInStock() && $r->state === OrderState::Paid)
+                ),
                 OrderState::Ready,
                 'Zamówienie gotowe',
                 Heroicon::OutlinedShoppingBag,
                 'success',
             ),
+            Action::make('markShipped')
+                ->label('Oznacz jako wysłane')
+                ->icon(Heroicon::OutlinedTruck)
+                ->color('primary')
+                ->visible(fn (Order $r): bool => $r->isShipping() && in_array($r->state, [OrderState::Paid, OrderState::Preparing], true))
+                ->extraAttributes(['style' => 'min-height: 44px'])
+                ->schema([
+                    TextInput::make('shipping_carrier')
+                        ->label('Przewoźnik')
+                        ->placeholder('np. InPost, DPD, DHL')
+                        ->required()
+                        ->maxLength(120)
+                        ->extraInputAttributes(['style' => 'min-height: 44px']),
+                    TextInput::make('tracking_number')
+                        ->label('Numer przesyłki')
+                        ->required()
+                        ->maxLength(120)
+                        ->extraInputAttributes(['style' => 'min-height: 44px']),
+                ])
+                ->action(fn (Order $record, array $data, Action $action) => Support::run($action, fn () => app(ShipOrder::class)->handle(
+                    Support::user(),
+                    $record,
+                    new ShipOrderData(
+                        carrier: (string) ($data['shipping_carrier'] ?? ''),
+                        trackingNumber: (string) ($data['tracking_number'] ?? ''),
+                    ),
+                )))
+                ->successNotificationTitle('Oznaczono zamówienie jako wysłane'),
             Action::make('markPickedUp')
-                ->label(fn (Order $r): string => $r->isDelivery()
-                    ? 'Dostarczono zamówienie'
-                    : ($r->payment_mode === PaymentMode::AtPickup ? 'Wydano i opłacono w sklepie' : 'Wydano towar'))
+                ->label(fn (Order $r): string => match (true) {
+                    $r->isShipping() => 'Doręczono przesyłkę',
+                    $r->isDelivery() => 'Dostarczono zamówienie',
+                    $r->payment_mode === PaymentMode::AtPickup => 'Wydano i opłacono w sklepie',
+                    default => 'Wydano towar',
+                })
                 ->icon(Heroicon::OutlinedCheckBadge)
                 ->color('success')
-                ->visible(fn (Order $r): bool => $r->state === OrderState::Ready)
+                ->visible(fn (Order $r): bool => ($r->state === OrderState::Ready && ! $r->isShipping()) || ($r->state === OrderState::Shipped && $r->isShipping()))
                 ->requiresConfirmation()
                 ->extraAttributes(['style' => 'min-height: 44px'])
-                ->schema(fn (Order $record): array => $record->isInStock() && $record->pickup_code_encrypted !== null ? [
+                ->schema(fn (Order $record): array => ! $record->isShipping() && $record->isInStock() && $record->pickup_code_encrypted !== null ? [
                     TextInput::make('pickup_code')
                         ->label('6-cyfrowy kod odbioru od klienta')
                         ->required()
@@ -691,7 +769,7 @@ class OrderResource extends Resource
                 ->schema([
                     Textarea::make('reason')->label('Powód')->required()->maxLength(200),
                     Textarea::make('settlement')->label('Rozliczenie poza platformą')->required()->maxLength(200)
-                        ->visible(fn (Order $r): bool => ! $r->isInStock() && $r->payment_mode === PaymentMode::Online && in_array($r->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready], true)),
+                        ->visible(fn (Order $r): bool => ! $r->isInStock() && $r->payment_mode === PaymentMode::Online && in_array($r->state, [OrderState::Paid, OrderState::Preparing, OrderState::Ready, OrderState::Shipped], true)),
                 ])
                 ->action(fn (Order $record, array $data, Action $action) => Support::run($action, fn () => app(CloseOrder::class)->handle(Support::user(), $record, $data['reason'], $data['settlement'] ?? null)))
                 ->successNotificationTitle('Zamówienie zamknięte'),

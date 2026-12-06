@@ -31,7 +31,10 @@ class ReviewPolicy
             return Response::deny('Opinię można dodać po odbiorze zamówienia.');
         }
 
-        $pickup = $order->events()->where('from_state', OrderState::Ready)->where('to_state', OrderState::PickedUp)->first();
+        $pickup = $order->events()
+            ->whereIn('from_state', [OrderState::Ready->value, OrderState::Shipped->value])
+            ->where('to_state', OrderState::PickedUp)
+            ->first();
         if ($pickup === null || $pickup->occurred_at->isFuture()) {
             return Response::deny('Brak potwierdzonej daty odbioru.');
         }
