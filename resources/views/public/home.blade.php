@@ -138,6 +138,8 @@
         </div>
     </section>
 
+    <x-ad-slot code="home_mid" class="container my-8" />
+
     <section class="section border-t border-line" aria-labelledby="shops-title">
         <div class="container split split-top">
             <div>
