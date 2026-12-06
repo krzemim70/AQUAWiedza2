@@ -63,10 +63,10 @@
                 <a href="{{ route('shop.index') }}" @if(request()->routeIs('shop.*')) aria-current="page" @endif>Sklep</a>
                 <a href="{{ route('aquarium.index') }}" @if(request()->routeIs('aquarium.index', 'aquarium.tank', 'plans.*')) aria-current="page" @endif>Moje akwarium</a>
                 <a href="{{ route('calculators.index') }}" @if(request()->routeIs('calculators.*', 'aquarium.redfield')) aria-current="page" @endif>Kalkulatory</a>
-                <a href="{{ route('cart.show') }}" @if(request()->routeIs('cart.*')) aria-current="page" @endif>
+                <a href="{{ route('cart.show') }}" data-cart-nav-link @if(request()->routeIs('cart.*')) aria-current="page" @endif>
                     Koszyk
                     @if ($cartItemsCount > 0)
-                        <span class="nav-badge tabular-nums" aria-label="{{ $cartLabel }}">{{ $cartItemsCount }}</span>
+                        <span class="nav-badge tabular-nums" data-cart-badge aria-label="{{ $cartLabel }}">{{ $cartItemsCount }}</span>
                     @endif
                 </a>
                 <details class="nav-account">

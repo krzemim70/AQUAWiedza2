@@ -36,7 +36,7 @@
                 <x-seller-omnibus-card :offer="$offer" />
             </div>
             @if ($canCart && $offer->freeQty > 0)
-                <form method="POST" action="{{ route('cart.add') }}" class="flex flex-wrap items-end gap-2">
+                <form method="POST" action="{{ route('cart.add') }}" data-cart-add-form class="flex flex-wrap items-end gap-2">
                     @csrf
                     <input type="hidden" name="offer_id" value="{{ $offer->id }}">
                     <label class="!m-0 w-20">

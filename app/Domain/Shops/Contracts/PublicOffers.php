@@ -252,6 +252,95 @@ class PublicOffers
     }
 
     /**
+     * Widoczne, dostępne oferty wskazanej placówki, opcjonalnie w przedziale ceny efektywnej,
+     * z wykluczeniem podanych identyfikatorów ofert. Najpierw „Na stanie”, potem promocje, potem cena rosnąco.
+     *
+     * @param  list<int>  $excludeOfferIds
+     * @return list<PublicOffer>
+     */
+    public function forShopLocationInPriceRange(
+        int $shopId,
+        int $locationId,
+        ?int $minPriceGrosze = null,
+        ?int $maxPriceGrosze = null,
+        array $excludeOfferIds = [],
+        int $limit = 6,
+    ): array {
+        if ($limit <= 0) {
+            return [];
+        }
+        if ($minPriceGrosze !== null && $maxPriceGrosze !== null && $maxPriceGrosze < $minPriceGrosze) {
+            return [];
+        }
+
+        $query = $this->visible()
+            ->where('shop_id', $shopId)
+            ->where('location_id', $locationId)
+            ->where('free_qty', '>', 0);
+
+        $excluded = array_values(array_unique(array_map('intval', $excludeOfferIds)));
+        if ($excluded !== []) {
+            $query->whereNotIn('id', $excluded);
+        }
+
+        $offers = $query->get();
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        if ($minPriceGrosze !== null || $maxPriceGrosze !== null) {
+            $offers = $offers->filter(static function (Offer $o) use ($minPriceGrosze, $maxPriceGrosze): bool {
+                $price = EffectivePrice::of($o);
+                if ($minPriceGrosze !== null && $price < $minPriceGrosze) {
+                    return false;
+                }
+                if ($maxPriceGrosze !== null && $price > $maxPriceGrosze) {
+                    return false;
+                }
+
+                return true;
+            })->values();
+        }
+
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $present = [];
+        foreach ($offers->groupBy(fn (Offer $o): string => $o->area->value) as $areaValue => $group) {
+            $present[$areaValue] = $this->catalog->labels(Area::from($areaValue), $group->pluck('legacy_id')->unique()->values()->all());
+        }
+
+        $offers = $offers->filter(fn (Offer $o): bool => isset($present[$o->area->value][$o->legacy_id]))->values();
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
+        $refs = $this->history->references($offers->filter(fn (Offer $o): bool => EffectivePrice::promoActive($o)));
+        $activeCampaigns = $this->activeCampaignsFor($offers);
+        $inStock = $this->inStockEligibility()->forOffers($offers, assumeCatalogActive: true);
+
+        $list = $offers->map(fn (Offer $o): PublicOffer => $this->dto(
+            $o,
+            $ratings[$o->shop_id],
+            $refs[$o->id] ?? null,
+            $activeCampaigns,
+            $inStock[$o->id] ?? false,
+        ))->values()->all();
+
+        usort($list, static function (PublicOffer $a, PublicOffer $b): int {
+            $promoA = $a->promoEndsAt !== null || ($a->regularPriceGrosze !== null && $a->priceGrosze < $a->regularPriceGrosze);
+            $promoB = $b->promoEndsAt !== null || ($b->regularPriceGrosze !== null && $b->priceGrosze < $b->regularPriceGrosze);
+
+            return [! $a->inStock, ! $promoA, $a->priceGrosze, $a->id]
+                <=> [! $b->inStock, ! $promoB, $b->priceGrosze, $b->id];
+        });
+
+        return array_slice($list, 0, $limit);
+    }
+
+    /**
      * Widoczne, dostępne oferty z aktywną promocją i wyznaczalną ceną odniesienia (historia cen przed startem promocji).
      * Domyślne sortowanie: najpierw „Na stanie”, potem rosnąco po cenie efektywnej, następnie po id oferty.
      *
