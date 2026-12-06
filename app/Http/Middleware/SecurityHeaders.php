@@ -34,7 +34,7 @@ class SecurityHeaders
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
             'X-Frame-Options' => 'SAMEORIGIN',
-            'Permissions-Policy' => 'camera=(), microphone=(), geolocation=()',
+            'Permissions-Policy' => 'camera=(self), microphone=(), geolocation=()',
             $cspHeader => $this->cspPolicy(),
         ]);
 
