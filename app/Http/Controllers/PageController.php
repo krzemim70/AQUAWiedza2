@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Privacy\Contracts\ConsentState;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use Illuminate\Auth\SessionGuard;
@@ -20,18 +21,22 @@ class PageController
 
     public const SLUGS = ['regulamin', 'prywatnosc', 'kontakt', 'dla-sklepow'];
 
-    public function show(string $page, Settings $settings): View
+    public function show(string $page, Settings $settings, ConsentState $consentState): View
     {
         $cookies = [];
         if ($page === 'prywatnosc') {
             /** @var SessionGuard $guard */
             $guard = Auth::guard('web');
             $sessionLifetime = config('session.lifetime').' min';
+            $consentTtl = 'Do '.$consentState->ttlDays().' dni';
             $cookies = [
-                [config('session.cookie'), 'Utrzymuje sesję, w tym stan zalogowania.', config('session.expire_on_close') ? 'Do zamknięcia przeglądarki' : $sessionLifetime],
-                ['XSRF-TOKEN', 'Chroni formularze przed nieautoryzowanym wysłaniem z innej strony.', $sessionLifetime],
-                [DropController::COOKIE, 'Zapamiętuje wykorzystanie szybkiego doboru przez gościa.', 'Do '.$settings->get(SettingKey::DropCookieDays).' dni'],
-                [$guard->getRecallerName(), 'Utrzymuje logowanie po wybraniu opcji „Zapamiętaj mnie”.', 'Do 400 dni'],
+                [config('session.cookie'), 'Niezbędne', 'Utrzymuje sesję, w tym stan zalogowania.', config('session.expire_on_close') ? 'Do zamknięcia przeglądarki' : $sessionLifetime],
+                ['XSRF-TOKEN', 'Niezbędne', 'Chroni formularze przed nieautoryzowanym wysłaniem z innej strony.', $sessionLifetime],
+                [DropController::COOKIE, 'Niezbędne', 'Zapamiętuje wykorzystanie szybkiego doboru przez gościa.', 'Do '.$settings->get(SettingKey::DropCookieDays).' dni'],
+                [$guard->getRecallerName(), 'Niezbędne', 'Utrzymuje logowanie po wybraniu opcji „Zapamiętaj mnie”.', 'Do 400 dni'],
+                [ConsentState::COOKIE_NAME, 'Niezbędne', 'Zapamiętuje wybrany zakres zgody na ciasteczka oraz wersję ustawień.', $consentTtl],
+                [ConsentState::RECENT_COOKIE, 'Personalizacja', 'Zapamiętuje do 10 ostatnio oglądanych pozycji katalogu (bez danych osobowych), aby dopasować wyświetlane oferty. Zapisywane wyłącznie po zgodzie na personalizację.', $consentTtl],
+                [ConsentState::CITY_COOKIE, 'Personalizacja', 'Zapamiętuje wybrane miasto na stronach publicznych (bez danych osobowych), aby pokazywać oferty z okolicy. Zapisywane wyłącznie po zgodzie na personalizację.', $consentTtl],
             ];
         }
 

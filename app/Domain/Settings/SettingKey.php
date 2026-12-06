@@ -113,6 +113,8 @@ enum SettingKey: string
     case ShopIntegrationApi = 'shops.integration.api';
     case ShopOrderMessages = 'shops.orders.messages';
     case ShopArchiveExport = 'shops.archive.export';
+    case CookieConsent = 'privacy.cookie_consent';
+    case AdSlotsPolicy = 'campaigns.ads';
 
     public function default(): mixed
     {
@@ -707,6 +709,45 @@ TEXT,
                 ]),
                 'Eksport archiwum danych sklepu (ZIP): czas przechowywania pliku (h) i odstęp między generowaniami (min)', $shops,
             ],
+            self::CookieConsent => [
+                [
+                    'version' => '1',
+                    'ttl_days' => 180,
+                ],
+                self::obj([
+                    'version' => ['required', 'string', 'max:16', 'regex:/^[A-Za-z0-9._-]{1,16}$/'],
+                    'ttl_days' => self::int(1, 365),
+                ]),
+                'Zgoda na ciasteczka: wersja i czas przechowywania (dni)', $access,
+            ],
+            self::AdSlotsPolicy => [
+                [
+                    'enabled' => true,
+                    'external_enabled' => false,
+                    'csp_hosts' => [
+                        'script' => [],
+                        'frame' => [],
+                        'img' => [],
+                        'connect' => [],
+                    ],
+                ],
+                [
+                    ...self::obj([
+                        'enabled' => ['present', 'boolean'],
+                        'external_enabled' => ['present', 'boolean'],
+                        'csp_hosts' => ['required', 'array'],
+                    ]),
+                    'value.csp_hosts.script' => ['present', 'array', 'max:30'],
+                    'value.csp_hosts.frame' => ['present', 'array', 'max:30'],
+                    'value.csp_hosts.img' => ['present', 'array', 'max:30'],
+                    'value.csp_hosts.connect' => ['present', 'array', 'max:30'],
+                    'value.csp_hosts.script.*' => self::cspHostRule(),
+                    'value.csp_hosts.frame.*' => self::cspHostRule(),
+                    'value.csp_hosts.img.*' => self::cspHostRule(),
+                    'value.csp_hosts.connect.*' => self::cspHostRule(),
+                ],
+                'Sloty reklamowe: włączenie, sieci zewnętrzne i dozwolone hosty CSP (script, frame, img, connect)', $system,
+            ],
         };
     }
 
@@ -714,6 +755,12 @@ TEXT,
     private static function int(int $min = 1, int $max = PHP_INT_MAX): array
     {
         return ['required', 'integer', "min:$min", "max:$max"];
+    }
+
+    /** @return list<string> */
+    private static function cspHostRule(): array
+    {
+        return ['required', 'string', 'max:255', 'distinct', 'regex:/^(https:\/\/)?(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i'];
     }
 
     /**

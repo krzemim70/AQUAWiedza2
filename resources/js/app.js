@@ -379,3 +379,178 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
         syncVisibility();
     });
 })();
+
+// Baner zgody na ciasteczka: zapis bez przeładowania, ponowne otwarcie ze stopki i obsługa klawiatury.
+(() => {
+    const banner = document.querySelector('[data-cookie-banner]');
+    if (!banner) {
+        return;
+    }
+
+    const form = banner.querySelector('[data-cookie-form]');
+    const toggle = banner.querySelector('[data-cookie-toggle]');
+    const panel = banner.querySelector('[data-cookie-panel]');
+    const closeBtn = banner.querySelector('[data-cookie-close]');
+    const title = banner.querySelector('#cookie-banner-title');
+    const personalizationInput = banner.querySelector('[data-cookie-personalization]');
+    const marketingInput = banner.querySelector('[data-cookie-marketing]');
+    const errorEl = banner.querySelector('[data-cookie-error]');
+    const statusEl = banner.querySelector('[data-cookie-status]');
+    const openers = document.querySelectorAll('[data-cookie-open]');
+
+    if (!form || !toggle || !panel) {
+        return;
+    }
+
+    let lastOpener = null;
+
+    toggle.setAttribute('role', 'button');
+
+    const setPanelOpen = (open, moveFocus = false) => {
+        panel.hidden = !open;
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open && moveFocus && personalizationInput) {
+            personalizationInput.focus();
+        }
+    };
+
+    const showBanner = (openPanel, opener = null) => {
+        lastOpener = opener;
+        banner.hidden = false;
+        if (closeBtn) {
+            closeBtn.hidden = banner.dataset.needsBanner === '1';
+        }
+        setPanelOpen(openPanel, false);
+        if (errorEl) {
+            errorEl.hidden = true;
+            errorEl.textContent = '';
+        }
+        if (title) {
+            title.focus();
+        }
+    };
+
+    const hideBanner = (restoreFocus = false) => {
+        banner.hidden = true;
+        setPanelOpen(false, false);
+        if (restoreFocus && lastOpener && typeof lastOpener.focus === 'function') {
+            lastOpener.focus();
+            lastOpener = null;
+        }
+    };
+
+    const handleToggle = (event) => {
+        event.preventDefault();
+        const willOpen = panel.hidden;
+        setPanelOpen(willOpen, willOpen);
+    };
+
+    toggle.addEventListener('click', handleToggle);
+    toggle.addEventListener('keydown', (event) => {
+        if (event.key === ' ') {
+            handleToggle(event);
+        }
+    });
+
+    openers.forEach((opener) => {
+        opener.addEventListener('click', (event) => {
+            event.preventDefault();
+            showBanner(true, opener);
+        });
+    });
+
+    if (closeBtn) {
+        closeBtn.addEventListener('click', (event) => {
+            if (banner.dataset.needsBanner === '0') {
+                event.preventDefault();
+                hideBanner(true);
+            }
+        });
+    }
+
+    banner.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') {
+            return;
+        }
+
+        if (banner.dataset.needsBanner === '0') {
+            event.preventDefault();
+            hideBanner(true);
+        } else if (!panel.hidden) {
+            event.preventDefault();
+            setPanelOpen(false, false);
+            toggle.focus();
+        }
+    });
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const submitter = event.submitter;
+        const action = submitter && submitter.getAttribute('name') === 'action'
+            ? submitter.value
+            : 'custom';
+        const csrfInput = form.querySelector('input[name="_token"]');
+        const csrf = csrfInput ? csrfInput.value : '';
+        const submitButtons = Array.from(form.querySelectorAll('button[type="submit"]'));
+
+        if (errorEl) {
+            errorEl.hidden = true;
+            errorEl.textContent = '';
+        }
+
+        submitButtons.forEach((btn) => {
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+        });
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({
+                    action,
+                    personalization: Boolean(personalizationInput && personalizationInput.checked),
+                    marketing: Boolean(marketingInput && marketingInput.checked),
+                }),
+            });
+
+            if (!response.ok) {
+                throw new Error('consent_save_failed');
+            }
+
+            const data = await response.json();
+            if (personalizationInput) {
+                personalizationInput.checked = Boolean(data.personalization);
+            }
+            if (marketingInput) {
+                marketingInput.checked = Boolean(data.marketing);
+            }
+
+            banner.dataset.needsBanner = '0';
+            if (closeBtn) {
+                closeBtn.hidden = false;
+            }
+            if (statusEl) {
+                statusEl.textContent = 'Zapisano ustawienia ciasteczek.';
+            }
+
+            hideBanner(true);
+            window.dispatchEvent(new CustomEvent('aikwarium:consent-changed', { detail: data }));
+        } catch {
+            if (errorEl) {
+                errorEl.textContent = 'Nie udało się zapisać ustawień ciasteczek. Spróbuj ponownie.';
+                errorEl.hidden = false;
+            }
+        } finally {
+            submitButtons.forEach((btn) => {
+                btn.disabled = false;
+                btn.removeAttribute('aria-busy');
+            });
+        }
+    });
+})();

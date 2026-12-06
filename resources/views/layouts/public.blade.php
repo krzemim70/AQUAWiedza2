@@ -66,5 +66,6 @@
     <x-header />
     <main id="main" class="@yield('main', 'page-shell public-page')" tabindex="-1">@yield('content')</main>
     <x-footer />
+    <x-cookie-banner />
 </body>
 </html>
