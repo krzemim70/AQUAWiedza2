@@ -505,7 +505,7 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
         });
 
         try {
-            const response = await fetch(form.action, {
+            const response = await fetch(form.getAttribute('action'), {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
