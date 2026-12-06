@@ -213,3 +213,52 @@ Pakiety USL1-USL3 nie modyfikują `routes/web.php` (osobne `routes/features/*.ph
 4. **USL4: Integracja po scaleniu pakietów katalogu `/sklep` i SEO (opinie, JSON-LD, sitemap, `/sklepy/{slug}`).** Migracja `shop_reviews.service_request_id`, rozszerzenie `SubmitReview`/`ReviewPolicy`/`ShopRatings`, JSON-LD `Service` w `Seo\StructuredData`, `services` w `SeoSitemapSections` i `SeoController`, sekcja usług na `/sklepy/{slug}` i dział „Usługi” w `/sklep`. Testy: opinia po `completed` (30 dni, blokada gości), JSON-LD `Service`, `/sitemap-services.xml`, widok sklepu.
 
 **Decyzje do potwierdzenia przez właściciela:** 1) start wyłącznie dla firm z NIP (bez osób prywatnych), 2) aktywacja `service_provider` bez progu 50 ofert, 3) brak opinii od gości (tylko zalogowani po `completed`), 4) lista 6 startowych kategorii usług.
+
+## 9. Kafelek oferty i lista kategorii: analiza (06.12.2026)
+
+### 9.1. Wzorce polskich sklepów
+
+Przejrzane listy: x-kom (siatka „Polecane w kategorii” i lista z filtrami), zooplus, Allegro i Ceneo (znany układ). Wspólne cechy:
+
+- Cały kafelek prowadzi do strony produktu. Nie ma osobnego przycisku „Zobacz produkt”.
+- Kolejność od góry: zdjęcie, nazwa (najwyżej dwie linie), ocena, cena, informacja o dostawie, przycisk.
+- Cena to najmocniejszy element kafelka: duża, pogrubiona, tuż nad przyciskiem. Przy promocji obok stoi cena przekreślona lub najniższa z 30 dni.
+- Etykiety pokazują tylko wyjątki („Promocja”, „-15%”, „Darmowa dostawa”, „Niedostępny”) i leżą na zdjęciu w rogu. „Dostępny” jest domyślne i nie zajmuje miejsca.
+- Sprzedawca to mała szara linia. Liczby sztuk na liście nie ma.
+- Przycisk koszyka ma pełną szerokość, jest wypełniony kolorem marki i siedzi przy dolnej krawędzi. Dzięki temu przyciski w jednym rzędzie leżą na tej samej wysokości.
+- Na telefonie są dwie kolumny kafelków albo lista z miniaturą, nie jeden kafelek na cały ekran.
+- Filtry i kategorie są zwinięte do pierwszego poziomu. Rozwinięta jest tylko bieżąca gałąź, a dłuższe listy mają „Więcej (N)”.
+
+### 9.2. Błędy obecnego kafelka
+
+1. Dwa przyciski obrysowane o tej samej wadze. Akcja zakupu nie wyróżnia się, a „Zobacz produkt” dubluje kliknięcie kafelka.
+2. Przyciski nie mają pełnej szerokości, a ich wysokość w rzędzie zależy od długości tekstu nad nimi.
+3. „Dostępna ilość: 19” jest na liście, choć ustalenie mówi, że listy nie pokazują sztuk.
+4. Etykiety „Fauna” i „Na stanie” nie niosą informacji. Dział wynika z kategorii, a stan jest domyślny.
+5. Cena leży pod sprzedawcą, w środku kafelka, i nie jest najmocniejszym elementem.
+6. Linia sklepu, miasta i dowozu łamie się w przypadkowych miejscach („Kraków · / Dowóz do 50 km”).
+7. Zdjęcie siedzi w osobnej ramce wewnątrz ramki kafelka, a pod nim i nad przyciskami są zbędne odstępy i linia oddzielająca.
+8. Nazwa nie ma ograniczenia linii, więc kafelki w rzędzie mają różną wysokość.
+9. Na telefonie jeden kafelek zajmuje cały ekran, więc jednocześnie widać jedną ofertę.
+10. Część zdjęć się nie ładuje: adres zdjęcia jest budowany z `APP_URL` (`http://localhost:8000/storage/...`), więc z innego komputera wskazuje na niego samego. Katalog wiedzy podaje już adres względny `/storage/...`, a kafelek powinien robić tak samo. Po błędzie ładowania pokazujemy neutralny zastępnik zamiast tekstu alternatywnego.
+11. Wielkie litery w nazwie zwyczajowej („Miedzik Obrzeżony”) pochodzą z danych bazy wiedzy. Kafelek ich nie przerabia, bo nazwy łacińskie i odmiany hodowlane wymagają zachowania pisowni. To poprawka danych, osobno.
+12. Zdjęcia z oznaczeniem © JJPhoto.dk są pokazywane publicznie. Wymaga to potwierdzenia licencji, tak samo jak dla wycinanych modeli ryb.
+
+### 9.3. Nowy układ kafelka
+
+- Cały kafelek jest jednym linkiem do strony produktu lub oferty (rozciągnięty link na nazwie). Nad nim, przez `z-index`, leżą tylko link sklepu i przycisk koszyka.
+- Zdjęcie o stałych proporcjach 4:3, `object-fit: cover`, bez wewnętrznej ramki. Etykiety „Promocja” i „Niedostępna” leżą w lewym górnym rogu zdjęcia.
+- Nazwa w dwóch liniach z wielokropkiem, wariant w jednej linii.
+- Mała szara linia: sklep (link), miasto. Pod nią jedna linia dostawy z ikoną („Dowóz do 50 km”, „Odbiór osobisty”, a po wdrożeniu wysyłki „Wysyłka kurierem”).
+- Cena: duża i pogrubiona. Przy promocji dochodzi mała linia Omnibus z najniższą ceną z 30 dni (bez zmian w `offer-price`).
+- Przycisk „Dodaj do koszyka”: pełna szerokość, co najmniej 44 px, wypełniony kolorem akcentu `#176b68`, ikona koszyka. Przyklejony do dołu kafelka (`margin-top: auto`), żeby przyciski w rzędzie były równo.
+- Gość widzi ten sam zielony przycisk „Dodaj do koszyka”, który prowadzi do logowania z powrotem na stronę. Napis „Zaloguj się, aby kupić” zniechęca, a koszyk nadal wymaga konta.
+- Oferta niedostępna: wyszarzone zdjęcie, etykieta „Niedostępna”, brak przycisku, kafelek nadal klikalny.
+- Najechanie: delikatny cień i podkreślenie nazwy. Fokus klawiatury: widoczny obrys całego kafelka.
+- Siatka: dwie kolumny od 360 px, trzy od 1024 px i cztery od 1280 px, gdy nie ma panelu bocznego. Na telefonie mniejsze odstępy i cena o stopień mniejsza.
+
+### 9.4. Lista kategorii w sklepie
+
+- Panel „Kategorie” pokazuje domyślnie tylko działy z liczbą ofert. Podkategorie są zwinięte natywnym `<details>`.
+- Rozwinięty jest tylko dział, w którym jest użytkownik. Bieżąca pozycja ma `aria-current="page"`.
+- Rząd przycisków nad listą pokazuje podkategorie bieżącego działu. Na stronie głównej sklepu pokazuje działy, bez powtarzania całego drzewa.
