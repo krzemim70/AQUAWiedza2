@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\KnowledgeBase\Contracts\Catalog;
+use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\AcceptCartPrices;
@@ -9,11 +11,15 @@ use App\Domain\Shops\Actions\ChangeCart;
 use App\Domain\Shops\Actions\CreatePaymentIntent;
 use App\Domain\Shops\Actions\ListCart;
 use App\Domain\Shops\Actions\SubmitCart;
+use App\Domain\Shops\Actions\SuggestCartAdditions;
 use App\Domain\Shops\Contracts\MerchantVerification;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Data\CartLine;
+use App\Domain\Shops\Data\CartSuggestion;
+use App\Domain\Shops\Data\CartUpsellSuggestions;
 use App\Domain\Shops\Data\DeliveryAddressData;
 use App\Domain\Shops\Data\OrderInvoiceData;
+use App\Domain\Shops\Data\SuggestCartAdditionsData;
 use App\Domain\Shops\LocalDelivery;
 use App\Domain\Shops\Models\DeliveryLocality;
 use App\Domain\Shops\Models\FulfilmentMethod;
@@ -39,6 +45,7 @@ class CartController
         PublicShops $shops,
         Settings $settings,
         MerchantVerification $merchants,
+        SuggestCartAdditions $suggest,
     ): View {
         $lines = $cart->handle($request->user());
         $groups = collect($lines)->groupBy('shopId');
@@ -94,6 +101,8 @@ class CartController
          * }> $shopMeta
          */
         $shopMeta = [];
+        /** @var array<int, CartUpsellSuggestions> $shopSuggestions */
+        $shopSuggestions = [];
         $hasMixedGroup = false;
         $hasInStockGroups = false;
         $hasToConfirmGroups = false;
@@ -160,6 +169,23 @@ class CartController
                 'effectiveDeliveryFeeGrosze' => $offersDelivery ? $location->deliveryFeeFor($itemsSubtotalGrosze) : 0,
                 'itemsSubtotalGrosze' => $itemsSubtotalGrosze,
             ];
+
+            if ($singleLocation) {
+                /** @var list<int> $groupOfferIds */
+                $groupOfferIds = $groupLines->pluck('offerId')
+                    ->map(static fn (mixed $id): int => (int) $id)
+                    ->values()
+                    ->all();
+
+                $shopSuggestions[$shopId] = $suggest->handle(new SuggestCartAdditionsData(
+                    user: $request->user(),
+                    shopId: $shopId,
+                    locationId: $firstLine->locationId,
+                    subtotalGrosze: $itemsSubtotalGrosze,
+                    excludeOfferIds: $groupOfferIds,
+                    context: 'cart',
+                ));
+            }
         }
 
         $deliveryLocalities = $anyOffersDelivery
@@ -171,6 +197,7 @@ class CartController
         return view('cart.show', [
             'groups' => $groups,
             'shopMeta' => $shopMeta,
+            'shopSuggestions' => $shopSuggestions,
             'hasInStockGroups' => $hasInStockGroups,
             'hasToConfirmGroups' => $hasToConfirmGroups,
             'anyOffersDelivery' => $anyOffersDelivery,
@@ -247,12 +274,134 @@ class CartController
         return response()->json(['data' => $items]);
     }
 
-    public function add(Request $request, ChangeCart $cart): RedirectResponse
-    {
+    public function add(
+        Request $request,
+        ChangeCart $cart,
+        ListCart $listCart,
+        SuggestCartAdditions $suggest,
+        Catalog $catalog,
+    ): RedirectResponse|JsonResponse {
         $data = $request->validate(['offer_id' => ['required', 'integer'], 'qty' => ['required', 'integer', 'min:1']]);
-        $cart->handle($request->user(), (int) $data['offer_id'], (int) $data['qty'], add: true);
+        $offerId = (int) $data['offer_id'];
+        $qty = (int) $data['qty'];
+        $cart->handle($request->user(), $offerId, $qty, add: true);
 
-        return redirect()->route('cart.show')->with('status', 'Dodano do koszyka.');
+        if (! $request->expectsJson()) {
+            return redirect()->route('cart.show')->with('status', 'Dodano do koszyka.');
+        }
+
+        $lines = $listCart->handle($request->user());
+        $cartCount = array_sum(array_map(static fn (CartLine $line): int => $line->qty, $lines));
+        $addedLine = null;
+        foreach ($lines as $line) {
+            if ($line->offerId === $offerId) {
+                $addedLine = $line;
+                break;
+            }
+        }
+
+        if ($addedLine === null) {
+            return response()->json([
+                'message' => 'Dodano do koszyka.',
+                'cart_count' => $cartCount,
+                'cart_url' => route('cart.show'),
+                'added' => null,
+                'delivery' => null,
+                'upsell_enabled' => false,
+                'suggestions' => [],
+            ]);
+        }
+
+        $locationSubtotalGrosze = 0;
+        /** @var list<int> $shopOfferIds */
+        $shopOfferIds = [];
+        foreach ($lines as $line) {
+            if ($line->shopId === $addedLine->shopId && $line->locationId === $addedLine->locationId) {
+                $locationSubtotalGrosze += $line->total();
+                $shopOfferIds[] = $line->offerId;
+            }
+        }
+
+        $addedArea = Area::from($addedLine->area);
+        $addedThumbnail = $catalog->thumbnails($addedArea, [$addedLine->legacyId])[$addedLine->legacyId] ?? null;
+
+        $upsell = $suggest->handle(new SuggestCartAdditionsData(
+            user: $request->user(),
+            shopId: $addedLine->shopId,
+            locationId: $addedLine->locationId,
+            subtotalGrosze: $locationSubtotalGrosze,
+            excludeOfferIds: $shopOfferIds,
+            context: 'modal',
+        ));
+
+        $progressPercent = null;
+        if ($upsell->freeDeliveryThresholdGrosze !== null && $upsell->freeDeliveryThresholdGrosze > 0) {
+            $progressPercent = min(100, (int) round(($upsell->subtotalGrosze / $upsell->freeDeliveryThresholdGrosze) * 100));
+        }
+
+        return response()->json([
+            'message' => 'Dodano do koszyka.',
+            'cart_count' => $cartCount,
+            'cart_url' => route('cart.show'),
+            'added' => [
+                'offer_id' => $addedLine->offerId,
+                'name' => $addedLine->name,
+                'variant' => $addedLine->variant,
+                'qty_added' => $qty,
+                'qty_in_cart' => $addedLine->qty,
+                'price_grosze' => $addedLine->priceGrosze,
+                'price_formatted' => $this->formatMoney($addedLine->priceGrosze),
+                'line_total_grosze' => $addedLine->total(),
+                'line_total_formatted' => $this->formatMoney($addedLine->total()),
+                'shop_id' => $addedLine->shopId,
+                'shop_name' => $addedLine->shopName,
+                'location_id' => $addedLine->locationId,
+                'location_name' => $addedLine->locationName,
+                'in_stock' => $addedLine->inStock,
+                'thumbnail_url' => $addedThumbnail,
+                'catalog_url' => route('catalog.show', [$addedLine->area, $addedLine->legacyId]),
+            ],
+            'delivery' => [
+                'offers_delivery' => $upsell->offersDelivery,
+                'subtotal_grosze' => $upsell->subtotalGrosze,
+                'subtotal_formatted' => $this->formatMoney($upsell->subtotalGrosze),
+                'free_from_grosze' => $upsell->freeDeliveryThresholdGrosze,
+                'free_from_formatted' => $upsell->freeDeliveryThresholdGrosze !== null
+                    ? $this->formatMoney($upsell->freeDeliveryThresholdGrosze)
+                    : null,
+                'missing_grosze' => $upsell->missingGrosze,
+                'missing_formatted' => $upsell->missingGrosze !== null
+                    ? $this->formatMoney($upsell->missingGrosze)
+                    : null,
+                'free_reached' => $upsell->freeDeliveryReached,
+                'progress_percent' => $progressPercent,
+            ],
+            'upsell_enabled' => $upsell->enabled,
+            'suggestions' => array_map(
+                fn (CartSuggestion $item): array => [
+                    'offer_id' => $item->offer->id,
+                    'name' => $item->recordName,
+                    'variant' => $item->offer->variant,
+                    'area' => $item->area->value,
+                    'area_label' => $item->area->label(),
+                    'price_grosze' => $item->offer->priceGrosze,
+                    'price_formatted' => $this->formatMoney($item->offer->priceGrosze),
+                    'regular_price_grosze' => $item->offer->regularPriceGrosze,
+                    'is_promo' => $item->offer->promoEndsAt !== null && $item->offer->lowestPriorGrosze !== null,
+                    'lowest_prior_grosze' => $item->offer->lowestPriorGrosze,
+                    'lowest_prior_formatted' => $item->offer->lowestPriorGrosze !== null
+                        ? $this->formatMoney($item->offer->lowestPriorGrosze)
+                        : null,
+                    'lowest_prior_since_start' => $item->offer->lowestPriorSinceStart,
+                    'lookback_days' => $item->offer->lookbackDays,
+                    'in_stock' => $item->offer->inStock,
+                    'free_qty' => $item->offer->freeQty,
+                    'thumbnail_url' => $item->thumbnailUrl,
+                    'catalog_url' => route('catalog.show', [$item->area->value, $item->offer->legacyId]),
+                ],
+                $upsell->suggestions,
+            ),
+        ]);
     }
 
     public function update(Request $request, ChangeCart $cart, int $offer): RedirectResponse
@@ -380,5 +529,10 @@ class CartController
         }
 
         return redirect()->route('orders.index')->with('status', 'Koszyk wysłany do sklepów. Każdy sklep zdecyduje o swoim zamówieniu.');
+    }
+
+    private function formatMoney(int $grosze): string
+    {
+        return number_format($grosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
     }
 }
