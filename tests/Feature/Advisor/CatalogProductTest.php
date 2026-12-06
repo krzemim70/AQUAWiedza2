@@ -85,7 +85,7 @@ it('shows offers in price order with cart forms only for eligible users and in-s
     $url = route('catalog.show', ['fauna', 'FN0013']);
 
     $this->get($url)->assertOk()
-        ->assertSeeInOrder(['5,00 zł', '12,00 zł', '17,00 zł'])
+        ->assertSeeInOrder(["5,00\u{00A0}zł", "12,00\u{00A0}zł", "17,00\u{00A0}zł"])
         ->assertSee('Sklep z rogatkiem')->assertSee('Poznań')
         ->assertSee('Wariant: Mała')->assertSee('Dostępna ilość: 3')->assertSee('Chwilowo niedostępna')
         ->assertDontSee('Dodaj do koszyka');
@@ -108,7 +108,7 @@ it('adds one item from the cheapest available offer on the compact card and retu
     [$outOfStock, $cheapest, $expensive] = publishProductOffers();
 
     $login = route('login', ['wroc' => $path]);
-    $this->get($path)->assertOk()->assertSee('od 12,00 zł · 2 sklepy')
+    $this->get($path)->assertOk()->assertSee("od 12,00\u{00A0}zł · 2 sklepy")
         ->assertSee($login, false)->assertDontSee('name="offer_id"', false);
     $this->get($login)->assertOk()->assertSee('name="wroc" value="'.$path.'"', false);
 

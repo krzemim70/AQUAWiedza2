@@ -2,7 +2,7 @@
     @if ($compact)
         @if ($offers)
             <div class="flex flex-col items-start gap-2">
-                <span>od <x-offer-price :offer="$availableOffer ?? $offers[0]" :strong="false" /> · {{ $shopCount }} {{ $shopLabel }}</span>
+                <span class="tabular-nums">od <x-offer-price :offer="$availableOffer ?? $offers[0]" :strong="false" /> · {{ $shopCount }} {{ $shopLabel }}</span>
                 @if ($availableOffer && $canCart)
                     <form method="POST" action="{{ route('cart.add') }}">
                         @csrf
@@ -26,12 +26,12 @@
         @include('advisor._offers')
 
         @if ($description !== '' || ($productPage && ! $fullDescription))
-            <details class="rounded-card border border-line bg-white px-5 py-2" @if ($productPage) open @endif>
-                <summary class="min-h-11 cursor-pointer py-3">
+            <details @class(['rounded-lg border border-line bg-white px-4 py-2' => $productPage, 'border-t border-line pt-4' => ! $productPage]) @if ($productPage) open @endif>
+                <summary class="min-h-11 cursor-pointer py-3 [&>h2]:m-0 [&>h2]:inline [&>h3]:m-0 [&>h3]:inline">
                     @if ($productPage)
                         <h2>Dowiedz się więcej</h2>
                     @else
-                        <h4>Dowiedz się więcej</h4>
+                        <h3>Dowiedz się więcej</h3>
                     @endif
                 </summary>
                 @if ($description !== '')
@@ -51,7 +51,7 @@
 
         @if (($living || $equipment) && ($guest || $canAdd))
             @php($heading = $equipment ? 'Dodaj do zbiornika' : 'Dodaj do akwarium')
-            <x-card>
+            <section @class(['card' => $productPage, 'border-t border-line pt-4' => ! $productPage])>
                 @if ($productPage)<h2>{{ $heading }}</h2>@else<h3>{{ $heading }}</h3>@endif
 
                 @if ($equipment && session('equipment_catalog_id') === $id)
@@ -99,10 +99,10 @@
                                 @if ($showErrors && $cardErrors->has('quantity')) aria-invalid="true" @endif>
                         </label>
                         @php($addLabel = $preferredTank === null || $equipment ? $heading : 'Dodaj do obsady')
-                        <x-button type="submit" :aria-label="$addLabel.': '.$name">{{ $addLabel }}</x-button>
+                        <x-button type="submit" variant="secondary" :aria-label="$addLabel.': '.$name">{{ $addLabel }}</x-button>
                     </form>
                 @endif
-            </x-card>
+            </section>
         @endif
     @endif
 </div>

@@ -31,17 +31,23 @@
 @endphp
 
 <article @class(['card advisor-result-card', 'advisor-result-featured' => $full])>
-    <figure>
-        <img class="aspect-[8/5] w-full rounded-xl bg-tint object-cover"
-            src="{{ $photo['url'] ?? asset('images/aikwarium-akwarium-800.jpg') }}"
-            alt="{{ $photo ? $card->name : 'Zdjęcie zastępcze akwarium' }}"
-            width="800" height="500" loading="lazy" decoding="async">
-        @if (($photo['is_test'] ?? false) || $credit !== '')
-            <figcaption class="mt-2 text-sm text-muted">
-                @if ($photo['is_test'] ?? false) Zdjęcie poglądowe @endif
-                @if (($photo['is_test'] ?? false) && $credit !== '') · @endif
-                @if ($credit !== '') Zdjęcie: {{ $credit }} @endif
-            </figcaption>
+    <figure class="m-0">
+        @if ($photo)
+            <img class="aspect-[8/5] w-full rounded-lg bg-tint object-cover"
+                src="{{ $photo['url'] }}"
+                alt="{{ $card->name }}"
+                width="800" height="500" loading="lazy" decoding="async">
+            @if (($photo['is_test'] ?? false) || $credit !== '')
+                <figcaption class="mt-2 text-sm text-muted">
+                    @if ($photo['is_test'] ?? false) Zdjęcie poglądowe @endif
+                    @if (($photo['is_test'] ?? false) && $credit !== '') · @endif
+                    @if ($credit !== '') Zdjęcie: {{ $credit }} @endif
+                </figcaption>
+            @endif
+        @else
+            <div class="flex aspect-[8/5] w-full items-center justify-center rounded-lg border border-line bg-tint p-4 text-center text-sm text-muted">
+                <span>Zdjęcie w przygotowaniu</span>
+            </div>
         @endif
     </figure>
     <div class="flex min-w-0 flex-col items-start">
@@ -53,14 +59,14 @@
             <a class="advisor-card-link" href="{{ route('catalog.show', [$card->area->value, $card->id, 'wroc' => $catalogBackTo]) }}">{{ $card->name }}</a>
         </{{ $heading }}>
         @if ($entry?->nameLatin && $entry->nameLatin !== $card->name)
-            <p class="italic text-muted">{{ $entry->nameLatin }}</p>
+            <p class="latin-name" lang="la">{{ $entry->nameLatin }}</p>
         @endif
 
         <div class="advisor-fit">
             @if ($unscored)
                 Ocena niedostępna
             @else
-                <strong>{{ $card->percent }}%</strong> <span>{{ $fit }}</span>
+                <strong class="font-semibold tabular-nums">{{ $card->percent }}%</strong> <span>{{ $fit }}</span>
             @endif
         </div>
 
@@ -99,7 +105,7 @@
                     @foreach ($card->warnings as $warning)
                         <li class="flex gap-2">
                             <x-heroicon-o-exclamation-triangle class="size-5 shrink-0 text-danger" aria-hidden="true" />
-                            <span><strong>Uwaga:</strong> {{ $warning }}</span>
+                            <span><strong class="font-semibold">Uwaga:</strong> {{ $warning }}</span>
                         </li>
                     @endforeach
                 </ul>

@@ -1,4 +1,4 @@
-<section aria-labelledby="promo-offers-heading" class="mt-10">
+<section aria-labelledby="promo-offers-heading" class="mt-8">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="promo-offers-heading">{{ $heading }}</h2>
         <p class="!mb-0 text-sm text-muted" aria-live="polite">
@@ -31,18 +31,18 @@
             @endif
         </div>
     @else
-        <ul class="mt-6 grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
+        <ul class="mt-6 grid list-none gap-6 p-0 sm:grid-cols-2 lg:grid-cols-3">
             @foreach ($cards as $card)
                 @php($catalogUrl = route('catalog.show', [$card->area->value, $card->offer->legacyId]))
                 <li class="card flex min-w-0 flex-col justify-between gap-4">
                     <div class="space-y-2">
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="inline-flex items-center rounded-full border border-line bg-tint px-2.5 py-0.5 text-xs font-semibold text-text-2">
+                            <span class="inline-flex items-center rounded-md border border-line bg-tint px-2 py-1 text-sm font-medium text-text-2">
                                 {{ $card->area->label() }}
                             </span>
                         </div>
 
-                        <h3 class="!mb-0 text-lg">
+                        <h3 class="!mb-0 text-base font-semibold">
                             <a href="{{ $catalogUrl }}" class="inline-flex min-h-11 items-center text-ink hover:text-aqua">
                                 {{ $card->recordName }}
                             </a>
@@ -69,11 +69,11 @@
                             />
                         @endif
 
-                        <div class="pt-1">
+                        <div class="pt-1 text-lg">
                             <x-offer-price :offer="$card->offer" />
                         </div>
 
-                        <p class="!mb-0 text-xs text-muted">
+                        <p class="!mb-0 text-sm text-muted tabular-nums">
                             Dostępna ilość: {{ $card->offer->freeQty }}
                         </p>
                     </div>
@@ -84,12 +84,12 @@
                                 @csrf
                                 <input type="hidden" name="offer_id" value="{{ $card->offer->id }}">
                                 <input type="hidden" name="qty" value="1">
-                                <x-button type="submit" :aria-label="'Do koszyka: '.$card->recordName.', '.$card->offer->shopName">
+                                <x-button type="submit" variant="secondary" :aria-label="'Do koszyka: '.$card->recordName.', '.$card->offer->shopName">
                                     <x-heroicon-o-shopping-bag class="icon" aria-hidden="true" />
                                     Do koszyka
                                 </x-button>
                             </form>
-                            <x-button variant="secondary" :href="$catalogUrl">Karta produktu</x-button>
+                            <x-button variant="secondary" :href="$catalogUrl">Zobacz kartę produktu</x-button>
                         @else
                             <x-button variant="secondary" :href="$catalogUrl">Zobacz kartę produktu</x-button>
                         @endif

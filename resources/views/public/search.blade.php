@@ -16,7 +16,6 @@
     </nav>
 
     <header class="page-hero">
-        <p class="eyebrow">Baza wiedzy i oferty</p>
         <h1>Wyszukaj produkt lub kod kreskowy</h1>
         <p class="lead">
             Wpisz nazwę gatunku, rośliny, sprzętu, identyfikator katalogu albo zeskanuj kod kreskowy z opakowania (EAN-13, EAN-8, UPC-A).
@@ -38,7 +37,7 @@
                     aria-describedby="public-search-hint"
                 >
             </div>
-            <x-button type="submit">Szukaj</x-button>
+            <x-button type="submit">Szukaj produktów</x-button>
         </form>
         <p id="public-search-hint" class="!mb-0 mt-2 text-sm text-muted">
             Poprawny kod kreskowy EAN-13, EAN-8 lub UPC-A dopasowujemy dokładnie do zweryfikowanych kart katalogu i aktywnych ofert sklepów.
@@ -49,14 +48,17 @@
         <section class="mt-8 space-y-6" aria-labelledby="search-results-heading">
             <div role="status" aria-live="polite" aria-atomic="true">
                 @if ($result->tooShort)
+                    <h2 id="search-results-heading" class="sr-only">Komunikat wyszukiwania</h2>
                     <x-alert type="info">
                         Wpisz co najmniej {{ $result->minChars }} znaki nazwy, identyfikator rekordu albo poprawny kod kreskowy.
                     </x-alert>
                 @elseif ($result->isBarcode && $result->hits === [])
+                    <h2 id="search-results-heading" class="sr-only">Brak wyników dla kodu kreskowego</h2>
                     <x-alert type="info">
                         Nie znaleziono produktu o tym kodzie.
                     </x-alert>
                 @elseif ($result->hits === [])
+                    <h2 id="search-results-heading" class="sr-only">Brak wyników wyszukiwania</h2>
                     <x-alert type="info">
                         Brak wyników dla frazy „{{ $result->query }}”. Spróbuj innej nazwy lub pełnego identyfikatora rekordu.
                     </x-alert>
@@ -71,13 +73,28 @@
                 @endif
             </div>
 
+            @if (! $result->tooShort && $result->hits === [])
+                <div class="card">
+                    <h3 class="text-lg font-semibold">Sprawdź inne narzędzia</h3>
+                    <p class="mt-2 text-sm text-text-2">Możesz przejść bezpośrednio do wybranych sekcji serwisu:</p>
+                    <ul class="mt-4 flex list-none flex-wrap gap-3 p-0">
+                        <li><x-button variant="secondary" :href="route('advisor')">Doradca akwarystyczny</x-button></li>
+                        @if ((bool) app(\App\Domain\Settings\Settings::class)->get(\App\Domain\Settings\SettingKey::CreatorEnabled))
+                            <li><x-button variant="secondary" :href="route('creator.show')">Kreator akwarium</x-button></li>
+                        @endif
+                        <li><x-button variant="secondary" :href="route('calculators.index')">Kalkulatory</x-button></li>
+                        <li><x-button variant="secondary" :href="route('promotions.index')">Promocje</x-button></li>
+                    </ul>
+                </div>
+            @endif
+
             @if ($result->hits !== [])
                 <ul class="m-0 list-none space-y-6 p-0" aria-label="Znalezione produkty">
                     @foreach ($result->hits as $hit)
                         <li class="card">
                             <div class="flex flex-wrap items-start justify-between gap-4">
                                 <div class="min-w-0">
-                                    <p class="!mb-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                                    <p class="!mb-1 text-xs font-medium text-muted">
                                         {{ $hit->entry->area->label() }} · {{ $hit->entry->id }}
                                     </p>
                                     <h3 class="!mb-1">

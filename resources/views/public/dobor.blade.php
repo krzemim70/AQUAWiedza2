@@ -31,7 +31,7 @@
                     @foreach (['size', 'fish', 'temperature', 'ph'] as $field)
                         <input type="hidden" name="{{ $field }}" value="{{ $values[$field] ?? '' }}">
                     @endforeach
-                    <button type="submit">Pokaż przykład</button>
+                    <x-button type="submit">Pokaż przykład</x-button>
                 </form>
                 <p>Pozostałe wyniki: {{ count($ranking->matches) - 1 }}. <a href="{{ route('register') }}">Załóż bezpłatne konto</a>, aby zobaczyć pełną listę.</p>
             </section>
@@ -39,7 +39,7 @@
             @php($top = $ranking->top())
             <section class="result-card" aria-labelledby="result-heading">
                 <h2 id="result-heading">{{ $top->record->name }}</h2>
-                <p>{{ $top->record->latinName }}, dopasowanie {{ $top->percent() }}%</p>
+                <p><span class="latin-name" lang="la">{{ $top->record->latinName }}</span>, dopasowanie <span class="tabular-nums">{{ $top->percent() }}%</span></p>
                 @if ($ranking->topCount > 1)
                     <p>To jeden z {{ $ranking->topCount }} równorzędnych gatunków z wynikiem {{ $top->percent() }}%.</p>
                 @endif
@@ -59,7 +59,7 @@
                 <legend>Twoje akwarium</legend>
                 @include('advisor._profile', ['values' => $values ?? []])
             </fieldset>
-            <button type="submit">{{ isset($state) ? 'Dobierz ponownie' : 'Dobierz' }}</button>
+            <x-button type="submit" :variant="($state ?? null) === 'tie' ? 'secondary' : 'primary'">{{ isset($state) ? 'Dobierz gatunki ponownie' : 'Dobierz gatunki' }}</x-button>
         </form>
     @endauth
 @endsection

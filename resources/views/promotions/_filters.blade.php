@@ -1,6 +1,6 @@
 <section aria-label="Filtrowanie promocji" class="mt-8">
     <x-card>
-        <form method="GET" action="{{ $action }}" class="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
+        <form method="GET" action="{{ $action }}" class="grid gap-4 md:grid-cols-3 md:items-end">
             <div class="field !m-0">
                 <label for="promo-city">Miasto</label>
                 <select id="promo-city" name="miasto" class="min-h-11">
@@ -24,10 +24,10 @@
             <div class="flex flex-wrap items-center gap-2">
                 <x-button type="submit">
                     <x-heroicon-o-funnel class="icon" aria-hidden="true" />
-                    Filtruj
+                    Zastosuj filtry
                 </x-button>
                 @if ($selectedCity !== null || $selectedArea !== null)
-                    <x-button variant="secondary" :href="$action.'?miasto=wszystkie'">Wyczyść</x-button>
+                    <x-button variant="secondary" :href="$action.'?miasto=wszystkie'">Wyczyść filtry</x-button>
                 @endif
             </div>
         </form>

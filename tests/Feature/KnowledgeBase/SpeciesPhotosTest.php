@@ -150,8 +150,8 @@ it('shows test photo with caption on public species card and creator bundle when
     $this->get(route('catalog.show', ['flora', 'FL0001']))
         ->assertOk()
         ->assertDontSee($filePath)
-        ->assertSee('images/aikwarium-akwarium-800.jpg')
-        ->assertSee('Zdjęcie poglądowe akwarium z roślinami');
+        ->assertDontSee('images/aikwarium-akwarium-800.jpg')
+        ->assertSee('Zdjęcie w przygotowaniu');
 
     $bundle = app(CreatorBundle::class);
     $versionDefaultDisabled = $bundle->currentVersion();
@@ -194,8 +194,8 @@ it('shows test photo with caption on public species card and creator bundle when
     $this->get(route('catalog.show', ['flora', 'FL0001']))
         ->assertOk()
         ->assertDontSee($filePath)
-        ->assertSee('images/aikwarium-akwarium-800.jpg')
-        ->assertSee('Zdjęcie poglądowe akwarium z roślinami');
+        ->assertDontSee('images/aikwarium-akwarium-800.jpg')
+        ->assertSee('Zdjęcie w przygotowaniu');
 
     $versionDisabled = $bundle->currentVersion();
     expect($versionDisabled)->not->toBe($versionEnabled);

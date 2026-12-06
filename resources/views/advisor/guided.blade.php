@@ -48,7 +48,7 @@
                 <x-button variant="secondary" :href="$backUrl"><x-heroicon-o-arrow-left class="icon" aria-hidden="true" /> Wstecz</x-button>
             @endif
             @if (! $isQuestion)
-                <x-button :href="$nextAreaUrl">Dobierz kolejny obszar</x-button>
+                <x-button :variant="$isEmpty ? 'secondary' : 'primary'" :href="$nextAreaUrl">Dobierz kolejny obszar</x-button>
             @endif
             <x-button variant="secondary" :href="route('advisor.guided')">Zacznij od nowa</x-button>
         </nav>

@@ -15,7 +15,6 @@
 
 @if ($result->type === GroupType::Empty)
     <x-card class="mt-6 max-w-2xl">
-        <span class="icon-badge"><x-heroicon-o-magnifying-glass aria-hidden="true" /></span>
         <h2>Brak dopasowań</h2>
         <p>Wróć do ostatniego pytania i zmień odpowiedź. Możesz też wybrać inny obszar lub typ akwarium.</p>
         @if ($backUrl)
@@ -58,7 +57,7 @@
         @endif
 
         @if (array_find($result->cards, fn ($card) => $card->role === CardRole::Alternative))
-            <section class="mt-10" aria-labelledby="advisor-alternatives">
+            <section class="mt-8" aria-labelledby="advisor-alternatives">
                 <h2 id="advisor-alternatives">Warto rozważyć także</h2>
                 <div class="advisor-grid">
                     @foreach ($result->cards as $card)

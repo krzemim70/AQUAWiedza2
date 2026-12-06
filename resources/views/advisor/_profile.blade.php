@@ -9,7 +9,7 @@
 @endphp
 @foreach ($fields as $name => [$label, $bands, $empty, $required])
     <p>
-        <label for="{{ $name }}">{{ $label }}@if ($required) (wymagane)@endif</label>
+        <label for="{{ $name }}">{{ $label }}@if (! $required) (opcjonalnie)@endif</label>
         <select id="{{ $name }}" name="{{ $name }}" @required($required) @error($name) aria-invalid="true" aria-describedby="{{ $name }}-error" @enderror>
             @if ($empty !== null || ! isset($values[$name]))
                 <option value="">{{ $empty ?? 'Wybierz…' }}</option>
@@ -23,7 +23,7 @@
 @endforeach
 @isset($tankTypes)
     <p>
-        <label for="type">Typ akwarium</label>
+        <label for="type">Typ akwarium (opcjonalnie)</label>
         <select id="type" name="type">
             <option value="">Dowolny</option>
             @foreach ($tankTypes as $type)

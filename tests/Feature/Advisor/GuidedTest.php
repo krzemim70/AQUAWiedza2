@@ -105,7 +105,7 @@ it('reaches FN0013 through POST redirects and can keep the tank profile for anot
         ->assertSee('94%')->assertSeeHtml('/katalog/fauna/FN0013')
         ->assertSee('89%')->assertSeeHtml('/katalog/fauna/FN0105')
         ->assertSee('Dlaczego pasuje')->assertSee('Warto rozważyć także')->assertDontSee('Jak Doradca to policzył')
-        ->assertSee('Twój profil · 10 parametrów')->assertSeeHtml('loading="lazy"')
+        ->assertSee('Twój profil · 10 parametrów')->assertSee('Zdjęcie w przygotowaniu')
         ->assertDontSeeHtml('/storage/kb/fn0013.jpg')
         ->assertSeeInOrder(['Gdzie kupić', 'Brak ofert w sklepach w okolicy', 'Dodaj do akwarium']);
 
@@ -113,7 +113,7 @@ it('reaches FN0013 through POST redirects and can keep the tank profile for anot
     expect($back)->toStartWith('/doradca/kreator?s=');
     app(ApprovePhotos::class)->handle(User::factory()->admin()->create(), [$photo->id]);
     $result = $this->get($back)->assertOk()
-        ->assertSeeHtml('/storage/kb/fn0013.jpg')->assertSee('Autor zdjęcia · CC BY 4.0');
+        ->assertSeeHtml('/storage/kb/fn0013.jpg')->assertSeeHtml('loading="lazy"')->assertSee('Autor zdjęcia · CC BY 4.0');
 
     foreach (['FN0013', 'FN0105'] as $id) {
         $product = route('catalog.show', ['fauna', $id, 'wroc' => $back]);

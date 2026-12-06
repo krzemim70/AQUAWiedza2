@@ -6,7 +6,6 @@
 
 @section('content')
     <div class="page-hero">
-        <span class="eyebrow">Promocje sklepów</span>
         <h1>Aktualne promocje</h1>
         <p class="lead">
             Przeglądaj bieżące obniżki w lokalnych sklepach akwarystycznych. Przy każdej ofercie podajemy najniższą cenę z ostatnich 30 dni przed obniżką lub od rozpoczęcia sprzedaży.
@@ -23,13 +22,16 @@
     ])
 
     @if ($campaigns !== [])
-        <section aria-labelledby="active-campaigns-heading" class="mt-10">
+        <section aria-labelledby="active-campaigns-heading" class="mt-8">
             <h2 id="active-campaigns-heading">Trwające kampanie promocyjne</h2>
-            <ul class="mt-4 grid list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-3">
+            <ul class="mt-4 grid list-none gap-6 p-0 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ($campaigns as $campaign)
+                    @php
+                        $campaignEnds = \Illuminate\Support\Carbon::instance($campaign->endsAt)->copy()->subSecond()->timezone($displayTimezone);
+                    @endphp
                     <li class="card flex min-w-0 flex-col justify-between gap-4">
                         <div class="space-y-2">
-                            <span class="inline-flex items-center rounded-full border border-aqua bg-aqua-50 px-3 py-0.5 text-xs font-semibold text-aqua-700">
+                            <span class="inline-flex items-center rounded-md border border-aqua bg-aqua-50 px-2 py-1 text-xs font-medium text-aqua-700">
                                 {{ $campaign->badgeText }}
                             </span>
                             <h3 class="!mb-0 text-xl">
@@ -41,7 +43,7 @@
                                 <p class="!mb-0 text-sm text-text-2">{{ \Illuminate\Support\Str::limit($campaign->description, 160) }}</p>
                             @endif
                             <p class="!mb-0 text-xs text-muted">
-                                Obowiązuje do {{ \Illuminate\Support\Carbon::instance($campaign->endsAt)->copy()->subSecond()->timezone($displayTimezone)->format('d.m.Y') }}
+                                Obowiązuje do <time datetime="{{ $campaignEnds->toIso8601String() }}">{{ $campaignEnds->format('d.m.Y') }}</time>
                             </p>
                         </div>
                         <div>
