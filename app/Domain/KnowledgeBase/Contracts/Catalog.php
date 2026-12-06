@@ -15,6 +15,7 @@ use App\Domain\Settings\Settings;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -152,6 +153,52 @@ class Catalog
             ->first();
 
         return $entry === null ? null : $this->dto($entry, true);
+    }
+
+    /**
+     * Lekka mapa nazw i wartości pól kategorii dla aktywnej (lub wskazanej) partii (cache per batch).
+     * Klucz: `"{area}:{legacy_id}"`.
+     *
+     * @return array<string, array{name: string, values: array<string, list<string>>}>
+     */
+    public function categoryFieldMap(?int $batch = null): array
+    {
+        $batchId = $batch ?? $this->activeBatchId();
+        if ($batchId === null) {
+            return [];
+        }
+
+        /** @var array<string, array{name: string, values: array<string, list<string>>}> */
+        return Cache::remember("kb.category_field_map.batch.{$batchId}", now()->addHour(), function () use ($batchId): array {
+            $map = [];
+            $entries = Entry::query()
+                ->where('batch_id', $batchId)
+                ->with('record:id,area,legacy_id')
+                ->get(['id', 'record_id', 'name_pl', 'name_latin', 'product_name', 'fields', 'tokens']);
+
+            foreach ($entries as $entry) {
+                $record = $entry->record;
+                $values = $entry->tokens;
+                if ($values === []) {
+                    foreach ($entry->fields as $header => $raw) {
+                        if (trim($raw) === '') {
+                            continue;
+                        }
+                        $parts = array_values(array_filter(array_map('trim', explode(';', $raw)), static fn (string $v): bool => $v !== ''));
+                        if ($parts !== []) {
+                            $values[$header] = $parts;
+                        }
+                    }
+                }
+
+                $map[$record->area->value.':'.$record->legacy_id] = [
+                    'name' => $entry->label(),
+                    'values' => $values,
+                ];
+            }
+
+            return $map;
+        });
     }
 
     /**

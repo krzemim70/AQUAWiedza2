@@ -29,6 +29,7 @@ final class ListingFilters
         string $baseUrl,
         bool $defaultUserCity = false,
         string $queryPhrase = '',
+        bool $allowAreaFilter = true,
     ): ListingFilterState {
         $cities = $this->offers->activeCities();
         $userCity = $defaultUserCity ? trim((string) ($request->user()->city ?? '')) : '';
@@ -61,7 +62,7 @@ final class ListingFilters
             }
         }
 
-        $rawArea = $request->query('obszar');
+        $rawArea = $allowAreaFilter ? $request->query('obszar') : null;
         $selectedArea = is_string($rawArea) ? Area::tryFrom(trim($rawArea)) : null;
 
         $inStockOnly = self::parseBool($request->query('na_stanie'));
@@ -237,15 +238,23 @@ final class ListingFilters
         return max(1, (int) ($config['per_page'] ?? 24));
     }
 
+    public function shopPerPage(): int
+    {
+        /** @var array<string, mixed> $config */
+        $config = (array) $this->settings->get(SettingKey::ListingConfig);
+
+        return max(1, (int) ($config['shop_per_page'] ?? 12));
+    }
+
     /**
      * @template TItem
      *
      * @param  list<TItem>  $items
      * @return LengthAwarePaginator<int, TItem>
      */
-    public function paginate(array $items, int $page, string $path): LengthAwarePaginator
+    public function paginate(array $items, int $page, string $path, ?int $perPage = null): LengthAwarePaginator
     {
-        $perPage = $this->perPage();
+        $perPage = max(1, $perPage ?? $this->perPage());
         $page = max(1, $page);
         $slice = array_slice($items, ($page - 1) * $perPage, $perPage);
 

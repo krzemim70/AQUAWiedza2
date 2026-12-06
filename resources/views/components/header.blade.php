@@ -60,6 +60,7 @@
                 @if ($creatorEnabled)
                     <a href="{{ route('creator.show') }}" @if(request()->routeIs('creator.*')) aria-current="page" @endif>Kreator</a>
                 @endif
+                <a href="{{ route('shop.index') }}" @if(request()->routeIs('shop.*')) aria-current="page" @endif>Sklep</a>
                 <a href="{{ route('aquarium.index') }}" @if(request()->routeIs('aquarium.index', 'aquarium.tank', 'plans.*')) aria-current="page" @endif>Moje akwarium</a>
                 <a href="{{ route('calculators.index') }}" @if(request()->routeIs('calculators.*', 'aquarium.redfield')) aria-current="page" @endif>Kalkulatory</a>
                 <a href="{{ route('cart.show') }}" @if(request()->routeIs('cart.*')) aria-current="page" @endif>
@@ -92,6 +93,7 @@
                 @if ($creatorEnabled)
                     <a href="{{ route('creator.show') }}" @if(request()->routeIs('creator.*')) aria-current="page" @endif>Kreator</a>
                 @endif
+                <a href="{{ route('shop.index') }}" @if(request()->routeIs('shop.*')) aria-current="page" @endif>Sklep</a>
                 <a href="{{ route('calculators.index') }}" @if(request()->routeIs('calculators.*')) aria-current="page" @endif>Kalkulatory</a>
                 <a href="{{ route('page', 'dla-sklepow') }}" @if(request()->is('dla-sklepow')) aria-current="page" @endif>Dla sklepów</a>
                 <a href="{{ route('login') }}" @if(request()->routeIs('login')) aria-current="page" @endif>Zaloguj się</a>

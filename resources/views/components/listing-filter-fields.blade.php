@@ -3,6 +3,7 @@
     'areas',
     'idPrefix' => 'filter',
     'allCitiesValue' => '',
+    'showAreaFilter' => true,
 ])
 
 @php
@@ -28,15 +29,17 @@
     </select>
 </div>
 
-<div class="listing-filter-group">
-    <label for="{{ $idPrefix }}-area">Obszar katalogu</label>
-    <select id="{{ $idPrefix }}-area" name="obszar" class="min-h-11">
-        <option value="" @selected($filter->area === null)>Wszystkie obszary</option>
-        @foreach ($areas as $area)
-            <option value="{{ $area->value }}" @selected($filter->area === $area)>{{ $area->label() }}</option>
-        @endforeach
-    </select>
-</div>
+@if ($showAreaFilter)
+    <div class="listing-filter-group">
+        <label for="{{ $idPrefix }}-area">Obszar katalogu</label>
+        <select id="{{ $idPrefix }}-area" name="obszar" class="min-h-11">
+            <option value="" @selected($filter->area === null)>Wszystkie obszary</option>
+            @foreach ($areas as $area)
+                <option value="{{ $area->value }}" @selected($filter->area === $area)>{{ $area->label() }}</option>
+            @endforeach
+        </select>
+    </div>
+@endif
 
 <fieldset class="listing-filter-group">
     <legend class="listing-filter-legend">Dostępność i odbiór</legend>

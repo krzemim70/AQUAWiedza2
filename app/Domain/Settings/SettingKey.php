@@ -207,13 +207,14 @@ enum SettingKey: string
             self::SearchMaxHits => [20, ['value' => self::int()], 'Wyszukiwarka: maks. liczba wyników', $advisor],
             self::SearchDebounce => [150, ['value' => self::int(0, 10000)], 'Wyszukiwarka: debounce (ms)', $advisor],
             self::ListingConfig => [
-                ['per_page' => 24, 'similar_limit' => 4, 'recent_views_limit' => 10],
+                ['per_page' => 24, 'shop_per_page' => 12, 'similar_limit' => 4, 'recent_views_limit' => 10],
                 self::obj([
                     'per_page' => self::int(1, 100),
+                    'shop_per_page' => ['sometimes', ...self::int(1, 100)],
                     'similar_limit' => self::int(1, 20),
                     'recent_views_limit' => self::int(1, 50),
                 ]),
-                'Listy ofert i wyszukiwarka: wyników na stronę, limit podobnych i ostatnio oglądanych', $advisor,
+                'Listy ofert, sklep i wyszukiwarka: wyników na stronę, ofert na stronę w sklepie, limit podobnych i ostatnio oglądanych', $advisor,
             ],
             self::FitThresholds => [[50, 70, 85], self::list(self::int(0, 100), 'size:3'), 'Progi dopasowania (rosnąco)', $advisor],
             self::OutputPolicy => [
