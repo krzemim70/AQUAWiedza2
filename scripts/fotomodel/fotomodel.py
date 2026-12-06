@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -43,6 +44,23 @@ DOMYSLNY_LIMIT_KB = 60
 KOREKTA_NEUTRALNA = 128
 KOREKTA_DODAJ = 255
 KOREKTA_USUN = 0
+DOMYSLNY_HOST = "0.0.0.0"
+DOMYSLNA_SILA_ODBARWIENIA = 0.65
+ODBARWIENIE_MAKS_BOK_TLA = 160
+ODBARWIENIE_PROG_RDZENIA = 0.52
+ODBARWIENIE_OGON_START = 0.68
+ODBARWIENIE_OGON_PELNY = 0.80
+ODBARWIENIE_DE_PELNE = 10.0
+ODBARWIENIE_DE_KONIEC = 44.0
+ODBARWIENIE_MIN_ALFA_PLETW = 0.18
+ODBARWIENIE_MIN_MIANOWNIK = 0.15
+PROG_PRZEBARWIENIA_DE = 26.0
+PROG_PRZEBARWIENIA_UDZIAL_PLETW = 0.14
+PROG_PRZEBARWIENIA_UDZIAL_MASKI = 0.06
+PROG_PRZEBARWIENIA_UDZIAL_OGONA = 0.25
+PROG_PRZEBARWIENIA_UDZIAL_KRAWEDZI = 0.28
+PROG_PRZEBARWIENIA_PAS_KRAWEDZI = 6.0
+PROG_PRZEBARWIENIA_MIN_MASKI = 0.03
 
 KATALOG_SKRYPTU = Path(__file__).resolve().parent
 KATALOG_WEB = KATALOG_SKRYPTU / "web"
@@ -350,12 +368,84 @@ def sciezka_korekty(katalog: Path, slug: str) -> Path:
     return katalog / "korekty" / f"{slug}.png"
 
 
-def wczytaj_maske_korekty(katalog: Path, slug: str, wysokosc: int, szerokosc: int) -> tuple[Any, Any]:
-    """Wczytuje warstwę korekty z korekty/<id>.png (255 = dodaj, 0 = usuń, 128 = bez zmiany)."""
+def sciezka_korekty_odbarwienia(katalog: Path, slug: str) -> Path:
+    return katalog / "korekty" / f"{slug}.odbarwienie.png"
+
+
+def sciezka_parametrow_korekty(katalog: Path, slug: str) -> Path:
+    return katalog / "korekty" / f"{slug}.json"
+
+
+def ogranicz_sile_odbarwienia(wartosc: Any, domyslna: float = DOMYSLNA_SILA_ODBARWIENIA) -> float:
+    """Normalizuje siłę odbarwienia płetw do zakresu 0..1 (zaokrągloną do 0,01)."""
+    if isinstance(wartosc, bool) or wartosc is None:
+        return round(max(0.0, min(1.0, float(domyslna))), 2)
+    try:
+        liczba = float(wartosc)
+    except (TypeError, ValueError):
+        return round(max(0.0, min(1.0, float(domyslna))), 2)
+    if not math.isfinite(liczba):
+        return round(max(0.0, min(1.0, float(domyslna))), 2)
+    return round(max(0.0, min(1.0, liczba)), 2)
+
+
+def wczytaj_nadpisanie_odbarwienia(katalog: Path, slug: str) -> float | None:
+    """Wczytuje indywidualną siłę odbarwienia z korekty/<id>.json, jeśli istnieje."""
+    plik = sciezka_parametrow_korekty(katalog, slug)
+    if not plik.is_file():
+        return None
+    dane = wczytaj_json(plik, {})
+    surowa = dane.get("odbarwienie")
+    if isinstance(surowa, bool) or surowa is None:
+        return None
+    try:
+        liczba = float(surowa)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(liczba):
+        return None
+    return round(max(0.0, min(1.0, liczba)), 2)
+
+
+def zapisz_nadpisanie_odbarwienia(katalog: Path, slug: str, sila: float | None) -> float | None:
+    """Zapisuje lub usuwa indywidualną siłę odbarwienia w korekty/<id>.json."""
+    plik = sciezka_parametrow_korekty(katalog, slug)
+    if sila is None:
+        if plik.is_file():
+            plik.unlink()
+        return None
+    wartosc = ogranicz_sile_odbarwienia(sila)
+    zapisz_json_atomowo(
+        plik,
+        {
+            "odbarwienie": wartosc,
+            "zaktualizowano": teraz_iso(),
+        },
+    )
+    return wartosc
+
+
+def efektywna_sila_odbarwienia(
+    katalog: Path,
+    slug: str,
+    domyslna: Any = None,
+) -> tuple[float, bool]:
+    """Zwraca (siła_odbarwienia, czy_nadpisana_w_korekcie) dla podanej ryby."""
+    nadpisana = wczytaj_nadpisanie_odbarwienia(katalog, slug)
+    if nadpisana is not None:
+        return nadpisana, True
+    bazowa = ogranicz_sile_odbarwienia(
+        domyslna if domyslna is not None else DOMYSLNA_SILA_ODBARWIENIA,
+        DOMYSLNA_SILA_ODBARWIENIA,
+    )
+    return bazowa, False
+
+
+def _wczytaj_warstwe_korekty(plik: Path, wysokosc: int, szerokosc: int) -> tuple[Any, Any]:
+    """Wczytuje 8-bitową warstwę korekty (255 = tryb dodatni, 0 = tryb ujemny, 128 = bez zmiany)."""
     import numpy as np
     from PIL import Image
 
-    plik = sciezka_korekty(katalog, slug)
     if not plik.is_file():
         pusta = np.zeros((wysokosc, szerokosc), dtype=bool)
         return pusta, pusta.copy()
@@ -369,13 +459,22 @@ def wczytaj_maske_korekty(katalog: Path, slug: str, wysokosc: int, szerokosc: in
     return tab > 191, tab < 64
 
 
-def zapisz_korekty_png(
-    katalog: Path,
-    slug: str,
+def wczytaj_maske_korekty(katalog: Path, slug: str, wysokosc: int, szerokosc: int) -> tuple[Any, Any]:
+    """Wczytuje warstwę korekty z korekty/<id>.png (255 = dodaj, 0 = usuń, 128 = bez zmiany)."""
+    return _wczytaj_warstwe_korekty(sciezka_korekty(katalog, slug), wysokosc, szerokosc)
+
+
+def wczytaj_maske_odbarwienia(katalog: Path, slug: str, wysokosc: int, szerokosc: int) -> tuple[Any, Any]:
+    """Wczytuje warstwę pędzla odbarwienia z korekty/<id>.odbarwienie.png (255 = odbarw, 0 = chroń, 128 = auto)."""
+    return _wczytaj_warstwe_korekty(sciezka_korekty_odbarwienia(katalog, slug), wysokosc, szerokosc)
+
+
+def _zapisz_warstwe_korekty_png(
+    plik: Path,
     dane_png: bytes,
     oczekiwany_rozmiar: tuple[int, int] | None,
 ) -> bool:
-    """Zapisuje warstwę korekty jako 8-bitowy PNG (0/128/255) lub usuwa plik, gdy warstwa jest pusta."""
+    """Zapisuje 8-bitową warstwę korekty PNG (0/128/255) lub usuwa plik, gdy warstwa jest pusta."""
     import numpy as np
     from PIL import Image, UnidentifiedImageError
 
@@ -397,7 +496,6 @@ def zapisz_korekty_png(
     znormalizowana[tab > 191] = KOREKTA_DODAJ
     znormalizowana[tab < 64] = KOREKTA_USUN
 
-    plik = sciezka_korekty(katalog, slug)
     ma_zmiany = bool((znormalizowana != KOREKTA_NEUTRALNA).any())
     if not ma_zmiany:
         if plik.is_file():
@@ -411,6 +509,26 @@ def zapisz_korekty_png(
         obraz_wyj.save(uchwyt, format="PNG", optimize=True)
     os.replace(tymczasowy, plik)
     return True
+
+
+def zapisz_korekty_png(
+    katalog: Path,
+    slug: str,
+    dane_png: bytes,
+    oczekiwany_rozmiar: tuple[int, int] | None,
+) -> bool:
+    """Zapisuje warstwę korekty maski do korekty/<id>.png (0/128/255)."""
+    return _zapisz_warstwe_korekty_png(sciezka_korekty(katalog, slug), dane_png, oczekiwany_rozmiar)
+
+
+def zapisz_korekty_odbarwienia_png(
+    katalog: Path,
+    slug: str,
+    dane_png: bytes,
+    oczekiwany_rozmiar: tuple[int, int] | None,
+) -> bool:
+    """Zapisuje warstwę pędzla Odbarw/Chroń do korekty/<id>.odbarwienie.png (0/128/255)."""
+    return _zapisz_warstwe_korekty_png(sciezka_korekty_odbarwienia(katalog, slug), dane_png, oczekiwany_rozmiar)
 
 
 def oblicz_miekka_alfe(
@@ -442,8 +560,474 @@ def oblicz_miekka_alfe(
     return np.rint(np.clip(alfa_miekka, 0.0, 1.0) * 255.0).astype(np.uint8)
 
 
+def oszacuj_kolor_tla(rgb: Any, maska_ryby: Any) -> Any:
+    """Szacuje lokalny kolor tła B pod rybą metodą cv2.inpaint na zmniejszonym obrazie."""
+    import cv2
+    import numpy as np
+
+    wys, szer = rgb.shape[:2]
+    if wys < 2 or szer < 2 or not maska_ryby.any():
+        return rgb.copy()
+
+    maks_wym = max(wys, szer)
+    if maks_wym > ODBARWIENIE_MAKS_BOK_TLA:
+        skala = float(ODBARWIENIE_MAKS_BOK_TLA) / float(maks_wym)
+        mw = max(8, int(round(szer * skala)))
+        mh = max(8, int(round(wys * skala)))
+        rgb_male = cv2.resize(rgb, (mw, mh), interpolation=cv2.INTER_AREA)
+        maska_mala = cv2.resize(
+            maska_ryby.astype(np.uint8) * 255,
+            (mw, mh),
+            interpolation=cv2.INTER_NEAREST,
+        ) > 0
+    else:
+        mw, mh = szer, wys
+        rgb_male = rgb.copy()
+        maska_mala = maska_ryby.astype(bool)
+
+    jadro = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    maska_dyl = cv2.dilate(maska_mala.astype(np.uint8), jadro) > 0
+    maska_inpaint = maska_dyl if (~maska_dyl).any() else maska_mala
+    if not (~maska_inpaint).any():
+        return rgb.copy()
+
+    tlo_male = cv2.inpaint(
+        rgb_male,
+        maska_inpaint.astype(np.uint8) * 255,
+        inpaintRadius=7,
+        flags=cv2.INPAINT_TELEA,
+    )
+    tlo_male = cv2.GaussianBlur(tlo_male, (0, 0), sigmaX=2.0, sigmaY=2.0)
+    if (mw, mh) != (szer, wys):
+        return cv2.resize(tlo_male, (szer, wys), interpolation=cv2.INTER_LINEAR)
+    return tlo_male
+
+
+def oblicz_odleglosc_od_brzegu(maska_ryby: Any) -> Any:
+    """Oblicza mapę odległości Euklidesowej od brzegu maski (z 1 px zerowego obramowania)."""
+    import cv2
+    import numpy as np
+
+    pad_bin = np.pad(
+        maska_ryby.astype(np.uint8),
+        pad_width=1,
+        mode="constant",
+        constant_values=0,
+    )
+    return cv2.distanceTransform(pad_bin, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)[1:-1, 1:-1]
+
+
+def oblicz_pozycje_od_glowy(maska_ryby: Any, glowa: str | None) -> Any | None:
+    """Zwraca wektor 1D (0..1 wzdłuż osi X: 0 przy głowie, 1 przy ogonie) albo None przy nieznanym kierunku."""
+    import numpy as np
+
+    if glowa not in ("lewo", "prawo") or not maska_ryby.any():
+        return None
+    _, xs = np.nonzero(maska_ryby)
+    x0, x1 = int(xs.min()), int(xs.max())
+    if x1 <= x0:
+        return None
+    kolumny = np.arange(maska_ryby.shape[1], dtype=np.float32)
+    dlugosc = float(x1 - x0)
+    if glowa == "lewo":
+        pozycja = (kolumny - float(x0)) / dlugosc
+    else:
+        pozycja = (float(x1) - kolumny) / dlugosc
+    return np.clip(pozycja, 0.0, 1.0)
+
+
+def oblicz_wage_obszaru_pletw(
+    maska_ryby: Any,
+    glowa: str | None = None,
+    korekta_odbarw: Any | None = None,
+    korekta_chron: Any | None = None,
+    dist: Any | None = None,
+) -> Any:
+    """Wyznacza wagę 0..1: chroni rdzeń tułowia, podbija cienkie płetwy, strefę ogona i korekty pędzla."""
+    import cv2
+    import numpy as np
+
+    if not maska_ryby.any():
+        return np.zeros(maska_ryby.shape[:2], dtype=np.float32)
+
+    if dist is None:
+        dist = oblicz_odleglosc_od_brzegu(maska_ryby)
+    d_max = float(dist.max())
+    if d_max <= 2.0:
+        waga_pletw = maska_ryby.astype(np.float32)
+    else:
+        r_eroz = max(2, int(round(d_max * ODBARWIENIE_PROG_RDZENIA)))
+        rdzen = dist >= float(r_eroz)
+        if not rdzen.any():
+            rdzen = dist >= (0.65 * d_max)
+        if not rdzen.any():
+            waga_pletw = maska_ryby.astype(np.float32)
+        else:
+            # Odległość od rdzenia odtwarza tułów bez cienkich płetw, zostawiając wąski margines krawędzi
+            dist_od_rdzenia = cv2.distanceTransform(
+                (~rdzen).astype(np.uint8),
+                cv2.DIST_L2,
+                cv2.DIST_MASK_PRECISE,
+            )
+            margines_krawedzi = max(2, int(round(d_max * 0.08)))
+            r_dyl = float(max(1, r_eroz - margines_krawedzi))
+            szer_przejscia = max(3.0, d_max * 0.14)
+            t = np.clip((dist_od_rdzenia - r_dyl) / szer_przejscia, 0.0, 1.0)
+            waga_pletw = (t * t * (3.0 - 2.0 * t)).astype(np.float32)
+
+    # Strefa płetwy ogonowej: płynne przejście od ODBARWIENIE_OGON_START do ODBARWIENIE_OGON_PELNY
+    pozycja_od_glowy = oblicz_pozycje_od_glowy(maska_ryby, glowa)
+    if pozycja_od_glowy is not None:
+        zakres_ogona = max(1e-6, ODBARWIENIE_OGON_PELNY - ODBARWIENIE_OGON_START)
+        t_ogon = np.clip((pozycja_od_glowy - ODBARWIENIE_OGON_START) / zakres_ogona, 0.0, 1.0)
+        waga_ogona = (t_ogon * t_ogon * (3.0 - 2.0 * t_ogon))[None, :]
+        waga_pletw = np.maximum(waga_pletw, waga_ogona).astype(np.float32)
+
+    if korekta_odbarw is not None:
+        waga_pletw = np.where(korekta_odbarw, 1.0, waga_pletw).astype(np.float32)
+    if korekta_chron is not None:
+        waga_pletw = np.where(korekta_chron, 0.0, waga_pletw).astype(np.float32)
+
+    return np.where(maska_ryby, waga_pletw, 0.0).astype(np.float32)
+
+
+def oblicz_odleglosc_lab(rgb: Any, tlo_rgb: Any) -> Any:
+    """Oblicza odległość barw CIE Lab (Delta E76) między obrazem a oszacowanym tłem."""
+    import cv2
+    import numpy as np
+
+    rgb_f = np.ascontiguousarray(rgb, dtype=np.float32) / 255.0
+    tlo_f = np.ascontiguousarray(tlo_rgb, dtype=np.float32) / 255.0
+    lab_obr = cv2.cvtColor(rgb_f, cv2.COLOR_RGB2LAB)
+    lab_tla = cv2.cvtColor(tlo_f, cv2.COLOR_RGB2LAB)
+    return np.linalg.norm(lab_obr - lab_tla, axis=2).astype(np.float32)
+
+
+def analizuj_przebarwienie_tlem(
+    rgb: Any,
+    alfa_u8: Any,
+    glowa: str | None = None,
+    tlo_rgb: Any | None = None,
+    waga_pletw: Any | None = None,
+) -> tuple[dict[str, str] | None, dict[str, Any]]:
+    """Wykrywa płetwy przebarwione lokalnym kolorem tła (cała maska, strefa ogonowa, płetwy i krawędź)."""
+    import numpy as np
+
+    maska = alfa_u8 >= NISKI_PROG_ALFY
+    if not maska.any():
+        maska = alfa_u8 > 0
+    if not maska.any():
+        return None, {
+            "udzial_pletw": 0.0,
+            "udzial_ogona": 0.0,
+            "udzial_krawedzi": 0.0,
+            "udzial_maski": 0.0,
+            "tlo_rgb": None,
+            "waga_pletw": None,
+            "delta_e": None,
+        }
+
+    dist = oblicz_odleglosc_od_brzegu(maska)
+    if tlo_rgb is None:
+        tlo_rgb = oszacuj_kolor_tla(rgb, maska)
+    if waga_pletw is None:
+        waga_pletw = oblicz_wage_obszaru_pletw(maska, glowa=glowa, dist=dist)
+    delta_e = oblicz_odleglosc_lab(rgb, tlo_rgb)
+
+    bliskie_tla = maska & (delta_e <= PROG_PRZEBARWIENIA_DE)
+    pole_maski = max(1, int(maska.sum()))
+    udzial_maski = float(bliskie_tla.sum()) / float(pole_maski)
+
+    obszar_pletw = maska & (waga_pletw >= 0.5)
+    pole_pletw = int(obszar_pletw.sum())
+    pole_pletw_bliskie = int((obszar_pletw & bliskie_tla).sum())
+    udzial_pletw = float(pole_pletw_bliskie) / float(max(1, pole_pletw)) if pole_pletw > 0 else 0.0
+    udzial_pletw_w_masce = float(pole_pletw_bliskie) / float(pole_maski)
+
+    pozycja_od_glowy = oblicz_pozycje_od_glowy(maska, glowa)
+    pole_ogona = 0
+    udzial_ogona = 0.0
+    if pozycja_od_glowy is not None:
+        obszar_ogona = maska & ((pozycja_od_glowy >= ODBARWIENIE_OGON_START)[None, :])
+        pole_ogona = int(obszar_ogona.sum())
+        if pole_ogona > 0:
+            udzial_ogona = float((obszar_ogona & bliskie_tla).sum()) / float(pole_ogona)
+
+    obszar_krawedzi = maska & (dist <= PROG_PRZEBARWIENIA_PAS_KRAWEDZI)
+    pole_krawedzi = int(obszar_krawedzi.sum())
+    udzial_krawedzi = (
+        float((obszar_krawedzi & bliskie_tla).sum()) / float(max(1, pole_krawedzi))
+        if pole_krawedzi > 0
+        else 0.0
+    )
+
+    wykryto_maska = udzial_maski >= PROG_PRZEBARWIENIA_UDZIAL_MASKI
+    wykryto_ogon = pole_ogona > 0 and udzial_ogona >= PROG_PRZEBARWIENIA_UDZIAL_OGONA
+    wykryto_pletwy = (
+        pole_pletw > 0
+        and udzial_pletw >= PROG_PRZEBARWIENIA_UDZIAL_PLETW
+        and udzial_pletw_w_masce >= PROG_PRZEBARWIENIA_MIN_MASKI
+    )
+    wykryto_krawedz = (
+        pole_krawedzi > 0
+        and udzial_krawedzi >= PROG_PRZEBARWIENIA_UDZIAL_KRAWEDZI
+        and udzial_maski >= PROG_PRZEBARWIENIA_MIN_MASKI
+    )
+
+    ostrzezenie: dict[str, str] | None = None
+    if wykryto_maska or wykryto_ogon or wykryto_pletwy or wykryto_krawedz:
+        procent_maski = f"{udzial_maski * 100.0:.1f}".replace(".", ",")
+        procent_krawedzi = f"{udzial_krawedzi * 100.0:.0f}"
+        if pole_ogona > 0:
+            procent_ogona = f"{udzial_ogona * 100.0:.0f}"
+            szczegoly = (
+                f"ok. {procent_ogona}% w strefie ogona, {procent_krawedzi}% przy krawędzi, "
+                f"{procent_maski}% całej maski"
+            )
+        else:
+            procent_pletw = f"{udzial_pletw * 100.0:.0f}"
+            szczegoly = (
+                f"ok. {procent_pletw}% w płetwach, {procent_krawedzi}% przy krawędzi, "
+                f"{procent_maski}% całej maski"
+            )
+        ostrzezenie = {
+            "kod": "przebarwienie_tlem",
+            "etykieta": "Przebarwione płetwy",
+            "opis": (
+                f"Piksele o barwie bliskiej tłu: {szczegoly} - "
+                "sprawdź suwak odbarwienia i pędzel Odbarw/Chroń."
+            ),
+        }
+
+    return ostrzezenie, {
+        "udzial_pletw": round(udzial_pletw, 4),
+        "udzial_ogona": round(udzial_ogona, 4),
+        "udzial_krawedzi": round(udzial_krawedzi, 4),
+        "udzial_maski": round(udzial_maski, 4),
+        "tlo_rgb": tlo_rgb,
+        "waga_pletw": waga_pletw,
+        "delta_e": delta_e,
+    }
+
+
+def odbarw_tlo_pletw(
+    rgb: Any,
+    alfa_u8: Any,
+    sila: float = DOMYSLNA_SILA_ODBARWIENIA,
+    glowa: str | None = None,
+    korekta_odbarw: Any | None = None,
+    korekta_chron: Any | None = None,
+    tlo_rgb: Any | None = None,
+    waga_pletw: Any | None = None,
+    delta_e: Any | None = None,
+) -> tuple[Any, Any]:
+    """Usuwa zafarb koloru tła z półprzezroczystych płetw i obniża ich alfę bez naruszania tułowia."""
+    import numpy as np
+
+    sila_clamped = ogranicz_sile_odbarwienia(sila, 0.0)
+    if sila_clamped <= 0.0:
+        return rgb.copy(), alfa_u8.copy()
+
+    maska = alfa_u8 >= NISKI_PROG_ALFY
+    if not maska.any():
+        maska = alfa_u8 > 0
+    if not maska.any():
+        return rgb.copy(), alfa_u8.copy()
+
+    if tlo_rgb is None:
+        tlo_rgb = oszacuj_kolor_tla(rgb, maska)
+    if waga_pletw is None:
+        waga_pletw = oblicz_wage_obszaru_pletw(
+            maska,
+            glowa=glowa,
+            korekta_odbarw=korekta_odbarw,
+            korekta_chron=korekta_chron,
+        )
+    elif korekta_odbarw is not None or korekta_chron is not None:
+        waga_pletw = waga_pletw.copy()
+        if korekta_odbarw is not None:
+            waga_pletw = np.where(korekta_odbarw, 1.0, waga_pletw).astype(np.float32)
+        if korekta_chron is not None:
+            waga_pletw = np.where(korekta_chron, 0.0, waga_pletw).astype(np.float32)
+        waga_pletw = np.where(maska, waga_pletw, 0.0).astype(np.float32)
+    if delta_e is None:
+        delta_e = oblicz_odleglosc_lab(rgb, tlo_rgb)
+
+    zakres_de = max(1e-6, ODBARWIENIE_DE_KONIEC - ODBARWIENIE_DE_PELNE)
+    t = np.clip((ODBARWIENIE_DE_KONIEC - delta_e) / zakres_de, 0.0, 1.0)
+    bliskosc_tla = t * t * (3.0 - 2.0 * t)
+
+    udzial_tla = np.where(maska, bliskosc_tla * waga_pletw * sila_clamped, 0.0).astype(np.float32)
+    udzial_tla = np.clip(udzial_tla, 0.0, 1.0)
+    aktywne = udzial_tla > 1e-4
+    if not aktywne.any():
+        return rgb.copy(), alfa_u8.copy()
+
+    # Nowa alfa: (1 - a) z zachowaniem minimalnej alfy płetw
+    mnoznik_alfy = np.maximum(ODBARWIENIE_MIN_ALFA_PLETW, 1.0 - udzial_tla)
+    alfa_wyliczona = np.rint(
+        np.clip(alfa_u8.astype(np.float32) * mnoznik_alfy, 0.0, 255.0)
+    ).astype(np.uint8)
+    alfa_nowa = np.where(aktywne, alfa_wyliczona, alfa_u8).astype(np.uint8)
+
+    # Odzyskanie koloru: F = (I - a * B) / (1 - a) z ograniczeniem mianownika i tłumieniem resztki barwy tła
+    img_f = rgb.astype(np.float32)
+    tlo_f = tlo_rgb.astype(np.float32)
+    a_eff = np.minimum(udzial_tla, 1.0 - ODBARWIENIE_MIN_MIANOWNIK)[..., None]
+    mianownik = np.maximum(ODBARWIENIE_MIN_MIANOWNIK, 1.0 - a_eff)
+    f_unmix = np.clip((img_f - a_eff * tlo_f) / mianownik, 0.0, 255.0)
+
+    bc = tlo_f - np.mean(tlo_f, axis=2, keepdims=True)
+    fc = f_unmix - np.mean(f_unmix, axis=2, keepdims=True)
+    bc_norm2 = np.sum(bc * bc, axis=2, keepdims=True) + 16.0
+    proj = np.clip(np.sum(fc * bc, axis=2, keepdims=True) / bc_norm2, 0.0, 1.0)
+    f_kolor = np.clip(f_unmix - (udzial_tla[..., None] * proj) * bc, 0.0, 255.0)
+
+    rgb_nowe = np.where(aktywne[..., None], np.rint(f_kolor), img_f).astype(np.uint8)
+    return rgb_nowe, alfa_nowa
+
+
+def zapisz_wycinek_png_atomowo(sciezka: Path, rgb: Any, alfa_u8: Any) -> None:
+    """Zapisuje wycinek RGBA jako PNG atomowo (przez plik tymczasowy)."""
+    import numpy as np
+    from PIL import Image
+
+    sciezka.parent.mkdir(parents=True, exist_ok=True)
+    tymczasowy = sciezka.with_suffix(".png.tmp")
+    wycinek_rgba = np.dstack([rgb, alfa_u8])
+    with tymczasowy.open("wb") as uchwyt:
+        Image.fromarray(wycinek_rgba, mode="RGBA").save(uchwyt, format="PNG")
+    os.replace(tymczasowy, sciezka)
+
+
+def przelicz_wycinek_ryby(
+    katalog: Path,
+    slug: str,
+    sila_odbarwienia: float | None = None,
+    glowa: str | None = None,
+) -> dict[str, Any]:
+    """Przelicza wycinki/<id>.png dla pojedynczej ryby na podstawie oryginału, maski, korekt i odbarwienia."""
+    import numpy as np
+    from PIL import Image
+
+    indeks = wczytaj_json(katalog / "indeks.json", {"wersja": 1, "ryby": {}})
+    ryby_meta = indeks.get("ryby", {}) if isinstance(indeks.get("ryby"), dict) else {}
+    meta = ryby_meta.get(slug, {}) if isinstance(ryby_meta.get(slug), dict) else {}
+
+    sciezka_oryginalu = katalog / str(meta.get("oryginal") or f"oryginaly/{slug}.jpg")
+    sciezka_maski = katalog / str(meta.get("maska") or f"maski/{slug}.png")
+    if not sciezka_oryginalu.is_file() or not sciezka_maski.is_file():
+        raise FileNotFoundError(f"Brak oryginału lub maski dla ryby {slug}.")
+
+    with Image.open(sciezka_oryginalu) as obraz_oryg:
+        rgb = np.array(obraz_oryg.convert("RGB"), dtype=np.uint8)
+    with Image.open(sciezka_maski) as obraz_maski:
+        alfa_surowa = np.array(obraz_maski.convert("L"), dtype=np.uint8)
+
+    if rgb.shape[:2] != alfa_surowa.shape[:2]:
+        raise ValueError(f"Niezgodne wymiary oryginału i maski dla ryby {slug}.")
+
+    wys, szer = alfa_surowa.shape
+    korekta_dodaj, korekta_usun = wczytaj_maske_korekty(katalog, slug, wys, szer)
+    korekta_odbarw, korekta_chron = wczytaj_maske_odbarwienia(katalog, slug, wys, szer)
+    puste_dziury = np.zeros((wys, szer), dtype=bool)
+    alfa_miekka = oblicz_miekka_alfe(alfa_surowa, puste_dziury, korekta_dodaj, korekta_usun)
+
+    glowa_efektywna = glowa if glowa in ("lewo", "prawo") else None
+    if glowa_efektywna is None:
+        decyzje = wczytaj_json(katalog / "decyzje.json", {"wersja": 1, "ryby": {}})
+        ryby_dec = decyzje.get("ryby", {}) if isinstance(decyzje.get("ryby"), dict) else {}
+        dec = ryby_dec.get(slug, {}) if isinstance(ryby_dec.get(slug), dict) else {}
+        if dec.get("glowa") in ("lewo", "prawo"):
+            glowa_efektywna = str(dec["glowa"])
+        elif meta.get("glowa_podpowiedz") in ("lewo", "prawo"):
+            glowa_efektywna = str(meta["glowa_podpowiedz"])
+
+    if sila_odbarwienia is not None:
+        sila = ogranicz_sile_odbarwienia(sila_odbarwienia)
+    else:
+        sila, _ = efektywna_sila_odbarwienia(katalog, slug, meta.get("odbarwienie"))
+
+    rgb_odbarwione, alfa_odbarwiona = odbarw_tlo_pletw(
+        rgb,
+        alfa_miekka,
+        sila,
+        glowa=glowa_efektywna,
+        korekta_odbarw=korekta_odbarw,
+        korekta_chron=korekta_chron,
+    )
+    rel_wycinka = str(meta.get("wycinek") or f"wycinki/{slug}.png")
+    zapisz_wycinek_png_atomowo(katalog / rel_wycinka, rgb_odbarwione, alfa_odbarwiona)
+    return {
+        "wycinek": rel_wycinka,
+        "odbarwienie": sila,
+        "wersja": int(time.time() * 1000),
+    }
+
+
+def wykryj_adresy_ipv4() -> list[str]:
+    """Zwraca listę aktywnych adresów IPv4 komputera w sieci lokalnej (bez pętli zwrotnej)."""
+    adresy: list[str] = []
+
+    def dodaj_jesli_lokalny(ip: str) -> None:
+        if not ip or ip in adresy:
+            return
+        if ip.startswith("127.") or ip.startswith("169.254.") or ip == "0.0.0.0":
+            return
+        adresy.append(ip)
+
+    for cel in (("8.8.8.8", 80), ("10.255.255.255", 1)):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as gniazdo:
+                gniazdo.connect(cel)
+                dodaj_jesli_lokalny(gniazdo.getsockname()[0])
+        except OSError:
+            pass
+
+    try:
+        for wpis in socket.getaddrinfo(socket.gethostname(), None, family=socket.AF_INET):
+            sockaddr = wpis[4]
+            if sockaddr:
+                dodaj_jesli_lokalny(str(sockaddr[0]))
+    except OSError:
+        pass
+
+    return adresy
+
+
+def wypisz_adresy_serwera(
+    etykieta: str,
+    host: str,
+    port: int,
+    sufiks_zrzutu: str | None = None,
+) -> None:
+    """Wypisuje adres lokalny oraz wykryte adresy IPv4 w sieci lokalnej po starcie serwera."""
+    if host in ("0.0.0.0", ""):
+        adres_lokalny = f"http://127.0.0.1:{port}/"
+        print(f"{etykieta} uruchomiony lokalnie: {adres_lokalny}")
+        adresy_lan = wykryj_adresy_ipv4()
+        if adresy_lan:
+            for ip in adresy_lan:
+                print(f"Adres w sieci lokalnej: http://{ip}:{port}/")
+        else:
+            print("Adres w sieci lokalnej: brak wykrytego aktywnego adresu IPv4.")
+        if sufiks_zrzutu:
+            print(f"Widok zrzutu porównawczego: {adres_lokalny}{sufiks_zrzutu}")
+        return
+
+    adres = f"http://{host}:{port}/"
+    print(f"{etykieta} uruchomiony pod adresem: {adres}")
+    if sufiks_zrzutu:
+        print(f"Widok zrzutu porównawczego: {adres}{sufiks_zrzutu}")
+
+
 def cmd_wytnij(args: argparse.Namespace) -> int:
     katalog = Path(args.katalog)
+
+    if not math.isfinite(args.odbarwienie) or args.odbarwienie < 0.0 or args.odbarwienie > 1.0:
+        print("Błąd: parametr --odbarwienie musi być liczbą z zakresu 0..1.", file=sys.stderr)
+        return 1
+    sila_domyslna = round(float(args.odbarwienie), 2)
 
     tylko_lista: list[str] = []
     if args.tylko:
@@ -629,6 +1213,22 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
                 print(f"Ostrzeżenie: pusta maska dla {sciezka_zdjecia.name}", file=sys.stderr)
 
             glowa_podpowiedz, ostrzezenia = analizuj_maske_ryby(alfa_przed, alfa)
+            glowa_efektywna = glowa_podpowiedz
+            if sciezka_decyzji.is_file():
+                dec_istniejace = wczytaj_json(sciezka_decyzji, {"wersja": 1, "ryby": {}})
+                ryby_dec_ist = dec_istniejace.get("ryby")
+                if isinstance(ryby_dec_ist, dict) and isinstance(ryby_dec_ist.get(slug), dict):
+                    glowa_z_dec = ryby_dec_ist[slug].get("glowa")
+                    if glowa_z_dec in ("lewo", "prawo"):
+                        glowa_efektywna = str(glowa_z_dec)
+
+            ostrzezenie_przebarwienia, info_przebarwienia = analizuj_przebarwienie_tlem(
+                rgb,
+                alfa,
+                glowa=glowa_efektywna,
+            )
+            if ostrzezenie_przebarwienia is not None:
+                ostrzezenia.append(ostrzezenie_przebarwienia)
 
             plik_oryginalu = f"{slug}.jpg"
             sciezka_oryginalu = katalog_oryginalow / plik_oryginalu
@@ -656,9 +1256,26 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
             plik_maski = f"{slug}.png"
             Image.fromarray(alfa, mode="L").save(katalog_masek / plik_maski, format="PNG")
 
+            korekta_dodaj, korekta_usun = wczytaj_maske_korekty(katalog, slug, rgb.shape[0], rgb.shape[1])
+            korekta_odbarw, korekta_chron = wczytaj_maske_odbarwienia(katalog, slug, rgb.shape[0], rgb.shape[1])
+            ma_korekty_maski = bool(korekta_dodaj.any() or korekta_usun.any())
+            puste_dziury = np.zeros(alfa.shape[:2], dtype=bool)
+            alfa_miekka = oblicz_miekka_alfe(alfa, puste_dziury, korekta_dodaj, korekta_usun)
+            sila_ryby, _ = efektywna_sila_odbarwienia(katalog, slug, sila_domyslna)
+            rgb_wycinka, alfa_wycinka = odbarw_tlo_pletw(
+                rgb,
+                alfa_miekka,
+                sila_ryby,
+                glowa=glowa_efektywna,
+                korekta_odbarw=korekta_odbarw,
+                korekta_chron=korekta_chron,
+                tlo_rgb=None if ma_korekty_maski else info_przebarwienia["tlo_rgb"],
+                waga_pletw=None if ma_korekty_maski else info_przebarwienia["waga_pletw"],
+                delta_e=None if ma_korekty_maski else info_przebarwienia["delta_e"],
+            )
+
             plik_wycinka = f"{slug}.png"
-            wycinek_rgba = np.dstack([rgb, alfa])
-            Image.fromarray(wycinek_rgba, mode="RGBA").save(katalog_wycinkow / plik_wycinka, format="PNG")
+            zapisz_wycinek_png_atomowo(katalog_wycinkow / plik_wycinka, rgb_wycinka, alfa_wycinka)
 
             ryby_indeks[slug] = {
                 "id": slug,
@@ -669,6 +1286,7 @@ def cmd_wytnij(args: argparse.Namespace) -> int:
                 "wycinek": f"wycinki/{plik_wycinka}",
                 "maska": f"maski/{plik_maski}",
                 "sesja": args.sesja,
+                "odbarwienie": sila_domyslna,
                 "szerokosc": rozmiar[0],
                 "wysokosc": rozmiar[1],
                 "glowa_podpowiedz": glowa_podpowiedz,
@@ -778,6 +1396,16 @@ def zbierz_wpisy_ryb(katalog: Path) -> list[dict[str, Any]]:
         )
 
         ma_korekty = sciezka_korekty(katalog, slug).is_file()
+        ma_korekty_odbarwienia = sciezka_korekty_odbarwienia(katalog, slug).is_file()
+        odbarwienie_domyslne = ogranicz_sile_odbarwienia(
+            meta.get("odbarwienie", DOMYSLNA_SILA_ODBARWIENIA),
+            DOMYSLNA_SILA_ODBARWIENIA,
+        )
+        odbarwienie, ma_nadpisanie_odbarwienia = efektywna_sila_odbarwienia(
+            katalog,
+            slug,
+            odbarwienie_domyslne,
+        )
         lista.append(
             {
                 "id": slug,
@@ -788,6 +1416,11 @@ def zbierz_wpisy_ryb(katalog: Path) -> list[dict[str, Any]]:
                 "maska": meta.get("maska", f"maski/{slug}.png"),
                 "korekta": f"korekty/{slug}.png" if ma_korekty else None,
                 "ma_korekty": ma_korekty,
+                "korekta_odbarwienia": f"korekty/{slug}.odbarwienie.png" if ma_korekty_odbarwienia else None,
+                "ma_korekty_odbarwienia": ma_korekty_odbarwienia,
+                "odbarwienie": odbarwienie,
+                "odbarwienie_domyslne": odbarwienie_domyslne,
+                "ma_nadpisanie_odbarwienia": ma_nadpisanie_odbarwienia,
                 "sesja": str(meta.get("sesja") or ""),
                 "szerokosc": meta.get("szerokosc"),
                 "wysokosc": meta.get("wysokosc"),
@@ -901,6 +1534,7 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                         "katalog": str(katalog),
                         "pasmo_krawedzi": PASMO_MIEKKIEJ_KRAWEDZI,
                         "niski_prog_alfy": NISKI_PROG_ALFY,
+                        "odbarwienie_domyslne": DOMYSLNA_SILA_ODBARWIENIA,
                         "ryby": zbierz_wpisy_ryb(katalog),
                     },
                 )
@@ -915,7 +1549,7 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
 
         def do_POST(self) -> None:
             sciezka_url = urlsplit(self.path).path
-            if sciezka_url not in ("/api/decyzje", "/api/decyzje-wsadowo", "/api/korekty"):
+            if sciezka_url not in ("/api/decyzje", "/api/decyzje-wsadowo", "/api/korekty", "/api/odbarwienie"):
                 self.send_error(HTTPStatus.NOT_FOUND, "Nieznany punkt końcowy.")
                 return
 
@@ -932,7 +1566,7 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                 wyslij_json(self, {"blad": str(blad)}, HTTPStatus.BAD_REQUEST)
                 return
 
-            if sciezka_url == "/api/korekty":
+            if sciezka_url == "/api/odbarwienie":
                 slug = str(dane.get("id", "")).strip()
                 if not slug or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slug):
                     wyslij_json(self, {"blad": "Nieprawidłowy identyfikator ryby."}, HTTPStatus.BAD_REQUEST)
@@ -945,12 +1579,103 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                     wyslij_json(self, {"blad": "Nie znaleziono ryby o podanym identyfikatorze."}, HTTPStatus.NOT_FOUND)
                     return
 
-                if bool(dane.get("wyczysc")):
+                czy_domyslne = bool(dane.get("domyslne"))
+                if czy_domyslne:
+                    nowa_sila: float | None = None
+                else:
+                    surowa_sila = dane.get("odbarwienie")
+                    if isinstance(surowa_sila, bool) or not isinstance(surowa_sila, (int, float)):
+                        wyslij_json(self, {"blad": "Parametr 'odbarwienie' musi być liczbą z zakresu 0..1."}, HTTPStatus.BAD_REQUEST)
+                        return
+                    wartosc_f = float(surowa_sila)
+                    if not math.isfinite(wartosc_f) or wartosc_f < 0.0 or wartosc_f > 1.0:
+                        wyslij_json(self, {"blad": "Parametr 'odbarwienie' musi być liczbą z zakresu 0..1."}, HTTPStatus.BAD_REQUEST)
+                        return
+                    nowa_sila = round(wartosc_f, 2)
+
+                glowa_zad = dane.get("glowa")
+                glowa_param = str(glowa_zad) if glowa_zad in ("lewo", "prawo") else None
+
+                try:
                     with blokada_korekt:
-                        plik_kor = sciezka_korekty(katalog, slug)
-                        if plik_kor.is_file():
-                            plik_kor.unlink()
-                    wyslij_json(self, {"ok": True, "id": slug, "ma_korekty": False, "korekta": None})
+                        zapisana = zapisz_nadpisanie_odbarwienia(katalog, slug, nowa_sila)
+                        domyslna_ryby = (
+                            meta.get("odbarwienie", DOMYSLNA_SILA_ODBARWIENIA)
+                            if isinstance(meta, dict)
+                            else DOMYSLNA_SILA_ODBARWIENIA
+                        )
+                        efektywna = zapisana if zapisana is not None else ogranicz_sile_odbarwienia(domyslna_ryby)
+                        wynik_wycinka = przelicz_wycinek_ryby(katalog, slug, efektywna, glowa=glowa_param)
+                except (FileNotFoundError, ValueError, OSError) as blad:
+                    wyslij_json(self, {"blad": str(blad)}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                wyslij_json(
+                    self,
+                    {
+                        "ok": True,
+                        "id": slug,
+                        "odbarwienie": wynik_wycinka["odbarwienie"],
+                        "ma_nadpisanie_odbarwienia": zapisana is not None,
+                        "wycinek": wynik_wycinka["wycinek"],
+                        "wersja": wynik_wycinka["wersja"],
+                    },
+                )
+                return
+
+            if sciezka_url == "/api/korekty":
+                slug = str(dane.get("id", "")).strip()
+                if not slug or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slug):
+                    wyslij_json(self, {"blad": "Nieprawidłowy identyfikator ryby."}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                warstwa = str(dane.get("warstwa", "maska")).strip()
+                if warstwa not in ("maska", "odbarwienie", "wszystkie"):
+                    wyslij_json(self, {"blad": "Nieprawidłowa warstwa korekty."}, HTTPStatus.BAD_REQUEST)
+                    return
+                glowa_zad = dane.get("glowa")
+                glowa_param = str(glowa_zad) if glowa_zad in ("lewo", "prawo") else None
+
+                indeks = wczytaj_json(katalog / "indeks.json", {"wersja": 1, "ryby": {}})
+                meta = indeks.get("ryby", {}).get(slug) if isinstance(indeks.get("ryby"), dict) else None
+                plik_maski_ryby = katalog / "maski" / f"{slug}.png"
+                if not isinstance(meta, dict) and not plik_maski_ryby.is_file():
+                    wyslij_json(self, {"blad": "Nie znaleziono ryby o podanym identyfikatorze."}, HTTPStatus.NOT_FOUND)
+                    return
+
+                if bool(dane.get("wyczysc")):
+                    wynik_wycinka = None
+                    with blokada_korekt:
+                        if warstwa in ("maska", "wszystkie"):
+                            plik_kor = sciezka_korekty(katalog, slug)
+                            if plik_kor.is_file():
+                                plik_kor.unlink()
+                        if warstwa in ("odbarwienie", "wszystkie"):
+                            plik_odb = sciezka_korekty_odbarwienia(katalog, slug)
+                            if plik_odb.is_file():
+                                plik_odb.unlink()
+                        ma_maski = sciezka_korekty(katalog, slug).is_file()
+                        ma_odb = sciezka_korekty_odbarwienia(katalog, slug).is_file()
+                        try:
+                            wynik_wycinka = przelicz_wycinek_ryby(katalog, slug, glowa=glowa_param)
+                        except (FileNotFoundError, ValueError, OSError):
+                            wynik_wycinka = None
+                    odp_kor: dict[str, Any] = {
+                        "ok": True,
+                        "id": slug,
+                        "ma_korekty": ma_maski,
+                        "korekta": f"korekty/{slug}.png" if ma_maski else None,
+                        "ma_korekty_odbarwienia": ma_odb,
+                        "korekta_odbarwienia": f"korekty/{slug}.odbarwienie.png" if ma_odb else None,
+                    }
+                    if wynik_wycinka is not None:
+                        odp_kor["wycinek"] = wynik_wycinka["wycinek"]
+                        odp_kor["wersja"] = wynik_wycinka["wersja"]
+                    wyslij_json(self, odp_kor)
+                    return
+
+                if warstwa == "wszystkie":
+                    wyslij_json(self, {"blad": "Dla zapisu PNG podaj warstwę 'maska' lub 'odbarwienie'."}, HTTPStatus.BAD_REQUEST)
                     return
 
                 png_raw = dane.get("png")
@@ -977,22 +1702,35 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                     with Image.open(plik_maski_ryby) as obr_m:
                         oczekiwany_rozmiar = obr_m.size
 
+                wynik_wycinka = None
                 try:
                     with blokada_korekt:
-                        ma_korekty = zapisz_korekty_png(katalog, slug, bajty_png, oczekiwany_rozmiar)
+                        if warstwa == "odbarwienie":
+                            zapisz_korekty_odbarwienia_png(katalog, slug, bajty_png, oczekiwany_rozmiar)
+                        else:
+                            zapisz_korekty_png(katalog, slug, bajty_png, oczekiwany_rozmiar)
+                        ma_maski = sciezka_korekty(katalog, slug).is_file()
+                        ma_odb = sciezka_korekty_odbarwienia(katalog, slug).is_file()
+                        try:
+                            wynik_wycinka = przelicz_wycinek_ryby(katalog, slug, glowa=glowa_param)
+                        except (FileNotFoundError, ValueError, OSError):
+                            wynik_wycinka = None
                 except ValueError as blad:
                     wyslij_json(self, {"blad": str(blad)}, HTTPStatus.BAD_REQUEST)
                     return
 
-                wyslij_json(
-                    self,
-                    {
-                        "ok": True,
-                        "id": slug,
-                        "ma_korekty": ma_korekty,
-                        "korekta": f"korekty/{slug}.png" if ma_korekty else None,
-                    },
-                )
+                odp_zapis: dict[str, Any] = {
+                    "ok": True,
+                    "id": slug,
+                    "ma_korekty": ma_maski,
+                    "korekta": f"korekty/{slug}.png" if ma_maski else None,
+                    "ma_korekty_odbarwienia": ma_odb,
+                    "korekta_odbarwienia": f"korekty/{slug}.odbarwienie.png" if ma_odb else None,
+                }
+                if wynik_wycinka is not None:
+                    odp_zapis["wycinek"] = wynik_wycinka["wycinek"]
+                    odp_zapis["wersja"] = wynik_wycinka["wersja"]
+                wyslij_json(self, odp_zapis)
                 return
 
             if sciezka_url == "/api/decyzje":
@@ -1002,10 +1740,13 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                     wyslij_json(self, {"blad": str(blad)}, HTTPStatus.BAD_REQUEST)
                     return
 
+                stara_glowa = None
                 with blokada_decyzji:
                     indeks = wczytaj_json(katalog / "indeks.json", {"wersja": 1, "ryby": {}})
                     meta = indeks.get("ryby", {}).get(slug, {})
                     decyzje = wczytaj_json(sciezka_decyzji, {"wersja": 1, "ryby": {}})
+                    stary_dec = decyzje.get("ryby", {}).get(slug, {}) if isinstance(decyzje.get("ryby"), dict) else {}
+                    stara_glowa = stary_dec.get("glowa") or (meta.get("glowa_podpowiedz") if isinstance(meta, dict) else None)
                     wpis = {
                         "nazwa": meta.get("nazwa", slug),
                         "plik_zrodlowy": meta.get("plik_zrodlowy", ""),
@@ -1014,7 +1755,16 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                     }
                     decyzje.setdefault("ryby", {})[slug] = wpis
                     zapisz_json_atomowo(sciezka_decyzji, decyzje)
-                wyslij_json(self, {"ok": True, "id": slug, "decyzja": wpis})
+                odp_dec: dict[str, Any] = {"ok": True, "id": slug, "decyzja": wpis}
+                if stara_glowa != pola["glowa"]:
+                    try:
+                        with blokada_korekt:
+                            wynik_wycinka = przelicz_wycinek_ryby(katalog, slug, glowa=pola["glowa"])
+                        odp_dec["wycinek"] = wynik_wycinka["wycinek"]
+                        odp_dec["wersja"] = wynik_wycinka["wersja"]
+                    except (FileNotFoundError, ValueError, OSError):
+                        pass
+                wyslij_json(self, odp_dec)
                 return
 
             lista_decyzji = dane.get("decyzje")
@@ -1050,9 +1800,9 @@ def cmd_przeglad(args: argparse.Namespace) -> int:
                 zapisz_json_atomowo(sciezka_decyzji, decyzje)
             wyslij_json(self, {"ok": True, "zapisano": len(zapisane), "decyzje": zapisane})
 
-    serwer = ThreadingHTTPServer(("127.0.0.1", args.port), HandlerPrzegladu)
-    adres = f"http://127.0.0.1:{args.port}/"
-    print(f"Przegląd ryb uruchomiony pod adresem: {adres}")
+    host = (args.host or DOMYSLNY_HOST).strip()
+    serwer = ThreadingHTTPServer((host, args.port), HandlerPrzegladu)
+    wypisz_adresy_serwera("Przegląd ryb", host, args.port)
     print(f"Katalog roboczy: {katalog}")
     print("Zatrzymanie serwera: Ctrl+C")
     try:
@@ -1404,12 +2154,15 @@ def zbuduj_jedna_rybe(
 
     img_h, img_w = alfa_surowa.shape
     korekta_dodaj, korekta_usun = wczytaj_maske_korekty(katalog, slug, img_h, img_w)
+    korekta_odbarw, korekta_chron = wczytaj_maske_odbarwienia(katalog, slug, img_h, img_w)
 
     if wpis["glowa"] == "lewo":
         rgb = np.ascontiguousarray(np.fliplr(rgb))
         alfa_surowa = np.ascontiguousarray(np.fliplr(alfa_surowa))
         korekta_dodaj = np.ascontiguousarray(np.fliplr(korekta_dodaj))
         korekta_usun = np.ascontiguousarray(np.fliplr(korekta_usun))
+        korekta_odbarw = np.ascontiguousarray(np.fliplr(korekta_odbarw))
+        korekta_chron = np.ascontiguousarray(np.fliplr(korekta_chron))
 
     prog = max(1, min(254, int(wpis["prog_alfy"])))
     grubosc = max(0.04, min(0.30, float(wpis["grubosc"])))
@@ -1429,6 +2182,17 @@ def zbuduj_jedna_rybe(
     # Alfa tekstury: miękka surowa maska wygładzona i obcięta poniżej niskiego progu + korekta
     alfa_u8 = oblicz_miekka_alfe(alfa_surowa, wypelnione_dziury, korekta_dodaj, korekta_usun)
 
+    # Odbarwienie płetw z koloru tła (po odbiciu głowa zawsze w prawo; maska_bin geometrii bez zmian)
+    sila_odbarwienia = ogranicz_sile_odbarwienia(wpis.get("odbarwienie", DOMYSLNA_SILA_ODBARWIENIA))
+    rgb_tekstura, alfa_tekstura = odbarw_tlo_pletw(
+        rgb,
+        alfa_u8,
+        sila_odbarwienia,
+        glowa="prawo",
+        korekta_odbarw=korekta_odbarw,
+        korekta_chron=korekta_chron,
+    )
+
     ys_bin, xs_bin = np.nonzero(maska_bin)
     fx0, fx1 = int(xs_bin.min()), int(xs_bin.max())
     fy0, fy1 = int(ys_bin.min()), int(ys_bin.max())
@@ -1437,7 +2201,7 @@ def zbuduj_jedna_rybe(
 
     # Krok siatki dobrany bezpośrednio pod docelową liczbę trójkątów (4 trójkąty na komórkę)
     cel_trojkatow = max(100, int(cel_trojkatow))
-    maska_pelna = maska_bin | (alfa_u8 > 0)
+    maska_pelna = maska_bin | (alfa_tekstura > 0)
     pole_maski = max(1, int(maska_pelna.sum()))
     krok_wstepny = max(
         1.0,
@@ -1451,8 +2215,8 @@ def zbuduj_jedna_rybe(
     cx1 = min(img_w, int(xs_alfa.max()) + margines + 1)
     cy1 = min(img_h, int(ys_alfa.max()) + margines + 1)
 
-    rgb_crop = rgb[cy0:cy1, cx0:cx1]
-    alfa_crop = alfa_u8[cy0:cy1, cx0:cx1]
+    rgb_crop = rgb_tekstura[cy0:cy1, cx0:cx1]
+    alfa_crop = alfa_tekstura[cy0:cy1, cx0:cx1]
     bin_crop = maska_bin[cy0:cy1, cx0:cx1]
 
     cx_lokalny = (fx0 + fx1) * 0.5 - cx0
@@ -1522,6 +2286,7 @@ def zbuduj_jedna_rybe(
         "komorki_dlugosc": komorek_na_dlugosc,
         "trojkaty": trojkaty,
         "grubosc": grubosc,
+        "odbarwienie": sila_odbarwienia,
         "w_limicie": len(glb_dane) <= limit_bajtow,
     }
 
@@ -1675,10 +2440,9 @@ def cmd_podglad(args: argparse.Namespace) -> int:
                     break
             self.send_error(HTTPStatus.NOT_FOUND, "Nie znaleziono zasobu.")
 
-    serwer = ThreadingHTTPServer(("127.0.0.1", args.port), HandlerPodgladu)
-    adres = f"http://127.0.0.1:{args.port}/"
-    print(f"Podgląd 3D uruchomiony pod adresem: {adres}")
-    print(f"Widok zrzutu porównawczego: {adres}?zrzut=1")
+    host = (args.host or DOMYSLNY_HOST).strip()
+    serwer = ThreadingHTTPServer((host, args.port), HandlerPodgladu)
+    wypisz_adresy_serwera("Podgląd 3D", host, args.port, sufiks_zrzutu="?zrzut=1")
     print(f"Katalog repozytorium: {KATALOG_REPO}")
     print(f"Katalog roboczy: {katalog}")
     print("Zatrzymanie serwera: Ctrl+C")
@@ -1727,6 +2491,15 @@ def zbuduj_parser() -> argparse.ArgumentParser:
         help="Ponownie wycina tylko wskazane ID ryb (korekty i parametry decyzji zostają, status wraca na Oczekuje).",
     )
     p_wytnij.add_argument(
+        "--odbarwienie",
+        type=float,
+        default=DOMYSLNA_SILA_ODBARWIENIA,
+        help=(
+            f"Domyślna siła odbarwiania płetw z koloru tła (0..1, domyślnie: {DOMYSLNA_SILA_ODBARWIENIA}; "
+            "0 wyłącza odbarwienie)."
+        ),
+    )
+    p_wytnij.add_argument(
         "--od-nowa",
         action="store_true",
         help="Ponownie wycina także zdjęcia, które są już w katalogu roboczym.",
@@ -1738,6 +2511,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
         "--katalog",
         default=str(DOMYSLNY_KATALOG_ROBOCZY),
         help=f"Katalog roboczy (domyślnie: {DOMYSLNY_KATALOG_ROBOCZY}).",
+    )
+    p_przeglad.add_argument(
+        "--host",
+        default=DOMYSLNY_HOST,
+        help=f"Adres nasłuchu serwera HTTP (domyślnie {DOMYSLNY_HOST}; 127.0.0.1 ogranicza do tego komputera).",
     )
     p_przeglad.add_argument("--port", type=int, default=8765, help="Port lokalnego serwera HTTP (domyślnie 8765).")
     p_przeglad.set_defaults(funkcja=cmd_przeglad)
@@ -1767,6 +2545,11 @@ def zbuduj_parser() -> argparse.ArgumentParser:
         "--katalog",
         default=str(DOMYSLNY_KATALOG_ROBOCZY),
         help=f"Katalog roboczy (domyślnie: {DOMYSLNY_KATALOG_ROBOCZY}).",
+    )
+    p_podglad.add_argument(
+        "--host",
+        default=DOMYSLNY_HOST,
+        help=f"Adres nasłuchu serwera HTTP (domyślnie {DOMYSLNY_HOST}; 127.0.0.1 ogranicza do tego komputera).",
     )
     p_podglad.add_argument("--port", type=int, default=8766, help="Port lokalnego serwera HTTP (domyślnie 8766).")
     p_podglad.set_defaults(funkcja=cmd_podglad)

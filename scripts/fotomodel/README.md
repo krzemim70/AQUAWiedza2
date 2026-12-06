@@ -37,9 +37,10 @@ E:\workspace\aqua\tools\fotomodel-venv\Scripts\python.exe scripts\fotomodel\foto
 
 Polecenie automatycznie **pomija zdjęcia już wycięte** w katalogu roboczym (obecne w `indeks.json` z kompletem plików w `oryginaly/`, `wycinki/` i `maski/`). Aby wyciąć ponownie wszystkie podane pliki, dodaj flagę `--od-nowa`. Podczas pracy wypisywany jest postęp z szacowanym czasem pozostałym do końca, a `indeks.json` jest zapisywany po każdym zdjęciu (przerwane przetwarzanie można bezpiecznie wznowić).
 
-Parametry wyboru sesji i wycinania wybranych ryb:
-- `--sesja <nazwa>` — wybór sesji `rembg` (domyślnie `isnet-general-use`; dozwolone także `birefnet-general` i `birefnet-general-lite`). Nazwa użytej sesji zapisuje się w `indeks.json` i jest widoczna na karcie ryby w przeglądzie.
-- `--tylko <id...>` — ponowne wycięcie wyłącznie wskazanych ryb (korekty z `korekty/<id>.png` oraz parametry w `decyzje.json` pozostają nietknięte, a status ryby wraca na **Oczekuje**, ponieważ wycinek się zmienił). Dla ryb już zapisanych w indeksie nie trzeba powtarzać ścieżki do całego katalogu zdjęć:
+Parametry wyboru sesji, odbarwiania płetw i wycinania wybranych ryb:
+- `--sesja <nazwa>` - wybór sesji `rembg` (domyślnie `isnet-general-use`; dozwolone także `birefnet-general` i `birefnet-general-lite`). Nazwa użytej sesji zapisuje się w `indeks.json` i jest widoczna na karcie ryby w przeglądzie.
+- `--odbarwienie <0..1>` - domyślna siła odbarwiania półprzezroczystych płetw z lokalnego koloru tła (domyślnie `0.65`, `0` wyłącza odbarwienie). Indywidualne nadpisanie dla pojedynczej ryby zapisywane jest w `korekty/<id>.json` i przeżywa ponowne wycięcie.
+- `--tylko <id...>` - ponowne wycięcie wyłącznie wskazanych ryb (korekty z `korekty/<id>.png`, nadpisania odbarwienia z `korekty/<id>.json` oraz parametry w `decyzje.json` pozostają nietknięte, a status ryby wraca na **Oczekuje**, ponieważ wycinek się zmienił). Dla ryb już zapisanych w indeksie nie trzeba powtarzać ścieżki do całego katalogu zdjęć:
 
 ```powershell
 E:\workspace\aqua\tools\fotomodel-venv\Scripts\python.exe scripts\fotomodel\fotomodel.py wytnij --sesja birefnet-general-lite --tylko Paracheirodon-innesi-1 Ancistrus-dolichopterus-6
@@ -54,10 +55,12 @@ Co powstaje w katalogu roboczym:
 - `oryginaly/<Nazwa>.jpg` — kopie zdjęć źródłowych z uwzględnieniem orientacji EXIF,
 - `wycinki/<Nazwa>.png` — wycinki RGBA,
 - `maski/<Nazwa>.png` — 8-bitowe miękkie maski alfy w skali szarości (zachowana największa spójna część, wypełnione małe zamknięte dziury, odcięte oderwane fragmenty tła i znaków wodnych),
-- `korekty/<Nazwa>.png` — opcjonalne 8-bitowe warstwy ręcznej korekty z przeglądu (`255` = dodaj do ryby, `0` = usuń z ryby, `128` = bez zmiany); przeżywają ponowne wycięcie i mają pierwszeństwo przed maską,
-- `indeks.json` — lista przetworzonych zdjęć wraz z nazwą sesji (`sesja`), podpowiedzią kierunku głowy i ostrzeżeniami:
-  - `glowa_podpowiedz` (`prawo` / `lewo`) — prosta heurystyka z mapy odległości maski porównująca grubość ciała w skrajnych 20% długości (koniec z wąską nasadą ogona i płetwą traktowany jest jako ogon),
-  - `ostrzezenia` — lista sygnałów do ręcznej weryfikacji (nie odrzucają ryby automatycznie): więcej niż jedna duża spójna część (kilka ryb), maska dotykająca krawędzi zdjęcia (ryba ucięta), udział maski poniżej 4% kadru, proporcje nietypowe dla widoku z boku (`wysokość > szerokość × 1,6` przy braku wyraźnych wysokich płetw).
+- `korekty/<Nazwa>.png` - opcjonalne 8-bitowe warstwy ręcznej korekty maski z przeglądu (`255` = dodaj do ryby, `0` = usuń z ryby, `128` = bez zmiany); przeżywają ponowne wycięcie i mają pierwszeństwo przed maską,
+- `korekty/<Nazwa>.odbarwienie.png` - opcjonalne 8-bitowe warstwy pędzla odbarwienia z przeglądu (`255` = Odbarw, waga 1; `0` = Chroń, waga 0; `128` = waga automatyczna); przeżywają ponowne wycięcie i działają w `wytnij`, `przeglad` oraz `zbuduj`,
+- `korekty/<Nazwa>.json` - opcjonalne nadpisanie siły odbarwienia tła płetw (`0..1`) dla pojedynczej ryby z przeglądu; przeżywa ponowne wycięcie i jest używane w `wytnij`, `przeglad` oraz `zbuduj`,
+- `indeks.json` - lista przetworzonych zdjęć wraz z nazwą sesji (`sesja`), domyślną siłą odbarwienia (`odbarwienie`), podpowiedzią kierunku głowy i ostrzeżeniami:
+  - `glowa_podpowiedz` (`prawo` / `lewo`) - prosta heurystyka z mapy odległości maski porównująca grubość ciała w skrajnych 20% długości (koniec z wąską nasadą ogona i płetwą traktowany jest jako ogon),
+  - `ostrzezenia` - lista sygnałów do ręcznej weryfikacji (nie odrzucają ryby automatycznie): więcej niż jedna duża spójna część (kilka ryb), maska dotykająca krawędzi zdjęcia (ryba ucięta), udział maski poniżej 4% kadru, proporcje nietypowe dla widoku z boku (`wysokość > szerokość × 1,6` przy braku wyraźnych wysokich płetw) oraz `przebarwienie_tlem` (znaczny odsetek pikseli płetw i krawędzi o barwie bliskiej lokalnemu tłu w przestrzeni Lab).
 
 ### 2. Ręczny przegląd i decyzje (`przeglad`)
 
@@ -65,12 +68,12 @@ Co powstaje w katalogu roboczym:
 E:\workspace\aqua\tools\fotomodel-venv\Scripts\python.exe scripts\fotomodel\fotomodel.py przeglad
 ```
 
-Otwórz `http://127.0.0.1:8765/`. Interfejs wspiera przegląd pojedynczy i wsadowy:
-- filtry: **Wszystkie**, **Oczekujące**, **Do sprawdzenia** (ryby z ostrzeżeniami z wycinania), **Zatwierdzone**, **Odrzucone** oraz wyszukiwanie po nazwie,
+Otwórz wypisany przy starcie adres lokalny (`http://127.0.0.1:8765/`) lub adres IPv4 komputera w sieci lokalnej (domyślny nasłuch `--host 0.0.0.0`). Serwery `przeglad` i `podglad` działają bez logowania, więc uruchamiaj je tylko w zaufanej sieci; opcja `--host 127.0.0.1` ogranicza dostęp do tego komputera. Interfejs wspiera przegląd pojedynczy i wsadowy:
+- filtry: **Wszystkie**, **Oczekujące**, **Do sprawdzenia** (ryby z ostrzeżeniami z wycinania), **Przebarwione płetwy** (ryby z ostrzeżeniem `przebarwienie_tlem`), **Zatwierdzone**, **Odrzucone** oraz wyszukiwanie po nazwie,
 - **ostrzeżenia** oraz nazwa użytej **sesji wycinania** wyświetlane wyraźnie na karcie (ostrzeżenia nie odrzucają automatycznie),
 - **Kierunek głowy na zdjęciu** wstępnie ustawiony według podpowiedzi z maski z oznaczeniem **„podpowiedź — sprawdź”**,
-- podgląd na żywo na ciemnym i jasnym tle, regulacja **Progu alfy (bryła 3D)** oraz **Grubości** (domyślnie `0,12` wysokości na stronę),
-- **pędzel korekty maski** do naprawy brakujących płetw i krawędzi: tryby **Dodaj do ryby** / **Usuń z ryby**, rozmiar pędzla, półprzezroczysta nakładka maski nad oryginałem z podglądem na żywo, przybliżenie **1× / 2× / 3×**, **Cofnij** / **Ponów** i **Wyczyść korekty**; obsługuje mysz, dotyk i rysik (`PointerEvent`), a zmiany zapisuje automatycznie do `<katalog>/korekty/<id>.png`,
+- podgląd na żywo na ciemnym i jasnym tle, regulacja **Progu alfy (bryła 3D)**, **Odbarwienia tła płetw** (suwak `0,00..1,00` zapisujący nadpisanie w `korekty/<id>.json` i ponownie przeliczający wycinek tej ryby) oraz **Grubości** (domyślnie `0,12` wysokości na stronę),
+- **pędzel korekty maski i odbarwienia** do naprawy brakujących płetw, krawędzi i zafarbu tła: tryby **Dodaj do ryby** (`D`) / **Usuń z ryby** (`U`) / **Odbarw** (`B`, waga 1) / **Chroń** (`C`, waga 0), rozmiar pędzla, półprzezroczysta nakładka maski nad oryginałem z podglądem na żywo, przybliżenie **1× / 2× / 3×**, **Cofnij** / **Ponów** i **Wyczyść korekty**; obsługuje mysz, dotyk i rysik (`PointerEvent`), a zmiany zapisuje automatycznie do `<katalog>/korekty/<id>.png` oraz `<katalog>/korekty/<id>.odbarwienie.png`,
 - przycisk wsadowy **„Zatwierdź wszystkie bez ostrzeżeń z bieżącym filtrem”** z licznikiem i oknem potwierdzenia (obejmuje oczekujące ryby bez ostrzeżeń, nie nadpisuje wcześniej odrzuconych),
 - **skróty klawiszowe** z widoczną pomocą i przełącznikiem włączenia/wyłączenia (WCAG 2.2 AA): `Z` — zatwierdź aktywną kartę i przejdź dalej, `O` — odrzuć i przejdź dalej, `←` / `→` — poprzednia / następna karta, `D` — Dodaj do ryby, `U` — Usuń z ryby, `M` — nakładka maski, `[` / `]` — rozmiar pędzla, `1` / `2` / `3` — przybliżenie, `Ctrl+Z` / `Ctrl+Y` — cofnij / ponów korektę, `Esc` — wyłącz pędzel (nie ingerują w pola tekstowe).
 
@@ -106,7 +109,7 @@ Pola `licence`, `author`, `source` są puste, a flagi `verified`, `publication`,
 E:\workspace\aqua\tools\fotomodel-venv\Scripts\python.exe scripts\fotomodel\fotomodel.py podglad
 ```
 
-Otwórz `http://127.0.0.1:8766/`. Podgląd korzysta lokalnie z `node_modules/three` (przez `importmap`), wyświetla zatwierdzone ryby w ciemnej wodzie z falą ciała w shaderze wierzchołków oraz pozwala przełączać widok z boku, widok 3/4, pojedynczą rybę i kolor tła.
+Otwórz wypisany adres lokalny (`http://127.0.0.1:8766/`) lub adres IPv4 w sieci lokalnej (domyślny nasłuch `--host 0.0.0.0`, można ograniczyć przez `--host 127.0.0.1`). Podgląd korzysta lokalnie z `node_modules/three` (przez `importmap`), wyświetla zatwierdzone ryby w ciemnej wodzie z falą ciała w shaderze wierzchołków oraz pozwala przełączać widok z boku, widok 3/4, pojedynczą rybę i kolor tła.
 
 Do powtarzalnych zrzutów porównawczych służy parametr `?zrzut=1` (zatrzymuje animację w stałej pozie, ustawia stałą kamerę i ukrywa pasek sterowania):
 - `http://127.0.0.1:8766/?zrzut=1` — widok 3/4,
