@@ -33,17 +33,25 @@
         $ogImage = url($customImage !== '' ? $customImage : config('seo.default_image'));
         $ogImageWidth = $customImage === '' ? '1600' : trim(View::yieldContent('image_width'));
         $ogImageHeight = $customImage === '' ? '1000' : trim(View::yieldContent('image_height'));
+        $customRobots = trim(View::yieldContent('robots'));
+        $customCanonical = trim(View::yieldContent('canonical'));
+        $canonicalUrl = $customCanonical !== '' ? $customCanonical : url()->current();
+        $robotsDisallowsIndex = $customRobots !== '' && str_contains(strtolower($customRobots), 'noindex');
     @endphp
     <title>{!! $seoTitle !!}</title>
     {{-- Strona jest indeksowana tylko wtedy, gdy ma opis (z widoku lub nadpisania SEO) i serwis jest indeksowalny (config seo.indexable). --}}
     @if (config('seo.indexable') && $hasDescription)
         <meta name="description" content="{!! $seoDescription !!}">
-        <link rel="canonical" href="{{ url()->current() }}">
-        @hasSection('noindex')
+        @if (! $robotsDisallowsIndex)
+            <link rel="canonical" href="{{ $canonicalUrl }}">
+        @endif
+        @if ($customRobots !== '')
+            <meta name="robots" content="{{ $customRobots }}">
+        @elseif (View::hasSection('noindex'))
             <meta name="robots" content="noindex">
         @endif
     @else
-        <meta name="robots" content="noindex">
+        <meta name="robots" content="{{ $customRobots !== '' ? $customRobots : 'noindex' }}">
     @endif
     @if ($hasDescription)
         <meta property="og:type" content="website">
@@ -51,7 +59,7 @@
         <meta property="og:locale" content="pl_PL">
         <meta property="og:title" content="{!! $seoTitle !!}">
         <meta property="og:description" content="{!! $seoDescription !!}">
-        <meta property="og:url" content="{{ url()->current() }}">
+        <meta property="og:url" content="{{ $canonicalUrl }}">
         <meta property="og:image" content="{{ $ogImage }}">
         @if ($ogImageWidth !== '' && $ogImageHeight !== '')
             <meta property="og:image:width" content="{{ $ogImageWidth }}">

@@ -379,3 +379,49 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
         syncVisibility();
     });
 })();
+
+// Szuflada mobilna filtrów (<dialog>) oraz automatyczne wysłanie sortowania.
+document.querySelectorAll('[data-filter-drawer-open]').forEach((trigger) => {
+    const dialogId = trigger.getAttribute('data-filter-drawer-open') || '';
+    const dialog = dialogId !== '' ? document.getElementById(dialogId) : null;
+    if (!dialog || typeof dialog.showModal !== 'function') {
+        return;
+    }
+
+    const closeDrawer = () => {
+        if (dialog.open) {
+            dialog.close();
+        }
+    };
+
+    trigger.addEventListener('click', () => {
+        if (dialog.open) {
+            return;
+        }
+        document.body.classList.add('drawer-open');
+        trigger.setAttribute('aria-expanded', 'true');
+        dialog.showModal();
+    });
+
+    dialog.querySelectorAll('[data-filter-drawer-close]').forEach((closeButton) => {
+        closeButton.addEventListener('click', closeDrawer);
+    });
+
+    dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) {
+            closeDrawer();
+        }
+    });
+
+    dialog.addEventListener('close', () => {
+        document.body.classList.remove('drawer-open');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.focus();
+    });
+});
+
+document.querySelectorAll('select[data-auto-submit]').forEach((select) => {
+    select.addEventListener('change', () => {
+        select.form?.requestSubmit();
+    });
+});

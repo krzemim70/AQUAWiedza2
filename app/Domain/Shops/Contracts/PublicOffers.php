@@ -6,6 +6,8 @@ use App\Domain\Campaigns\Contracts\Campaigns;
 use App\Domain\Campaigns\Data\CampaignSummary;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Shops\Data\OfferFilter;
+use App\Domain\Shops\Data\OfferSort;
 use App\Domain\Shops\Data\PromotedOfferCard;
 use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\ShopRating;
@@ -38,18 +40,22 @@ class PublicOffers
 
     /**
      * @param  list<string>  $legacyIds
-     * @return array<string, list<PublicOffer>> po `legacy_id`; rekordy bez ofert są pominięte; najpierw oferty „Na stanie”, potem od najtańszej (wg ceny efektywnej)
+     * @return array<string, list<PublicOffer>> po `legacy_id`; rekordy bez ofert są pominięte; domyślnie najpierw oferty „Na stanie”, potem od najtańszej (wg ceny efektywnej)
      */
-    public function forRecords(Area $area, array $legacyIds, ?string $city = null): array
+    public function forRecords(Area $area, array $legacyIds, ?string $city = null, ?OfferFilter $filter = null): array
     {
         if ($legacyIds === []) {
+            return [];
+        }
+
+        if ($filter !== null && $filter->area !== null && $filter->area !== $area) {
             return [];
         }
 
         $present = $this->catalog->labels($area, $legacyIds);
         $offers = $this->visible()->where('area', $area->value)->whereIn('legacy_id', array_keys($present))->get();
 
-        $cityKey = OfferAvailability::cityKey($city);
+        $cityKey = OfferAvailability::cityKey($filter->city ?? $city);
         if ($cityKey !== null) {
             $localities = OfferAvailability::localitiesForCityKey($cityKey);
             $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities))->values();
@@ -63,16 +69,110 @@ class PublicOffers
         $refs = $this->history->references($offers->filter(fn (Offer $o) => EffectivePrice::promoActive($o)));
         $activeCampaigns = $this->activeCampaignsFor($offers);
         $inStock = $this->inStockEligibility()->forOffers($offers, assumeCatalogActive: true);
+        $sort = $filter->sort ?? OfferSort::Relevance;
 
         $result = [];
         foreach ($offers as $o) {
-            $result[$o->legacy_id][] = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns, $inStock[$o->id] ?? false);
+            $dto = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns, $inStock[$o->id] ?? false);
+            if ($filter !== null && ! $filter->matchesOfferAttributes($dto)) {
+                continue;
+            }
+            $result[$o->legacy_id][] = $dto;
         }
         foreach ($result as &$list) {
-            usort($list, fn (PublicOffer $a, PublicOffer $b) => [! $a->inStock, $a->priceGrosze, $a->id] <=> [! $b->inStock, $b->priceGrosze, $b->id]);
+            $list = $this->sortOffers($list, $sort);
         }
 
         return $result;
+    }
+
+    /**
+     * Wyszukuje wszystkie widoczne oferty spełniające kryteria filtra i sortowania.
+     *
+     * @return list<PublicOffer>
+     */
+    public function search(OfferFilter $filter): array
+    {
+        $query = $this->visible();
+        if ($filter->area !== null) {
+            $query->where('area', $filter->area->value);
+        }
+        if ($filter->inStockOnly) {
+            $query->where('free_qty', '>', 0);
+        }
+        if ($filter->deliveryOnly) {
+            $query->whereHas('location', fn ($lq) => $lq
+                ->where('delivery_enabled', true)
+                ->whereNotNull('latitude')
+                ->whereNotNull('longitude')
+                ->where('delivery_radius_km', '>', 0));
+        }
+
+        $offers = $query->get();
+
+        $cityKey = OfferAvailability::cityKey($filter->city);
+        if ($cityKey !== null) {
+            $localities = OfferAvailability::localitiesForCityKey($cityKey);
+            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities))->values();
+        }
+
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $present = [];
+        foreach ($offers->groupBy(fn (Offer $o): string => $o->area->value) as $areaValue => $group) {
+            $present[$areaValue] = $this->catalog->labels(Area::from($areaValue), $group->pluck('legacy_id')->unique()->values()->all());
+        }
+
+        $offers = $offers->filter(fn (Offer $o): bool => isset($present[$o->area->value][$o->legacy_id]))->values();
+        if ($offers->isEmpty()) {
+            return [];
+        }
+
+        $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
+        $refs = $this->history->references($offers->filter(fn (Offer $o) => EffectivePrice::promoActive($o)));
+        $activeCampaigns = $this->activeCampaignsFor($offers);
+        $inStock = $this->inStockEligibility()->forOffers($offers, assumeCatalogActive: true);
+
+        $list = [];
+        foreach ($offers as $o) {
+            $dto = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns, $inStock[$o->id] ?? false);
+            if ($filter->matchesOfferAttributes($dto)) {
+                $list[] = $dto;
+            }
+        }
+
+        return $this->sortOffers($list, $filter->sort);
+    }
+
+    /**
+     * Filtruje i sortuje pobraną już listę ofert według podanego filtra.
+     *
+     * @param  list<PublicOffer>  $offers
+     * @return list<PublicOffer>
+     */
+    public function filterOffers(array $offers, OfferFilter $filter): array
+    {
+        if ($offers === []) {
+            return [];
+        }
+
+        $cityKey = OfferAvailability::cityKey($filter->city);
+        $localities = $cityKey !== null ? OfferAvailability::localitiesForCityKey($cityKey) : [];
+
+        $filtered = [];
+        foreach ($offers as $offer) {
+            if ($cityKey !== null && ! OfferAvailability::matchesOfferCity($offer, $cityKey, $localities)) {
+                continue;
+            }
+            if (! $filter->matchesOfferAttributes($offer)) {
+                continue;
+            }
+            $filtered[] = $offer;
+        }
+
+        return $this->sortOffers($filtered, $filter->sort);
     }
 
     /**
@@ -153,29 +253,38 @@ class PublicOffers
 
     /**
      * Widoczne, dostępne oferty z aktywną promocją i wyznaczalną ceną odniesienia (historia cen przed startem promocji).
-     * Sortowanie rosnąco po cenie efektywnej, następnie po id oferty.
+     * Domyślne sortowanie: najpierw „Na stanie”, potem rosnąco po cenie efektywnej, następnie po id oferty.
      *
      * @return list<PromotedOfferCard>
      */
-    public function promoted(?string $city, ?int $campaignId = null, ?Area $area = null): array
+    public function promoted(?string $city, ?int $campaignId = null, ?Area $area = null, ?OfferFilter $filter = null): array
     {
         if ($campaignId !== null && $this->campaignsContract()->activeByIds([$campaignId]) === []) {
             return [];
         }
 
+        $effectiveCity = $filter !== null ? $filter->city : $city;
+        $effectiveArea = $filter !== null ? $filter->area : $area;
+
         $now = now();
-        $offers = $this->visible()
+        $query = $this->visible()
             ->where('free_qty', '>', 0)
             ->whereNotNull('promo_price_grosze')
             ->whereNotNull('promo_from')
             ->whereNotNull('promo_to')
             ->where('promo_from', '<=', $now)
-            ->where('promo_to', '>', $now)
-            ->when($campaignId !== null, fn (Builder $q) => $q->where('campaign_id', $campaignId))
-            ->when($area !== null, fn (Builder $q) => $q->where('area', $area->value))
-            ->get();
+            ->where('promo_to', '>', $now);
 
-        $cityKey = OfferAvailability::cityKey($city);
+        if ($campaignId !== null) {
+            $query->where('campaign_id', $campaignId);
+        }
+        if ($effectiveArea !== null) {
+            $query->where('area', $effectiveArea->value);
+        }
+
+        $offers = $query->get();
+
+        $cityKey = OfferAvailability::cityKey($effectiveCity);
         if ($cityKey !== null) {
             $localities = OfferAvailability::localitiesForCityKey($cityKey);
             $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities));
@@ -207,14 +316,19 @@ class PublicOffers
 
         $cards = [];
         foreach ($offers as $o) {
+            $dto = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id], $activeCampaigns, $inStock[$o->id] ?? false);
+            if ($filter !== null && ! $filter->matchesOfferAttributes($dto)) {
+                continue;
+            }
             $cards[] = new PromotedOfferCard(
-                offer: $this->dto($o, $ratings[$o->shop_id], $refs[$o->id], $activeCampaigns, $inStock[$o->id] ?? false),
+                offer: $dto,
                 recordName: $present[$o->area->value][$o->legacy_id],
                 area: $o->area,
             );
         }
 
-        usort($cards, fn (PromotedOfferCard $a, PromotedOfferCard $b): int => [! $a->offer->inStock, $a->offer->priceGrosze, $a->offer->id] <=> [! $b->offer->inStock, $b->offer->priceGrosze, $b->offer->id]);
+        $sort = $filter->sort ?? OfferSort::Relevance;
+        usort($cards, fn (PromotedOfferCard $a, PromotedOfferCard $b): int => $this->compareOffers($a->offer, $b->offer, $sort));
 
         return $cards;
     }
@@ -457,6 +571,28 @@ class PublicOffers
             locationLatitude: $o->location->latitude,
             locationLongitude: $o->location->longitude,
             ean: $o->ean,
+            createdAt: $o->created_at,
         );
+    }
+
+    /**
+     * @param  list<PublicOffer>  $offers
+     * @return list<PublicOffer>
+     */
+    private function sortOffers(array $offers, OfferSort $sort): array
+    {
+        usort($offers, fn (PublicOffer $a, PublicOffer $b): int => $this->compareOffers($a, $b, $sort));
+
+        return $offers;
+    }
+
+    private function compareOffers(PublicOffer $a, PublicOffer $b, OfferSort $sort): int
+    {
+        return match ($sort) {
+            OfferSort::Relevance => [! $a->inStock, $a->priceGrosze, $a->id] <=> [! $b->inStock, $b->priceGrosze, $b->id],
+            OfferSort::PriceAsc => [$a->priceGrosze, ! $a->inStock, $a->id] <=> [$b->priceGrosze, ! $b->inStock, $b->id],
+            OfferSort::PriceDesc => [$b->priceGrosze, ! $a->inStock, $a->id] <=> [$a->priceGrosze, ! $b->inStock, $b->id],
+            OfferSort::Newest => [($b->createdAt ?? $b->validFrom)->getTimestamp(), $b->id] <=> [($a->createdAt ?? $a->validFrom)->getTimestamp(), $a->id],
+        };
     }
 }
