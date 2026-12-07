@@ -7,6 +7,9 @@ use App\Domain\Campaigns\Models\CampaignState;
 use App\Domain\IdentityAccess\Models\Tier;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\RecordSpecStatus;
+use App\Domain\Shops\Models\FeaturedOfferState;
+use App\Domain\Shops\Models\FeaturedPlacement;
+use App\Domain\Shops\Models\FeaturedSource;
 use App\Domain\Shops\Models\OfferState;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\ShopProfile;
@@ -44,6 +47,20 @@ final class StatusBadges
                 OfferState::Published => 'success',
                 OfferState::Expired => 'warning',
                 OfferState::Withdrawn => 'danger',
+            },
+            $state instanceof FeaturedOfferState => match ($state) {
+                FeaturedOfferState::Active => 'success',
+                FeaturedOfferState::Ended => 'gray',
+            },
+            $state instanceof FeaturedPlacement => match ($state) {
+                FeaturedPlacement::Home => 'primary',
+                FeaturedPlacement::Category => 'info',
+                FeaturedPlacement::Product => 'warning',
+                FeaturedPlacement::All => 'success',
+            },
+            $state instanceof FeaturedSource => match ($state) {
+                FeaturedSource::Admin => 'info',
+                FeaturedSource::Paid => 'primary',
             },
             $state instanceof ShopProfile => match ($state) {
                 ShopProfile::Shop => 'info',
@@ -127,6 +144,20 @@ final class StatusBadges
                 OfferState::Published => Heroicon::OutlinedCheckCircle,
                 OfferState::Expired => Heroicon::OutlinedClock,
                 OfferState::Withdrawn => Heroicon::OutlinedNoSymbol,
+            },
+            $state instanceof FeaturedOfferState => match ($state) {
+                FeaturedOfferState::Active => Heroicon::OutlinedCheckCircle,
+                FeaturedOfferState::Ended => Heroicon::OutlinedNoSymbol,
+            },
+            $state instanceof FeaturedPlacement => match ($state) {
+                FeaturedPlacement::Home => Heroicon::OutlinedHome,
+                FeaturedPlacement::Category => Heroicon::OutlinedSquares2x2,
+                FeaturedPlacement::Product => Heroicon::OutlinedTag,
+                FeaturedPlacement::All => Heroicon::OutlinedStar,
+            },
+            $state instanceof FeaturedSource => match ($state) {
+                FeaturedSource::Admin => Heroicon::OutlinedShieldCheck,
+                FeaturedSource::Paid => Heroicon::OutlinedBanknotes,
             },
             $state instanceof ShopProfile => match ($state) {
                 ShopProfile::Shop => Heroicon::OutlinedBuildingStorefront,

@@ -11,6 +11,9 @@
     'compact' => false,
     'interceptCart' => true,
     'showSellerDetails' => false,
+    'featured' => false,
+    'reason' => null,
+    'evidence' => [],
 ])
 
 @php
@@ -102,8 +105,11 @@
             </div>
         @endif
 
-        @if ($isPromo || ! $available)
+        @if ($featured || $isPromo || ! $available)
             <div class="offer-card-badges">
+                @if ($featured)
+                    <span class="offer-card-badge offer-card-badge-featured">Promowane</span>
+                @endif
                 @if ($isPromo)
                     <span class="offer-card-badge offer-card-badge-promo">Promocja</span>
                 @endif
@@ -213,6 +219,16 @@
         @if ($showSellerDetails)
             <div class="offer-card-above">
                 <x-seller-omnibus-card :offer="$offer" />
+            </div>
+        @endif
+
+        @if ($reason !== null && $reason !== '')
+            <p class="offer-card-reason">{{ $reason }}</p>
+        @endif
+
+        @if (count($evidence) > 0)
+            <div class="offer-card-above offer-card-why">
+                <x-why :evidence="$evidence" />
             </div>
         @endif
     </div>

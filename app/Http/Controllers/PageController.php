@@ -17,9 +17,10 @@ class PageController
         'prywatnosc' => 'Polityka prywatności',
         'kontakt' => 'Kontakt',
         'dla-sklepow' => 'Dla sklepów',
+        'zasady-plasowania' => 'Zasady plasowania i ofert promowanych',
     ];
 
-    public const SLUGS = ['regulamin', 'prywatnosc', 'kontakt', 'dla-sklepow'];
+    public const SLUGS = ['regulamin', 'prywatnosc', 'kontakt', 'dla-sklepow', 'zasady-plasowania'];
 
     public function show(string $page, Settings $settings, ConsentState $consentState): View
     {
@@ -40,6 +41,6 @@ class PageController
             ];
         }
 
-        return view('public.page', ['title' => self::TITLES[$page], 'cookies' => $cookies]);
+        return view('public.page', ['page' => $page, 'title' => self::TITLES[$page], 'cookies' => $cookies]);
     }
 }
