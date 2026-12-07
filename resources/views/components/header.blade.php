@@ -44,17 +44,22 @@
                     $userId = (int) auth()->id();
                     $cartItemsCount = app(\App\Domain\Shops\Actions\ListCart::class)->countFor($userId);
                     $unreadOrderMessages = app(\App\Domain\Shops\OrderMessages::class)->unreadCountForCustomer($userId);
+                    $unreadServiceMessages = app(\App\Domain\Shops\Services\ServiceRequestMessages::class)->unreadCountForCustomer($userId);
+                    $totalUnreadAccountMessages = $unreadOrderMessages + $unreadServiceMessages;
                     $accountActive = request()->routeIs('account*', 'orders.*');
                     $cartLabel = $cartItemsCount === 1
                         ? '1 sztuka w koszyku'
                         : (in_array($cartItemsCount % 10, [2, 3, 4], true) && ! in_array($cartItemsCount % 100, [12, 13, 14], true)
                             ? $cartItemsCount.' sztuki w koszyku'
                             : $cartItemsCount.' sztuk w koszyku');
-                    $unreadLabel = $unreadOrderMessages === 1
+                    $formatUnread = static fn (int $count): string => $count === 1
                         ? '1 nieprzeczytana wiadomość'
-                        : (in_array($unreadOrderMessages % 10, [2, 3, 4], true) && ! in_array($unreadOrderMessages % 100, [12, 13, 14], true)
-                            ? $unreadOrderMessages.' nieprzeczytane wiadomości'
-                            : $unreadOrderMessages.' nieprzeczytanych wiadomości');
+                        : (in_array($count % 10, [2, 3, 4], true) && ! in_array($count % 100, [12, 13, 14], true)
+                            ? $count.' nieprzeczytane wiadomości'
+                            : $count.' nieprzeczytanych wiadomości');
+                    $unreadLabel = $formatUnread($unreadOrderMessages);
+                    $unreadServiceLabel = $formatUnread($unreadServiceMessages);
+                    $unreadTotalLabel = $formatUnread($totalUnreadAccountMessages);
                 @endphp
                 <a class="advisor-nav-link" href="{{ route('advisor') }}" @if(request()->routeIs('advisor', 'advisor.*')) aria-current="page" @endif>Doradca</a>
                 @if ($creatorEnabled)
@@ -72,17 +77,23 @@
                 <details class="nav-account">
                     <summary @class(['nav-account-active' => $accountActive])>
                         <span>Konto</span>
-                        @if ($unreadOrderMessages > 0)
-                            <span class="nav-badge tabular-nums" aria-label="{{ $unreadLabel }}">{{ $unreadOrderMessages }}</span>
+                        @if ($totalUnreadAccountMessages > 0)
+                            <span class="nav-badge tabular-nums" aria-label="{{ $unreadTotalLabel }}">{{ $totalUnreadAccountMessages }}</span>
                         @endif
                         <x-heroicon-o-chevron-down class="nav-account-chevron" aria-hidden="true" />
                     </summary>
                     <div class="nav-account-menu">
-                        <a href="{{ route('account') }}" @if(request()->routeIs('account*')) aria-current="page" @endif>Moje konto</a>
+                        <a href="{{ route('account') }}" @if(request()->routeIs('account', 'account.privacy*')) aria-current="page" @endif>Moje konto</a>
                         <a href="{{ route('orders.index') }}" @if(request()->routeIs('orders.*')) aria-current="page" @endif>
                             Moje zamówienia
                             @if ($unreadOrderMessages > 0)
                                 <span class="nav-badge tabular-nums" aria-label="{{ $unreadLabel }}">{{ $unreadOrderMessages }}</span>
+                            @endif
+                        </a>
+                        <a href="{{ route('account.service-requests.index') }}" @if(request()->routeIs('account.service-requests.*')) aria-current="page" @endif>
+                            Moje zgłoszenia usług
+                            @if ($unreadServiceMessages > 0)
+                                <span class="nav-badge tabular-nums" aria-label="{{ $unreadServiceLabel }}">{{ $unreadServiceMessages }}</span>
                             @endif
                         </a>
                         <form method="POST" action="{{ route('logout') }}">@csrf<button class="nav-logout" type="submit">Wyloguj</button></form>

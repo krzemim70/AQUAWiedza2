@@ -9,4 +9,5 @@ enum Topic: string
     case Reviews = 'reviews';
     case LowStock = 'low_stock';
     case OrderMessages = 'order_messages';
+    case ServiceRequests = 'service_requests';
 }

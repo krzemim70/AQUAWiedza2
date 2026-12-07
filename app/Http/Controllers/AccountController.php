@@ -40,6 +40,8 @@ class AccountController
             'vapidPublicKey' => trim((string) config('services.webpush.public_key', '')),
             'orderMessagesEmailEnabled' => $preferences->allowsEmail($user->id, Topic::OrderMessages),
             'orderMessagesPushEnabled' => $preferences->allowsPush($user->id, Topic::OrderMessages),
+            'serviceRequestsEmailEnabled' => $preferences->allowsEmail($user->id, Topic::ServiceRequests),
+            'serviceRequestsPushEnabled' => $preferences->allowsPush($user->id, Topic::ServiceRequests),
         ]);
     }
 

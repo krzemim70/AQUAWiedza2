@@ -13,6 +13,7 @@
     @endif
     <div class="flex flex-wrap gap-2">
         <x-button variant="secondary" :href="route('account.privacy')">Prywatność</x-button>
+        <x-button variant="secondary" :href="route('account.service-requests.index')">Moje zgłoszenia usług</x-button>
         @if ($canWatch)
             <x-button variant="secondary" :href="route('watches.index')">Obserwowane rekordy</x-button>
         @endif
@@ -113,6 +114,31 @@
                 </div>
             @endif
             <p><x-button type="submit" variant="secondary">Zapisz powiadomienia</x-button></p>
+        </form>
+    </section>
+
+    <section class="account-order-messages-prefs" aria-labelledby="service-requests-prefs-heading">
+        <h2 id="service-requests-prefs-heading">Powiadomienia o zgłoszeniach usług</h2>
+        <p id="service-requests-prefs-hint"><small>Wysyłamy powiadomienia o statusie zgłoszeń usług oraz zbiorcze powiadomienia o nowych wiadomościach (bez treści wiadomości w temacie e-maila).</small></p>
+        <form method="POST" action="{{ route('account.service-requests-preferences') }}">
+            @csrf
+            <input type="hidden" name="service_requests_email" value="0">
+            <div class="field">
+                <label for="service-requests-email" class="!mb-0 flex min-h-11 cursor-pointer items-center gap-2">
+                    <input id="service-requests-email" type="checkbox" name="service_requests_email" value="1" class="shrink-0" @checked($serviceRequestsEmailEnabled) aria-describedby="service-requests-prefs-hint">
+                    <span>Otrzymuj e-maile o zgłoszeniach usług i wiadomościach</span>
+                </label>
+            </div>
+            @if ($canPush)
+                <input type="hidden" name="service_requests_push" value="0">
+                <div class="field">
+                    <label for="service-requests-push" class="!mb-0 flex min-h-11 cursor-pointer items-center gap-2">
+                        <input id="service-requests-push" type="checkbox" name="service_requests_push" value="1" class="shrink-0" @checked($serviceRequestsPushEnabled) aria-describedby="service-requests-prefs-hint">
+                        <span>Otrzymuj powiadomienia push o zgłoszeniach usług i wiadomościach</span>
+                    </label>
+                </div>
+            @endif
+            <p><x-button type="submit" variant="secondary">Zapisz powiadomienia o usługach</x-button></p>
         </form>
     </section>
 
