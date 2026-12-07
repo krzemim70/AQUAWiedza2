@@ -7,6 +7,10 @@
     @section('image', $service->thumbnailUrl)
 @endif
 
+@push('head')
+    <script type="application/ld+json">{!! \App\Domain\Seo\StructuredData::encode($jsonLd) !!}</script>
+@endpush
+
 @php
     $money = static fn (int $grosze): string => number_format($grosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
     $city = trim($service->locationCity) !== '' ? $service->locationCity : 'brak danych';

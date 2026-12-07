@@ -6,6 +6,7 @@ use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Seo\StructuredData;
+use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Contracts\ShopCatalog;
 use App\Domain\Shops\Data\OfferSort;
@@ -23,6 +24,7 @@ class PublicShopController
 {
     public function __construct(
         private PublicShops $publicShops,
+        private PublicServices $publicServices,
         private ShopCatalog $shopCatalog,
         private ListingFilters $listingFilters,
         private ResolveAccess $access,
@@ -127,6 +129,7 @@ class PublicShopController
         return view('shops.show', [
             'shop' => $profile,
             'cards' => $listing->items,
+            'services' => $this->publicServices->forShop($profile->id),
             'paginator' => $paginator,
             'filterState' => $filterState,
             'areas' => Area::cases(),

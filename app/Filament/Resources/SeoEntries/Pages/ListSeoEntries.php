@@ -43,6 +43,7 @@ class ListSeoEntries extends ListRecords
                         'equipment' => (bool) ($current['equipment'] ?? true),
                         'care' => (bool) ($current['care'] ?? true),
                         'decorations' => (bool) ($current['decorations'] ?? true),
+                        'services' => (bool) ($current['services'] ?? true),
                         'reason' => '',
                     ];
                 })
@@ -57,6 +58,7 @@ class ListSeoEntries extends ListRecords
                     Toggle::make('equipment')->label('Sprzęt'),
                     Toggle::make('care')->label('Pielęgnacja'),
                     Toggle::make('decorations')->label('Dekoracje'),
+                    Toggle::make('services')->label('Usługi'),
                     TextInput::make('reason')->label('Powód zmiany')->required()->maxLength(255),
                 ])
                 ->action(fn (array $data, Action $action) => Support::run($action, function () use ($data): void {
@@ -71,6 +73,7 @@ class ListSeoEntries extends ListRecords
                         'equipment' => (bool) ($data['equipment'] ?? false),
                         'care' => (bool) ($data['care'] ?? false),
                         'decorations' => (bool) ($data['decorations'] ?? false),
+                        'services' => (bool) ($data['services'] ?? false),
                     ];
 
                     app(ChangeSetting::class)->handle(new ChangeSettingData(

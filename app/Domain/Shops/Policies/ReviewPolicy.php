@@ -9,6 +9,8 @@ use App\Domain\Settings\Settings;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\Review;
+use App\Domain\Shops\Services\Models\ServiceRequest;
+use App\Domain\Shops\Services\Models\ServiceRequestState;
 use App\Models\User;
 use Illuminate\Auth\Access\Response;
 
@@ -46,6 +48,32 @@ class ReviewPolicy
 
         return Review::where('order_id', $order->id)->exists()
             ? Response::deny('To zamówienie ma już opinię.')
+            : Response::allow();
+    }
+
+    /** Opinię o firmie wystawia zalogowany klient po zrealizowanej usłudze (goście nie mogą), w oknie z ustawień. */
+    public function submitService(User $actor, ServiceRequest $request): Response
+    {
+        $decision = $this->access->handle($actor, Feature::ShopCart);
+        if (! $decision->allowed) {
+            return Response::deny($decision->message);
+        }
+
+        if ($request->user_id !== $actor->id) {
+            return Response::denyAsNotFound();
+        }
+
+        if ($request->state !== ServiceRequestState::Completed || $request->finished_at === null) {
+            return Response::deny('Opinię można dodać po zrealizowaniu usługi.');
+        }
+
+        $days = (int) $this->settings->get(SettingKey::ShopReviews)['window_days'];
+        if ($request->finished_at->addDays($days)->isPast()) {
+            return Response::deny('Termin dodania opinii upłynął.');
+        }
+
+        return Review::where('service_request_id', $request->id)->exists()
+            ? Response::deny('To zgłoszenie ma już opinię.')
             : Response::allow();
     }
 }

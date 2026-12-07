@@ -7,6 +7,7 @@ use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Contracts\ShopCatalog;
 use Illuminate\Http\Response;
@@ -32,6 +33,7 @@ class SeoController
         PublicShops $shops,
         ShopCatalog $shopCatalog,
         Campaigns $campaigns,
+        PublicServices $services,
     ): Response {
         $sections = $this->sections($settings);
         $creatorEnabled = (bool) $settings->get(SettingKey::CreatorEnabled);
@@ -49,6 +51,11 @@ class SeoController
             ? $campaigns->sitemapMeta()
             : ['count' => 0, 'lastmod' => null, 'signature' => 'off'];
 
+        $servicesData = ($sections['services'] ?? true) && Route::has('services.show')
+            ? $services->sitemapData()
+            : null;
+        $servicesCount = $servicesData !== null ? count($servicesData['offers']) : 0;
+
         $pagesSlugs = ($sections['pages'] ?? true) ? PageController::indexableSlugs() : [];
 
         $areaCounts = [];
@@ -63,6 +70,7 @@ class SeoController
             'cat:'.$categoriesMeta['signature'],
             'shops:'.$shopsMeta['signature'],
             'promo:'.$promotionsMeta['signature'],
+            'services:'.($servicesData['signature'] ?? 'off'),
             'areas:'.implode(',', $areaCounts),
         ]);
 
@@ -75,6 +83,8 @@ class SeoController
             $categoriesMeta,
             $shopsMeta,
             $promotionsMeta,
+            $servicesData,
+            $servicesCount,
             $areaCounts,
         ): string {
             /** @var list<array{0: string, 1: string|null}> $sitemaps */
@@ -100,6 +110,10 @@ class SeoController
                 $sitemaps[] = [route('sitemap.shops'), $shopsMeta['lastmod']?->toAtomString()];
             }
 
+            if ($servicesData !== null && $servicesCount > 0 && Route::has('sitemap.services')) {
+                $sitemaps[] = [route('sitemap.services'), $servicesData['lastmod']?->toAtomString()];
+            }
+
             $catalogLastmod = $catalog->activatedAt()?->toAtomString();
             foreach (Area::cases() as $area) {
                 if ($areaCounts[$area->value] > 0 && Route::has('sitemap.catalog')) {
@@ -107,7 +121,7 @@ class SeoController
                 }
             }
 
-            // Miejsce na kolejne podmapy (oferty `/oferta` oraz usługi `/usluga`) dodawane w osobnych pakietach;
+            // Podmapy ofert `/oferta` dodawane w osobnych pakietach;
             // pomijamy puste i wyłączone podmapy, aby indeks nie publikował pustych plików.
 
             return $this->renderIndex($sitemaps);
@@ -224,6 +238,34 @@ class SeoController
                 if ($hasReviews) {
                     $urls[] = [route('shops.reviews.index', $shop['slug']), $shop['reviewsUpdatedAt']?->toAtomString()];
                 }
+            }
+
+            return $this->renderUrlset($urls);
+        });
+
+        return $this->xmlResponse($xml);
+    }
+
+    public function sitemapServices(Settings $settings, PublicServices $services): Response
+    {
+        $sections = $this->sections($settings);
+        abort_unless(($sections['services'] ?? true) && Route::has('services.show'), 404);
+
+        $data = $services->sitemapData();
+        abort_if($data['offers'] === [], 404);
+
+        $cacheKey = self::submapCacheKey('services', $data['signature']);
+
+        $xml = Cache::remember($cacheKey, now()->addHour(), function () use ($data): string {
+            /** @var list<array{0: string, 1: string|null}> $urls */
+            $urls = [[route('services.index'), $data['lastmod']?->toAtomString()]];
+
+            foreach ($data['categories'] as $slug) {
+                $urls[] = [route('services.category', $slug), null];
+            }
+
+            foreach ($data['offers'] as $offer) {
+                $urls[] = [route('services.show', [$offer['id'], $offer['slug']]), $offer['updatedAt']?->toAtomString()];
             }
 
             return $this->renderUrlset($urls);

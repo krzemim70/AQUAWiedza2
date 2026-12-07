@@ -167,4 +167,15 @@
             @endif
         </section>
     </x-listing-shell>
+
+    @if ($services !== [])
+        <section class="mt-12 border-t border-line pt-8" aria-labelledby="shop-profile-services-heading">
+            <h2 id="shop-profile-services-heading">Usługi firmy {{ $shop->name }}</h2>
+            <ul class="offer-card-grid">
+                @foreach ($services as $service)
+                    <x-offer-card :service="$service" />
+                @endforeach
+            </ul>
+        </section>
+    @endif
 @endsection

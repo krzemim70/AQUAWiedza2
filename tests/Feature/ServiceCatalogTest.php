@@ -555,7 +555,7 @@ it('emituje metadane SEO (title, description, canonical) i noindex na filtrach b
         ->assertSee('<meta name="robots" content="noindex,follow">', false)
         ->assertDontSee('<link rel="canonical"', false);
 
-    // Strona usługi /usluga/{id}-{slug}: title, description, canonical, bez JSON-LD.
+    // Strona usługi /usluga/{id}-{slug}: title, description, canonical, z JSON-LD Service.
     $showUrl = route('services.show', [$offer->id, $offer->slug]);
     $this->get($showUrl)
         ->assertOk()
@@ -563,5 +563,5 @@ it('emituje metadane SEO (title, description, canonical) i noindex na filtrach b
         ->assertSee('<meta name="description" content="', false)
         ->assertSee('<link rel="canonical" href="'.$showUrl.'">', false)
         ->assertDontSee('noindex', false)
-        ->assertDontSee('application/ld+json', false);
+        ->assertSee('"@type":"Service"', false);
 });
