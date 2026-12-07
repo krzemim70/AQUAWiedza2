@@ -55,6 +55,14 @@
                             </a>
                         </li>
                     @endforeach
+                    @if ($department === null)
+                        <li>
+                            <a href="{{ route('services.index') }}" class="shop-subcat-pill">
+                                <span>Usługi</span>
+                                <span class="shop-subcat-count tabular-nums">{{ $totalServiceOffers ?? 0 }}</span>
+                            </a>
+                        </li>
+                    @endif
                 </ul>
             </nav>
         @endif
@@ -83,6 +91,8 @@
                 'totalShopOffers' => $totalShopOffers,
                 'department' => $department,
                 'subcategory' => $subcategory,
+                'serviceCategories' => $serviceCategories ?? [],
+                'totalServiceOffers' => $totalServiceOffers ?? 0,
             ])
         </x-slot:sidebarTop>
 

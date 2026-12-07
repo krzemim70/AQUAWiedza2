@@ -8,6 +8,7 @@ use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\ShopCatalog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ use Illuminate\Http\Request;
 /** Strona główna: opis serwisu, działy sklepu, liczby z katalogu i cena Fishroom z ustawień. */
 class HomeController
 {
-    public function __invoke(Request $request, Catalog $catalog, Settings $settings, ResolveAccess $access, ShopCatalog $shopCatalog): View
+    public function __invoke(Request $request, Catalog $catalog, Settings $settings, ResolveAccess $access, ShopCatalog $shopCatalog, PublicServices $publicServices): View
     {
         $counts = [];
         foreach (Area::cases() as $area) {
@@ -31,6 +32,7 @@ class HomeController
             'counts' => $counts,
             'shopDepartments' => $shopResolved !== null ? $shopResolved['tree'] : [],
             'totalShopOffers' => $shopResolved !== null ? $shopResolved['totalOffers'] : 0,
+            'totalServiceOffers' => $publicServices->totalActiveCount(),
             'price' => is_int($price) ? $this->price($price, (string) $currency, (array) $period) : null,
             'creatorEnabled' => (bool) $settings->get(SettingKey::CreatorEnabled),
             'advisorUrl' => match (true) {

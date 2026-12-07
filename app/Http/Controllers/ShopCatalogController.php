@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\ShopCatalog;
 use App\Domain\Shops\Data\OfferSort;
 use App\Domain\Shops\Data\ShopCategorySummary;
@@ -18,6 +19,7 @@ class ShopCatalogController
 {
     public function __construct(
         private ShopCatalog $shopCatalog,
+        private PublicServices $publicServices,
         private ListingFilters $listingFilters,
         private ResolveAccess $access,
     ) {}
@@ -148,10 +150,13 @@ class ShopCatalogController
 
         $chips = $department !== null ? $department->children : $tree;
         $adArea = $activeCategory !== null ? $activeCategory->area->value : $filterState->filter->area?->value;
+        $servicesTree = $this->publicServices->categoriesWithCounts();
 
         return view('shop.index', [
             'tree' => $tree,
             'totalShopOffers' => $totalShopOffers,
+            'serviceCategories' => $servicesTree['tree'],
+            'totalServiceOffers' => $servicesTree['totalOffers'],
             'department' => $department,
             'subcategory' => $subcategory,
             'activeCategory' => $activeCategory,
