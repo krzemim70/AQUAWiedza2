@@ -35,13 +35,20 @@ class Handler extends ExceptionHandler
             return $this->renderApiException($request, $e)->prepare($request);
         }
 
-        if ($e instanceof HttpExceptionInterface ? $e->getStatusCode() !== 500 : config('app.debug')) {
+        $status = $e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500;
+
+        if ($e instanceof HttpExceptionInterface ? ! in_array($status, [500, 503], true) : config('app.debug')) {
             return parent::prepareResponse($request, $e);
         }
 
         // The response factory resolves the redirector, which needs the session store.
         try {
-            $response = new Response(view('errors.500'), 500, $e instanceof HttpExceptionInterface ? $e->getHeaders() : []);
+            $viewName = $status === 503 ? 'errors.503' : 'errors.500';
+            $response = new Response(
+                view($viewName, ['exception' => $e])->render(),
+                $status,
+                $e instanceof HttpExceptionInterface ? $e->getHeaders() : [],
+            );
         } catch (Throwable $viewException) {
             if (config('app.debug')) {
                 throw $viewException;

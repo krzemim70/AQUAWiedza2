@@ -640,3 +640,21 @@ body.drawer-open { overflow: hidden; }
     .cart-modal-footer { flex-direction: row; justify-content: flex-end; }
     .cart-modal-footer .button { width: auto; }
 }
+
+/* Strony błędów */
+.error-page { flex: 1; width: 100%; max-width: 44rem; margin: 0 auto; padding: 3rem 1rem 4rem; }
+.error-card { padding: 1.5rem; }
+.error-card h1 { margin: 0 0 0.75rem; }
+.error-card .lead { margin: 0; }
+.error-card p a { text-decoration: underline; text-underline-offset: 2px; }
+.error-search { margin-top: 1.5rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; }
+.error-search-field { min-width: min(100%, 15rem); flex: 1; }
+.error-search-field input { margin-top: 0.25rem; }
+.error-actions { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.error-actions form { margin: 0; }
+.error-note { margin: 1rem 0 0; font-size: 0.875rem; color: var(--color-muted); }
+.error-code { margin: 1.5rem 0 0; padding-top: 1rem; border-top: 1px solid var(--color-line); font-size: 0.875rem; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+@media (min-width: 768px) {
+    .error-page { padding: 4rem 1.5rem 6rem; }
+    .error-card { padding: 2rem; }
+}

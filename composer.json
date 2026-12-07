@@ -56,7 +56,7 @@
         ],
         "test": [
             "@php artisan config:clear --ansi @no_additional_args",
-            "pest"
+            "@php -d memory_limit=2G vendor/bin/pest"
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
