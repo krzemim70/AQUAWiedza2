@@ -131,9 +131,11 @@ class ShopCatalog
                 area: $category->area,
                 inStockOnly: $filter->inStockOnly,
                 deliveryOnly: $filter->deliveryOnly,
+                shippingOnly: $filter->shippingOnly,
                 minPriceGrosze: $filter->minPriceGrosze,
                 maxPriceGrosze: $filter->maxPriceGrosze,
                 sort: $filter->sort,
+                shopId: $filter->shopId,
             )
             : $filter;
 

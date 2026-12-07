@@ -8,6 +8,7 @@ use App\Domain\Shops\Data\ShopCompanyProfileData;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopProfile;
 use App\Domain\Shops\Models\ShopTermsVersion;
+use App\Domain\Shops\ShopSlug;
 use App\Filament\Shop\Support;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -76,6 +77,20 @@ class CompanyProfile extends Page
                 ->schema([
                     TextInput::make('name')->label('Nazwa firmy')->disabled()->dehydrated(false),
                     TextInput::make('nip')->label('NIP')->disabled()->dehydrated(false),
+                    TextInput::make('slug')
+                        ->label('Adres strony sklepu (slug)')
+                        ->prefix('/sklepy/')
+                        ->required()
+                        ->minLength(2)
+                        ->maxLength(ShopSlug::MAX_LENGTH)
+                        ->regex(ShopSlug::FORMAT_REGEX)
+                        ->rule('not_regex:'.ShopSlug::NON_NUMERIC_REGEX)
+                        ->helperText('Małe litery a-z, cyfry i myślniki (nie same cyfry). Adres publicznej strony sklepu.')
+                        ->validationMessages([
+                            'regex' => 'Adres strony sklepu (slug) może zawierać wyłącznie małe litery a-z, cyfry i myślniki.',
+                            'not_regex' => 'Adres strony sklepu (slug) nie może składać się wyłącznie z cyfr.',
+                        ])
+                        ->columnSpanFull(),
                     Select::make('profile_type')
                         ->label('Profil działalności')
                         ->options(fn (): array => self::availableProfileOptions(Support::shop()))
@@ -177,6 +192,7 @@ class CompanyProfile extends Page
                     declareProhibitedSpecies: (bool) ($data['declare_prohibited_species'] ?? false),
                     acceptShopTerms: (bool) ($data['accept_shop_terms'] ?? false),
                     profileType: $profileType ?? Support::shop()->profile_type,
+                    slug: is_string($data['slug'] ?? null) ? $data['slug'] : null,
                 ),
             );
         } catch (ValidationException $e) {
@@ -206,6 +222,7 @@ class CompanyProfile extends Page
         $this->form->fill([
             'name' => $shop->name,
             'nip' => $shop->nip,
+            'slug' => $shop->slug,
             'profile_type' => $shop->profile_type->value,
             'address' => $shop->address ?? '',
             'contact_email' => $shop->contact_email ?? '',

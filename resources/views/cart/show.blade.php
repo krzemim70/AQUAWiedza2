@@ -62,7 +62,7 @@
                 </div>
                 @if ($rating !== null)
                     <x-shop-rating :average="$rating->average" :count="$rating->count"
-                        :shop-id="$first->shopId" :shop-name="$first->shopName" />
+                        :shop-id="$first->shopId" :shop-slug="$first->offer?->shopSlug ?? $seller?->slug" :shop-name="$first->shopName" />
                 @endif
                 @if ($meta['offersDelivery'] ?? false)
                     <p>

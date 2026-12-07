@@ -17,7 +17,9 @@
     $available = $offer->freeQty > 0;
     $isPromo = $offer->promoEndsAt !== null && $offer->lowestPriorGrosze !== null;
     $resolvedHref = $href ?? route('catalog.show', [$offer->area->value, $offer->legacyId]);
-    $resolvedShopUrl = $shopUrl ?? route('shops.reviews.index', $offer->shopId);
+    $resolvedShopUrl = $shopUrl ?? ($offer->shopSlug !== ''
+        ? route('shops.show', $offer->shopSlug)
+        : route('shops.show.legacy', $offer->shopId));
     $resolvedLoginUrl = $loginUrl ?? str_replace('%2F', '/', route('login', ['wroc' => request()->getRequestUri()]));
     $city = trim($offer->locationCity) !== '' ? $offer->locationCity : 'brak danych';
     $tag = in_array($headingTag, ['h2', 'h3', 'h4'], true) ? $headingTag : 'h3';
@@ -129,7 +131,7 @@
             <a
                 href="{{ $resolvedShopUrl }}"
                 class="offer-card-shop-link"
-                aria-label="{{ $offer->shopName }}, opinie i profil sklepu"
+                aria-label="{{ $offer->shopName }}, strona sklepu"
             >{{ $offer->shopName }}</a><span class="offer-card-seller-sep" aria-hidden="true">, </span><span class="offer-card-city">{{ $city }}</span>
         </p>
 
@@ -161,6 +163,7 @@
                     :average="$offer->shopRatingAvg"
                     :count="$offer->shopRatingCount"
                     :shop-id="$offer->shopId"
+                    :shop-slug="$offer->shopSlug"
                     :shop-name="$offer->shopName"
                 />
             </div>

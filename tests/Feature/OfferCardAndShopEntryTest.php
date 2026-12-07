@@ -134,7 +134,7 @@ it('renders shared offer-card with cart button, shop link, Omnibus price and wit
     );
 
     $buyer = aquarist();
-    $shopUrl = route('shops.reviews.index', $shop->id);
+    $shopUrl = route('shops.show', $shop->slug);
     $productUrl = route('catalog.show', ['fauna', 'FN0001']);
 
     // Wszystkie publiczne listy ofert: /sklep, /szukaj, /promocje, /promocje/{campaign}, /katalog/{area}/{id}
@@ -237,7 +237,7 @@ it('grays out zero-stock offers without cart or login button while keeping produ
 
     $buyer = aquarist();
     $productUrl = route('catalog.show', ['fauna', 'FN0001']);
-    $shopUrl = route('shops.reviews.index', $shop->id);
+    $shopUrl = route('shops.show', $shop->slug);
 
     foreach ([route('shop.index'), $productUrl] as $url) {
         $this->actingAs($buyer)->get($url)
