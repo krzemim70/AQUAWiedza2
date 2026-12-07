@@ -10,6 +10,8 @@ use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\Review;
 use App\Domain\Shops\Orders;
 use App\Domain\Shops\Policies\ReviewPolicy;
+use App\Domain\Shops\Services\Models\ServiceRequest;
+use App\Domain\Shops\Services\ServiceRequests;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -21,16 +23,23 @@ class SubmitReview
     public function __construct(
         private Accounts $accounts,
         private Orders $orders,
+        private ServiceRequests $serviceRequests,
         private ReviewPolicy $policy,
         private Settings $settings,
     ) {}
 
-    public function handle(User $actor, Order $order, ReviewData $data): Review
+    /** Opinia po odebranym zamówieniu albo po zrealizowanej usłudze (jedna opinia na zamówienie lub zgłoszenie). */
+    public function handle(User $actor, Order|ServiceRequest $subject, ReviewData $data): Review
     {
-        return DB::transaction(function () use ($actor, $order, $data): Review {
+        return DB::transaction(function () use ($actor, $subject, $data): Review {
             $customer = $this->accounts->lock($actor->id) ?? throw new AuthorizationException;
-            $order = $this->orders->lock($order);
-            $this->policy->submit($customer, $order)->authorize();
+            if ($subject instanceof Order) {
+                $subject = $this->orders->lock($subject);
+                $this->policy->submit($customer, $subject)->authorize();
+            } else {
+                $subject = $this->serviceRequests->lock($subject);
+                $this->policy->submitService($customer, $subject)->authorize();
+            }
 
             $limit = (int) $this->settings->get(SettingKey::ShopReviews)['max_length'];
             $comment = Str::trim($data->comment ?? '');
@@ -43,8 +52,9 @@ class SubmitReview
             ])->validate();
 
             return Review::create([
-                'shop_id' => $order->shop_id,
-                'order_id' => $order->id,
+                'shop_id' => $subject->shop_id,
+                'order_id' => $subject instanceof Order ? $subject->id : null,
+                'service_request_id' => $subject instanceof ServiceRequest ? $subject->id : null,
                 'customer_id' => $customer->id,
                 'rating' => $data->rating,
                 'comment' => $comment === '' ? null : $comment,

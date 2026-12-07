@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $shop_id
  * @property int|null $order_id
+ * @property int|null $service_request_id
  * @property int|null $customer_id
  * @property int $rating
  * @property string|null $comment

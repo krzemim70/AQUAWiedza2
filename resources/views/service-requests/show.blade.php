@@ -113,6 +113,10 @@
         </ol>
     </x-card>
 
+    @if ($canReview)
+        <p><x-button :href="route('account.service-requests.review.create', $serviceRequest->id)">Oceń firmę</x-button></p>
+    @endif
+
     @if ($canCancel)
         <form method="POST" action="{{ route('account.service-requests.cancel', $serviceRequest->id) }}" data-confirm="Anulować to zgłoszenie usługi?">
             @csrf

@@ -14,6 +14,7 @@ use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\Policies\ReviewPolicy;
+use App\Domain\Shops\Services\Models\ServiceRequest;
 use App\Domain\Shops\ShopSlug;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,9 +28,42 @@ class ShopReviewController
         $policy->submit($request->user(), $order)->authorize();
 
         return view('orders.review', [
-            'order' => $order,
+            'shopName' => $order->shop->name,
+            'backUrl' => route('orders.show', $order->id),
+            'backLabel' => 'Wróć do zamówienia',
+            'formAction' => route('orders.review.store', $order->id),
             'maxLength' => (int) $settings->get(SettingKey::ShopReviews)['max_length'],
         ]);
+    }
+
+    public function createForService(Request $request, int $serviceRequest, ReviewPolicy $policy, Settings $settings): View
+    {
+        $model = ServiceRequest::withoutGlobalScopes()->with('shop')->where('user_id', $request->user()->id)->findOrFail($serviceRequest);
+        $policy->submitService($request->user(), $model)->authorize();
+
+        return view('orders.review', [
+            'shopName' => $model->shop->name,
+            'backUrl' => route('account.service-requests.show', $model->id),
+            'backLabel' => 'Wróć do zgłoszenia usługi',
+            'formAction' => route('account.service-requests.review.store', $model->id),
+            'maxLength' => (int) $settings->get(SettingKey::ShopReviews)['max_length'],
+        ]);
+    }
+
+    public function storeForService(Request $request, int $serviceRequest, SubmitReview $submit): RedirectResponse
+    {
+        $model = ServiceRequest::withoutGlobalScopes()->where('user_id', $request->user()->id)->findOrFail($serviceRequest);
+        $data = $request->validate([
+            'rating' => ['required', 'integer'],
+            'comment' => ['nullable', 'string'],
+        ], [
+            'rating.required' => 'Wybierz ocenę od 1 do 5.',
+            'rating.integer' => 'Wybierz ocenę od 1 do 5.',
+            'comment.string' => 'Wpisz komentarz jako tekst.',
+        ]);
+        $submit->handle($request->user(), $model, new ReviewData((int) $data['rating'], $data['comment'] ?? null));
+
+        return to_route('account.service-requests.show', $model->id)->with('status', 'Opinia o firmie została dodana.');
     }
 
     public function store(Request $request, int $order, SubmitReview $submit): RedirectResponse

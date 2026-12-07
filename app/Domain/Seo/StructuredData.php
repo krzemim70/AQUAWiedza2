@@ -6,6 +6,7 @@ use App\Domain\KnowledgeBase\Data\CatalogEntry;
 use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\PublicShopProfile;
 use App\Domain\Shops\Data\ShopOfferCard;
+use App\Domain\Shops\Services\Data\PublicService;
 
 /** Centralny generator danych strukturalnych JSON-LD (schema.org) dla stron publicznych i sklepu. */
 final class StructuredData
@@ -326,6 +327,96 @@ final class StructuredData
                 'bestRating' => 5,
                 'worstRating' => 1,
             ];
+        }
+
+        return $schema;
+    }
+
+    /**
+     * Strona usługi (`/usluga/{id}-{slug}`): `Service` z usługodawcą (`LocalBusiness`), obszarem, ceną „od” (`minPrice`)
+     * oraz `AggregateRating` firmy tylko wtedy, gdy opinie przekroczyły próg widoczności.
+     *
+     * @return array<string, mixed>
+     */
+    public static function service(PublicService $service, string $url): array
+    {
+        $city = trim($service->locationCity);
+
+        $provider = [
+            '@type' => 'LocalBusiness',
+            'name' => $service->shopName,
+        ];
+        $address = ['@type' => 'PostalAddress', 'addressCountry' => 'PL'];
+        if ($city !== '') {
+            $address['addressLocality'] = $city;
+        }
+        if (! $service->hideStreetAddress && filled($service->locationAddress)) {
+            $address['streetAddress'] = trim((string) $service->locationAddress);
+        }
+        if (count($address) > 2) {
+            $provider['address'] = $address;
+        }
+        $phone = trim((string) ($service->locationPhone ?: $service->shopContactPhone));
+        if ($phone !== '') {
+            $provider['telephone'] = $phone;
+        }
+        if ($service->shopRatingAvg !== null && $service->shopRatingCount > 0) {
+            $provider['aggregateRating'] = [
+                '@type' => 'AggregateRating',
+                'ratingValue' => round($service->shopRatingAvg, 2),
+                'reviewCount' => $service->shopRatingCount,
+                'bestRating' => 5,
+                'worstRating' => 1,
+            ];
+        }
+
+        $price = [
+            '@type' => 'PriceSpecification',
+            'priceCurrency' => 'PLN',
+            'minPrice' => self::formatPrice($service->priceFromGrosze),
+            'unitText' => $service->priceUnit->unitSuffix(),
+        ];
+        if ($service->priceToGrosze !== null && $service->priceToGrosze > $service->priceFromGrosze) {
+            $price['maxPrice'] = self::formatPrice($service->priceToGrosze);
+        }
+
+        $schema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'Service',
+            'name' => $service->title,
+            'url' => $url,
+            'description' => trim((string) preg_replace('/\s+/', ' ', $service->description)),
+            'serviceType' => $service->categoryName,
+            'provider' => $provider,
+            'offers' => [
+                '@type' => 'Offer',
+                'priceCurrency' => 'PLN',
+                'priceSpecification' => $price,
+                'url' => $url,
+            ],
+        ];
+
+        if ($service->thumbnailUrl !== null && trim($service->thumbnailUrl) !== '') {
+            $schema['image'] = trim($service->thumbnailUrl);
+        }
+
+        if (
+            $service->serviceMode->includesOnsite()
+            && $service->serviceRadiusKm !== null
+            && $service->locationLatitude !== null
+            && $service->locationLongitude !== null
+        ) {
+            $schema['areaServed'] = [
+                '@type' => 'GeoCircle',
+                'geoMidpoint' => [
+                    '@type' => 'GeoCoordinates',
+                    'latitude' => $service->locationLatitude,
+                    'longitude' => $service->locationLongitude,
+                ],
+                'geoRadius' => $service->serviceRadiusKm * 1000,
+            ];
+        } elseif ($city !== '') {
+            $schema['areaServed'] = ['@type' => 'City', 'name' => $city];
         }
 
         return $schema;

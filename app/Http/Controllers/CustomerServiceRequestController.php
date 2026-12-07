@@ -6,6 +6,7 @@ use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Notifications\Actions\SaveNotificationPreference;
 use App\Domain\Notifications\Topic;
+use App\Domain\Shops\Policies\ReviewPolicy;
 use App\Domain\Shops\Services\Actions\CancelServiceRequest;
 use App\Domain\Shops\Services\Actions\MarkServiceRequestMessagesRead;
 use App\Domain\Shops\Services\Actions\SendServiceRequestMessage;
@@ -47,6 +48,7 @@ class CustomerServiceRequestController
         ServiceRequestPolicy $policy,
         MarkServiceRequestMessagesRead $markRead,
         ServiceRequestMessages $messages,
+        ReviewPolicy $reviews,
     ): View {
         $user = $request->user();
         $model = ServiceRequest::withoutGlobalScopes()
@@ -61,6 +63,7 @@ class CustomerServiceRequestController
 
         return view('service-requests.show', [
             'serviceRequest' => $model,
+            'canReview' => $reviews->submitService($user, $model)->allowed(),
             'canCancel' => Gate::forUser($user)->allows('cancel', $model),
             'canSendMessage' => $sendDecision->allowed(),
             'sendMessageReason' => $sendDecision->message(),

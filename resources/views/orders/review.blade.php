@@ -3,13 +3,13 @@
 @section('title', 'Oceń sklep | Aikwarium')
 
 @section('content')
-    <x-button :href="route('orders.show', $order->id)" variant="secondary" class="mb-6 min-h-11">
-        <x-heroicon-o-arrow-left class="icon" aria-hidden="true" /> Wróć do zamówienia
+    <x-button :href="$backUrl" variant="secondary" class="mb-6 min-h-11">
+        <x-heroicon-o-arrow-left class="icon" aria-hidden="true" /> {{ $backLabel }}
     </x-button>
-    <h1 class="wrap-break-word">Oceń sklep {{ $order->shop->name }}</h1>
+    <h1 class="wrap-break-word">Oceń sklep {{ $shopName }}</h1>
 
     <x-card>
-        <form method="POST" action="{{ route('orders.review.store', $order->id) }}" class="max-w-xl space-y-6">
+        <form method="POST" action="{{ $formAction }}" class="max-w-xl space-y-6">
             @csrf
             <div>
                 <label for="rating">Ocena sklepu</label>

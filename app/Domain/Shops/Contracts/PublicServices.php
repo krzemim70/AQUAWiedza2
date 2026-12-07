@@ -26,6 +26,7 @@ use App\Domain\Shops\Services\Models\ServiceOfferState;
 use App\Domain\Shops\Services\Models\ServicePhotoVerificationState;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Carbon;
 
 /**
  * Kontrakt publicznego odczytu katalogu i kart ofert usług (`/sklep/uslugi*`, `/usluga/{id}-{slug}`).
@@ -145,6 +146,42 @@ class PublicServices
             'totalOffers' => $data['totalOffers'],
             'category' => $category,
             'parentCategory' => $parentCategory,
+        ];
+    }
+
+    /**
+     * Widoczne oferty i kategorie z niepustą liczbą ofert do mapy witryny (`/sitemap-services.xml`) wraz z podpisem do cache.
+     *
+     * @return array{
+     *     offers: list<array{id: int, slug: string, updatedAt: Carbon|null}>,
+     *     categories: list<string>,
+     *     lastmod: Carbon|null,
+     *     signature: string,
+     * }
+     */
+    public function sitemapData(): array
+    {
+        $offers = [];
+        $lastmod = null;
+        foreach ($this->visibleBase()->orderBy('id')->get(['id', 'slug', 'updated_at']) as $offer) {
+            $offers[] = ['id' => $offer->id, 'slug' => $offer->slug, 'updatedAt' => $offer->updated_at];
+            if (($lastmod === null || $offer->updated_at->gt($lastmod))) {
+                $lastmod = $offer->updated_at;
+            }
+        }
+
+        $categories = [];
+        foreach ($this->categoriesWithCounts()['bySlug'] as $slug => $category) {
+            if ($category->offerCount > 0) {
+                $categories[] = $slug;
+            }
+        }
+
+        return [
+            'offers' => $offers,
+            'categories' => $categories,
+            'lastmod' => $lastmod,
+            'signature' => count($offers).':'.($lastmod?->toAtomString() ?? '').':'.implode(',', $categories),
         ];
     }
 

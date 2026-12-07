@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Seo\StructuredData;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\ShopCatalog;
@@ -115,6 +116,10 @@ class ServiceCatalogController
             'seoTitle' => $seoTitle,
             'seoDescription' => $seoDescription,
             'canonicalUrl' => route('services.show', [$service->id, $service->slug]),
+            'jsonLd' => StructuredData::graph([
+                StructuredData::breadcrumbs($breadcrumbs),
+                StructuredData::service($service, route('services.show', [$service->id, $service->slug])),
+            ]),
             'formToken' => Crypt::encryptString((string) now()->timestamp),
             'guestEnabled' => (bool) ($config['guest_enabled'] ?? true),
             'isOwnShop' => $user !== null && $this->access->isMember($user, $service->shopId),
