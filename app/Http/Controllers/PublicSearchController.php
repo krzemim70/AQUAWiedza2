@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Advisor\Actions\SearchCatalog;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Shops\Data\OfferSort;
 use App\Domain\Shops\EanNumber;
@@ -15,7 +16,7 @@ use Illuminate\Http\Request;
 /** Publiczna wyszukiwarka katalogu po nazwie, ID rekordu oraz kodzie kreskowym EAN-13 / EAN-8 / UPC-A z filtrami i paginacją. */
 class PublicSearchController
 {
-    public function __invoke(Request $request, SearchCatalog $search, ResolveAccess $access, ListingFilters $listingFilters): View
+    public function __invoke(Request $request, SearchCatalog $search, ResolveAccess $access, ListingFilters $listingFilters, Catalog $catalog): View
     {
         $raw = $request->query('q');
         $query = is_string($raw) ? trim($raw) : '';
@@ -29,13 +30,33 @@ class PublicSearchController
         $canOffers = $access->handle($request->user(), Feature::PublicOffers)->allowed;
         $result = $search->handle($query, includeOffers: $canOffers, filter: $filterState->filter);
         $paginator = $listingFilters->paginate($result->hits, $filterState->page, $request->url());
+        $hits = $paginator->items();
         $hasSearchActivity = $result->query !== ''
             || $filterState->filter->hasAnyFilter()
             || $filterState->filter->sort !== OfferSort::Relevance;
 
+        /** @var array<string, string> $thumbnails */
+        $thumbnails = [];
+        if ($canOffers && $hits !== []) {
+            /** @var array<string, list<string>> $idsByArea */
+            $idsByArea = [];
+            foreach ($hits as $hit) {
+                if ($hit->offers !== []) {
+                    $idsByArea[$hit->entry->area->value][] = $hit->entry->id;
+                }
+            }
+            foreach ($idsByArea as $areaValue => $ids) {
+                $areaEnum = Area::from($areaValue);
+                foreach ($catalog->thumbnails($areaEnum, array_values(array_unique($ids))) as $legacyId => $url) {
+                    $thumbnails[$areaValue.':'.$legacyId] = $url;
+                }
+            }
+        }
+
         return view('public.search', [
             'result' => $result,
-            'hits' => $paginator->items(),
+            'hits' => $hits,
+            'thumbnails' => $thumbnails,
             'paginator' => $paginator,
             'totalHits' => count($result->hits),
             'hasSearchActivity' => $hasSearchActivity,

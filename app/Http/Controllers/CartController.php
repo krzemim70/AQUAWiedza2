@@ -19,6 +19,7 @@ use App\Domain\Shops\Data\CartSuggestion;
 use App\Domain\Shops\Data\CartUpsellSuggestions;
 use App\Domain\Shops\Data\DeliveryAddressData;
 use App\Domain\Shops\Data\OrderInvoiceData;
+use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\ShippingAddressData;
 use App\Domain\Shops\Data\SuggestCartAdditionsData;
 use App\Domain\Shops\LocalDelivery;
@@ -34,6 +35,7 @@ use App\Domain\Shops\OnlinePayments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -427,10 +429,18 @@ class CartController
                     'variant' => $item->offer->variant,
                     'area' => $item->area->value,
                     'area_label' => $item->area->label(),
+                    'shop_id' => $item->offer->shopId,
+                    'shop_name' => $item->offer->shopName,
+                    'shop_url' => route('shops.reviews.index', $item->offer->shopId),
+                    'location_city' => $item->offer->locationCity,
                     'price_grosze' => $item->offer->priceGrosze,
                     'price_formatted' => $this->formatMoney($item->offer->priceGrosze),
                     'regular_price_grosze' => $item->offer->regularPriceGrosze,
                     'is_promo' => $item->offer->promoEndsAt !== null && $item->offer->lowestPriorGrosze !== null,
+                    'promo_ends_label' => $item->offer->promoEndsAt !== null && $item->offer->lowestPriorGrosze !== null
+                        ? 'Promocja do '.Carbon::instance($item->offer->promoEndsAt)->copy()->subSecond()->timezone((string) config('app.display_timezone'))->format('d.m')
+                        : null,
+                    'campaign_badge' => $item->offer->campaignBadge,
                     'lowest_prior_grosze' => $item->offer->lowestPriorGrosze,
                     'lowest_prior_formatted' => $item->offer->lowestPriorGrosze !== null
                         ? $this->formatMoney($item->offer->lowestPriorGrosze)
@@ -439,6 +449,8 @@ class CartController
                     'lookback_days' => $item->offer->lookbackDays,
                     'in_stock' => $item->offer->inStock,
                     'free_qty' => $item->offer->freeQty,
+                    'delivery_label' => $this->deliveryLabel($item->offer),
+                    'delivery_uses_truck' => $item->offer->offersShipping() || $item->offer->offersDelivery(),
                     'thumbnail_url' => $item->thumbnailUrl,
                     'catalog_url' => route('catalog.show', [$item->area->value, $item->offer->legacyId]),
                 ],
@@ -628,5 +640,36 @@ class CartController
     private function formatMoney(int $grosze): string
     {
         return number_format($grosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
+    }
+
+    private function deliveryLabel(PublicOffer $offer): string
+    {
+        $city = trim($offer->locationCity) !== '' ? $offer->locationCity : 'brak danych';
+        $parts = [];
+
+        if ($offer->offersShipping()) {
+            if ($offer->shippingFreeFromGrosze !== null && $offer->shippingFreeFromGrosze > 0) {
+                $parts[] = 'Wysyłka';
+                $parts[] = 'Darmowa wysyłka od '.$this->formatMoney($offer->shippingFreeFromGrosze);
+            } elseif ($offer->minShippingFeeGrosze === 0) {
+                $parts[] = 'Wysyłka';
+                $parts[] = 'Darmowa wysyłka';
+            } elseif ($offer->minShippingFeeGrosze !== null) {
+                $parts[] = 'Wysyłka od '.$this->formatMoney($offer->minShippingFeeGrosze);
+            } else {
+                $parts[] = 'Wysyłka kurierem';
+            }
+
+            if ($offer->offersDelivery()) {
+                $parts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
+            }
+        } elseif ($offer->offersDelivery()) {
+            $parts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
+            $parts[] = 'Tylko odbiór i dowóz';
+        } else {
+            $parts[] = 'Tylko odbiór i dowóz';
+        }
+
+        return implode(' · ', $parts);
     }
 }

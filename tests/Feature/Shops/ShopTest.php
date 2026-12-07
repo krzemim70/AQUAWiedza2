@@ -403,10 +403,16 @@ it('shows shop offers for the advisor winner only', function () {
 
     $page = $this->actingAs($user)->get(route('advisor.tank'))
         ->assertSee('Polecany gatunek:')->assertSeeInOrder(['Gdzie kupić', 'Brak ofert w sklepach w okolicy'])
-        ->assertDontSee('Sklep, Główna (Poznań)');
+        ->assertDontSee('Główna (Poznań)');
     preg_match('/Polecany gatunek: (.+?) \(/u', html_entity_decode($page->getContent()), $m);
     $winner = collect(app(Catalog::class)->snapshot(Area::Fauna))->first(fn ($e) => in_array($m[1], [$e->name, $e->nameLatin], true));
     publishedOffer($owner, $shop, $loc, $winner->id, 3);
 
-    $this->actingAs($user)->get(route('advisor.tank'))->assertSee('Gdzie kupić')->assertSee('Sklep, Główna (Poznań)')->assertSee("15,00\u{00A0}zł")->assertSee('dostępna ilość: 3');
+    $this->actingAs($user)->get(route('advisor.tank'))
+        ->assertSee('Gdzie kupić')
+        ->assertSee('Sklep')
+        ->assertSee('Główna (Poznań)')
+        ->assertSee("15,00\u{00A0}zł")
+        ->assertSee('Dodaj do koszyka')
+        ->assertDontSee('dostępna ilość:');
 });

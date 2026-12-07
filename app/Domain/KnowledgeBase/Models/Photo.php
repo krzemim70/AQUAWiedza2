@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Metadane i ścieżki zdjęć rekordu. Publicznie czytać wolno zweryfikowane, zatwierdzone od sklepów, a gdy ustawienie zezwala, także testowe.
@@ -107,15 +106,45 @@ class Photo extends Model
 
     public function publicUrl(): ?string
     {
-        if (filled($this->url)) {
-            return $this->url;
+        if (is_string($this->file_path) && trim($this->file_path) !== '') {
+            return '/storage/'.ltrim(trim($this->file_path), '/');
         }
 
-        if (filled($this->file_path)) {
-            return Storage::disk('public')->url($this->file_path);
+        if (is_string($this->url) && trim($this->url) !== '') {
+            return self::normalizeStorageUrl($this->url);
         }
 
         return null;
+    }
+
+    public static function normalizeStorageUrl(string $url): string
+    {
+        $trimmed = trim($url);
+        if ($trimmed === '' || str_starts_with($trimmed, '/')) {
+            return $trimmed;
+        }
+
+        $parsed = parse_url($trimmed);
+        if (! is_array($parsed)) {
+            return $trimmed;
+        }
+
+        $path = $parsed['path'] ?? '';
+        $host = isset($parsed['host']) ? strtolower($parsed['host']) : '';
+        $rawAppUrl = config('app.url');
+        $parsedAppHost = is_string($rawAppUrl) && $rawAppUrl !== '' ? parse_url($rawAppUrl, PHP_URL_HOST) : null;
+        $appHost = is_string($parsedAppHost) ? strtolower($parsedAppHost) : '';
+
+        if (
+            str_starts_with($path, '/storage/')
+            && ($host === 'localhost' || $host === '127.0.0.1' || ($appHost !== '' && $host === $appHost))
+        ) {
+            $query = isset($parsed['query']) && $parsed['query'] !== '' ? '?'.$parsed['query'] : '';
+
+            return $path.$query;
+        }
+
+        return $trimmed;
     }
 
     public function isFromShop(): bool

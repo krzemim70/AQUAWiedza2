@@ -61,7 +61,7 @@ class UploadSpeciesPhoto
 
         return $this->save->handle($data->actor, $data->record, [
             'file_path' => $data->filePath,
-            'url' => $disk->url($data->filePath),
+            'url' => '/storage/'.ltrim($data->filePath, '/'),
             'source_url' => $sourceUrl,
             'author' => $author,
             'licence' => $licence,

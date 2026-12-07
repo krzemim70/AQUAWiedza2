@@ -395,8 +395,12 @@ class PublicOffers
         }
 
         $present = [];
+        $thumbnails = [];
         foreach ($offers->groupBy(fn (Offer $o): string => $o->area->value) as $areaValue => $group) {
-            $present[$areaValue] = $this->catalog->labels(Area::from($areaValue), $group->pluck('legacy_id')->unique()->values()->all());
+            $areaEnum = Area::from($areaValue);
+            $ids = $group->pluck('legacy_id')->unique()->values()->all();
+            $present[$areaValue] = $this->catalog->labels($areaEnum, $ids);
+            $thumbnails[$areaValue] = $this->catalog->thumbnails($areaEnum, array_keys($present[$areaValue]));
         }
 
         $offers = $offers->filter(fn (Offer $o): bool => isset($present[$o->area->value][$o->legacy_id]));
@@ -424,6 +428,7 @@ class PublicOffers
                 offer: $dto,
                 recordName: $present[$o->area->value][$o->legacy_id],
                 area: $o->area,
+                thumbnailUrl: $thumbnails[$o->area->value][$o->legacy_id] ?? null,
             );
         }
 

@@ -181,53 +181,17 @@
                             <h3 class="!mb-3 text-base font-semibold text-ink">
                                 {{ $upsell->offersDelivery && $upsell->freeDeliveryThresholdGrosze !== null && ! $upsell->freeDeliveryReached ? 'Dobierz do darmowej dostawy z tej placówki' : 'Inne oferty z tej samej placówki' }}
                             </h3>
-                            <ul class="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
+                            <ul class="offer-card-grid">
                                 @foreach ($upsell->suggestions as $suggestion)
-                                    @php
-                                        $suggestionUrl = route('catalog.show', [$suggestion->area->value, $suggestion->offer->legacyId]);
-                                    @endphp
-                                    <li class="cart-upsell-card">
-                                        @if ($suggestion->thumbnailUrl !== null)
-                                            <a href="{{ $suggestionUrl }}" class="cart-upsell-thumb-link" tabindex="-1" aria-hidden="true">
-                                                <img
-                                                    src="{{ $suggestion->thumbnailUrl }}"
-                                                    alt=""
-                                                    width="64"
-                                                    height="64"
-                                                    loading="lazy"
-                                                    decoding="async"
-                                                    class="cart-upsell-thumb"
-                                                >
-                                            </a>
-                                        @endif
-                                        <div class="min-w-0 flex-1 space-y-1">
-                                            <a href="{{ $suggestionUrl }}" class="block font-semibold text-ink hover:text-aqua">
-                                                {{ $suggestion->recordName }}
-                                            </a>
-                                            @if ($suggestion->offer->variant !== '')
-                                                <p class="!mb-0 text-xs text-text-2">{{ $suggestion->offer->variant }}</p>
-                                            @endif
-                                            @if ($suggestion->offer->inStock)
-                                                <span class="inline-flex items-center rounded-md border border-success-border bg-success-bg px-2 py-0.5 text-xs font-medium text-success">Na stanie</span>
-                                            @endif
-                                            <div class="pt-1 text-sm tabular-nums">
-                                                <x-offer-price :offer="$suggestion->offer" />
-                                            </div>
-                                        </div>
-                                        <form method="POST" action="{{ route('cart.add') }}" class="mt-3">
-                                            @csrf
-                                            <input type="hidden" name="offer_id" value="{{ $suggestion->offer->id }}">
-                                            <input type="hidden" name="qty" value="1">
-                                            <x-button
-                                                type="submit"
-                                                variant="secondary"
-                                                class="w-full"
-                                                :aria-label="'Dodaj do koszyka: '.$suggestion->recordName.', '.$first->shopName"
-                                            >
-                                                Dodaj do koszyka
-                                            </x-button>
-                                        </form>
-                                    </li>
+                                    <x-offer-card
+                                        :offer="$suggestion->offer"
+                                        :name="$suggestion->recordName"
+                                        :thumbnail-url="$suggestion->thumbnailUrl"
+                                        :can-cart="true"
+                                        :compact="true"
+                                        :intercept-cart="false"
+                                        heading-tag="h4"
+                                    />
                                 @endforeach
                             </ul>
                         @endif

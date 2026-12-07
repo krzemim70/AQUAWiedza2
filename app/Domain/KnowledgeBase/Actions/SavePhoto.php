@@ -10,7 +10,6 @@ use App\Domain\KnowledgeBase\Models\ShopPhotoStatus;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
 /** Dodanie lub zmiana metadanych zdjęcia rekordu (bez plików). Weryfikacja zapisuje datę. */
@@ -51,7 +50,7 @@ class SavePhoto
                 : (bool) ($data['is_test'] ?? ($photo->exists ? $photo->is_test : false));
 
             if (blank($data['url'] ?? null) && filled($data['file_path'] ?? null)) {
-                $data['url'] = Storage::disk('public')->url((string) $data['file_path']);
+                $data['url'] = '/storage/'.ltrim((string) $data['file_path'], '/');
             }
 
             $photo->fill($data)->fill([

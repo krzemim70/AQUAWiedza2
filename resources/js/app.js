@@ -646,3 +646,28 @@ document.querySelectorAll('select[data-auto-submit]').forEach((select) => {
     radios.forEach((radio) => radio.addEventListener('change', sync));
     sync();
 })();
+
+// Neutralny zastępnik po błędzie ładowania zdjęcia w kafelku oferty (bez tekstu alternatywnego).
+(() => {
+    const showOfferImagePlaceholder = (img) => {
+        img.hidden = true;
+        const media = img.closest('.offer-card-media');
+        const placeholder = media ? media.querySelector('[data-offer-placeholder]') : null;
+        if (placeholder) {
+            placeholder.hidden = false;
+        }
+    };
+
+    document.addEventListener('error', (event) => {
+        const target = event.target;
+        if (target instanceof HTMLImageElement && target.hasAttribute('data-offer-img')) {
+            showOfferImagePlaceholder(target);
+        }
+    }, true);
+
+    document.querySelectorAll('img[data-offer-img]').forEach((img) => {
+        if (img instanceof HTMLImageElement && img.complete && img.naturalWidth === 0) {
+            showOfferImagePlaceholder(img);
+        }
+    });
+})();

@@ -34,6 +34,7 @@
                 <p class="lead">Podaj wielkość akwarium. Zobaczysz gatunek, który do niego pasuje.</p>
                 <div class="hero-actions mt-6 items-center gap-4">
                     <x-button size="lg" :href="$advisorUrl">Dobierz obsadę <x-heroicon-o-arrow-right aria-hidden="true" class="icon" /></x-button>
+                    <x-button size="lg" variant="secondary" :href="route('shop.index')">Przejdź do sklepu</x-button>
                     @if ($creatorEnabled ?? false)
                         <a class="inline-flex min-h-11 items-center text-base font-medium text-aqua underline underline-offset-4 hover:no-underline" href="{{ route('creator.show') }}">Kreator akwarium</a>
                     @endif
@@ -50,6 +51,40 @@
                 alt="Akwarium z roślinami, korzeniem i jasnymi promieniami światła w wodzie">
         </div>
     </section>
+
+    @if (($shopDepartments ?? []) !== [])
+        @php
+            $ofert = static fn (int $n): string => $n === 1
+                ? 'oferta'
+                : (in_array($n % 10, [2, 3, 4], true) && ! in_array($n % 100, [12, 13, 14], true) ? 'oferty' : 'ofert');
+        @endphp
+        <section class="section section-tint" aria-labelledby="home-shop-departments-title">
+            <div class="container">
+                <div class="flex flex-wrap items-baseline justify-between gap-4">
+                    <div>
+                        <h2 id="home-shop-departments-title" class="!mb-1">Działy sklepu</h2>
+                        <p class="!mb-0 text-text-2">Przeglądaj oferty lokalnych sklepów akwarystycznych według działu.</p>
+                    </div>
+                    <a href="{{ route('shop.index') }}" class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-aqua underline underline-offset-4 hover:no-underline">
+                        Wszystkie oferty ({{ number_format($totalShopOffers ?? 0, 0, ',', "\u{00A0}") }})
+                        <x-heroicon-o-arrow-right class="icon" aria-hidden="true" />
+                    </a>
+                </div>
+                <ul class="home-shop-departments" aria-label="Działy sklepu akwarystycznego">
+                    @foreach ($shopDepartments as $department)
+                        <li>
+                            <a href="{{ route('shop.department', $department->slug) }}" class="home-shop-department-card">
+                                <span class="home-shop-department-name">{{ $department->name }}</span>
+                                <span class="home-shop-department-count tabular-nums">
+                                    {{ number_format($department->offerCount, 0, ',', "\u{00A0}")."\u{00A0}".$ofert($department->offerCount) }}
+                                </span>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        </section>
+    @endif
 
     <section class="section" aria-labelledby="steps-title">
         <div class="container">

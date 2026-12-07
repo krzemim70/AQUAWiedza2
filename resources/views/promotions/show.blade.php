@@ -65,6 +65,8 @@
             'selectedCity' => $selectedCity,
             'selectedArea' => $selectedArea,
             'canCart' => $canCart,
+            'guest' => $guest,
+            'loginUrl' => $loginUrl,
             'allPolandUrl' => route('promotions.show', ['campaign' => $campaign->slug] + $allPolandParams),
         ])
     </x-listing-shell>

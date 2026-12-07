@@ -161,11 +161,14 @@ it('renders /sklep, /sklep/{department} and /sklep/{department}/{subcategory} wi
         ->assertSee('Poznań')
         ->assertSee('19,90', false)
         ->assertSee('Najniższa cena', false)
-        ->assertSee('Na stanie')
+        ->assertDontSee('offer-card-badge-instock', false)
+        ->assertDontSee('Zobacz produkt')
         ->assertSee('loading="lazy"', false)
         ->assertSee('width="400"', false)
         ->assertSee('height="300"', false)
-        ->assertSee('Do koszyka');
+        ->assertSee('Dodaj do koszyka')
+        ->assertSee('data-cart-add-form', false)
+        ->assertDontSee('Dostępna ilość:');
 
     $this->actingAs($buyer)->get('/sklep/ryby')
         ->assertOk()
@@ -183,7 +186,10 @@ it('renders /sklep, /sklep/{department} and /sklep/{department}/{subcategory} wi
         ->assertOk()
         ->assertSee('<h1>Ryby akwariowe</h1>', false)
         ->assertSee('Gupik Pawie Oczko')
-        ->assertSee('Zaloguj się, aby kupić')
+        ->assertSee('Dodaj do koszyka')
+        ->assertSee(e(route('login', ['wroc' => '/sklep/ryby/ryby-akwariowe'])), false)
+        ->assertDontSee('Zaloguj się, aby kupić')
+        ->assertDontSee('data-cart-add-form', false)
         ->assertDontSee('Algae Wafers');
 
     $this->get('/sklep/pielegnacja/pokarmy')
@@ -213,7 +219,7 @@ it('filters and paginates category offers with 12 per page from settings and inl
         ->assertSee('data-ad-slot="shop_inline"', false);
 
     $html = $page1->getContent();
-    expect(substr_count((string) $html, 'Zobacz produkt'))->toBe(12);
+    expect(substr_count((string) $html, 'data-offer-card'))->toBe(12);
 
     // Strona 2: pozostałe 3 oferty (brak 8. oferty, więc bez slotu śródlistowego)
     $this->get('/sklep/ryby?page=2')
