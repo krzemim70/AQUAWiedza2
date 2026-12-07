@@ -12,15 +12,22 @@ use App\Domain\Shops\Models\RecordWatch;
 use App\Domain\Shops\Models\Review;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\Services\Actions\PseudonymizeServiceRequests;
+use App\Domain\Shops\Services\Models\ServiceRequest;
+use App\Domain\Shops\Services\Models\ServiceRequestMessage;
+use App\Domain\Shops\Services\Models\ServiceRequestMessageAuthor;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class AccountData
 {
-    public function __construct(private PseudonymizeOrders $pseudonymizeOrders) {}
+    public function __construct(
+        private PseudonymizeOrders $pseudonymizeOrders,
+        private PseudonymizeServiceRequests $pseudonymizeServiceRequests,
+    ) {}
 
-    /** @return array{cart: list<\stdClass>, orders: list<array<string, mixed>>, order_messages: list<array<string, mixed>>, record_watches: list<array<string, mixed>>, reviews: list<array<string, mixed>>} */
+    /** @return array{cart: list<\stdClass>, orders: list<array<string, mixed>>, order_messages: list<array<string, mixed>>, service_requests: list<array<string, mixed>>, service_request_messages: list<array<string, mixed>>, record_watches: list<array<string, mixed>>, reviews: list<array<string, mixed>>} */
     public function exportFor(int $userId): array
     {
         $cart = DB::table('shop_cart_items')->where('user_id', $userId)->orderBy('offer_id')
@@ -71,13 +78,76 @@ class AccountData
             ->values()
             ->all();
 
+        $serviceRequests = ServiceRequest::withoutGlobalScopes()
+            ->where('user_id', $userId)
+            ->orderBy('id')
+            ->with([
+                'contact:request_id,name,email,phone,address',
+                'events:id,request_id,from_state,to_state,occurred_at',
+                'messages:id,request_id,author_role,body,read_at,pseudonymized_at,created_at',
+            ])
+            ->get()
+            ->map(static fn (ServiceRequest $request): array => Arr::only($request->toArray(), [
+                'id', 'public_id', 'service_offer_id', 'shop_id', 'state', 'service_title',
+                'price_from_grosze', 'price_to_grosze', 'price_unit', 'service_mode',
+                'city', 'preferred_date', 'tank_volume_l', 'created_at', 'decided_at', 'finished_at', 'events',
+            ]) + [
+                'preferred_time_note' => $request->contactVisible() ? $request->preferred_time_note : null,
+                'description' => $request->contactVisible() ? $request->description : null,
+                'rejection_reason' => $request->contactVisible() ? $request->rejection_reason : null,
+                'cancellation_reason' => $request->contactVisible() ? $request->cancellation_reason : null,
+                'contact' => $request->contactVisible() ? $request->contact?->only(['name', 'email', 'phone', 'address']) : null,
+                'messages' => $request->contactVisible()
+                    ? $request->messages
+                        ->filter(static fn (ServiceRequestMessage $message): bool => $message->pseudonymized_at === null)
+                        ->map(static fn (ServiceRequestMessage $message): array => [
+                            'id' => $message->id,
+                            'author_role' => $message->author_role->value,
+                            'body' => $message->body,
+                            'read_at' => $message->read_at?->toISOString(),
+                            'created_at' => $message->created_at->toISOString(),
+                        ])
+                        ->values()
+                        ->all()
+                    : [],
+            ])
+            ->values()
+            ->all();
+
+        $serviceRequestMessages = ServiceRequestMessage::query()
+            ->with('request')
+            ->where('author_id', $userId)
+            ->whereNull('pseudonymized_at')
+            ->orderBy('id')
+            ->get()
+            ->filter(static fn (ServiceRequestMessage $message): bool => $message->request->contactVisible())
+            ->map(static fn (ServiceRequestMessage $message): array => [
+                'id' => $message->id,
+                'request_id' => $message->request_id,
+                'shop_id' => $message->shop_id,
+                'author_role' => $message->author_role->value,
+                'body' => $message->body,
+                'read_at' => $message->read_at?->toISOString(),
+                'created_at' => $message->created_at->toISOString(),
+            ])
+            ->values()
+            ->all();
+
         $watches = RecordWatch::where('user_id', $userId)->orderBy('id')
             ->get(['area', 'legacy_id', 'created_at', 'notified_at', 'removed_at'])->toArray();
 
         $reviews = Review::where('customer_id', $userId)->orderBy('id')
             ->get(['id', 'order_id', 'shop_id', 'rating', 'comment', 'hidden_reason', 'created_at', 'updated_at'])->toArray();
 
-        return ['cart' => $cart, 'orders' => $orders, 'order_messages' => $orderMessages, 'record_watches' => $watches, 'reviews' => $reviews];
+        return [
+            'cart' => $cart,
+            'orders' => $orders,
+            'order_messages' => $orderMessages,
+            'service_requests' => $serviceRequests,
+            'service_request_messages' => $serviceRequestMessages,
+            'record_watches' => $watches,
+            'reviews' => $reviews,
+        ];
     }
 
     /** Wywołać w transakcji usuwającej konto. Koszyk, członkostwa i obserwacje usuwa klucz obcy. */
@@ -103,6 +173,13 @@ class AccountData
             ->where('author_role', OrderMessageAuthor::Customer->value)
             ->update(['body' => null, 'author_id' => null, 'pseudonymized_at' => now()]);
         OrderMessage::where('author_id', $userId)->update(['author_id' => null]);
+
+        $this->pseudonymizeServiceRequests->handle($userId);
+        ServiceRequestMessage::where('author_id', $userId)
+            ->where('author_role', ServiceRequestMessageAuthor::Customer->value)
+            ->update(['body' => null, 'author_id' => null, 'pseudonymized_at' => now()]);
+        ServiceRequestMessage::where('author_id', $userId)->update(['author_id' => null]);
+
         Review::where('customer_id', $userId)->update(['customer_id' => null, 'order_id' => null, 'comment' => null]);
     }
 }

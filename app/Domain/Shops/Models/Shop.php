@@ -3,6 +3,7 @@
 namespace App\Domain\Shops\Models;
 
 use App\Domain\Shops\Services\Models\ServiceOffer;
+use App\Domain\Shops\Services\Models\ServiceRequest;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -201,5 +202,11 @@ class Shop extends Model
     public function serviceOffers(): HasMany
     {
         return $this->hasMany(ServiceOffer::class);
+    }
+
+    /** @return HasMany<ServiceRequest, $this> */
+    public function serviceRequests(): HasMany
+    {
+        return $this->hasMany(ServiceRequest::class);
     }
 }

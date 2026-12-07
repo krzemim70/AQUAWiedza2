@@ -11,6 +11,7 @@ use App\Domain\Shops\Actions\PseudonymizeOrders;
 use App\Domain\Shops\Actions\PurgeOfferImports;
 use App\Domain\Shops\Actions\PurgeShopApiLogs;
 use App\Domain\Shops\Actions\PurgeShopArchives;
+use App\Domain\Shops\Services\Actions\PseudonymizeServiceRequests;
 use App\Support\Operations\SchedulerHeartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -46,6 +47,7 @@ Schedule::call(fn () => app(PurgeShopArchives::class)->handle())->hourly()->name
 Schedule::call(fn () => app(PurgeShopApiLogs::class)->handle())->daily()->name('purge-shop-api-logs')->onOneServer()->withoutOverlapping();
 Schedule::command('shops:daily-reports')->hourly()->name('shop-daily-reports')->onOneServer()->withoutOverlapping();
 Schedule::call(fn () => app(PseudonymizeOrders::class)->handle())->daily()->name('pseudonymize-orders')->onOneServer()->withoutOverlapping();
+Schedule::call(fn () => app(PseudonymizeServiceRequests::class)->handle())->daily()->name('pseudonymize-service-requests')->onOneServer()->withoutOverlapping();
 Schedule::call(fn () => app(NotifyRecordWatchers::class)->handle())->everyFifteenMinutes()->name('notify-record-watchers')->onOneServer()->withoutOverlapping();
 Schedule::call(fn () => app(SendDueReminders::class)->handle())->hourly()->name('send-due-reminders')->onOneServer()->withoutOverlapping();
 Schedule::call(fn () => app(SchedulerHeartbeat::class)->beat())->everyMinute()->name('scheduler-heartbeat')->onOneServer()->withoutOverlapping();

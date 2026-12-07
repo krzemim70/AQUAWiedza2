@@ -13,6 +13,7 @@ use App\Domain\Shops\Models\ShopProfile;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\Services\Models\ServiceOfferState;
 use App\Domain\Shops\Services\Models\ServicePhotoVerificationState;
+use App\Domain\Shops\Services\Models\ServiceRequestState;
 use Filament\Support\Icons\Heroicon;
 
 /** Spójna mapa kolorów i ikon Heroicon dla stanów domenowych w tabelach i kartach obu paneli. */
@@ -59,6 +60,13 @@ final class StatusBadges
                 ServicePhotoVerificationState::Pending => 'warning',
                 ServicePhotoVerificationState::Approved => 'success',
                 ServicePhotoVerificationState::Rejected => 'danger',
+            },
+            $state instanceof ServiceRequestState => match ($state) {
+                ServiceRequestState::New => 'warning',
+                ServiceRequestState::Accepted => 'info',
+                ServiceRequestState::Completed => 'success',
+                ServiceRequestState::Rejected => 'danger',
+                ServiceRequestState::Cancelled => 'gray',
             },
             $state instanceof RecordSpecStatus => match ($state) {
                 RecordSpecStatus::Draft => 'warning',
@@ -134,6 +142,13 @@ final class StatusBadges
                 ServicePhotoVerificationState::Pending => Heroicon::OutlinedClock,
                 ServicePhotoVerificationState::Approved => Heroicon::OutlinedCheckCircle,
                 ServicePhotoVerificationState::Rejected => Heroicon::OutlinedXCircle,
+            },
+            $state instanceof ServiceRequestState => match ($state) {
+                ServiceRequestState::New => Heroicon::OutlinedSparkles,
+                ServiceRequestState::Accepted => Heroicon::OutlinedCheckCircle,
+                ServiceRequestState::Completed => Heroicon::OutlinedCheckBadge,
+                ServiceRequestState::Rejected => Heroicon::OutlinedXCircle,
+                ServiceRequestState::Cancelled => Heroicon::OutlinedNoSymbol,
             },
             $state instanceof RecordSpecStatus => match ($state) {
                 RecordSpecStatus::Draft => Heroicon::OutlinedClock,

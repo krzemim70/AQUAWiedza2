@@ -115,6 +115,7 @@ enum SettingKey: string
     case ShopOrderMessages = 'shops.orders.messages';
     case ShopArchiveExport = 'shops.archive.export';
     case ServiceOffers = 'shops.services.offers';
+    case ServiceRequests = 'shops.services.requests';
     case CookieConsent = 'privacy.cookie_consent';
     case AdSlotsPolicy = 'campaigns.ads';
 
@@ -740,6 +741,39 @@ TEXT,
                     'photo_max_mb' => self::int(1, 25),
                 ]),
                 'Oferty usług: moderacja, limit na firmę, maks. promień dojazdu, zakres cen i zdjęcia', $shops,
+            ],
+            self::ServiceRequests => [
+                [
+                    'guest_enabled' => true,
+                    'rate_per_ip_max' => 5,
+                    'rate_per_ip_window_seconds' => 3600,
+                    'daily_per_user' => 10,
+                    'daily_per_email' => 10,
+                    'form_timer_min_seconds' => 3,
+                    'form_timer_max_seconds' => 3600,
+                    'pseudonymize_days' => 90,
+                    'messages_after_finish_days' => 14,
+                    'message_max_length' => 1000,
+                    'message_rate_limit_max' => 20,
+                    'message_rate_limit_window_minutes' => 60,
+                    'message_notify_throttle_minutes' => 15,
+                ],
+                self::obj([
+                    'guest_enabled' => ['present', 'boolean'],
+                    'rate_per_ip_max' => self::int(1, 500),
+                    'rate_per_ip_window_seconds' => self::int(60, 86400),
+                    'daily_per_user' => self::int(1, 200),
+                    'daily_per_email' => self::int(1, 200),
+                    'form_timer_min_seconds' => self::int(0, 600),
+                    'form_timer_max_seconds' => [...self::int(60, 86400), 'gte:value.form_timer_min_seconds'],
+                    'pseudonymize_days' => self::int(1, 3650),
+                    'messages_after_finish_days' => self::int(0, 365),
+                    'message_max_length' => self::int(50, 5000),
+                    'message_rate_limit_max' => self::int(1, 500),
+                    'message_rate_limit_window_minutes' => self::int(1, 1440),
+                    'message_notify_throttle_minutes' => self::int(1, 1440),
+                ]),
+                'Zgłoszenia usług: goście, limity anty-spam, pseudonimizacja i parametry wątku wiadomości', $shops,
             ],
             self::CookieConsent => [
                 [
