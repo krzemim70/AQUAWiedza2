@@ -94,6 +94,9 @@ class PublicOffers
     public function search(OfferFilter $filter): array
     {
         $query = $this->visible();
+        if ($filter->shopId !== null) {
+            $query->where('shop_id', $filter->shopId);
+        }
         if ($filter->area !== null) {
             $query->where('area', $filter->area->value);
         }
@@ -552,14 +555,16 @@ class PublicOffers
      *
      * @return list<string>
      */
-    public function activeCities(): array
+    public function activeCities(?int $shopId = null): array
     {
         $byKey = [];
-        $cities = Location::query()
+        $citiesQuery = Location::query()
             ->where('active', true)
-            ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))
-            ->orderBy('city')
-            ->pluck('city');
+            ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value));
+        if ($shopId !== null) {
+            $citiesQuery->where('shop_id', $shopId);
+        }
+        $cities = $citiesQuery->orderBy('city')->pluck('city');
 
         foreach ($cities as $city) {
             $trimmed = trim((string) $city);
@@ -569,14 +574,17 @@ class PublicOffers
             }
         }
 
-        $deliveryLocations = Location::query()
+        $deliveryLocationsQuery = Location::query()
             ->where('active', true)
             ->where('delivery_enabled', true)
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
             ->where('delivery_radius_km', '>', 0)
-            ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))
-            ->get();
+            ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value));
+        if ($shopId !== null) {
+            $deliveryLocationsQuery->where('shop_id', $shopId);
+        }
+        $deliveryLocations = $deliveryLocationsQuery->get();
 
         if ($deliveryLocations->isNotEmpty()) {
             foreach (DeliveryLocality::query()->orderBy('name')->get() as $locality) {
@@ -684,6 +692,7 @@ class PublicOffers
             locationOffersShipping: $locationOffersShipping,
             minShippingFeeGrosze: ($canBeShipped && $locationOffersShipping) ? $o->location->minShippingFeeGrosze() : null,
             shippingFreeFromGrosze: ($canBeShipped && $locationOffersShipping) ? $o->location->minFreeShippingFromGrosze() : null,
+            shopSlug: $o->shop->slug,
         );
     }
 

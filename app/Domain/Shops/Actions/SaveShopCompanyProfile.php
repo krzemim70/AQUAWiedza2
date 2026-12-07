@@ -7,12 +7,14 @@ use App\Domain\Shops\Data\ShopCompanyProfileData;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopProfile;
 use App\Domain\Shops\Models\ShopTermsVersion;
+use App\Domain\Shops\ShopSlug;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** Zapisuje dane siedziby, kontakt dla kupujących oraz oświadczenia właściciela sklepu. */
+/** Zapisuje dane siedziby, adres strony (slug), kontakt dla kupujących oraz oświadczenia właściciela sklepu. */
 class SaveShopCompanyProfile
 {
     public function __construct(private Access $access) {}
@@ -25,6 +27,7 @@ class SaveShopCompanyProfile
         $contactEmail = trim($data->contactEmail);
         $contactPhone = trim($data->contactPhone);
         $targetProfile = $data->profileType ?? $shop->profile_type;
+        $slug = $data->slug !== null ? ShopSlug::normalize($data->slug) : null;
 
         if ($targetProfile !== $shop->profile_type && $targetProfile !== ShopProfile::Both) {
             throw ValidationException::withMessages([
@@ -34,32 +37,54 @@ class SaveShopCompanyProfile
 
         $requiresProhibitedSpecies = $targetProfile->requiresProhibitedSpeciesDeclaration();
 
+        $input = [
+            'address' => $address,
+            'contact_email' => $contactEmail,
+            'contact_phone' => $contactPhone,
+            'declare_prohibited_species' => $data->declareProhibitedSpecies,
+        ];
+        $rules = [
+            'address' => ['required', 'string', 'max:255'],
+            'contact_email' => ['required', 'string', 'email', 'max:254'],
+            'contact_phone' => ['required', 'string', 'regex:/^[0-9 +()-]{7,32}$/'],
+            'declare_prohibited_species' => $requiresProhibitedSpecies ? ['accepted'] : ['boolean'],
+        ];
+        if ($slug !== null) {
+            $input['slug'] = $slug;
+            $rules['slug'] = [
+                'required',
+                'string',
+                'min:2',
+                'max:'.ShopSlug::MAX_LENGTH,
+                'regex:'.ShopSlug::FORMAT_REGEX,
+                'not_regex:'.ShopSlug::NON_NUMERIC_REGEX,
+                Rule::unique('shops', 'slug')->ignore($shop->id),
+            ];
+        }
+
         Validator::make(
-            [
-                'address' => $address,
-                'contact_email' => $contactEmail,
-                'contact_phone' => $contactPhone,
-                'declare_prohibited_species' => $data->declareProhibitedSpecies,
-            ],
-            [
-                'address' => ['required', 'string', 'max:255'],
-                'contact_email' => ['required', 'string', 'email', 'max:254'],
-                'contact_phone' => ['required', 'string', 'regex:/^[0-9 +()-]{7,32}$/'],
-                'declare_prohibited_species' => $requiresProhibitedSpecies ? ['accepted'] : ['boolean'],
-            ],
+            $input,
+            $rules,
             [
                 'contact_phone.required' => 'Podaj numer telefonu kontaktowego.',
                 'contact_phone.regex' => 'Podaj numer telefonu (cyfry, spacje, + i -).',
                 'declare_prohibited_species.accepted' => 'Wymagane jest potwierdzenie oświadczenia o gatunkach zakazanych.',
+                'slug.required' => 'Podaj adres strony sklepu (slug).',
+                'slug.min' => 'Adres strony sklepu (slug) musi mieć co najmniej 2 znaki.',
+                'slug.max' => 'Adres strony sklepu (slug) może mieć maksymalnie 120 znaków.',
+                'slug.regex' => 'Adres strony sklepu (slug) może zawierać wyłącznie małe litery a-z, cyfry i myślniki (bez myślnika na początku ani końcu).',
+                'slug.not_regex' => 'Adres strony sklepu (slug) nie może składać się wyłącznie z cyfr.',
+                'slug.unique' => 'Ten adres strony sklepu jest już zajęty.',
             ],
             [
                 'address' => 'adres siedziby',
                 'contact_email' => 'e-mail kontaktowy',
                 'contact_phone' => 'telefon kontaktowy',
+                'slug' => 'adres strony sklepu (slug)',
             ],
         )->validate();
 
-        return DB::transaction(function () use ($actor, $shop, $address, $contactEmail, $contactPhone, $data, $targetProfile, $requiresProhibitedSpecies): Shop {
+        return DB::transaction(function () use ($actor, $shop, $address, $contactEmail, $contactPhone, $data, $targetProfile, $requiresProhibitedSpecies, $slug): Shop {
             $shop = Shop::lockForUpdate()->findOrFail($shop->id);
             $currentTerms = $data->acceptShopTerms ? ShopTermsVersion::currentAt() : null;
 
@@ -69,6 +94,10 @@ class SaveShopCompanyProfile
                 'contact_phone' => $contactPhone,
                 'profile_type' => $targetProfile,
             ];
+
+            if ($slug !== null) {
+                $updates['slug'] = $slug;
+            }
 
             if ($requiresProhibitedSpecies && $shop->prohibited_species_declared_at === null) {
                 $updates['prohibited_species_declared_at'] = now();
@@ -87,6 +116,7 @@ class SaveShopCompanyProfile
                 ->withProperties([
                     'shop_terms_version' => $shop->shop_terms_version,
                     'profile_type' => $shop->profile_type->value,
+                    'slug' => $shop->slug,
                 ])
                 ->log('shop company profile updated');
 

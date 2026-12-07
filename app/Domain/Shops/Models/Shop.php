@@ -4,6 +4,7 @@ namespace App\Domain\Shops\Models;
 
 use App\Domain\Shops\Services\Models\ServiceOffer;
 use App\Domain\Shops\Services\Models\ServiceRequest;
+use App\Domain\Shops\ShopSlug;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -58,6 +59,16 @@ class Shop extends Model
         'allows_at_pickup' => true,
         'profile_type' => 'shop',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(static function (self $shop): void {
+            $rawSlug = $shop->getAttributes()['slug'] ?? null;
+            if (! is_string($rawSlug) || trim($rawSlug) === '') {
+                $shop->slug = ShopSlug::uniqueForName((string) ($shop->getAttributes()['name'] ?? ''));
+            }
+        });
+    }
 
     protected function casts(): array
     {

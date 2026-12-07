@@ -1,4 +1,13 @@
-@props(['average', 'count', 'shopId' => null, 'shopName' => null])
+@props(['average', 'count', 'shopId' => null, 'shopSlug' => null, 'shopName' => null])
+
+@php
+    $reviewsUrl = null;
+    if (is_string($shopSlug) && $shopSlug !== '') {
+        $reviewsUrl = route('shops.reviews.index', $shopSlug);
+    } elseif ($shopId !== null) {
+        $reviewsUrl = route('shops.reviews.legacy', $shopId);
+    }
+@endphp
 
 <div class="text-sm text-muted">
     @if ($average === null)
@@ -12,8 +21,8 @@
         </span>
     @endif
     <span class="block">Opinie wyłącznie po odebranym zamówieniu.</span>
-    @if ($shopId !== null)
-        <a href="{{ route('shops.reviews.index', $shopId) }}" class="inline-flex min-h-11 items-center underline"
+    @if ($reviewsUrl !== null)
+        <a href="{{ $reviewsUrl }}" class="inline-flex min-h-11 items-center underline"
             aria-label="Zobacz opinie o sklepie {{ $shopName }}">Zobacz opinie</a>
     @endif
 </div>

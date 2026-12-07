@@ -341,6 +341,7 @@ class SeedTestShop
         }
 
         $shop->forceFill([
+            'slug' => self::SHOP_SLUG,
             'billing_plan' => 'backoffice',
             'plan_ends_at' => now()->addYears(2),
             'in_stock_suspended_at' => null,

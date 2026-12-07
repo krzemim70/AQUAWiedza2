@@ -431,7 +431,9 @@ class CartController
                     'area_label' => $item->area->label(),
                     'shop_id' => $item->offer->shopId,
                     'shop_name' => $item->offer->shopName,
-                    'shop_url' => route('shops.reviews.index', $item->offer->shopId),
+                    'shop_url' => $item->offer->shopSlug !== ''
+                        ? route('shops.show', $item->offer->shopSlug)
+                        : route('shops.show.legacy', $item->offer->shopId),
                     'location_city' => $item->offer->locationCity,
                     'price_grosze' => $item->offer->priceGrosze,
                     'price_formatted' => $this->formatMoney($item->offer->priceGrosze),
@@ -450,6 +452,7 @@ class CartController
                     'in_stock' => $item->offer->inStock,
                     'free_qty' => $item->offer->freeQty,
                     'delivery_label' => $this->deliveryLabel($item->offer),
+                    'delivery_title' => $this->deliveryTitle($item->offer),
                     'delivery_uses_truck' => $item->offer->offersShipping() || $item->offer->offersDelivery(),
                     'thumbnail_url' => $item->thumbnailUrl,
                     'catalog_url' => route('catalog.show', [$item->area->value, $item->offer->legacyId]),
@@ -643,6 +646,23 @@ class CartController
     }
 
     private function deliveryLabel(PublicOffer $offer): string
+    {
+        $parts = [];
+
+        if ($offer->offersShipping()) {
+            $parts[] = 'Wysyłka kurierem';
+        }
+        if ($offer->offersDelivery()) {
+            $parts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km';
+        }
+        if ($parts === []) {
+            $parts[] = 'Odbiór osobisty';
+        }
+
+        return implode(', ', $parts);
+    }
+
+    private function deliveryTitle(PublicOffer $offer): string
     {
         $city = trim($offer->locationCity) !== '' ? $offer->locationCity : 'brak danych';
         $parts = [];

@@ -9,12 +9,14 @@ use App\Domain\Shops\Actions\DeleteShopCategory;
 use App\Domain\Shops\Actions\PublishOffer;
 use App\Domain\Shops\Actions\SaveLocation;
 use App\Domain\Shops\Actions\SaveOffer;
+use App\Domain\Shops\Actions\SaveShippingMethod;
 use App\Domain\Shops\Actions\SaveShopCategory;
 use App\Domain\Shops\Actions\SetOfferPromotion;
 use App\Domain\Shops\Contracts\ShopCatalog;
 use App\Domain\Shops\Data\LocationData;
 use App\Domain\Shops\Data\OfferData;
 use App\Domain\Shops\Data\SaveShopCategoryData;
+use App\Domain\Shops\Data\ShippingMethodData;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\MerchantAccount;
 use App\Domain\Shops\Models\Offer;
@@ -392,4 +394,90 @@ it('enforces Policy, validation, CRUD and audit log in SaveShopCategory, DeleteS
         ->all();
 
     expect($events)->toContain('created', 'updated', 'deleted');
+});
+
+it('renders mobile-friendly offer card button labels, full shop name and concise delivery lines without city repetition', function () {
+    importCatalogFixtures();
+    shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 150]);
+
+    // Sklep z długą nazwą w Krakowie: dowóz do 50 km oraz wysyłka kurierska
+    [$shopDelivery, $owner1, $locKrakow] = openShop(nip: '5260250274', name: 'Akwarium Testowe Centrum');
+    $locKrakow = app(SaveLocation::class)->handle($owner1, $shopDelivery, new LocationData(
+        name: 'Krakowska',
+        address: 'Floriańska 5',
+        city: 'Kraków',
+        latitude: 50.064650,
+        longitude: 19.944980,
+        deliveryEnabled: true,
+        deliveryRadiusKm: 50,
+        deliveryFeeGrosze: 1500,
+    ), $locKrakow);
+    app(SaveShippingMethod::class)->handle(
+        $owner1,
+        $shopDelivery,
+        $locKrakow,
+        new ShippingMethodData('Kurier DPD', 1500, 15000, true, 0),
+    );
+
+    // Fauna (niewysyłalna) -> sam dowóz; Care (wysyłalne) -> wysyłka i dowóz
+    publishShopOffer($owner1, $shopDelivery, $locKrakow, Area::Fauna, 'FN0001', 2500);
+    publishShopOffer($owner1, $shopDelivery, $locKrakow, Area::Care, 'CH0015', 3200);
+
+    // Sklep bez dowozu i bez wysyłki -> sam odbiór osobisty
+    [$shopPickup, $owner2, $locGdansk] = openShop(nip: '7740001454', name: 'Akwarium Odbiorowe');
+    $locGdansk = app(SaveLocation::class)->handle($owner2, $shopPickup, new LocationData(
+        name: 'Gdańska',
+        address: 'Długa 10',
+        city: 'Gdańsk',
+    ), $locGdansk);
+    publishShopOffer($owner2, $shopPickup, $locGdansk, Area::Fauna, 'FN0011', 1800);
+
+    // Sklep z samą wysyłką bez dowozu -> sama wysyłka kurierska
+    [$shopShipping, $owner3, $locGdynia] = openShop(nip: '5252344078', name: 'Sklep Kurierski Bałtyk');
+    $locGdynia = app(SaveLocation::class)->handle($owner3, $shopShipping, new LocationData(
+        name: 'Gdyńska',
+        address: 'Morska 3',
+        city: 'Gdynia',
+    ), $locGdynia);
+    app(SaveShippingMethod::class)->handle(
+        $owner3,
+        $shopShipping,
+        $locGdynia,
+        new ShippingMethodData('InPost', 1200, null, true, 0),
+    );
+    publishShopOffer($owner3, $shopShipping, $locGdynia, Area::Care, 'CH0007', 2900);
+
+    $buyer = aquarist();
+    $response = $this->actingAs($buyer)->get('/sklep')
+        ->assertOk()
+        ->assertSee('<span class="offer-card-cta-label-short">Do koszyka</span>', false)
+        ->assertSee('<span class="offer-card-cta-label-full">Dodaj do koszyka</span>', false)
+        ->assertSee('aria-label="Dodaj do koszyka: Gupik Pawie Oczko, Akwarium Testowe Centrum"', false)
+        ->assertSee('>Akwarium Testowe Centrum</a>', false)
+        ->assertSee('<span class="offer-card-city">Kraków</span>', false)
+        ->assertSee('title="Dowóz do 50 km od Kraków · Tylko odbiór i dowóz"', false);
+
+    $html = (string) $response->getContent();
+    preg_match_all('/<span class="offer-card-delivery-text tabular-nums">([^<]+)<\/span>/', $html, $matches);
+    $deliveryLines = $matches[1];
+
+    expect($deliveryLines)->toContain(
+        'Dowóz do 50 km',
+        'Wysyłka kurierem, Dowóz do 50 km',
+        'Odbiór osobisty',
+        'Wysyłka kurierem',
+    );
+    foreach ($deliveryLines as $line) {
+        expect($line)->not->toContain('od Kraków')
+            ->not->toContain('od Gdańsk')
+            ->not->toContain('od Gdynia');
+    }
+
+    // Gość również dostaje krótki napis dla wąskich ekranów i pełny aria-label
+    auth()->logout();
+    $this->get('/sklep')
+        ->assertOk()
+        ->assertSee('<span class="offer-card-cta-label-short">Do koszyka</span>', false)
+        ->assertSee('<span class="offer-card-cta-label-full">Dodaj do koszyka</span>', false)
+        ->assertSee('aria-label="Dodaj do koszyka: Gupik Pawie Oczko, Akwarium Testowe Centrum, wymaga logowania"', false);
 });

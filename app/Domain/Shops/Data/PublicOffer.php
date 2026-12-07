@@ -56,6 +56,7 @@ final readonly class PublicOffer
         public bool $locationOffersShipping = false,
         public ?int $minShippingFeeGrosze = null,
         public ?int $shippingFreeFromGrosze = null,
+        public string $shopSlug = '',
     ) {}
 
     public function offersDelivery(): bool

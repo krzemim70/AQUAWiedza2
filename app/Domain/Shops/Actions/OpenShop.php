@@ -8,10 +8,10 @@ use App\Domain\Shops\Models\MemberRole;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopProfile;
 use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\ShopSlug;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /** Otwiera sklep po pozytywnej weryfikacji firmy: stan „w przygotowaniu” i właściciel. Jeden sklep na NIP. */
@@ -55,7 +55,7 @@ class OpenShop
 
             $shop = Shop::create([
                 'name' => $name,
-                'slug' => Str::slug($name).'-'.$nip,
+                'slug' => ShopSlug::uniqueForName($name),
                 'nip' => $nip,
                 'address' => $resolvedAddress,
                 'contact_email' => $resolvedEmail,
