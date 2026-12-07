@@ -138,5 +138,39 @@
         ])
     </div>
 
+    <x-recommendation-section
+        :items="$similarCards ?? []"
+        title="Podobne"
+        subtitle="Pozycje z tego samego obszaru o zgodnych parametrach w bazie wiedzy."
+        heading-id="product-similar-title"
+        section-key="similar"
+        :can-cart="$canCart ?? false"
+        :guest="$guest ?? true"
+        :login-url="$loginUrl ?? route('login')"
+    />
+
+    <x-recommendation-section
+        :items="$complementaryCards ?? []"
+        title="Przyda się"
+        subtitle="Pozycje uzupełniające dobrane wyłącznie na podstawie danych z bazy wiedzy."
+        heading-id="product-complementary-title"
+        section-key="complementary"
+        :can-cart="$canCart ?? false"
+        :guest="$guest ?? true"
+        :login-url="$loginUrl ?? route('login')"
+    />
+
+    @if (($featuredOffers ?? null) !== null && ! $featuredOffers->isEmpty())
+        <x-featured-offers-block
+            :groups="$featuredOffers"
+            :title="'Promowane w obszarze '.$entry->area->label()"
+            heading-id="product-featured-title"
+            :can-cart="$canCart ?? false"
+            :guest="$guest ?? true"
+            :login-url="$loginUrl ?? route('login')"
+            class="mt-8"
+        />
+    @endif
+
     <x-ad-slot code="product_bottom" :area="$entry->area" class="mt-8" />
 @endsection

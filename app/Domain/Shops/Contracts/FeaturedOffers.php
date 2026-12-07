@@ -1,0 +1,299 @@
+<?php
+
+namespace App\Domain\Shops\Contracts;
+
+use App\Domain\KnowledgeBase\Contracts\Catalog;
+use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
+use App\Domain\Shops\Data\FeaturedOfferCard;
+use App\Domain\Shops\Data\FeaturedOfferGroups;
+use App\Domain\Shops\Data\PublicOffer;
+use App\Domain\Shops\Data\ShopCategorySummary;
+use App\Domain\Shops\GeoDistance;
+use App\Domain\Shops\Models\DeliveryLocality;
+use App\Domain\Shops\Models\FeaturedOffer;
+use App\Domain\Shops\Models\FeaturedPlacement;
+use App\Domain\Shops\OfferAvailability;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+
+/**
+ * Kontrakt publicznego odczytu ofert promowanych („Promowane”) w dwóch grupach:
+ * „Z dostawą do Ciebie” oraz „Ze sklepów w okolicy”.
+ */
+class FeaturedOffers
+{
+    public function __construct(
+        private PublicOffers $publicOffers,
+        private Catalog $catalog,
+        private Settings $settings,
+    ) {}
+
+    public function forHome(?string $city = null): FeaturedOfferGroups
+    {
+        $config = $this->config();
+
+        return $this->grouped(
+            placement: FeaturedPlacement::Home,
+            city: $city,
+            limitPerGroup: max(1, (int) ($config['home_limit'] ?? 8)),
+        );
+    }
+
+    public function forCategory(?ShopCategorySummary $category, ?string $city = null): FeaturedOfferGroups
+    {
+        $config = $this->config();
+
+        return $this->grouped(
+            placement: FeaturedPlacement::Category,
+            city: $city,
+            area: $category?->area,
+            category: $category,
+            limitPerGroup: max(1, (int) ($config['category_limit'] ?? 3)),
+        );
+    }
+
+    public function forProduct(Area $area, ?string $city = null): FeaturedOfferGroups
+    {
+        $config = $this->config();
+
+        return $this->grouped(
+            placement: FeaturedPlacement::Product,
+            city: $city,
+            area: $area,
+            limitPerGroup: max(1, (int) ($config['product_limit'] ?? 4)),
+        );
+    }
+
+    public function grouped(
+        FeaturedPlacement $placement,
+        ?string $city = null,
+        ?Area $area = null,
+        ?ShopCategorySummary $category = null,
+        ?int $limitPerGroup = null,
+    ): FeaturedOfferGroups {
+        $config = $this->config();
+        $nearbyRadiusKm = max(1, (int) ($config['nearby_radius_km'] ?? 30));
+        $limit = max(1, $limitPerGroup ?? (int) ($config['home_limit'] ?? 8));
+        $normalizedCity = self::normalizeCity($city);
+        $cityKey = OfferAvailability::cityKey($normalizedCity);
+
+        $placements = $placement === FeaturedPlacement::All
+            ? array_map(static fn (FeaturedPlacement $p): string => $p->value, FeaturedPlacement::cases())
+            : [$placement->value, FeaturedPlacement::All->value];
+
+        /** @var EloquentCollection<int, FeaturedOffer> $rows */
+        $rows = FeaturedOffer::query()
+            ->activeAt(now())
+            ->whereIn('placement', $placements)
+            ->orderByDesc('priority')
+            ->orderByDesc('id')
+            ->get();
+
+        if ($rows->isEmpty()) {
+            return new FeaturedOfferGroups([], [], $normalizedCity, $nearbyRadiusKm);
+        }
+
+        /** @var array<int, FeaturedOffer> $uniqueRows */
+        $uniqueRows = [];
+        foreach ($rows as $row) {
+            if (! isset($uniqueRows[$row->offer_id])) {
+                $uniqueRows[$row->offer_id] = $row;
+            }
+        }
+
+        $publicById = $this->publicOffers->forOffers(array_keys($uniqueRows));
+        if ($publicById === []) {
+            return new FeaturedOfferGroups([], [], $normalizedCity, $nearbyRadiusKm);
+        }
+
+        $fieldMap = $this->catalog->categoryFieldMap();
+        $localities = $cityKey !== null ? OfferAvailability::localitiesForCityKey($cityKey) : [];
+
+        /** @var list<array{featured: FeaturedOffer, offer: PublicOffer, name: string}> $deliverySelection */
+        $deliverySelection = [];
+        /** @var list<array{featured: FeaturedOffer, offer: PublicOffer, name: string}> $nearbySelection */
+        $nearbySelection = [];
+
+        foreach ($uniqueRows as $offerId => $featured) {
+            $offer = $publicById[$offerId] ?? null;
+            if ($offer === null || $offer->freeQty <= 0) {
+                continue;
+            }
+
+            if ($area !== null && $offer->area !== $area) {
+                continue;
+            }
+
+            $entry = $fieldMap[$offer->area->value.':'.$offer->legacyId] ?? null;
+            if ($entry === null) {
+                continue;
+            }
+
+            if ($category !== null && ! $category->matchesEntry($offer->area, $entry['values'])) {
+                continue;
+            }
+
+            if ($this->qualifiesForDeliveryGroup($offer, $cityKey, $localities)) {
+                if (count($deliverySelection) < $limit) {
+                    $deliverySelection[] = [
+                        'featured' => $featured,
+                        'offer' => $offer,
+                        'name' => $entry['name'],
+                    ];
+                }
+
+                continue;
+            }
+
+            if ($this->qualifiesForNearbyGroup($offer, $cityKey, $localities, $nearbyRadiusKm)) {
+                if (count($nearbySelection) < $limit) {
+                    $nearbySelection[] = [
+                        'featured' => $featured,
+                        'offer' => $offer,
+                        'name' => $entry['name'],
+                    ];
+                }
+            }
+        }
+
+        if ($deliverySelection === [] && $nearbySelection === []) {
+            return new FeaturedOfferGroups([], [], $normalizedCity, $nearbyRadiusKm);
+        }
+
+        $thumbnails = $this->thumbnailsFor([...$deliverySelection, ...$nearbySelection]);
+
+        $withDelivery = array_map(
+            static fn (array $item): FeaturedOfferCard => new FeaturedOfferCard(
+                featuredId: $item['featured']->id,
+                offer: $item['offer'],
+                recordName: $item['name'],
+                thumbnailUrl: $thumbnails[$item['offer']->area->value.':'.$item['offer']->legacyId] ?? null,
+                placement: $item['featured']->placement,
+                source: $item['featured']->source,
+                priority: $item['featured']->priority,
+                withDelivery: true,
+            ),
+            $deliverySelection,
+        );
+
+        $nearbyLocal = array_map(
+            static fn (array $item): FeaturedOfferCard => new FeaturedOfferCard(
+                featuredId: $item['featured']->id,
+                offer: $item['offer'],
+                recordName: $item['name'],
+                thumbnailUrl: $thumbnails[$item['offer']->area->value.':'.$item['offer']->legacyId] ?? null,
+                placement: $item['featured']->placement,
+                source: $item['featured']->source,
+                priority: $item['featured']->priority,
+                withDelivery: false,
+            ),
+            $nearbySelection,
+        );
+
+        return new FeaturedOfferGroups(
+            withDelivery: $withDelivery,
+            nearbyLocal: $nearbyLocal,
+            city: $normalizedCity,
+            nearbyRadiusKm: $nearbyRadiusKm,
+        );
+    }
+
+    /**
+     * Grupa 1 („Z dostawą do Ciebie”): wysyłka kurierska albo dowóz lokalny obejmujący miasto użytkownika.
+     *
+     * @param  list<DeliveryLocality>  $localities
+     */
+    private function qualifiesForDeliveryGroup(PublicOffer $offer, ?string $cityKey, array $localities): bool
+    {
+        if ($offer->offersShipping()) {
+            return true;
+        }
+
+        if ($cityKey === null || ! $offer->offersDelivery()) {
+            return false;
+        }
+
+        return OfferAvailability::matchesOfferCity($offer, $cityKey, $localities);
+    }
+
+    /**
+     * Grupa 2 („Ze sklepów w okolicy”): oferty niewysyłalne ze sklepów w mieście lub promieniu użytkownika (bez miasta: cała Polska).
+     *
+     * @param  list<DeliveryLocality>  $localities
+     */
+    private function qualifiesForNearbyGroup(
+        PublicOffer $offer,
+        ?string $cityKey,
+        array $localities,
+        int $nearbyRadiusKm,
+    ): bool {
+        if ($cityKey === null) {
+            return true;
+        }
+
+        if (OfferAvailability::cityKey($offer->locationCity) === $cityKey) {
+            return true;
+        }
+
+        if ($offer->locationLatitude === null || $offer->locationLongitude === null || $localities === []) {
+            return false;
+        }
+
+        foreach ($localities as $locality) {
+            $distance = GeoDistance::roundedKm(
+                $offer->locationLatitude,
+                $offer->locationLongitude,
+                $locality->latitude,
+                $locality->longitude,
+                1,
+            );
+            if ($distance <= (float) $nearbyRadiusKm) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<array{featured: FeaturedOffer, offer: PublicOffer, name: string}>  $items
+     * @return array<string, string>
+     */
+    private function thumbnailsFor(array $items): array
+    {
+        /** @var array<string, list<string>> $idsByArea */
+        $idsByArea = [];
+        foreach ($items as $item) {
+            $idsByArea[$item['offer']->area->value][] = $item['offer']->legacyId;
+        }
+
+        $result = [];
+        foreach ($idsByArea as $areaValue => $ids) {
+            $area = Area::from($areaValue);
+            foreach ($this->catalog->thumbnails($area, array_values(array_unique($ids))) as $legacyId => $url) {
+                $result[$areaValue.':'.$legacyId] = $url;
+            }
+        }
+
+        return $result;
+    }
+
+    /** @return array<string, mixed> */
+    private function config(): array
+    {
+        /** @var array<string, mixed> */
+        return (array) $this->settings->get(SettingKey::ShopFeatured);
+    }
+
+    private static function normalizeCity(?string $city): ?string
+    {
+        if ($city === null) {
+            return null;
+        }
+
+        $trimmed = trim($city);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+}

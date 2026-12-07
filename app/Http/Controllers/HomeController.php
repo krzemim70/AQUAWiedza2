@@ -8,20 +8,29 @@ use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\FeaturedOffers;
 use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\ShopCatalog;
+use App\Domain\Shops\Data\FeaturedOfferGroups;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 /** Strona główna: opis serwisu, działy sklepu, liczby z katalogu i cena Fishroom z ustawień. */
 class HomeController
 {
-    public function __invoke(Request $request, Catalog $catalog, Settings $settings, ResolveAccess $access, ShopCatalog $shopCatalog, PublicServices $publicServices): View
+    public function __invoke(Request $request, Catalog $catalog, Settings $settings, ResolveAccess $access, ShopCatalog $shopCatalog, FeaturedOffers $featuredOffers, PublicServices $publicServices): View
     {
         $counts = [];
         foreach (Area::cases() as $area) {
             $counts[$area->value] = $catalog->count($area);
         }
+
+        $user = $request->user();
+        $userCity = $user !== null && trim((string) $user->city) !== '' ? trim((string) $user->city) : null;
+        $canPublicOffers = $access->handle($user, Feature::PublicOffers)->allowed;
+        $featuredGroups = $canPublicOffers
+            ? $featuredOffers->forHome($userCity)
+            : new FeaturedOfferGroups([], [], $userCity, 30);
 
         $price = $settings->get(SettingKey::FishroomPrice);
         $period = $settings->get(SettingKey::FishroomPeriod);
@@ -32,12 +41,16 @@ class HomeController
             'counts' => $counts,
             'shopDepartments' => $shopResolved !== null ? $shopResolved['tree'] : [],
             'totalShopOffers' => $shopResolved !== null ? $shopResolved['totalOffers'] : 0,
+            'featuredOffers' => $featuredGroups,
+            'canCart' => $user !== null && $access->handle($user, Feature::ShopCart)->allowed,
+            'guest' => $user === null,
+            'loginUrl' => route('login', ['wroc' => $request->getRequestUri()]),
             'totalServiceOffers' => $publicServices->totalActiveCount(),
             'price' => is_int($price) ? $this->price($price, (string) $currency, (array) $period) : null,
             'creatorEnabled' => (bool) $settings->get(SettingKey::CreatorEnabled),
             'advisorUrl' => match (true) {
-                $access->handle($request->user(), Feature::GuidedAdvisor)->allowed => route('advisor'),
-                $access->handle($request->user(), Feature::TankRanking)->allowed => route('advisor.tank'),
+                $access->handle($user, Feature::GuidedAdvisor)->allowed => route('advisor'),
+                $access->handle($user, Feature::TankRanking)->allowed => route('advisor.tank'),
                 default => route('drop.show'),
             },
         ]);

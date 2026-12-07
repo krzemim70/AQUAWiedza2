@@ -98,6 +98,21 @@
         </section>
     @endif
 
+    @if (($featuredOffers ?? null) !== null && ! $featuredOffers->isEmpty())
+        <div class="section border-b border-line">
+            <div class="container">
+                <x-featured-offers-block
+                    :groups="$featuredOffers"
+                    title="Promowane oferty"
+                    heading-id="home-featured-title"
+                    :can-cart="$canCart ?? false"
+                    :guest="$guest ?? true"
+                    :login-url="$loginUrl ?? route('login')"
+                />
+            </div>
+        </div>
+    @endif
+
     <section class="section" aria-labelledby="steps-title">
         <div class="container">
             <h2 id="steps-title">Jak to działa</h2>

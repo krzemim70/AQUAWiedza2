@@ -120,6 +120,7 @@ enum SettingKey: string
     case CookieConsent = 'privacy.cookie_consent';
     case AdSlotsPolicy = 'campaigns.ads';
     case CartUpsell = 'shops.cart.upsell';
+    case ShopFeatured = 'shops.featured';
 
     public function default(): mixed
     {
@@ -211,14 +212,15 @@ enum SettingKey: string
             self::SearchMaxHits => [20, ['value' => self::int()], 'Wyszukiwarka: maks. liczba wyników', $advisor],
             self::SearchDebounce => [150, ['value' => self::int(0, 10000)], 'Wyszukiwarka: debounce (ms)', $advisor],
             self::ListingConfig => [
-                ['per_page' => 24, 'shop_per_page' => 12, 'similar_limit' => 4, 'recent_views_limit' => 10],
+                ['per_page' => 24, 'shop_per_page' => 12, 'similar_limit' => 4, 'complementary_limit' => 4, 'recent_views_limit' => 10],
                 self::obj([
                     'per_page' => self::int(1, 100),
                     'shop_per_page' => ['sometimes', ...self::int(1, 100)],
                     'similar_limit' => self::int(1, 20),
+                    'complementary_limit' => ['sometimes', ...self::int(1, 20)],
                     'recent_views_limit' => self::int(1, 50),
                 ]),
-                'Listy ofert, sklep i wyszukiwarka: wyników na stronę, ofert na stronę w sklepie, limit podobnych i ostatnio oglądanych', $advisor,
+                'Listy ofert, sklep i wyszukiwarka: wyników na stronę, ofert na stronę w sklepie, limit podobnych, uzupełniających i ostatnio oglądanych', $advisor,
             ],
             self::FitThresholds => [[50, 70, 85], self::list(self::int(0, 100), 'size:3'), 'Progi dopasowania (rosnąco)', $advisor],
             self::OutputPolicy => [
@@ -849,6 +851,29 @@ TEXT,
                     'cart_items' => self::int(0, 20),
                 ]),
                 'Propozycje do koszyka: włączenie, mnożnik progu darmowej dostawy, limity w oknie i koszyku', $shops,
+            ],
+            self::ShopFeatured => [
+                [
+                    'home_limit' => 8,
+                    'category_limit' => 3,
+                    'product_limit' => 4,
+                    'nearby_radius_km' => 30,
+                    'max_days' => 30,
+                    'max_per_shop' => 5,
+                    'paid_enabled' => false,
+                    'daily_price_grosze' => 0,
+                ],
+                self::obj([
+                    'home_limit' => self::int(1, 50),
+                    'category_limit' => ['sometimes', ...self::int(1, 20)],
+                    'product_limit' => self::int(1, 20),
+                    'nearby_radius_km' => ['sometimes', ...self::int(1, 500)],
+                    'max_days' => self::int(1, 365),
+                    'max_per_shop' => self::int(1, 100),
+                    'paid_enabled' => ['present', 'boolean'],
+                    'daily_price_grosze' => self::int(0, 100000000),
+                ]),
+                'Oferty promowane: limity wyświetlania (strona główna, dział, produkt), promień okolicy (km), maks. czas i limit na sklep oraz tryb płatny', $shops,
             ],
         };
     }
