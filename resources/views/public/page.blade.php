@@ -2,6 +2,7 @@
 
 @section('title', $title.' | Aikwarium')
 @section('description', $title.' | Aikwarium. Ta strona jest w przygotowaniu.')
+@section('robots', 'noindex,follow')
 
 @section('content')
     <div class="page-hero">

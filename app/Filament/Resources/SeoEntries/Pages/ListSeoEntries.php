@@ -35,33 +35,42 @@ class ListSeoEntries extends ListRecords
                     return [
                         'static' => (bool) ($current['static'] ?? true),
                         'pages' => (bool) ($current['pages'] ?? true),
+                        'categories' => (bool) ($current['categories'] ?? true),
                         'promotions' => (bool) ($current['promotions'] ?? true),
+                        'shops' => (bool) ($current['shops'] ?? true),
                         'fauna' => (bool) ($current['fauna'] ?? true),
                         'flora' => (bool) ($current['flora'] ?? true),
                         'equipment' => (bool) ($current['equipment'] ?? true),
                         'care' => (bool) ($current['care'] ?? true),
+                        'decorations' => (bool) ($current['decorations'] ?? true),
                         'reason' => '',
                     ];
                 })
                 ->schema([
                     Toggle::make('static')->label('Strony główne i narzędzia'),
                     Toggle::make('pages')->label('Strony informacyjne'),
-                    Toggle::make('promotions')->label('Promocje'),
+                    Toggle::make('categories')->label('Kategorie sklepu'),
+                    Toggle::make('promotions')->label('Promocje i kampanie'),
+                    Toggle::make('shops')->label('Sklepy i opinie'),
                     Toggle::make('fauna')->label('Fauna'),
                     Toggle::make('flora')->label('Flora'),
                     Toggle::make('equipment')->label('Sprzęt'),
                     Toggle::make('care')->label('Pielęgnacja'),
+                    Toggle::make('decorations')->label('Dekoracje'),
                     TextInput::make('reason')->label('Powód zmiany')->required()->maxLength(255),
                 ])
                 ->action(fn (array $data, Action $action) => Support::run($action, function () use ($data): void {
                     $sections = [
                         'static' => (bool) ($data['static'] ?? false),
                         'pages' => (bool) ($data['pages'] ?? false),
+                        'categories' => (bool) ($data['categories'] ?? false),
                         'promotions' => (bool) ($data['promotions'] ?? false),
+                        'shops' => (bool) ($data['shops'] ?? false),
                         'fauna' => (bool) ($data['fauna'] ?? false),
                         'flora' => (bool) ($data['flora'] ?? false),
                         'equipment' => (bool) ($data['equipment'] ?? false),
                         'care' => (bool) ($data['care'] ?? false),
+                        'decorations' => (bool) ($data['decorations'] ?? false),
                     ];
 
                     app(ChangeSetting::class)->handle(new ChangeSettingData(

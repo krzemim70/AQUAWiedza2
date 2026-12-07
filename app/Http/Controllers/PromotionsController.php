@@ -6,6 +6,7 @@ use App\Domain\Campaigns\Contracts\Campaigns;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Seo\StructuredData;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\Data\OfferSort;
 use App\Http\ListingFilters;
@@ -37,6 +38,10 @@ class PromotionsController
             filter: $filterState->filter,
         );
         $paginator = $this->listingFilters->paginate($allCards, $filterState->page, $request->url());
+        $breadcrumbs = [
+            ['name' => 'Strona główna', 'url' => route('home')],
+            ['name' => 'Promocje', 'url' => route('promotions.index')],
+        ];
 
         return view('promotions.index', [
             'campaigns' => $this->campaigns->active(),
@@ -53,6 +58,8 @@ class PromotionsController
             'guest' => $request->user() === null,
             'loginUrl' => $this->loginUrl($request),
             'displayTimezone' => (string) config('app.display_timezone'),
+            'breadcrumbs' => $breadcrumbs,
+            'jsonLd' => StructuredData::breadcrumbs($breadcrumbs),
         ]);
     }
 
@@ -74,6 +81,11 @@ class PromotionsController
             filter: $filterState->filter,
         );
         $paginator = $this->listingFilters->paginate($allCards, $filterState->page, $request->url());
+        $breadcrumbs = [
+            ['name' => 'Strona główna', 'url' => route('home')],
+            ['name' => 'Promocje', 'url' => route('promotions.index')],
+            ['name' => $activeCampaign->name, 'url' => route('promotions.show', $activeCampaign->slug)],
+        ];
 
         return view('promotions.show', [
             'campaign' => $activeCampaign,
@@ -90,6 +102,8 @@ class PromotionsController
             'guest' => $request->user() === null,
             'loginUrl' => $this->loginUrl($request),
             'displayTimezone' => (string) config('app.display_timezone'),
+            'breadcrumbs' => $breadcrumbs,
+            'jsonLd' => StructuredData::breadcrumbs($breadcrumbs),
         ]);
     }
 

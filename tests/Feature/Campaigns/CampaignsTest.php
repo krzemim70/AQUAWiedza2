@@ -444,7 +444,7 @@ it('renders /promocje and /promocje/{slug} strictly with 30-day price history, n
     $this->get('/promocje/nieistniejaca-kampania')->assertNotFound();
 
     // Sitemap zawiera /promocje
-    $this->get('/sitemap.xml')
+    $this->get('/sitemap-promotions.xml')
         ->assertOk()
         ->assertSee(route('promotions.index'), false);
 });

@@ -485,13 +485,15 @@ enum SettingKey: string
                 $knowledgeBase,
             ],
             self::SeoSitemapSections => [
-                ['static' => true, 'pages' => true, 'promotions' => true, 'shops' => true, 'fauna' => true, 'flora' => true, 'equipment' => true, 'care' => true],
+                ['static' => true, 'pages' => true, 'categories' => true, 'promotions' => true, 'shops' => true, 'fauna' => true, 'flora' => true, 'equipment' => true, 'care' => true, 'decorations' => true],
                 self::obj([
                     ...array_fill_keys(
                         ['static', 'pages', 'promotions', 'fauna', 'flora', 'equipment', 'care'],
                         ['present', 'boolean'],
                     ),
+                    'categories' => ['sometimes', 'boolean'],
                     'shops' => ['sometimes', 'boolean'],
+                    'decorations' => ['sometimes', 'boolean'],
                 ]),
                 'Mapa strony (sitemap.xml): włączone sekcje', $system,
             ],

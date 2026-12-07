@@ -4,14 +4,15 @@
 @section('description', 'Doradca akwarystyczny: dobierz ryby i rośliny do wielkości zbiornika, temperatury i pH, sprawdź parametry i oferty sklepów zoologicznych.')
 
 @php
-    $jsonLd = ['@context' => 'https://schema.org', '@graph' => [
-        ['@type' => 'Organization', 'name' => 'Aikwarium', 'url' => url('/'), 'logo' => asset('favicon.ico')],
-        ['@type' => 'WebSite', 'name' => 'Aikwarium', 'url' => url('/'), 'inLanguage' => 'pl-PL'],
-    ]];
+    $jsonLd = \App\Domain\Seo\StructuredData::home(
+        homeUrl: url('/'),
+        logoUrl: asset('icons/aikwarium-512.png'),
+        searchUrl: route('catalog.search'),
+    );
 @endphp
 
 @push('head')
-    <script type="application/ld+json">@json($jsonLd)</script>
+    <script type="application/ld+json">{!! \App\Domain\Seo\StructuredData::encode($jsonLd) !!}</script>
 @endpush
 @section('main', 'home')
 

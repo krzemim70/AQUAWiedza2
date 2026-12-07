@@ -209,7 +209,11 @@ it('overrides metadata for public pages and catalog cards with versioning, resto
 });
 
 it('filters sitemap.xml sections using SeoSitemapSections setting and includes creator and calculators', function () {
-    $xmlAll = $this->get('/sitemap.xml')->assertOk()->getContent();
+    $sitemapXml = fn () => collect(['static', 'catalog-fauna', 'catalog-flora', 'catalog-equipment'])
+        ->map(fn (string $name) => $this->get('/sitemap-'.$name.'.xml')->getContent())
+        ->implode('
+');
+    $xmlAll = $sitemapXml();
     $floraId = Record::query()->where('area', Area::Flora->value)->value('legacy_id');
     $equipmentId = Record::query()->where('area', Area::Equipment->value)->value('legacy_id');
 
@@ -232,7 +236,7 @@ it('filters sitemap.xml sections using SeoSitemapSections setting and includes c
         'care' => true,
     ]);
 
-    $xmlFiltered = $this->get('/sitemap.xml')->assertOk()->getContent();
+    $xmlFiltered = $sitemapXml();
     expect($xmlFiltered)
         ->toContain(url('/kreator-akwarium'))
         ->toContain(url('/kalkulatory'))

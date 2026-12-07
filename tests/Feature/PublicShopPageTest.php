@@ -350,24 +350,30 @@ it('outputs SEO metadata, canonical, noindex on filters and includes only active
         ->assertSee('<meta name="robots" content="noindex,follow">', false)
         ->assertDontSee('<link rel="canonical"', false);
 
-    // Sitemap zawiera aktywny sklep, a nie zawiera przygotowania ani zawieszonego
-    $xml = $this->get('/sitemap.xml')->assertOk()->getContent();
-    expect($xml)->toContain('<loc>'.$shopUrl.'</loc>')
+    // Indeks mapy witryny wskazuje podmapę sklepów, a podmapa zawiera wyłącznie aktywny sklep i jego opinie
+    $indexXml = $this->get('/sitemap.xml')->assertOk()->getContent();
+    expect($indexXml)->toContain('<loc>'.route('sitemap.shops').'</loc>');
+
+    $shopsXml = $this->get('/sitemap-shops.xml')->assertOk()->getContent();
+    expect($shopsXml)->toContain('<loc>'.$shopUrl.'</loc>', '<loc>'.route('shops.reviews.index', $activeShop->slug).'</loc>')
         ->not->toContain('/sklepy/'.$prepShop->slug)
         ->not->toContain('/sklepy/'.$suspendedShop->slug);
 
-    // Wyłączenie sekcji shops w ustawieniach ukrywa sklepy z mapy witryny
+    // Wyłączenie sekcji shops w ustawieniach ukrywa podmapę sklepów z indeksu mapy witryny
     shopSetting(SettingKey::SeoSitemapSections, [
         'static' => true,
         'pages' => true,
+        'categories' => true,
         'promotions' => true,
         'shops' => false,
         'fauna' => true,
         'flora' => true,
         'equipment' => true,
         'care' => true,
+        'decorations' => true,
     ]);
 
-    $xmlWithoutShops = $this->get('/sitemap.xml')->assertOk()->getContent();
-    expect($xmlWithoutShops)->not->toContain('<loc>'.$shopUrl.'</loc>');
+    $indexWithoutShops = $this->get('/sitemap.xml')->assertOk()->getContent();
+    expect($indexWithoutShops)->not->toContain(route('sitemap.shops'));
+    $this->get('/sitemap-shops.xml')->assertNotFound();
 });

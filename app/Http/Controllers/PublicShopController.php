@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Seo\StructuredData;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Contracts\ShopCatalog;
 use App\Domain\Shops\Data\OfferSort;
@@ -98,20 +99,10 @@ class PublicShopController
             ['name' => $profile->name, 'url' => $baseUrl],
         ];
 
-        $breadcrumbJsonLd = [
-            '@context' => 'https://schema.org',
-            '@type' => 'BreadcrumbList',
-            'itemListElement' => array_map(
-                static fn (array $item, int $index): array => [
-                    '@type' => 'ListItem',
-                    'position' => $index + 1,
-                    'name' => $item['name'],
-                    'item' => $item['url'],
-                ],
-                $breadcrumbs,
-                array_keys($breadcrumbs),
-            ),
-        ];
+        $jsonLd = StructuredData::graph([
+            StructuredData::breadcrumbs($breadcrumbs),
+            StructuredData::store($profile, $baseUrl),
+        ]);
 
         $cities = $profile->cities();
         $deliveryModes = ['odbiór osobisty'];
@@ -144,7 +135,7 @@ class PublicShopController
             'guest' => $guest,
             'loginUrl' => $loginUrl,
             'breadcrumbs' => $breadcrumbs,
-            'breadcrumbJsonLd' => $breadcrumbJsonLd,
+            'jsonLd' => $jsonLd,
             'seoTitle' => $seoTitle,
             'seoDescription' => $seoDescription,
             'action' => $baseUrl,
