@@ -27,29 +27,41 @@
         .(! $available ? ', niedostępna' : '');
     $money = static fn (int $grosze): string => number_format($grosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
 
-    $deliveryParts = [];
+    $deliveryTitleParts = [];
     if ($offer->offersShipping()) {
         if ($offer->shippingFreeFromGrosze !== null && $offer->shippingFreeFromGrosze > 0) {
-            $deliveryParts[] = 'Wysyłka';
-            $deliveryParts[] = 'Darmowa wysyłka od '.$money($offer->shippingFreeFromGrosze);
+            $deliveryTitleParts[] = 'Wysyłka';
+            $deliveryTitleParts[] = 'Darmowa wysyłka od '.$money($offer->shippingFreeFromGrosze);
         } elseif ($offer->minShippingFeeGrosze === 0) {
-            $deliveryParts[] = 'Wysyłka';
-            $deliveryParts[] = 'Darmowa wysyłka';
+            $deliveryTitleParts[] = 'Wysyłka';
+            $deliveryTitleParts[] = 'Darmowa wysyłka';
         } elseif ($offer->minShippingFeeGrosze !== null) {
-            $deliveryParts[] = 'Wysyłka od '.$money($offer->minShippingFeeGrosze);
+            $deliveryTitleParts[] = 'Wysyłka od '.$money($offer->minShippingFeeGrosze);
         } else {
-            $deliveryParts[] = 'Wysyłka kurierem';
+            $deliveryTitleParts[] = 'Wysyłka kurierem';
         }
         if ($offer->offersDelivery()) {
-            $deliveryParts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
+            $deliveryTitleParts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
         }
     } elseif ($offer->offersDelivery()) {
-        $deliveryParts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
-        $deliveryParts[] = 'Tylko odbiór i dowóz';
+        $deliveryTitleParts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
+        $deliveryTitleParts[] = 'Tylko odbiór i dowóz';
     } else {
-        $deliveryParts[] = 'Tylko odbiór i dowóz';
+        $deliveryTitleParts[] = 'Tylko odbiór i dowóz';
     }
-    $deliveryText = implode(' · ', $deliveryParts);
+    $deliveryTitle = implode(' · ', $deliveryTitleParts);
+
+    $deliveryShortParts = [];
+    if ($offer->offersShipping()) {
+        $deliveryShortParts[] = 'Wysyłka kurierem';
+    }
+    if ($offer->offersDelivery()) {
+        $deliveryShortParts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km';
+    }
+    if ($deliveryShortParts === []) {
+        $deliveryShortParts[] = 'Odbiór osobisty';
+    }
+    $deliveryText = implode(', ', $deliveryShortParts);
     $deliveryUsesTruck = $offer->offersShipping() || $offer->offersDelivery();
 
     $validToLabel = $showSellerDetails
@@ -118,10 +130,10 @@
                 href="{{ $resolvedShopUrl }}"
                 class="offer-card-shop-link"
                 aria-label="{{ $offer->shopName }}, opinie i profil sklepu"
-            >{{ $offer->shopName }}</a><span class="offer-card-city"><span aria-hidden="true">,&nbsp;</span>{{ $city }}</span>
+            >{{ $offer->shopName }}</a><span class="offer-card-seller-sep" aria-hidden="true">, </span><span class="offer-card-city">{{ $city }}</span>
         </p>
 
-        <p class="offer-card-delivery" title="{{ $deliveryText }}">
+        <p class="offer-card-delivery" title="{{ $deliveryTitle }}">
             @if ($deliveryUsesTruck)
                 <x-heroicon-o-truck class="offer-card-delivery-icon" aria-hidden="true" />
             @else
@@ -178,7 +190,8 @@
                                 :aria-label="'Dodaj do koszyka: '.$name.', '.$offer->shopName"
                             >
                                 <x-heroicon-o-shopping-bag class="icon" aria-hidden="true" />
-                                Dodaj do koszyka
+                                <span class="offer-card-cta-label-short">Do koszyka</span>
+                                <span class="offer-card-cta-label-full">Dodaj do koszyka</span>
                             </x-button>
                         </form>
                     @elseif ($guest)
@@ -189,7 +202,8 @@
                             :aria-label="'Dodaj do koszyka: '.$name.', '.$offer->shopName.', wymaga logowania'"
                         >
                             <x-heroicon-o-shopping-bag class="icon" aria-hidden="true" />
-                            Dodaj do koszyka
+                            <span class="offer-card-cta-label-short">Do koszyka</span>
+                            <span class="offer-card-cta-label-full">Dodaj do koszyka</span>
                         </x-button>
                     @endif
                 </div>

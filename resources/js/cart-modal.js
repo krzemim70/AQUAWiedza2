@@ -293,9 +293,14 @@
                     shopName.textContent = item.shop_name;
                     seller.appendChild(shopName);
                 }
+                const sepSpan = document.createElement('span');
+                sepSpan.className = 'offer-card-seller-sep';
+                sepSpan.setAttribute('aria-hidden', 'true');
+                sepSpan.textContent = ', ';
+                seller.appendChild(sepSpan);
                 const citySpan = document.createElement('span');
                 citySpan.className = 'offer-card-city';
-                citySpan.textContent = `,\u00A0${item.location_city || 'brak danych'}`;
+                citySpan.textContent = item.location_city || 'brak danych';
                 seller.appendChild(citySpan);
                 content.appendChild(seller);
             }
@@ -303,7 +308,7 @@
             if (item.delivery_label) {
                 const deliveryEl = document.createElement('p');
                 deliveryEl.className = 'offer-card-delivery';
-                deliveryEl.title = item.delivery_label;
+                deliveryEl.title = item.delivery_title || item.delivery_label;
                 deliveryEl.appendChild(createSvgIcon(
                     'offer-card-delivery-icon',
                     item.delivery_uses_truck
@@ -356,7 +361,14 @@
                 'icon',
                 'M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007ZM8.625 10.5a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm7.5 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z',
             ));
-            addBtn.appendChild(document.createTextNode('Dodaj do koszyka'));
+            const shortLabel = document.createElement('span');
+            shortLabel.className = 'offer-card-cta-label-short';
+            shortLabel.textContent = 'Do koszyka';
+            addBtn.appendChild(shortLabel);
+            const fullLabel = document.createElement('span');
+            fullLabel.className = 'offer-card-cta-label-full';
+            fullLabel.textContent = 'Dodaj do koszyka';
+            addBtn.appendChild(fullLabel);
 
             addBtn.addEventListener('click', async () => {
                 showModalError('');
