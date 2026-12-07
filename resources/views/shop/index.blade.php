@@ -114,7 +114,7 @@
                     </div>
                 </div>
             @else
-                <ul class="offer-card-grid m-0 grid list-none gap-6 p-0 sm:grid-cols-2 xl:grid-cols-3">
+                <ul class="offer-card-grid">
                     @foreach ($cards as $card)
                         <x-offer-card
                             :offer="$card->offer"

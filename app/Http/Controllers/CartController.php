@@ -19,6 +19,7 @@ use App\Domain\Shops\Data\CartSuggestion;
 use App\Domain\Shops\Data\CartUpsellSuggestions;
 use App\Domain\Shops\Data\DeliveryAddressData;
 use App\Domain\Shops\Data\OrderInvoiceData;
+use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\ShippingAddressData;
 use App\Domain\Shops\Data\SuggestCartAdditionsData;
 use App\Domain\Shops\LocalDelivery;
@@ -448,6 +449,8 @@ class CartController
                     'lookback_days' => $item->offer->lookbackDays,
                     'in_stock' => $item->offer->inStock,
                     'free_qty' => $item->offer->freeQty,
+                    'delivery_label' => $this->deliveryLabel($item->offer),
+                    'delivery_uses_truck' => $item->offer->offersShipping() || $item->offer->offersDelivery(),
                     'thumbnail_url' => $item->thumbnailUrl,
                     'catalog_url' => route('catalog.show', [$item->area->value, $item->offer->legacyId]),
                 ],
@@ -637,5 +640,36 @@ class CartController
     private function formatMoney(int $grosze): string
     {
         return number_format($grosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
+    }
+
+    private function deliveryLabel(PublicOffer $offer): string
+    {
+        $city = trim($offer->locationCity) !== '' ? $offer->locationCity : 'brak danych';
+        $parts = [];
+
+        if ($offer->offersShipping()) {
+            if ($offer->shippingFreeFromGrosze !== null && $offer->shippingFreeFromGrosze > 0) {
+                $parts[] = 'Wysyłka';
+                $parts[] = 'Darmowa wysyłka od '.$this->formatMoney($offer->shippingFreeFromGrosze);
+            } elseif ($offer->minShippingFeeGrosze === 0) {
+                $parts[] = 'Wysyłka';
+                $parts[] = 'Darmowa wysyłka';
+            } elseif ($offer->minShippingFeeGrosze !== null) {
+                $parts[] = 'Wysyłka od '.$this->formatMoney($offer->minShippingFeeGrosze);
+            } else {
+                $parts[] = 'Wysyłka kurierem';
+            }
+
+            if ($offer->offersDelivery()) {
+                $parts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
+            }
+        } elseif ($offer->offersDelivery()) {
+            $parts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
+            $parts[] = 'Tylko odbiór i dowóz';
+        } else {
+            $parts[] = 'Tylko odbiór i dowóz';
+        }
+
+        return implode(' · ', $parts);
     }
 }

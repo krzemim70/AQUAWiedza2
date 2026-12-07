@@ -7,11 +7,9 @@
     'canCart' => false,
     'guest' => false,
     'loginUrl' => null,
-    'showArea' => true,
     'headingTag' => 'h3',
     'compact' => false,
     'interceptCart' => true,
-    'primaryAction' => false,
     'showSellerDetails' => false,
 ])
 
@@ -20,13 +18,45 @@
     $isPromo = $offer->promoEndsAt !== null && $offer->lowestPriorGrosze !== null;
     $resolvedHref = $href ?? route('catalog.show', [$offer->area->value, $offer->legacyId]);
     $resolvedShopUrl = $shopUrl ?? route('shops.reviews.index', $offer->shopId);
-    $resolvedLoginUrl = $loginUrl ?? route('login', ['wroc' => request()->getRequestUri()]);
+    $resolvedLoginUrl = $loginUrl ?? str_replace('%2F', '/', route('login', ['wroc' => request()->getRequestUri()]));
     $city = trim($offer->locationCity) !== '' ? $offer->locationCity : 'brak danych';
     $tag = in_array($headingTag, ['h2', 'h3', 'h4'], true) ? $headingTag : 'h3';
     $linkAriaLabel = $name
         .($offer->variant !== '' ? ' ('.$offer->variant.')' : '')
         .', '.$offer->shopName
         .(! $available ? ', niedostępna' : '');
+    $money = static fn (int $grosze): string => number_format($grosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
+
+    $deliveryParts = [];
+    if ($offer->offersShipping()) {
+        if ($offer->shippingFreeFromGrosze !== null && $offer->shippingFreeFromGrosze > 0) {
+            $deliveryParts[] = 'Wysyłka';
+            $deliveryParts[] = 'Darmowa wysyłka od '.$money($offer->shippingFreeFromGrosze);
+        } elseif ($offer->minShippingFeeGrosze === 0) {
+            $deliveryParts[] = 'Wysyłka';
+            $deliveryParts[] = 'Darmowa wysyłka';
+        } elseif ($offer->minShippingFeeGrosze !== null) {
+            $deliveryParts[] = 'Wysyłka od '.$money($offer->minShippingFeeGrosze);
+        } else {
+            $deliveryParts[] = 'Wysyłka kurierem';
+        }
+        if ($offer->offersDelivery()) {
+            $deliveryParts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
+        }
+    } elseif ($offer->offersDelivery()) {
+        $deliveryParts[] = 'Dowóz do '.$offer->deliveryRadiusKm.' km od '.$city;
+        $deliveryParts[] = 'Tylko odbiór i dowóz';
+    } else {
+        $deliveryParts[] = 'Tylko odbiór i dowóz';
+    }
+    $deliveryText = implode(' · ', $deliveryParts);
+    $deliveryUsesTruck = $offer->offersShipping() || $offer->offersDelivery();
+
+    $validToLabel = $showSellerDetails
+        ? \Illuminate\Support\Carbon::instance($offer->validTo)
+            ->timezone((string) config('app.display_timezone'))
+            ->format('d.m.Y')
+        : null;
 @endphp
 
 <li
@@ -39,43 +69,43 @@
     data-offer-id="{{ $offer->id }}"
     @if (! $available) data-offer-unavailable @endif
 >
-    <div class="offer-card-body">
-        <div class="offer-card-media">
-            @if ($thumbnailUrl !== null && $thumbnailUrl !== '')
-                <img
-                    src="{{ $thumbnailUrl }}"
-                    alt="{{ $name }}"
-                    width="400"
-                    height="300"
-                    loading="lazy"
-                    decoding="async"
-                    class="offer-card-img"
-                >
-            @else
-                <div class="offer-card-placeholder" aria-hidden="true">
-                    <span>Zdjęcie w przygotowaniu</span>
-                </div>
-            @endif
-        </div>
+    <div class="offer-card-media">
+        @if ($thumbnailUrl !== null && $thumbnailUrl !== '')
+            <img
+                src="{{ $thumbnailUrl }}"
+                alt=""
+                width="400"
+                height="300"
+                loading="lazy"
+                decoding="async"
+                class="offer-card-img"
+                data-offer-img
+            >
+            <div class="offer-card-placeholder" aria-hidden="true" data-offer-placeholder hidden>
+                <x-heroicon-o-photo class="offer-card-placeholder-icon" aria-hidden="true" />
+            </div>
+        @else
+            <div class="offer-card-placeholder" aria-hidden="true" data-offer-placeholder>
+                <x-heroicon-o-photo class="offer-card-placeholder-icon" aria-hidden="true" />
+            </div>
+        @endif
 
-        <div class="offer-card-badges">
-            @if ($showArea)
-                <span class="offer-card-badge offer-card-badge-area">{{ $offer->area->label() }}</span>
-            @endif
-            @if ($available && $offer->inStock)
-                <span class="offer-card-badge offer-card-badge-instock">Na stanie</span>
-            @endif
-            @if ($isPromo)
-                <span class="offer-card-badge offer-card-badge-promo">Promocja</span>
-            @endif
-            @if (! $available)
-                <span class="offer-card-badge offer-card-badge-unavailable">Niedostępna</span>
-            @endif
-        </div>
+        @if ($isPromo || ! $available)
+            <div class="offer-card-badges">
+                @if ($isPromo)
+                    <span class="offer-card-badge offer-card-badge-promo">Promocja</span>
+                @endif
+                @if (! $available)
+                    <span class="offer-card-badge offer-card-badge-unavailable">Niedostępna</span>
+                @endif
+            </div>
+        @endif
+    </div>
 
+    <div class="offer-card-content">
         <{{ $tag }} class="offer-card-title">
             <a href="{{ $resolvedHref }}" class="offer-card-link" aria-label="{{ $linkAriaLabel }}">
-                {{ $name }}
+                <span class="offer-card-title-text">{{ $name }}</span>
             </a>
         </{{ $tag }}>
 
@@ -88,13 +118,30 @@
                 href="{{ $resolvedShopUrl }}"
                 class="offer-card-shop-link"
                 aria-label="{{ $offer->shopName }}, opinie i profil sklepu"
-            >{{ $offer->shopName }}</a><span aria-hidden="true">,</span>
-            <span>@if (trim($offer->locationName) !== ''){{ $offer->locationName }} ({{ $city }})@else{{ $city }}@endif</span>
-            @if ($offer->offersDelivery())
-                <span aria-hidden="true">·</span>
-                <span>Dowóz do {{ $offer->deliveryRadiusKm }} km od {{ $city }}</span>
-            @endif
+            >{{ $offer->shopName }}</a><span class="offer-card-city"><span aria-hidden="true">,&nbsp;</span>{{ $city }}</span>
         </p>
+
+        <p class="offer-card-delivery" title="{{ $deliveryText }}">
+            @if ($deliveryUsesTruck)
+                <x-heroicon-o-truck class="offer-card-delivery-icon" aria-hidden="true" />
+            @else
+                <x-heroicon-o-building-storefront class="offer-card-delivery-icon" aria-hidden="true" />
+            @endif
+            <span class="offer-card-delivery-text tabular-nums">{{ $deliveryText }}</span>
+        </p>
+
+        @if ($showSellerDetails)
+            <p class="offer-card-meta">
+                @if (trim($offer->locationName) !== '')
+                    {{ $offer->locationName }} ({{ $city }})@if (trim($offer->locationAddress) !== ''), {{ $offer->locationAddress }}@endif
+                @elseif (trim($offer->locationAddress) !== '')
+                    {{ $offer->locationAddress }}, {{ $city }}
+                @endif
+                @if ($validToLabel !== null)
+                    <span class="block">Oferta ważna do {{ $validToLabel }}</span>
+                @endif
+            </p>
+        @endif
 
         @if (! $compact && ($offer->shopRatingAvg !== null || $showSellerDetails))
             <div class="offer-card-above">
@@ -107,8 +154,46 @@
             </div>
         @endif
 
-        <div class="offer-card-price">
-            <x-offer-price :offer="$offer" />
+        <div class="offer-card-footer">
+            <div class="offer-card-price">
+                <x-offer-price :offer="$offer" />
+            </div>
+
+            @if ($available && ($canCart || $guest))
+                <div class="offer-card-actions offer-card-above">
+                    @if ($canCart)
+                        <form
+                            method="POST"
+                            action="{{ route('cart.add') }}"
+                            @if ($interceptCart) data-cart-add-form @endif
+                            class="w-full"
+                        >
+                            @csrf
+                            <input type="hidden" name="offer_id" value="{{ $offer->id }}">
+                            <input type="hidden" name="qty" value="1">
+                            <x-button
+                                type="submit"
+                                variant="primary"
+                                class="offer-card-cta w-full"
+                                :aria-label="'Dodaj do koszyka: '.$name.', '.$offer->shopName"
+                            >
+                                <x-heroicon-o-shopping-bag class="icon" aria-hidden="true" />
+                                Dodaj do koszyka
+                            </x-button>
+                        </form>
+                    @elseif ($guest)
+                        <x-button
+                            variant="primary"
+                            :href="$resolvedLoginUrl"
+                            class="offer-card-cta w-full"
+                            :aria-label="'Dodaj do koszyka: '.$name.', '.$offer->shopName.', wymaga logowania'"
+                        >
+                            <x-heroicon-o-shopping-bag class="icon" aria-hidden="true" />
+                            Dodaj do koszyka
+                        </x-button>
+                    @endif
+                </div>
+            @endif
         </div>
 
         @if ($showSellerDetails)
@@ -117,39 +202,4 @@
             </div>
         @endif
     </div>
-
-    @if ($available && ($canCart || $guest))
-        <div class="offer-card-actions offer-card-above">
-            @if ($canCart)
-                <form
-                    method="POST"
-                    action="{{ route('cart.add') }}"
-                    @if ($interceptCart) data-cart-add-form @endif
-                    class="w-full"
-                >
-                    @csrf
-                    <input type="hidden" name="offer_id" value="{{ $offer->id }}">
-                    <input type="hidden" name="qty" value="1">
-                    <x-button
-                        type="submit"
-                        :variant="$primaryAction ? 'primary' : 'secondary'"
-                        class="w-full"
-                        :aria-label="'Dodaj do koszyka: '.$name.', '.$offer->shopName"
-                    >
-                        <x-heroicon-o-shopping-bag class="icon" aria-hidden="true" />
-                        Dodaj do koszyka
-                    </x-button>
-                </form>
-            @elseif ($guest)
-                <x-button
-                    variant="secondary"
-                    :href="$resolvedLoginUrl"
-                    class="w-full"
-                    :aria-label="'Zaloguj się, aby kupić: '.$name.', '.$offer->shopName"
-                >
-                    Zaloguj się, aby kupić
-                </x-button>
-            @endif
-        </div>
-    @endif
 </li>

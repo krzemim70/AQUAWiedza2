@@ -88,7 +88,10 @@ it('shows offers in price order with cart forms only for eligible users and in-s
         ->assertSeeInOrder(["5,00\u{00A0}zł", "12,00\u{00A0}zł", "17,00\u{00A0}zł"])
         ->assertSee('Sklep z rogatkiem')->assertSee('Poznań')
         ->assertSee('Wariant: Mała')->assertDontSee('Dostępna ilość:')->assertSee('Niedostępna')
-        ->assertDontSee('Dodaj do koszyka');
+        ->assertSee('Dodaj do koszyka')
+        ->assertDontSee('Zaloguj się, aby kupić')
+        ->assertDontSee('Zobacz produkt')
+        ->assertDontSee('name="offer_id"', false);
 
     $formField = fn (Offer $offer) => 'name="offer_id" value="'.$offer->id.'"';
     $this->actingAs(aquarist())->get($url)->assertOk()

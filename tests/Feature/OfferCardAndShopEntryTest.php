@@ -156,16 +156,26 @@ it('renders shared offer-card with cart button, shop link, Omnibus price and wit
             ->assertSee('href="'.$shopUrl.'"', false)
             ->assertSee('Sklep Kafelek')
             ->assertSee('Poznań')
-            ->assertSee('Na stanie')
             ->assertSee('Promocja')
             ->assertSee('Najniższa cena')
             ->assertSee('data-cart-add-form', false)
             ->assertSee('Dodaj do koszyka')
+            ->assertSee('offer-card-cta', false)
             ->assertSee('loading="lazy"', false)
             ->assertSee('width="400"', false)
             ->assertSee('height="300"', false)
+            ->assertDontSee('offer-card-badge-instock', false)
+            ->assertDontSee('offer-card-badge-area', false)
+            ->assertDontSee('Zobacz produkt')
             ->assertDontSee('Dostępna ilość:')
             ->assertDontSee('dostępna ilość:');
+
+        // Przycisk koszyka na kafelku ma zawsze wariant główny (primary, bez button-secondary)
+        expect($html)->not->toMatch('/class="[^"]*button-secondary[^"]*offer-card-cta|class="[^"]*offer-card-cta[^"]*button-secondary/');
+
+        if ($url === $productUrl) {
+            $response->assertDontSee('Na stanie');
+        }
 
         // Brak zagnieżdżonych linków (wzorzec stretched link)
         expect($html)->not->toMatch('/<a\b[^>]*>(?:(?!<\/a>).)*<a\b/s');
@@ -184,6 +194,9 @@ it('renders shared offer-card with cart button, shop link, Omnibus price and wit
         ->assertSee('href="'.$shopUrl.'"', false)
         ->assertSee('data-cart-add-form', false)
         ->assertSee('Dodaj do koszyka')
+        ->assertDontSee('offer-card-badge-instock', false)
+        ->assertDontSee('Na stanie')
+        ->assertDontSee('Zobacz produkt')
         ->assertDontSee('Dostępna ilość:')
         ->assertDontSee('dostępna ilość:');
 
@@ -250,7 +263,7 @@ it('grays out zero-stock offers without cart or login button while keeping produ
     }
 });
 
-it('directs guests on available offer cards to login with return URL', function () {
+it('directs guests on available offer cards to login with return URL using the primary cart button', function () {
     app(ImportPackage::class)->handle(base_path('tests/Fixtures/KnowledgeBase'));
     shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 150]);
     [$shop, $owner, $location] = openShop('5260250274', 'Sklep Gość');
@@ -278,17 +291,101 @@ it('directs guests on available offer cards to login with return URL', function 
         campaignId: $campaign->id,
     );
 
+    $shopHtml = (string) $this->get('/sklep')
+        ->assertOk()
+        ->assertSee('Dodaj do koszyka')
+        ->assertDontSee('Zaloguj się, aby kupić')
+        ->assertDontSee('Zobacz produkt')
+        ->assertDontSee('data-cart-add-form', false)
+        ->assertSee(e(route('login', ['wroc' => '/sklep'])), false)
+        ->getContent();
+
+    expect($shopHtml)->toMatch('/<a\s+href="'.preg_quote(e(route('login', ['wroc' => '/sklep'])), '/').'"[^>]*class="[^"]*(?:\bbutton\b[^"]*offer-card-cta|offer-card-cta[^"]*\bbutton\b)[^"]*"/')
+        ->not->toMatch('/class="[^"]*button-secondary[^"]*offer-card-cta|class="[^"]*offer-card-cta[^"]*button-secondary/');
+
+    $promoHtml = (string) $this->get('/promocje')
+        ->assertOk()
+        ->assertSee('Dodaj do koszyka')
+        ->assertDontSee('Zaloguj się, aby kupić')
+        ->assertDontSee('data-cart-add-form', false)
+        ->assertSee('href="'.route('login').'?wroc=/promocje"', false)
+        ->getContent();
+
+    expect($promoHtml)->toMatch('/<a\s+href="'.preg_quote(route('login').'?wroc=/promocje', '/').'"[^>]*class="[^"]*(?:\bbutton\b[^"]*offer-card-cta|offer-card-cta[^"]*\bbutton\b)[^"]*"/')
+        ->not->toMatch('/class="[^"]*button-secondary[^"]*offer-card-cta|class="[^"]*offer-card-cta[^"]*button-secondary/');
+});
+
+it('uses relative /storage/ thumbnail URLs on offer cards instead of APP_URL and provides neutral image fallback', function () {
+    app(ImportPackage::class)->handle(base_path('tests/Fixtures/KnowledgeBase'));
+    shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 150]);
+    [$shop, $owner, $location] = openShop('5260250274', 'Sklep Zdjęcia');
+
+    $recordFile = Record::query()->where('area', Area::Fauna->value)->where('legacy_id', 'FN0001')->firstOrFail();
+    $photoWithFile = Photo::query()->create([
+        'record_id' => $recordFile->id,
+        'file_path' => 'photos/species/gupik-lan.jpg',
+        'url' => 'http://localhost:8000/storage/photos/species/gupik-lan.jpg',
+        'verified' => true,
+        'verified_at' => now(),
+    ]);
+
+    $recordUrlOnly = Record::query()->where('area', Area::Care->value)->where('legacy_id', 'CH0015')->firstOrFail();
+    $photoWithAppUrl = Photo::query()->create([
+        'record_id' => $recordUrlOnly->id,
+        'url' => 'http://localhost:8000/storage/kb/pokarm-lan.jpg',
+        'verified' => true,
+        'verified_at' => now(),
+    ]);
+
+    expect($photoWithFile->publicUrl())->toBe('/storage/photos/species/gupik-lan.jpg')
+        ->and($photoWithAppUrl->publicUrl())->toBe('/storage/kb/pokarm-lan.jpg');
+
+    offerCardFixturePublish($owner, $shop, $location, Area::Fauna, 'FN0001', 1500, qty: 4);
+    offerCardFixturePublish($owner, $shop, $location, Area::Care, 'CH0015', 2900, qty: 3);
+
     $this->get('/sklep')
         ->assertOk()
-        ->assertSee('Zaloguj się, aby kupić')
-        ->assertSee(e(route('login', ['wroc' => '/sklep'])), false)
-        ->assertDontSee('Dodaj do koszyka');
+        ->assertSee('src="/storage/photos/species/gupik-lan.jpg"', false)
+        ->assertSee('src="/storage/kb/pokarm-lan.jpg"', false)
+        ->assertDontSee('http://localhost:8000/storage/', false)
+        ->assertSee('alt=""', false)
+        ->assertSee('data-offer-img', false)
+        ->assertSee('data-offer-placeholder', false);
+});
 
-    $this->get('/promocje')
-        ->assertOk()
-        ->assertSee('Zaloguj się, aby kupić')
-        ->assertSee('href="'.route('login').'?wroc=/promocje"', false)
-        ->assertDontSee('Dodaj do koszyka');
+it('renders collapsible category details in /sklep with only the active department open and aria-current on the active item', function () {
+    app(ImportPackage::class)->handle(base_path('tests/Fixtures/KnowledgeBase'));
+    shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 150]);
+    [$shop, $owner, $location] = openShop('5260250274', 'Sklep Kategorie');
+
+    offerCardFixturePublish($owner, $shop, $location, Area::Fauna, 'FN0001', 1500, qty: 4);
+    offerCardFixturePublish($owner, $shop, $location, Area::Care, 'CH0015', 2900, qty: 3);
+
+    // Strona główna /sklep: wszystkie działy z podkategoriami zwinięte, rząd przycisków pokazuje działy
+    $indexHtml = (string) $this->get('/sklep')->assertOk()->getContent();
+    expect($indexHtml)
+        ->toContain('data-category-department="ryby"')
+        ->toContain('data-category-department="pielegnacja"')
+        ->not->toMatch('/<details[^>]*data-category-department="ryby"[^>]*\bopen\b/')
+        ->not->toMatch('/<details[^>]*data-category-department="pielegnacja"[^>]*\bopen\b/')
+        ->toMatch('/href="'.preg_quote(route('shop.index'), '/').'"[^>]*aria-current="page"/')
+        ->toContain('aria-label="Działy sklepu"');
+
+    // Dział /sklep/ryby: otwarty tylko dział ryby, pielegnacja zwinięta, rząd przycisków pokazuje podkategorie działu ryby
+    $deptHtml = (string) $this->get('/sklep/ryby')->assertOk()->getContent();
+    expect($deptHtml)
+        ->toMatch('/<details[^>]*data-category-department="ryby"[^>]*\bopen\b/')
+        ->not->toMatch('/<details[^>]*data-category-department="pielegnacja"[^>]*\bopen\b/')
+        ->toMatch('/href="'.preg_quote(route('shop.department', 'ryby'), '/').'"[^>]*aria-current="page"/')
+        ->toContain('aria-label="Podkategorie działu');
+
+    // Podkategoria /sklep/ryby/ryby-akwariowe: otwarty tylko dział ryby, aria-current na podkategorii
+    $subHtml = (string) $this->get('/sklep/ryby/ryby-akwariowe')->assertOk()->getContent();
+    expect($subHtml)
+        ->toMatch('/<details[^>]*data-category-department="ryby"[^>]*\bopen\b/')
+        ->not->toMatch('/<details[^>]*data-category-department="pielegnacja"[^>]*\bopen\b/')
+        ->toMatch('/href="'.preg_quote(route('shop.subcategory', ['ryby', 'ryby-akwariowe']), '/').'"[^>]*aria-current="page"/')
+        ->not->toMatch('/href="'.preg_quote(route('shop.department', 'ryby'), '/').'"[^>]*aria-current="page"/');
 });
 
 it('shows Sklep as the first public navigation link in the header for guests and authenticated users', function () {

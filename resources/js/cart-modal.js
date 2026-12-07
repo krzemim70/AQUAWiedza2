@@ -179,6 +179,40 @@
 
         const addUrl = dialog.dataset.cartAddUrl || '/koszyk';
         const csrf = dialog.dataset.csrf || '';
+        const svgNs = 'http://www.w3.org/2000/svg';
+
+        const createSvgIcon = (className, pathD) => {
+            const svg = document.createElementNS(svgNs, 'svg');
+            svg.setAttribute('class', className);
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('fill', 'none');
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '1.5');
+            svg.setAttribute('aria-hidden', 'true');
+            const path = document.createElementNS(svgNs, 'path');
+            path.setAttribute('stroke-linecap', 'round');
+            path.setAttribute('stroke-linejoin', 'round');
+            path.setAttribute('d', pathD);
+            svg.appendChild(path);
+
+            return svg;
+        };
+
+        const createPlaceholder = (hidden) => {
+            const placeholder = document.createElement('div');
+            placeholder.className = 'offer-card-placeholder';
+            placeholder.setAttribute('aria-hidden', 'true');
+            placeholder.setAttribute('data-offer-placeholder', '');
+            if (hidden) {
+                placeholder.hidden = true;
+            }
+            placeholder.appendChild(createSvgIcon(
+                'offer-card-placeholder-icon',
+                'm2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z',
+            ));
+
+            return placeholder;
+        };
 
         items.forEach((item) => {
             const li = document.createElement('li');
@@ -186,54 +220,46 @@
             li.setAttribute('data-offer-card', '');
             li.setAttribute('data-offer-id', String(item.offer_id));
 
-            const body = document.createElement('div');
-            body.className = 'offer-card-body';
-
             const media = document.createElement('div');
             media.className = 'offer-card-media';
             if (item.thumbnail_url) {
                 const img = document.createElement('img');
                 img.src = item.thumbnail_url;
-                img.alt = item.name || '';
+                img.alt = '';
                 img.width = 400;
                 img.height = 300;
                 img.loading = 'lazy';
                 img.decoding = 'async';
                 img.className = 'offer-card-img';
+                img.setAttribute('data-offer-img', '');
                 media.appendChild(img);
+                media.appendChild(createPlaceholder(true));
             } else {
-                const placeholder = document.createElement('div');
-                placeholder.className = 'offer-card-placeholder';
-                placeholder.setAttribute('aria-hidden', 'true');
-                const span = document.createElement('span');
-                span.textContent = 'Zdjęcie w przygotowaniu';
-                placeholder.appendChild(span);
-                media.appendChild(placeholder);
-            }
-            body.appendChild(media);
-
-            const badges = document.createElement('div');
-            badges.className = 'offer-card-badges';
-            if (item.in_stock) {
-                const badge = document.createElement('span');
-                badge.className = 'offer-card-badge offer-card-badge-instock';
-                badge.textContent = 'Na stanie';
-                badges.appendChild(badge);
+                media.appendChild(createPlaceholder(false));
             }
             if (item.is_promo) {
+                const badges = document.createElement('div');
+                badges.className = 'offer-card-badges';
                 const promoBadge = document.createElement('span');
                 promoBadge.className = 'offer-card-badge offer-card-badge-promo';
                 promoBadge.textContent = 'Promocja';
                 badges.appendChild(promoBadge);
+                media.appendChild(badges);
             }
-            body.appendChild(badges);
+            li.appendChild(media);
+
+            const content = document.createElement('div');
+            content.className = 'offer-card-content';
 
             const title = document.createElement('h4');
             title.className = 'offer-card-title';
             const link = document.createElement('a');
             link.href = item.catalog_url || '#';
             link.className = 'offer-card-link';
-            link.textContent = item.name || '';
+            const titleText = document.createElement('span');
+            titleText.className = 'offer-card-title-text';
+            titleText.textContent = item.name || '';
+            link.appendChild(titleText);
             const ariaParts = [item.name || ''];
             if (item.variant) {
                 ariaParts[0] = `${ariaParts[0]} (${item.variant})`;
@@ -243,13 +269,13 @@
             }
             link.setAttribute('aria-label', ariaParts.join(', '));
             title.appendChild(link);
-            body.appendChild(title);
+            content.appendChild(title);
 
             if (item.variant) {
                 const variantEl = document.createElement('p');
                 variantEl.className = 'offer-card-variant';
                 variantEl.textContent = `Wariant: ${item.variant}`;
-                body.appendChild(variantEl);
+                content.appendChild(variantEl);
             }
 
             if (item.shop_name) {
@@ -267,15 +293,32 @@
                     shopName.textContent = item.shop_name;
                     seller.appendChild(shopName);
                 }
-                const dot = document.createElement('span');
-                dot.setAttribute('aria-hidden', 'true');
-                dot.textContent = '·';
-                seller.appendChild(dot);
                 const citySpan = document.createElement('span');
-                citySpan.textContent = item.location_city || 'brak danych';
+                citySpan.className = 'offer-card-city';
+                citySpan.textContent = `,\u00A0${item.location_city || 'brak danych'}`;
                 seller.appendChild(citySpan);
-                body.appendChild(seller);
+                content.appendChild(seller);
             }
+
+            if (item.delivery_label) {
+                const deliveryEl = document.createElement('p');
+                deliveryEl.className = 'offer-card-delivery';
+                deliveryEl.title = item.delivery_label;
+                deliveryEl.appendChild(createSvgIcon(
+                    'offer-card-delivery-icon',
+                    item.delivery_uses_truck
+                        ? 'M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12'
+                        : 'M13.5 21v-7.5a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349M3.75 21V9.349m0 0a3.001 3.001 0 0 0 3.75-.615A2.993 2.993 0 0 0 9.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 0 0 2.25 1.016c.896 0 1.7-.393 2.25-1.015a3.001 3.001 0 0 0 3.75.614m-16.5 0a3.004 3.004 0 0 1-.621-4.72l1.189-1.19A1.5 1.5 0 0 1 5.378 3h13.243a1.5 1.5 0 0 1 1.06.44l1.19 1.189a3 3 0 0 1-.621 4.72M6.75 18h3.75a.75.75 0 0 0 .75-.75V13.5a.75.75 0 0 0-.75-.75H6.75a.75.75 0 0 0-.75.75v3.75c0 .414.336.75.75.75Z',
+                ));
+                const deliverySpan = document.createElement('span');
+                deliverySpan.className = 'offer-card-delivery-text tabular-nums';
+                deliverySpan.textContent = item.delivery_label;
+                deliveryEl.appendChild(deliverySpan);
+                content.appendChild(deliveryEl);
+            }
+
+            const footer = document.createElement('div');
+            footer.className = 'offer-card-footer';
 
             const priceWrap = document.createElement('div');
             priceWrap.className = 'offer-card-price';
@@ -299,18 +342,21 @@
                     : `Najniższa cena z ${item.lookback_days || 30} dni przed obniżką: ${item.lowest_prior_formatted}`;
                 priceWrap.appendChild(omni);
             }
-            body.appendChild(priceWrap);
-            li.appendChild(body);
+            footer.appendChild(priceWrap);
 
             const actions = document.createElement('div');
             actions.className = 'offer-card-actions offer-card-above';
             const addBtn = document.createElement('button');
             addBtn.type = 'button';
-            addBtn.className = 'button button-secondary cart-modal-suggestion-btn';
+            addBtn.className = 'button offer-card-cta cart-modal-suggestion-btn';
             addBtn.setAttribute('data-cart-modal-add', '');
             addBtn.setAttribute('data-offer-id', String(item.offer_id));
             addBtn.setAttribute('aria-label', `Dodaj do koszyka: ${item.name || ''}`);
-            addBtn.textContent = 'Dodaj do koszyka';
+            addBtn.appendChild(createSvgIcon(
+                'icon',
+                'M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007ZM8.625 10.5a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm7.5 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z',
+            ));
+            addBtn.appendChild(document.createTextNode('Dodaj do koszyka'));
 
             addBtn.addEventListener('click', async () => {
                 showModalError('');
@@ -344,7 +390,9 @@
             });
 
             actions.appendChild(addBtn);
-            li.appendChild(actions);
+            footer.appendChild(actions);
+            content.appendChild(footer);
+            li.appendChild(content);
             suggestionsListEl.appendChild(li);
         });
 

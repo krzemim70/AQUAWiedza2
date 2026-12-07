@@ -181,14 +181,13 @@
                             <h3 class="!mb-3 text-base font-semibold text-ink">
                                 {{ $upsell->offersDelivery && $upsell->freeDeliveryThresholdGrosze !== null && ! $upsell->freeDeliveryReached ? 'Dobierz do darmowej dostawy z tej placówki' : 'Inne oferty z tej samej placówki' }}
                             </h3>
-                            <ul class="offer-card-grid m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
+                            <ul class="offer-card-grid">
                                 @foreach ($upsell->suggestions as $suggestion)
                                     <x-offer-card
                                         :offer="$suggestion->offer"
                                         :name="$suggestion->recordName"
                                         :thumbnail-url="$suggestion->thumbnailUrl"
                                         :can-cart="true"
-                                        :show-area="false"
                                         :compact="true"
                                         :intercept-cart="false"
                                         heading-tag="h4"

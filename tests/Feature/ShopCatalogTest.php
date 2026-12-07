@@ -161,7 +161,8 @@ it('renders /sklep, /sklep/{department} and /sklep/{department}/{subcategory} wi
         ->assertSee('Poznań')
         ->assertSee('19,90', false)
         ->assertSee('Najniższa cena', false)
-        ->assertSee('Na stanie')
+        ->assertDontSee('offer-card-badge-instock', false)
+        ->assertDontSee('Zobacz produkt')
         ->assertSee('loading="lazy"', false)
         ->assertSee('width="400"', false)
         ->assertSee('height="300"', false)
@@ -185,7 +186,10 @@ it('renders /sklep, /sklep/{department} and /sklep/{department}/{subcategory} wi
         ->assertOk()
         ->assertSee('<h1>Ryby akwariowe</h1>', false)
         ->assertSee('Gupik Pawie Oczko')
-        ->assertSee('Zaloguj się, aby kupić')
+        ->assertSee('Dodaj do koszyka')
+        ->assertSee(e(route('login', ['wroc' => '/sklep/ryby/ryby-akwariowe'])), false)
+        ->assertDontSee('Zaloguj się, aby kupić')
+        ->assertDontSee('data-cart-add-form', false)
         ->assertDontSee('Algae Wafers');
 
     $this->get('/sklep/pielegnacja/pokarmy')
