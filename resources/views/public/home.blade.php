@@ -57,6 +57,9 @@
             $ofert = static fn (int $n): string => $n === 1
                 ? 'oferta'
                 : (in_array($n % 10, [2, 3, 4], true) && ! in_array($n % 100, [12, 13, 14], true) ? 'oferty' : 'ofert');
+            $uslug = static fn (int $n): string => $n === 1
+                ? 'usługa'
+                : (in_array($n % 10, [2, 3, 4], true) && ! in_array($n % 100, [12, 13, 14], true) ? 'usługi' : 'usług');
         @endphp
         <section class="section section-tint" aria-labelledby="home-shop-departments-title">
             <div class="container">
@@ -81,6 +84,14 @@
                             </a>
                         </li>
                     @endforeach
+                    <li>
+                        <a href="{{ route('services.index') }}" class="home-shop-department-card">
+                            <span class="home-shop-department-name">Usługi</span>
+                            <span class="home-shop-department-count tabular-nums">
+                                {{ number_format($totalServiceOffers ?? 0, 0, ',', "\u{00A0}")."\u{00A0}".$uslug($totalServiceOffers ?? 0) }}
+                            </span>
+                        </a>
+                    </li>
                 </ul>
             </div>
         </section>
@@ -146,6 +157,14 @@
                             <p class="!mb-0 shrink-0 text-sm font-semibold text-aqua-700 tabular-nums">@if ($counts[$key] > 0){{ number_format($counts[$key], 0, ',', "\u{00a0}") }} {{ $pozycji($counts[$key]) }}@else Katalog w przygotowaniu @endif</p>
                         </li>
                     @endforeach
+                    <li>
+                        <a href="{{ route('services.index') }}" class="home-shop-department-card">
+                            <span class="home-shop-department-name">Usługi</span>
+                            <span class="home-shop-department-count tabular-nums">
+                                {{ number_format($totalServiceOffers ?? 0, 0, ',', "\u{00A0}")."\u{00A0}".$uslug($totalServiceOffers ?? 0) }}
+                            </span>
+                        </a>
+                    </li>
                 </ul>
             </div>
         </div>

@@ -2,6 +2,8 @@
     $user = auth()->user();
     $guestAllowed = (bool) ($guestEnabled ?? true);
     $ownShop = (bool) ($isOwnShop ?? false);
+    $requestOfferId = $offerId ?? $offer->id;
+    $requestShopName = $shopName ?? $offer->shop->name;
 @endphp
 
 @if ($ownShop)
@@ -22,7 +24,7 @@
         </x-alert>
     @endif
 
-    <form method="POST" action="{{ route('services.request.store', $offer->id) }}" class="space-y-4">
+    <form method="POST" action="{{ route('services.request.store', $requestOfferId) }}" class="space-y-4">
         @csrf
         <input type="hidden" name="form_token" value="{{ $formToken }}">
         <div class="sr-only" aria-hidden="true">
@@ -199,7 +201,7 @@
                             required
                             @error('data_consent') aria-invalid="true" aria-describedby="service-request-consent-error" @enderror
                         >
-                        <span>Wyrażam zgodę na przetwarzanie moich danych kontaktowych i treści zgłoszenia w celu jego przekazania firmie {{ $offer->shop->name }} oraz obsługi zapytania o usługę.</span>
+                        <span>Wyrażam zgodę na przetwarzanie moich danych kontaktowych i treści zgłoszenia w celu jego przekazania firmie {{ $requestShopName }} oraz obsługi zapytania o usługę.</span>
                     </label>
                     <a href="{{ route('page', 'prywatnosc') }}" class="inline-flex min-h-11 items-center underline">Polityka prywatności</a>
                 </div>

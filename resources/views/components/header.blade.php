@@ -61,7 +61,7 @@
                     $unreadServiceLabel = $formatUnread($unreadServiceMessages);
                     $unreadTotalLabel = $formatUnread($totalUnreadAccountMessages);
                 @endphp
-                <a href="{{ route('shop.index') }}" @if(request()->routeIs('shop.*')) aria-current="page" @endif>Sklep</a>
+                <a href="{{ route('shop.index') }}" @if(request()->routeIs('shop.*', 'services.index', 'services.category', 'services.show')) aria-current="page" @endif>Sklep</a>
                 <a class="advisor-nav-link" href="{{ route('advisor') }}" @if(request()->routeIs('advisor', 'advisor.*')) aria-current="page" @endif>Doradca</a>
                 @if ($creatorEnabled)
                     <a href="{{ route('creator.show') }}" @if(request()->routeIs('creator.*')) aria-current="page" @endif>Kreator</a>
@@ -100,7 +100,7 @@
                     </div>
                 </details>
             @else
-                <a href="{{ route('shop.index') }}" @if(request()->routeIs('shop.*')) aria-current="page" @endif>Sklep</a>
+                <a href="{{ route('shop.index') }}" @if(request()->routeIs('shop.*', 'services.index', 'services.category', 'services.show')) aria-current="page" @endif>Sklep</a>
                 <a class="advisor-nav-link" href="{{ route('drop.show') }}" @if(request()->routeIs('drop.*')) aria-current="page" @endif>Doradca</a>
                 @if ($creatorEnabled)
                     <a href="{{ route('creator.show') }}" @if(request()->routeIs('creator.*')) aria-current="page" @endif>Kreator</a>
