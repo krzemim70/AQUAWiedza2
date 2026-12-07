@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string $nip
  * @property string $address
  * @property string $phone
+ * @property string $profile_type
  * @property string $status
  * @property Carbon|null $prohibited_species_declared_at
  * @property string|null $shop_terms_version
@@ -24,7 +25,7 @@ use Illuminate\Support\Carbon;
  * @property-read User $user
  * @property-read User|null $decider
  */
-#[Fillable(['user_id', 'company_name', 'nip', 'address', 'phone', 'prohibited_species_declared_at', 'shop_terms_version'])]
+#[Fillable(['user_id', 'company_name', 'nip', 'address', 'phone', 'profile_type', 'prohibited_species_declared_at', 'shop_terms_version'])]
 class ShopApplication extends Model
 {
     public const PENDING = 'pending_verification';
@@ -32,6 +33,23 @@ class ShopApplication extends Model
     public const APPROVED = 'approved';
 
     public const REJECTED = 'rejected';
+
+    public const PROFILE_SHOP = 'shop';
+
+    public const PROFILE_SERVICE_PROVIDER = 'service_provider';
+
+    public const PROFILE_BOTH = 'both';
+
+    /** @var list<string> */
+    public const PROFILES = [
+        self::PROFILE_SHOP,
+        self::PROFILE_SERVICE_PROVIDER,
+        self::PROFILE_BOTH,
+    ];
+
+    protected $attributes = [
+        'profile_type' => self::PROFILE_SHOP,
+    ];
 
     protected function casts(): array
     {

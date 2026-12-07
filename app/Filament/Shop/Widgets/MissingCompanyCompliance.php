@@ -32,7 +32,7 @@ class MissingCompanyCompliance extends Widget
         if (blank($shop->contact_phone)) {
             $missing[] = 'telefon kontaktowy';
         }
-        if ($shop->prohibited_species_declared_at === null) {
+        if ($shop->supportsProducts() && $shop->prohibited_species_declared_at === null) {
             $missing[] = 'oświadczenie o niesprzedawaniu gatunków zakazanych';
         }
         if ($currentTerms !== null && ($shop->shop_terms_version !== $currentTerms->version || $shop->shop_terms_accepted_at === null)) {

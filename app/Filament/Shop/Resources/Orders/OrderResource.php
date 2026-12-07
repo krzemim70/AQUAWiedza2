@@ -78,9 +78,16 @@ class OrderResource extends Resource
 
     protected static string|Htmlable|null $navigationBadgeTooltip = 'Nowe zamówienia czekające na decyzję';
 
+    public static function canViewAny(): bool
+    {
+        return Support::supportsProducts();
+    }
+
     public static function canView(Model $record): bool
     {
-        return $record instanceof Order && $record->shop_id === Filament::getTenant()?->getKey();
+        return Support::supportsProducts()
+            && $record instanceof Order
+            && $record->shop_id === Filament::getTenant()?->getKey();
     }
 
     public static function canCreate(): bool
@@ -100,6 +107,10 @@ class OrderResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
+        if (! Support::supportsProducts()) {
+            return null;
+        }
+
         $shop = Filament::getTenant();
         if (! $shop instanceof Shop) {
             return null;
@@ -126,6 +137,10 @@ class OrderResource extends Resource
 
     public static function getNavigationBadgeTooltip(): string|Htmlable|null
     {
+        if (! Support::supportsProducts()) {
+            return null;
+        }
+
         $shop = Filament::getTenant();
         if (! $shop instanceof Shop) {
             return static::$navigationBadgeTooltip;

@@ -4,10 +4,8 @@ namespace App\Filament\Shop\Widgets;
 
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
-use App\Domain\Shops\Models\Shop;
 use App\Filament\Shop\Support;
 use Carbon\CarbonInterface;
-use Filament\Facades\Filament;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -25,7 +23,7 @@ class ShopOrdersChart extends ChartWidget
 
     public static function canView(): bool
     {
-        return Filament::getTenant() instanceof Shop;
+        return Support::supportsProducts();
     }
 
     protected function getType(): string

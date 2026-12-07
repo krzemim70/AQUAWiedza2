@@ -23,7 +23,7 @@ class PublishOffer
 
     public function handle(User $actor, Offer $offer): Offer
     {
-        $this->access->authorizeMember($actor, $offer->shop_id);
+        $this->access->authorizeProducts($actor, $offer->shop);
 
         return DB::transaction(function () use ($offer) {
             $shop = Shop::lockForUpdate()->findOrFail($offer->shop_id);

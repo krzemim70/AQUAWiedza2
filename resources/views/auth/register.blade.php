@@ -4,7 +4,7 @@
 
 @section('content')
 <div class="auth-card">
-    <h1>{{ $shop ? 'Rejestracja sklepu' : 'Rejestracja akwarysty' }}</h1>
+    <h1>{{ $shop ? 'Rejestracja sklepu lub usługodawcy' : 'Rejestracja akwarysty' }}</h1>
     @include('auth._messages')
     <form method="POST" action="{{ route('register.create', $type) }}">
         @csrf
@@ -40,6 +40,25 @@
             @error('password_confirmation')<p id="register-password-confirmation-error" class="field-error" role="alert">{{ $message }}</p>@enderror
         </div>
         @if ($shop)
+            @php($selectedProfile = old('profile_type', 'shop'))
+            <fieldset class="field">
+                <legend class="mb-2 block text-sm font-medium">Profil działalności</legend>
+                <div class="space-y-2">
+                    <label for="register-profile-shop" class="!mb-0 flex min-h-11 cursor-pointer items-center gap-2">
+                        <input id="register-profile-shop" type="radio" name="profile_type" value="shop" class="shrink-0" @checked($selectedProfile === 'shop')>
+                        <span>Sklep (sprzedaż produktów)</span>
+                    </label>
+                    <label for="register-profile-service" class="!mb-0 flex min-h-11 cursor-pointer items-center gap-2">
+                        <input id="register-profile-service" type="radio" name="profile_type" value="service_provider" class="shrink-0" @checked($selectedProfile === 'service_provider')>
+                        <span>Usługodawca (oferty usług akwarystycznych)</span>
+                    </label>
+                    <label for="register-profile-both" class="!mb-0 flex min-h-11 cursor-pointer items-center gap-2">
+                        <input id="register-profile-both" type="radio" name="profile_type" value="both" class="shrink-0" @checked($selectedProfile === 'both')>
+                        <span>Sklep i usługodawca (produkty oraz usługi)</span>
+                    </label>
+                </div>
+                @error('profile_type')<p id="register-profile-type-error" class="field-error" role="alert">{{ $message }}</p>@enderror
+            </fieldset>
             <div class="field">
                 <label for="register-company-name">Nazwa firmy</label>
                 <input id="register-company-name" type="text" name="company_name" value="{{ old('company_name') }}" required autocomplete="organization" @error('company_name') aria-invalid="true" aria-describedby="register-company-name-error" @enderror>
@@ -89,10 +108,10 @@
             @error('adult')<p id="register-adult-error" class="field-error" role="alert">{{ $message }}</p>@enderror
         </div>
         @if ($shop)
-            <div class="field">
+            <div class="field" data-prohibited-species-field @if ($selectedProfile === 'service_provider') hidden @endif>
                 <label for="register-prohibited-species" class="!mb-0 flex min-h-11 cursor-pointer items-start gap-2 py-2">
-                    <input id="register-prohibited-species" type="checkbox" name="prohibited_species" value="1" class="mt-1 shrink-0" @checked(old('prohibited_species')) required @error('prohibited_species') aria-invalid="true" aria-describedby="register-prohibited-species-error" @enderror>
-                    <span>Oświadczam, że prowadzę działalność gospodarczą pod podanym numerem NIP i zobowiązuję się nie wystawiać w serwisie gatunków zakazanych (w tym inwazyjnych gatunków obcych IGO oraz gatunków chronionych bez wymaganych zezwoleń)</span>
+                    <input id="register-prohibited-species" type="checkbox" name="prohibited_species" value="1" class="mt-1 shrink-0" @checked(old('prohibited_species')) @error('prohibited_species') aria-invalid="true" aria-describedby="register-prohibited-species-error" @enderror>
+                    <span>Oświadczam, że prowadzę działalność gospodarczą pod podanym numerem NIP i zobowiązuję się nie wystawiać w serwisie gatunków zakazanych (w tym inwazyjnych gatunków obcych IGO oraz gatunków chronionych bez wymaganych zezwoleń). Wymagane dla profilu Sklep oraz Sklep i usługodawca.</span>
                 </label>
                 @error('prohibited_species')<p id="register-prohibited-species-error" class="field-error" role="alert">{{ $message }}</p>@enderror
             </div>

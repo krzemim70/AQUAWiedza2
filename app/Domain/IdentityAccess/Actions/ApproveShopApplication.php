@@ -4,6 +4,7 @@ namespace App\Domain\IdentityAccess\Actions;
 
 use App\Domain\IdentityAccess\Models\ShopApplication;
 use App\Domain\Shops\Actions\OpenShop;
+use App\Domain\Shops\Models\ShopProfile;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -25,12 +26,15 @@ class ApproveShopApplication
             }
 
             $application->forceFill(['status' => ShopApplication::APPROVED, 'decided_by' => $actor->id, 'decided_at' => now(), 'decision_reason' => $reason])->save();
+            $profileType = ShopProfile::tryFrom((string) $application->profile_type) ?? ShopProfile::Shop;
+
             activity('shop_applications')
                 ->performedOn($application)
                 ->causedBy($actor)
                 ->event('approved')
                 ->withProperties(array_filter([
                     'nip' => $application->nip,
+                    'profile_type' => $profileType->value,
                     'reason' => $reason !== null && trim($reason) !== '' ? trim($reason) : null,
                 ], static fn (mixed $value): bool => $value !== null))
                 ->log('Zatwierdzono zgłoszenie sklepu.');
@@ -44,6 +48,7 @@ class ApproveShopApplication
                 contactEmail: $application->user->email,
                 prohibitedSpeciesDeclaredAt: $application->prohibited_species_declared_at,
                 shopTermsVersion: $application->shop_terms_version,
+                profileType: $profileType,
             );
         });
     }

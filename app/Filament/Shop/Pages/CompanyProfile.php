@@ -6,11 +6,13 @@ use App\Domain\Shops\Access;
 use App\Domain\Shops\Actions\SaveShopCompanyProfile;
 use App\Domain\Shops\Data\ShopCompanyProfileData;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\ShopProfile;
 use App\Domain\Shops\Models\ShopTermsVersion;
 use App\Filament\Shop\Support;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -18,6 +20,7 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -68,11 +71,24 @@ class CompanyProfile extends Page
     {
         return $schema->components([
             Section::make('Dane podmiotu')
-                ->description('Zmiana nazwy firmy lub numeru NIP wymaga kontaktu z administratorem.')
+                ->description('Zmiana nazwy firmy lub numeru NIP wymaga kontaktu z administratorem. Profil można rozszerzyć na „Sklep i usługodawca” bez ponownej weryfikacji NIP.')
                 ->columns(2)
                 ->schema([
                     TextInput::make('name')->label('Nazwa firmy')->disabled()->dehydrated(false),
                     TextInput::make('nip')->label('NIP')->disabled()->dehydrated(false),
+                    Select::make('profile_type')
+                        ->label('Profil działalności')
+                        ->options(fn (): array => self::availableProfileOptions(Support::shop()))
+                        ->disabled(fn (): bool => Support::shop()->profile_type === ShopProfile::Both)
+                        ->dehydrated(true)
+                        ->required()
+                        ->live()
+                        ->helperText(fn (): string => match (Support::shop()->profile_type) {
+                            ShopProfile::Shop => 'Możesz rozszerzyć profil na „Sklep i usługodawca”, aby dodawać także oferty usług.',
+                            ShopProfile::ServiceProvider => 'Możesz rozszerzyć profil na „Sklep i usługodawca”, aby sprzedawać także produkty (wymaga oświadczenia o gatunkach zakazanych).',
+                            ShopProfile::Both => 'Profil obejmuje sprzedaż produktów oraz oferty usług.',
+                        })
+                        ->columnSpanFull(),
                 ]),
             Section::make('Siedziba i kontakt dla kupujących')
                 ->description('Dane wyświetlane przy ofertach i w koszyku zgodnie z obowiązkami informacyjnymi sprzedawcy.')
@@ -87,12 +103,13 @@ class CompanyProfile extends Page
                 ->schema([
                     Checkbox::make('declare_prohibited_species')
                         ->label('Oświadczam, że prowadzę działalność gospodarczą pod podanym numerem NIP i zobowiązuję się nie wystawiać w serwisie gatunków zakazanych (w tym inwazyjnych gatunków obcych IGO oraz gatunków chronionych bez wymaganych zezwoleń).')
-                        ->accepted()
+                        ->visible(fn (Get $get): bool => self::profileRequiresDeclaration($get('profile_type')))
+                        ->accepted(fn (Get $get): bool => self::profileRequiresDeclaration($get('profile_type')))
                         ->validationMessages(['accepted' => 'Wymagane jest potwierdzenie oświadczenia o gatunkach zakazanych.'])
                         ->helperText(function (): string {
                             $declaredAt = Support::shop()->prohibited_species_declared_at;
                             if ($declaredAt === null) {
-                                return 'Wymagane potwierdzenie.';
+                                return 'Wymagane potwierdzenie dla sprzedaży produktów.';
                             }
 
                             return 'Złożono: '.$declaredAt->timezone((string) config('app.display_timezone'))->format('d.m.Y H:i');
@@ -145,6 +162,11 @@ class CompanyProfile extends Page
         $data = $this->form->getState();
 
         try {
+            $rawProfile = $data['profile_type'] ?? null;
+            $profileType = $rawProfile instanceof ShopProfile
+                ? $rawProfile
+                : (is_string($rawProfile) ? ShopProfile::tryFrom($rawProfile) : null);
+
             $shop = app(SaveShopCompanyProfile::class)->handle(
                 Support::user(),
                 Support::shop(),
@@ -154,6 +176,7 @@ class CompanyProfile extends Page
                     contactPhone: (string) ($data['contact_phone'] ?? ''),
                     declareProhibitedSpecies: (bool) ($data['declare_prohibited_species'] ?? false),
                     acceptShopTerms: (bool) ($data['accept_shop_terms'] ?? false),
+                    profileType: $profileType ?? Support::shop()->profile_type,
                 ),
             );
         } catch (ValidationException $e) {
@@ -183,6 +206,7 @@ class CompanyProfile extends Page
         $this->form->fill([
             'name' => $shop->name,
             'nip' => $shop->nip,
+            'profile_type' => $shop->profile_type->value,
             'address' => $shop->address ?? '',
             'contact_email' => $shop->contact_email ?? '',
             'contact_phone' => $shop->contact_phone ?? '',
@@ -191,5 +215,29 @@ class CompanyProfile extends Page
                 && $shop->shop_terms_version === $currentTerms->version
                 && $shop->shop_terms_accepted_at !== null,
         ]);
+    }
+
+    /** @return array<string, string> */
+    private static function availableProfileOptions(Shop $shop): array
+    {
+        if ($shop->profile_type === ShopProfile::Both) {
+            return [
+                ShopProfile::Both->value => ShopProfile::Both->label(),
+            ];
+        }
+
+        return [
+            $shop->profile_type->value => $shop->profile_type->label(),
+            ShopProfile::Both->value => ShopProfile::Both->label(),
+        ];
+    }
+
+    private static function profileRequiresDeclaration(mixed $rawProfile): bool
+    {
+        $profile = $rawProfile instanceof ShopProfile
+            ? $rawProfile
+            : (is_string($rawProfile) ? ShopProfile::tryFrom($rawProfile) : null);
+
+        return ($profile ?? Support::shop()->profile_type)->requiresProhibitedSpeciesDeclaration();
     }
 }

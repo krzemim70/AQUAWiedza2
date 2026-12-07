@@ -2,6 +2,8 @@
 
 namespace App\Domain\Shops\Data;
 
+use App\Domain\Shops\Models\ShopProfile;
+
 final readonly class ShopCompanyProfileData
 {
     public function __construct(
@@ -10,5 +12,6 @@ final readonly class ShopCompanyProfileData
         public string $contactPhone,
         public bool $declareProhibitedSpecies = false,
         public bool $acceptShopTerms = false,
+        public ?ShopProfile $profileType = null,
     ) {}
 }

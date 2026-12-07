@@ -4,9 +4,7 @@ namespace App\Filament\Shop\Widgets;
 
 use App\Domain\Shops\Actions\EvaluateShopInStockStanding;
 use App\Domain\Shops\Contracts\MerchantVerification;
-use App\Domain\Shops\Models\Shop;
 use App\Filament\Shop\Support;
-use Filament\Facades\Filament;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -20,7 +18,7 @@ class InStockStandingWidget extends StatsOverviewWidget
 
     public static function canView(): bool
     {
-        return Filament::getTenant() instanceof Shop;
+        return Support::supportsProducts();
     }
 
     /** @return array<Stat> */

@@ -9,7 +9,10 @@ use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\RecordSpecStatus;
 use App\Domain\Shops\Models\OfferState;
 use App\Domain\Shops\Models\OrderState;
+use App\Domain\Shops\Models\ShopProfile;
 use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\Services\Models\ServiceOfferState;
+use App\Domain\Shops\Services\Models\ServicePhotoVerificationState;
 use Filament\Support\Icons\Heroicon;
 
 /** Spójna mapa kolorów i ikon Heroicon dla stanów domenowych w tabelach i kartach obu paneli. */
@@ -40,6 +43,23 @@ final class StatusBadges
                 OfferState::Published => 'success',
                 OfferState::Expired => 'warning',
                 OfferState::Withdrawn => 'danger',
+            },
+            $state instanceof ShopProfile => match ($state) {
+                ShopProfile::Shop => 'info',
+                ShopProfile::ServiceProvider => 'warning',
+                ShopProfile::Both => 'primary',
+            },
+            $state instanceof ServiceOfferState => match ($state) {
+                ServiceOfferState::Draft => 'gray',
+                ServiceOfferState::PendingModeration => 'warning',
+                ServiceOfferState::Published => 'success',
+                ServiceOfferState::Rejected => 'danger',
+                ServiceOfferState::Withdrawn => 'gray',
+            },
+            $state instanceof ServicePhotoVerificationState => match ($state) {
+                ServicePhotoVerificationState::Pending => 'warning',
+                ServicePhotoVerificationState::Approved => 'success',
+                ServicePhotoVerificationState::Rejected => 'danger',
             },
             $state instanceof RecordSpecStatus => match ($state) {
                 RecordSpecStatus::Draft => 'warning',
@@ -99,6 +119,23 @@ final class StatusBadges
                 OfferState::Published => Heroicon::OutlinedCheckCircle,
                 OfferState::Expired => Heroicon::OutlinedClock,
                 OfferState::Withdrawn => Heroicon::OutlinedNoSymbol,
+            },
+            $state instanceof ShopProfile => match ($state) {
+                ShopProfile::Shop => Heroicon::OutlinedBuildingStorefront,
+                ShopProfile::ServiceProvider => Heroicon::OutlinedWrenchScrewdriver,
+                ShopProfile::Both => Heroicon::OutlinedSquares2x2,
+            },
+            $state instanceof ServiceOfferState => match ($state) {
+                ServiceOfferState::Draft => Heroicon::OutlinedPencilSquare,
+                ServiceOfferState::PendingModeration => Heroicon::OutlinedClock,
+                ServiceOfferState::Published => Heroicon::OutlinedCheckCircle,
+                ServiceOfferState::Rejected => Heroicon::OutlinedXCircle,
+                ServiceOfferState::Withdrawn => Heroicon::OutlinedNoSymbol,
+            },
+            $state instanceof ServicePhotoVerificationState => match ($state) {
+                ServicePhotoVerificationState::Pending => Heroicon::OutlinedClock,
+                ServicePhotoVerificationState::Approved => Heroicon::OutlinedCheckCircle,
+                ServicePhotoVerificationState::Rejected => Heroicon::OutlinedXCircle,
             },
             $state instanceof RecordSpecStatus => match ($state) {
                 RecordSpecStatus::Draft => Heroicon::OutlinedClock,

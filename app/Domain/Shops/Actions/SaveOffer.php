@@ -37,7 +37,7 @@ class SaveOffer
 
     public function handle(User $actor, Shop $shop, OfferData $data, ?Offer $offer = null): Offer
     {
-        $this->access->authorizeMember($actor, $shop->id);
+        $this->access->authorizeProducts($actor, $shop);
 
         $bounds = $this->settings->get(SettingKey::ShopOfferBounds);
         $minPrice = (int) $this->settings->get(SettingKey::ShopMinPrice);

@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $shop_id
  * @property string $name
  * @property string $address
+ * @property bool $hide_street_address
  * @property string $city
  * @property string|null $phone
  * @property string|null $opening_hours
@@ -33,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'name',
     'address',
+    'hide_street_address',
     'city',
     'phone',
     'opening_hours',
@@ -47,6 +49,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Location extends Model
 {
     protected $attributes = [
+        'hide_street_address' => false,
         'delivery_enabled' => false,
         'delivery_fee_grosze' => 0,
     ];
@@ -55,6 +58,7 @@ class Location extends Model
     {
         return [
             'active' => 'boolean',
+            'hide_street_address' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
             'delivery_enabled' => 'boolean',

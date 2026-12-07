@@ -73,6 +73,11 @@ class OfferResource extends Resource
 
     protected static string|Htmlable|null $navigationBadgeTooltip = 'Opublikowane, niewygasłe oferty';
 
+    public static function canViewAny(): bool
+    {
+        return Support::supportsProducts();
+    }
+
     public static function canCreate(): bool
     {
         return false;
@@ -80,6 +85,10 @@ class OfferResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
+        if (! Support::supportsProducts()) {
+            return null;
+        }
+
         $shop = Filament::getTenant();
         if (! $shop instanceof Shop) {
             return null;

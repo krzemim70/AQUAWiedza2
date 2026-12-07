@@ -6,6 +6,7 @@ use App\Domain\IdentityAccess\Nip;
 use App\Domain\Shops\Models\Member;
 use App\Domain\Shops\Models\MemberRole;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\ShopProfile;
 use App\Domain\Shops\Models\ShopState;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -25,6 +26,7 @@ class OpenShop
         ?string $contactEmail = null,
         ?CarbonInterface $prohibitedSpeciesDeclaredAt = null,
         ?string $shopTermsVersion = null,
+        ShopProfile $profileType = ShopProfile::Shop,
     ): Shop {
         $nip = Nip::normalize($nip);
         if (! Nip::isValid($nip)) {
@@ -45,6 +47,7 @@ class OpenShop
             $resolvedEmail,
             $prohibitedSpeciesDeclaredAt,
             $resolvedTermsVersion,
+            $profileType,
         ) {
             if (Shop::where('nip', $nip)->exists()) {
                 throw ValidationException::withMessages(['nip' => 'Sklep z tym numerem NIP już istnieje.']);
@@ -57,10 +60,13 @@ class OpenShop
                 'address' => $resolvedAddress,
                 'contact_email' => $resolvedEmail,
                 'contact_phone' => $resolvedPhone,
-                'prohibited_species_declared_at' => $prohibitedSpeciesDeclaredAt,
+                'prohibited_species_declared_at' => $profileType->requiresProhibitedSpeciesDeclaration()
+                    ? $prohibitedSpeciesDeclaredAt
+                    : null,
                 'shop_terms_version' => $resolvedTermsVersion,
                 'shop_terms_accepted_at' => $resolvedTermsVersion !== null ? now() : null,
                 'state' => ShopState::Preparation,
+                'profile_type' => $profileType,
             ]);
             Member::create(['shop_id' => $shop->id, 'user_id' => $owner->id, 'role' => MemberRole::Owner]);
             activity()->performedOn($shop)->causedBy($owner)->log('shop opened');

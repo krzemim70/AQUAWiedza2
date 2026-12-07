@@ -620,3 +620,29 @@ document.querySelectorAll('select[data-auto-submit]').forEach((select) => {
         select.form?.requestSubmit();
     });
 });
+
+// Formularz rejestracji firmy: ukrywanie oświadczenia o gatunkach zakazanych dla czystego usługodawcy.
+(() => {
+    const field = document.querySelector('[data-prohibited-species-field]');
+    if (!field) {
+        return;
+    }
+
+    const radios = Array.from(document.querySelectorAll('input[name="profile_type"]'));
+    const checkbox = field.querySelector('input[name="prohibited_species"]');
+    if (radios.length === 0) {
+        return;
+    }
+
+    const sync = () => {
+        const checked = radios.find((radio) => radio.checked);
+        const isServiceOnly = checked && checked.value === 'service_provider';
+        field.hidden = Boolean(isServiceOnly);
+        if (checkbox) {
+            checkbox.disabled = Boolean(isServiceOnly);
+        }
+    };
+
+    radios.forEach((radio) => radio.addEventListener('change', sync));
+    sync();
+})();

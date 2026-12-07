@@ -48,6 +48,7 @@ class SaveLocation
             'delivery_radius_km' => $data->deliveryRadiusKm,
             'delivery_fee_grosze' => $data->deliveryFeeGrosze,
             'delivery_free_from_grosze' => $data->deliveryFreeFromGrosze,
+            'hide_street_address' => $data->hideStreetAddress,
         ], [
             'name' => ['required', 'string', 'max:255'],
             'address' => ['required', 'string', 'max:255'],
@@ -59,6 +60,7 @@ class SaveLocation
             'delivery_radius_km' => ['nullable', 'integer', 'min:1', "max:{$maxRadiusKm}"],
             'delivery_fee_grosze' => ['required', 'integer', 'min:0', "max:{$maxFeeGrosze}"],
             'delivery_free_from_grosze' => ['nullable', 'integer', 'min:1', "max:{$maxFreeFromGrosze}"],
+            'hide_street_address' => ['boolean'],
         ], [
             'latitude.required_with' => 'Podaj obie współrzędne geograficzne placówki (szerokość i długość).',
             'longitude.required_with' => 'Podaj obie współrzędne geograficzne placówki (szerokość i długość).',
@@ -108,6 +110,7 @@ class SaveLocation
                 'delivery_radius_km' => $data->deliveryRadiusKm,
                 'delivery_fee_grosze' => $data->deliveryFeeGrosze,
                 'delivery_free_from_grosze' => $data->deliveryFreeFromGrosze,
+                'hide_street_address' => $data->hideStreetAddress,
             ])->save();
 
             if ($normalizedShipping !== null) {

@@ -78,7 +78,10 @@ class ApiIntegrationPage extends Page
         $actor = Filament::auth()->user();
         $shop = Filament::getTenant();
 
-        return $actor instanceof User && $shop instanceof Shop && app(Access::class)->isOwner($actor, $shop->id);
+        return $actor instanceof User
+            && $shop instanceof Shop
+            && app(Access::class)->isOwner($actor, $shop->id)
+            && app(Access::class)->supportsProducts($shop);
     }
 
     public function mount(): void

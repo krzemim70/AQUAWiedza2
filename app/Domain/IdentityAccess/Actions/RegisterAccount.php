@@ -35,8 +35,16 @@ class RegisterAccount
             throw ValidationException::withMessages(['nip' => 'Sklep może prowadzić wyłącznie podmiot z poprawnym numerem NIP.']);
         }
 
+        $profileType = ShopApplication::PROFILE_SHOP;
+        if ($data->type === AccountType::Shop && $data->profileType !== null && trim($data->profileType) !== '') {
+            $profileType = trim($data->profileType);
+            if (! in_array($profileType, ShopApplication::PROFILES, true)) {
+                throw ValidationException::withMessages(['profile_type' => 'Wybierz poprawny profil firmy.']);
+            }
+        }
+
         try {
-            [$user, $application] = DB::transaction(function () use ($data): array {
+            [$user, $application] = DB::transaction(function () use ($data, $profileType): array {
                 $user = User::create([
                     'name' => $data->name, 'email' => $data->email, 'password' => $data->password, 'type' => $data->type,
                 ]);
@@ -59,7 +67,10 @@ class RegisterAccount
                         'nip' => Nip::normalize((string) $data->nip),
                         'address' => (string) $data->address,
                         'phone' => (string) $data->phone,
-                        'prohibited_species_declared_at' => $data->prohibitedSpeciesDeclared ? now() : null,
+                        'profile_type' => $profileType,
+                        'prohibited_species_declared_at' => ($profileType !== ShopApplication::PROFILE_SERVICE_PROVIDER && $data->prohibitedSpeciesDeclared)
+                            ? now()
+                            : null,
                         'shop_terms_version' => $shopTermsVersion,
                     ]);
 

@@ -21,5 +21,6 @@ final readonly class LocationData
         public int $deliveryFeeGrosze = 0,
         public ?int $deliveryFreeFromGrosze = null,
         public ?array $shippingMethods = null,
+        public bool $hideStreetAddress = false,
     ) {}
 }

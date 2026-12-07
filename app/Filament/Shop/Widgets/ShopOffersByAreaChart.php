@@ -4,9 +4,7 @@ namespace App\Filament\Shop\Widgets;
 
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Shops\Models\Offer;
-use App\Domain\Shops\Models\Shop;
 use App\Filament\Shop\Support;
-use Filament\Facades\Filament;
 use Filament\Widgets\ChartWidget;
 
 /** Wykres kołowy opublikowanych ofert bieżącego sklepu z podziałem na obszary katalogu. */
@@ -22,7 +20,7 @@ class ShopOffersByAreaChart extends ChartWidget
 
     public static function canView(): bool
     {
-        return Filament::getTenant() instanceof Shop;
+        return Support::supportsProducts();
     }
 
     protected function getType(): string

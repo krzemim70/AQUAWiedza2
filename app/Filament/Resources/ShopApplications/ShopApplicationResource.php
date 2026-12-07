@@ -5,7 +5,9 @@ namespace App\Filament\Resources\ShopApplications;
 use App\Domain\IdentityAccess\Actions\ApproveShopApplication;
 use App\Domain\IdentityAccess\Actions\RejectShopApplication;
 use App\Domain\IdentityAccess\Models\ShopApplication;
+use App\Domain\Shops\Models\ShopProfile;
 use App\Filament\Resources\ShopApplications\Pages\ListShopApplications;
+use App\Filament\StatusBadges;
 use App\Filament\Support;
 use BackedEnum;
 use Closure;
@@ -114,6 +116,10 @@ class ShopApplicationResource extends Resource
             ->columns([
                 TextColumn::make('company_name')->label('Firma')->searchable(),
                 TextColumn::make('nip')->label('NIP')->searchable(),
+                TextColumn::make('profile_type')->label('Profil')->badge()
+                    ->formatStateUsing(fn (?string $state): string => (ShopProfile::tryFrom((string) $state) ?? ShopProfile::Shop)->label())
+                    ->color(fn (?string $state): string => StatusBadges::color(ShopProfile::tryFrom((string) $state) ?? ShopProfile::Shop))
+                    ->icon(fn (?string $state): ?Heroicon => StatusBadges::icon(ShopProfile::tryFrom((string) $state) ?? ShopProfile::Shop)),
                 TextColumn::make('user.email')->label('E-mail właściciela')->searchable(),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn (string $state): string => self::statuses()[$state] ?? $state)
@@ -157,6 +163,7 @@ class ShopApplicationResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('status')->label('Status')->options(self::statuses()),
+                SelectFilter::make('profile_type')->label('Profil')->options(ShopProfile::options()),
             ])
             ->recordActions([
                 ActionGroup::make([

@@ -5,6 +5,7 @@ namespace App\Filament\Shop;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Data\AccessDecision;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\Shops\Access;
 use App\Domain\Shops\Models\Shop;
 use App\Models\User;
 use Closure;
@@ -36,6 +37,20 @@ final class Support
     public static function canWriteBackoffice(): bool
     {
         return self::backofficeDecision(true)->allowed ?? false;
+    }
+
+    public static function supportsProducts(): bool
+    {
+        $shop = Filament::getTenant();
+
+        return $shop instanceof Shop && app(Access::class)->supportsProducts($shop);
+    }
+
+    public static function supportsServices(): bool
+    {
+        $shop = Filament::getTenant();
+
+        return $shop instanceof Shop && app(Access::class)->supportsServices($shop);
     }
 
     public static function backofficeDecision(bool $write = true): ?AccessDecision
