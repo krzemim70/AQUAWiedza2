@@ -13,5 +13,6 @@ final readonly class ShopCompanyProfileData
         public bool $declareProhibitedSpecies = false,
         public bool $acceptShopTerms = false,
         public ?ShopProfile $profileType = null,
+        public ?string $slug = null,
     ) {}
 }

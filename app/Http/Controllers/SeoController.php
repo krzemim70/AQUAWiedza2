@@ -6,6 +6,7 @@ use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\PublicShops;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
@@ -22,14 +23,14 @@ class SeoController
         return response($body, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
     }
 
-    public function sitemap(Catalog $catalog, Settings $settings): Response
+    public function sitemap(Catalog $catalog, Settings $settings, PublicShops $shops): Response
     {
         /** @var array<string, bool> $sections */
         $sections = (array) $settings->get(SettingKey::SeoSitemapSections);
         $creatorEnabled = (bool) $settings->get(SettingKey::CreatorEnabled);
         $cacheKey = self::sitemapCacheKey($catalog->activeBatchId(), $sections, $creatorEnabled);
 
-        $xml = Cache::remember($cacheKey, now()->addDay(), function () use ($catalog, $sections, $creatorEnabled): string {
+        $xml = Cache::remember($cacheKey, now()->addDay(), function () use ($catalog, $sections, $creatorEnabled, $shops): string {
             $lastmod = $catalog->activatedAt()?->toAtomString();
             $urls = [];
 
@@ -63,6 +64,12 @@ class SeoController
 
             if (($sections['promotions'] ?? true) && Route::has('promotions.index')) {
                 $urls[] = [route('promotions.index'), null];
+            }
+
+            if (($sections['shops'] ?? true) && Route::has('shops.show')) {
+                foreach ($shops->activeForSitemap() as $shop) {
+                    $urls[] = [route('shops.show', $shop['slug']), $shop['updatedAt']?->toAtomString()];
+                }
             }
 
             foreach (Area::cases() as $area) {

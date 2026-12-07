@@ -9,5 +9,9 @@ Route::prefix('zamowienia/{order}/opinia')->whereNumber('order')
         Route::post('/', [ShopReviewController::class, 'store'])->name('store');
     });
 
-Route::get('/sklepy/{shop}/opinie', [ShopReviewController::class, 'index'])
-    ->whereNumber('shop')->middleware('access:public_offers')->name('shops.reviews.index');
+Route::middleware('access:public_offers')->group(function (): void {
+    Route::get('/sklepy/{id}/opinie', [ShopReviewController::class, 'redirectLegacy'])
+        ->whereNumber('id')->name('shops.reviews.legacy');
+    Route::get('/sklepy/{shop:slug}/opinie', [ShopReviewController::class, 'index'])
+        ->where('shop', '[a-z0-9-]+')->name('shops.reviews.index');
+});

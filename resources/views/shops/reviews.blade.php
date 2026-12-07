@@ -1,8 +1,28 @@
 @extends('layouts.public')
 
 @section('title', 'Opinie o sklepie '.$shop->name.' | Aikwarium')
+@section('description', 'Zweryfikowane opinie klientów po odebranych zamówieniach w sklepie '.$shop->name.' w serwisie Aikwarium.')
+@if (isset($canonicalUrl) && is_string($canonicalUrl))
+    @section('canonical', $canonicalUrl)
+@endif
 
 @section('content')
+    <nav aria-label="Ścieżka nawigacji" class="mb-6 text-sm text-muted">
+        <ol class="m-0 flex list-none flex-wrap items-center gap-x-2 p-0">
+            <li><a href="{{ route('home') }}" class="inline-flex min-h-11 items-center">Strona główna</a></li>
+            <li><span aria-hidden="true">›</span> <a href="{{ route('shop.index') }}" class="inline-flex min-h-11 items-center">Sklep</a></li>
+            <li><span aria-hidden="true">›</span> <a href="{{ route('shops.show', $shop->slug) }}" class="inline-flex min-h-11 items-center">{{ $shop->name }}</a></li>
+            <li aria-current="page"><span aria-hidden="true">›</span> Opinie</li>
+        </ol>
+    </nav>
+
+    <div class="mb-4">
+        <x-button variant="secondary" :href="route('shops.show', $shop->slug)">
+            <x-heroicon-o-arrow-left class="icon" aria-hidden="true" />
+            Wróć do sklepu {{ $shop->name }}
+        </x-button>
+    </div>
+
     <h1 class="wrap-break-word">Opinie o sklepie {{ $shop->name }}</h1>
     <x-shop-rating :average="$rating->average" :count="$rating->count" />
 
@@ -11,7 +31,7 @@
             <x-empty-state>
                 <h2>Brak opublikowanych komentarzy</h2>
                 <p>Opinie pojawiają się po odebranych zamówieniach w tym sklepie.</p>
-                <x-button :href="route('advisor')">Przejdź do doradcy</x-button>
+                <x-button :href="route('shops.show', $shop->slug)">Zobacz oferty sklepu</x-button>
             </x-empty-state>
         @else
             <ul class="!m-0 list-none space-y-4 !p-0">

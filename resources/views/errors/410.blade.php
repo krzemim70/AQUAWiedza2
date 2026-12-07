@@ -1,7 +1,7 @@
 @extends('errors.layout', [
     'code' => 410,
-    'heading' => 'Ta oferta nie jest już dostępna',
-    'description' => 'Oferta została zakończona lub wycofana przez sklep. Aktualne oferty znajdziesz w sklepie.',
+    'heading' => $heading ?? 'Ta oferta nie jest już dostępna',
+    'description' => $description ?? 'Oferta została zakończona lub wycofana przez sklep. Aktualne oferty znajdziesz w sklepie.',
     'shopPrimary' => true,
 ])
 

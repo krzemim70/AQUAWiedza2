@@ -16,6 +16,7 @@ final readonly class OfferFilter
         public ?int $minPriceGrosze = null,
         public ?int $maxPriceGrosze = null,
         public OfferSort $sort = OfferSort::Relevance,
+        public ?int $shopId = null,
     ) {}
 
     /** Czy aktywny jest filtr ograniczający po atrybutach oferty (nie tylko po obszarze katalogu). */
@@ -38,6 +39,10 @@ final readonly class OfferFilter
     /** Sprawdza kryteria ceny, stanu i dowozu dla pojedynczej oferty (bez filtra miasta). */
     public function matchesOfferAttributes(PublicOffer $offer): bool
     {
+        if ($this->shopId !== null && $offer->shopId !== $this->shopId) {
+            return false;
+        }
+
         if ($this->area !== null && $offer->area !== $this->area) {
             return false;
         }
