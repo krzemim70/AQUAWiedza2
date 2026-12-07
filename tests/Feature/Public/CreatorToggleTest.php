@@ -18,7 +18,7 @@ it('enables creator route, navigation links, home CTA, advisor card, plan link a
     $this->get($creatorUrl)->assertOk();
     $this->get('/')->assertOk()->assertSeeHtml('href="'.$creatorUrl.'"');
     $this->get('/doradca')->assertOk()->assertSeeHtml('href="'.$creatorUrl.'"');
-    $this->get('/sitemap.xml')->assertOk()->assertSee('<loc>'.$creatorUrl.'</loc>', false);
+    $this->get('/sitemap-static.xml')->assertOk()->assertSee('<loc>'.$creatorUrl.'</loc>', false);
 
     $user = aquarist();
     $plan = app(CreatePlan::class)->handle($user, new PlanData('Plan domyślny', 'Ogólne / Towarzyskie', 'small'));
@@ -37,7 +37,7 @@ it('returns 404 for creator endpoints and hides creator links and sitemap entry 
     $creatorUrl = route('creator.show');
 
     // Rozgrzanie cache mapy strony przy włączonym kreatorze.
-    $this->get('/sitemap.xml')->assertOk()->assertSee($creatorUrl, false);
+    $this->get('/sitemap-static.xml')->assertOk()->assertSee($creatorUrl, false);
 
     shopSetting(SettingKey::CreatorEnabled, false);
 
@@ -51,7 +51,7 @@ it('returns 404 for creator endpoints and hides creator links and sitemap entry 
 
     $this->get('/')->assertOk()->assertDontSeeHtml($creatorUrl);
     $this->get('/doradca')->assertOk()->assertDontSeeHtml($creatorUrl);
-    $this->get('/sitemap.xml')->assertOk()->assertDontSee($creatorUrl, false);
+    $this->get('/sitemap-static.xml')->assertOk()->assertDontSee($creatorUrl, false);
 
     $user = aquarist();
     $plan = app(CreatePlan::class)->handle($user, new PlanData('Plan wyłączony', 'Ogólne / Towarzyskie', 'small'));

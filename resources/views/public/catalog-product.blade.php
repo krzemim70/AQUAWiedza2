@@ -3,27 +3,31 @@
 @section('title', $entry->name.' | Aikwarium')
 
 @section('description', $metaDescription)
-@section('image', $photo['url'] ?? '')
-
-@php
-    $jsonLd = ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => [
-        ['@type' => 'ListItem', 'position' => 1, 'name' => 'Strona główna', 'item' => route('home')],
-        ['@type' => 'ListItem', 'position' => 2, 'name' => $entry->area->label()],
-        ['@type' => 'ListItem', 'position' => 3, 'name' => $entry->name, 'item' => url()->current()],
-    ]];
-@endphp
+@section('og_type', 'product')
+@if ($photo !== null)
+    @section('image', $photo['url'])
+    @if ($photoDimensions !== null)
+        @section('image_width', (string) $photoDimensions['width'])
+        @section('image_height', (string) $photoDimensions['height'])
+    @endif
+@endif
 
 @push('head')
-    <script type="application/ld+json">@json($jsonLd)</script>
+    <script type="application/ld+json">{!! \App\Domain\Seo\StructuredData::encode($jsonLd) !!}</script>
 @endpush
 
 @section('content')
     <nav aria-label="Ścieżka nawigacji" class="mb-6 text-sm text-muted">
         <ol class="m-0 flex list-none flex-wrap items-center gap-x-2 p-0">
-            <li><a href="{{ route('home') }}" class="inline-flex min-h-11 items-center">Strona główna</a></li>
-            <li><span aria-hidden="true">›</span> Katalog</li>
-            <li><span aria-hidden="true">›</span> {{ $entry->area->label() }}</li>
-            <li aria-current="page"><span aria-hidden="true">›</span> {{ $entry->name }}</li>
+            @foreach ($breadcrumbs as $crumb)
+                @if ($loop->first)
+                    <li><a href="{{ $crumb['url'] }}" class="inline-flex min-h-11 items-center">{{ $crumb['name'] }}</a></li>
+                @elseif ($loop->last)
+                    <li aria-current="page"><span aria-hidden="true">›</span> {{ $crumb['name'] }}</li>
+                @else
+                    <li><span aria-hidden="true">›</span> <a href="{{ $crumb['url'] }}" class="inline-flex min-h-11 items-center">{{ $crumb['name'] }}</a></li>
+                @endif
+            @endforeach
         </ol>
     </nav>
 
@@ -129,7 +133,7 @@
     <div class="mt-8">
         @include('advisor._card-actions', [
             'area' => $entry->area, 'id' => $entry->id, 'name' => $entry->name,
-            'variant' => 'full', 'cardEntry' => $entry, 'productPage' => true,
+            'variant' => 'full', 'cardEntry' => $entry, 'cardOffers' => $offers, 'productPage' => true,
             'nearbyOnly' => request()->query('oferty') === 'okolica',
         ])
     </div>

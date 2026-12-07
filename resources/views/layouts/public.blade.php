@@ -8,6 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="{{ asset('icons/aikwarium-icon.svg') }}">
     <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
     <link rel="preload" href="{{ asset('fonts/inter/inter-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="{{ asset('fonts/inter/inter-latin-ext-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
     <meta name="theme-color" content="#176b68">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -33,6 +34,8 @@
         $ogImage = url($customImage !== '' ? $customImage : config('seo.default_image'));
         $ogImageWidth = $customImage === '' ? '1600' : trim(View::yieldContent('image_width'));
         $ogImageHeight = $customImage === '' ? '1000' : trim(View::yieldContent('image_height'));
+        $ogType = trim(View::yieldContent('og_type'));
+        $ogType = $ogType !== '' ? $ogType : 'website';
         $customRobots = trim(View::yieldContent('robots'));
         $customCanonical = trim(View::yieldContent('canonical'));
         $canonicalUrl = $customCanonical !== '' ? $customCanonical : url()->current();
@@ -54,7 +57,7 @@
         <meta name="robots" content="{{ $customRobots !== '' ? $customRobots : 'noindex' }}">
     @endif
     @if ($hasDescription)
-        <meta property="og:type" content="website">
+        <meta property="og:type" content="{{ $ogType }}">
         <meta property="og:site_name" content="Aikwarium">
         <meta property="og:locale" content="pl_PL">
         <meta property="og:title" content="{!! $seoTitle !!}">

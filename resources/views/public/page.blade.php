@@ -5,6 +5,7 @@
     @section('description', 'Zasady plasowania ofert, kolejności wyników oraz oznaczania ofert promowanych w Aikwarium.')
 @else
     @section('description', $title.' | Aikwarium. Ta strona jest w przygotowaniu.')
+    @section('robots', 'noindex,follow')
 @endif
 
 @section('content')

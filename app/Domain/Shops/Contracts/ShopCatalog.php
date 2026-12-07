@@ -13,6 +13,7 @@ use App\Domain\Shops\Data\ShopListingPage;
 use App\Domain\Shops\Data\ShopOfferCard;
 use App\Domain\Shops\Models\ShopCategory;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Carbon;
 
 /**
  * Kontrakt publicznego katalogu ofert sklepu (`/sklep`, `/sklep/{dzial}`, `/sklep/{dzial}/{podkategoria}`).
@@ -131,9 +132,11 @@ class ShopCatalog
                 area: $category->area,
                 inStockOnly: $filter->inStockOnly,
                 deliveryOnly: $filter->deliveryOnly,
+                shippingOnly: $filter->shippingOnly,
                 minPriceGrosze: $filter->minPriceGrosze,
                 maxPriceGrosze: $filter->maxPriceGrosze,
                 sort: $filter->sort,
+                shopId: $filter->shopId,
             )
             : $filter;
 
@@ -188,6 +191,95 @@ class ShopCatalog
         $config = (array) $this->settings->get(SettingKey::ListingConfig);
 
         return max(1, (int) ($config['shop_per_page'] ?? 12));
+    }
+
+    /**
+     * Aktywny dział główny sklepu odpowiadający obszarowi bazy wiedzy (do okruszków i linków).
+     *
+     * @return array{slug: string, name: string}|null
+     */
+    public function departmentLinkForArea(Area $area): ?array
+    {
+        $category = ShopCategory::query()
+            ->active()
+            ->roots()
+            ->where('area', $area->value)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->first(['slug', 'name']);
+
+        if ($category === null) {
+            return null;
+        }
+
+        return [
+            'slug' => $category->slug,
+            'name' => $category->name,
+        ];
+    }
+
+    /**
+     * Aktywne działy i podkategorie (wyłącznie gdy dział nadrzędny jest aktywny) do mapy witryny.
+     *
+     * @return list<array{slug: string, parentSlug: string|null, updatedAt: Carbon|null}>
+     */
+    public function activeForSitemap(): array
+    {
+        $categories = ShopCategory::query()
+            ->active()
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get(['id', 'parent_id', 'slug', 'updated_at']);
+
+        /** @var array<int, string> $rootSlugs */
+        $rootSlugs = [];
+        /** @var list<array{slug: string, parentSlug: string|null, updatedAt: Carbon|null}> $rows */
+        $rows = [];
+
+        foreach ($categories as $category) {
+            if ($category->parent_id === null) {
+                $rootSlugs[$category->id] = $category->slug;
+                $rows[] = [
+                    'slug' => $category->slug,
+                    'parentSlug' => null,
+                    'updatedAt' => $category->updated_at,
+                ];
+            }
+        }
+
+        foreach ($categories as $category) {
+            if ($category->parent_id !== null && isset($rootSlugs[$category->parent_id])) {
+                $rows[] = [
+                    'slug' => $category->slug,
+                    'parentSlug' => $rootSlugs[$category->parent_id],
+                    'updatedAt' => $category->updated_at,
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Lekki podpis i ostatnia data aktualizacji aktywnych kategorii do cache i lastmod mapy witryny.
+     *
+     * @return array{count: int, lastmod: Carbon|null, signature: string}
+     */
+    public function sitemapMeta(): array
+    {
+        $items = $this->activeForSitemap();
+        $lastmod = null;
+        foreach ($items as $item) {
+            if ($item['updatedAt'] !== null && ($lastmod === null || $item['updatedAt']->gt($lastmod))) {
+                $lastmod = $item['updatedAt'];
+            }
+        }
+
+        return [
+            'count' => count($items),
+            'lastmod' => $lastmod,
+            'signature' => count($items).':'.($lastmod?->toAtomString() ?? ''),
+        ];
     }
 
     /**

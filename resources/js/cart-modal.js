@@ -285,7 +285,7 @@
                     const shopLink = document.createElement('a');
                     shopLink.href = item.shop_url;
                     shopLink.className = 'offer-card-shop-link';
-                    shopLink.setAttribute('aria-label', `${item.shop_name}, opinie i profil sklepu`);
+                    shopLink.setAttribute('aria-label', `${item.shop_name}, strona sklepu`);
                     shopLink.textContent = item.shop_name;
                     seller.appendChild(shopLink);
                 } else {

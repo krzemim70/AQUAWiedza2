@@ -7,6 +7,7 @@ use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Seo\StructuredData;
 use App\Domain\Shops\Data\OfferSort;
 use App\Domain\Shops\EanNumber;
 use App\Http\ListingFilters;
@@ -53,6 +54,11 @@ class PublicSearchController
             }
         }
 
+        $breadcrumbs = [
+            ['name' => 'Strona główna', 'url' => route('home')],
+            ['name' => 'Szukaj', 'url' => route('catalog.search')],
+        ];
+
         return view('public.search', [
             'result' => $result,
             'hits' => $hits,
@@ -65,6 +71,8 @@ class PublicSearchController
             'filterState' => $filterState,
             'areas' => Area::cases(),
             'sorts' => OfferSort::cases(),
+            'breadcrumbs' => $breadcrumbs,
+            'jsonLd' => StructuredData::breadcrumbs($breadcrumbs),
         ]);
     }
 }

@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Seo\StructuredData;
 use App\Domain\Shops\Contracts\FeaturedOffers;
+use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\ShopCatalog;
 use App\Domain\Shops\Data\OfferSort;
 use App\Domain\Shops\Data\ShopCategorySummary;
+use App\Domain\Shops\Data\ShopOfferCard;
 use App\Http\ListingFilters;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -20,6 +23,7 @@ class ShopCatalogController
     public function __construct(
         private ShopCatalog $shopCatalog,
         private FeaturedOffers $featuredOffers,
+        private PublicServices $publicServices,
         private ListingFilters $listingFilters,
         private ResolveAccess $access,
     ) {}
@@ -125,21 +129,6 @@ class ShopCatalogController
             $breadcrumbs[] = ['name' => $subcategory->name, 'url' => route('shop.subcategory', [$department->slug, $subcategory->slug])];
         }
 
-        $breadcrumbJsonLd = [
-            '@context' => 'https://schema.org',
-            '@type' => 'BreadcrumbList',
-            'itemListElement' => array_map(
-                static fn (array $item, int $index): array => [
-                    '@type' => 'ListItem',
-                    'position' => $index + 1,
-                    'name' => $item['name'],
-                    'item' => $item['url'],
-                ],
-                $breadcrumbs,
-                array_keys($breadcrumbs),
-            ),
-        ];
-
         $seoTitle = $activeCategory !== null
             ? $activeCategory->effectiveSeoTitle()
             : 'Sklep akwarystyczny | Aikwarium';
@@ -152,12 +141,32 @@ class ShopCatalogController
             : 'Wszystkie aktywne oferty lokalnych sklepów akwarystycznych powiązane z bazą wiedzy Aikwarium.';
         $description = $activeCategory?->description;
 
+        $jsonLdNodes = [
+            StructuredData::breadcrumbs($breadcrumbs),
+        ];
+        $itemList = StructuredData::offerItemList(
+            cards: $listing->items,
+            name: $heading,
+            url: $filterState->canonicalUrl,
+            itemUrl: static fn (ShopOfferCard $card): string => route('catalog.show', [$card->offer->area->value, $card->offer->legacyId]),
+            imageUrl: static fn (ShopOfferCard $card): ?string => $card->thumbnailUrl !== null && $card->thumbnailUrl !== '' ? url($card->thumbnailUrl) : null,
+        );
+        if ($itemList !== null) {
+            $jsonLdNodes[] = $itemList;
+        }
+        $jsonLd = count($jsonLdNodes) === 1
+            ? $jsonLdNodes[0]
+            : StructuredData::graph($jsonLdNodes);
+
         $chips = $department !== null ? $department->children : $tree;
         $adArea = $activeCategory !== null ? $activeCategory->area->value : $filterState->filter->area?->value;
+        $servicesTree = $this->publicServices->categoriesWithCounts();
 
         return view('shop.index', [
             'tree' => $tree,
             'totalShopOffers' => $totalShopOffers,
+            'serviceCategories' => $servicesTree['tree'],
+            'totalServiceOffers' => $servicesTree['totalOffers'],
             'department' => $department,
             'subcategory' => $subcategory,
             'activeCategory' => $activeCategory,
@@ -172,7 +181,7 @@ class ShopCatalogController
             'guest' => $guest,
             'loginUrl' => $loginUrl,
             'breadcrumbs' => $breadcrumbs,
-            'breadcrumbJsonLd' => $breadcrumbJsonLd,
+            'jsonLd' => $jsonLd,
             'seoTitle' => $seoTitle,
             'seoDescription' => $seoDescription,
             'heading' => $heading,

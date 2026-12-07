@@ -2,17 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Seo\StructuredData;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\ListShopReviews;
 use App\Domain\Shops\Actions\SubmitReview;
+use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Contracts\ShopRatings;
 use App\Domain\Shops\Data\ReviewData;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\Policies\ReviewPolicy;
+use App\Domain\Shops\ShopSlug;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class ShopReviewController
@@ -43,12 +48,69 @@ class ShopReviewController
         return to_route('orders.show', $order->id)->with('status', 'Opinia o sklepie została dodana.');
     }
 
-    public function index(Shop $shop, ListShopReviews $reviews, ShopRatings $ratings): View
+    public function redirectLegacy(Request $request, int $id, PublicShops $publicShops): RedirectResponse|Response
     {
+        $resolved = $publicShops->resolveById($id);
+        if ($resolved === null) {
+            abort(404);
+        }
+
+        if (in_array($resolved['state'], [ShopState::Suspended, ShopState::Ended], true)) {
+            return $this->goneResponse();
+        }
+
+        abort_if($resolved['state'] !== ShopState::Active, 404);
+
+        $target = route('shops.reviews.index', $resolved['slug']);
+        $query = $request->getQueryString();
+        if ($query !== null && $query !== '') {
+            $target .= '?'.$query;
+        }
+
+        return redirect()->to($target, 301);
+    }
+
+    public function index(Request $request, string $shop, ListShopReviews $reviews, ShopRatings $ratings): View|Response
+    {
+        $model = Shop::query()->where('slug', ShopSlug::normalize($shop))->first();
+        if ($model === null) {
+            abort(404);
+        }
+
+        if (in_array($model->state, [ShopState::Suspended, ShopState::Ended], true)) {
+            return $this->goneResponse();
+        }
+
+        abort_if($model->state !== ShopState::Active, 404);
+
+        $rawPage = $request->query('page');
+        $page = is_scalar($rawPage) && ctype_digit((string) $rawPage) && (int) $rawPage >= 1
+            ? (int) $rawPage
+            : 1;
+        $baseUrl = route('shops.reviews.index', $model->slug);
+        $canonicalUrl = $page > 1 ? $baseUrl.'?page='.$page : $baseUrl;
+        $breadcrumbs = [
+            ['name' => 'Strona główna', 'url' => route('home')],
+            ['name' => 'Sklep', 'url' => route('shop.index')],
+            ['name' => $model->name, 'url' => route('shops.show', $model->slug)],
+            ['name' => 'Opinie', 'url' => $baseUrl],
+        ];
+
         return view('shops.reviews', [
-            'shop' => $shop,
-            'reviews' => $reviews->handle($shop),
-            'rating' => $ratings->forShops([$shop->id])[$shop->id],
+            'shop' => $model,
+            'reviews' => $reviews->handle($model),
+            'rating' => $ratings->forShops([$model->id])[$model->id],
+            'canonicalUrl' => $canonicalUrl,
+            'breadcrumbs' => $breadcrumbs,
+            'jsonLd' => StructuredData::breadcrumbs($breadcrumbs),
         ]);
+    }
+
+    private function goneResponse(): Response
+    {
+        return response()->view('errors.410', [
+            'heading' => 'Ten sklep nie jest już dostępny',
+            'description' => 'Strona sklepu została zawieszona lub zamknięta. Aktualne oferty innych sklepów znajdziesz w katalogu.',
+        ], 410);
     }
 }

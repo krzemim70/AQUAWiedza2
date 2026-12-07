@@ -3,8 +3,6 @@
 use App\Domain\KnowledgeBase\Actions\ImportPackage;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Record;
-use App\Domain\Settings\SettingKey;
-use App\Domain\Settings\Settings;
 use App\Http\Controllers\SeoController;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
@@ -19,13 +17,21 @@ function meta(string $html, string $pattern): string
 }
 
 it('gives every public page a unique title and description', function () {
-    $urls = ['/', '/dobor', '/doradca', '/regulamin', '/prywatnosc', '/kontakt', '/dla-sklepow', '/katalog/fauna/FN0013', '/katalog/flora/'.Record::where('area', 'flora')->value('legacy_id')];
+    $indexableUrls = ['/', '/dobor', '/doradca', '/katalog/fauna/FN0013', '/katalog/flora/'.Record::where('area', 'flora')->value('legacy_id')];
+    $placeholderUrls = ['/regulamin', '/prywatnosc', '/kontakt', '/dla-sklepow'];
+    $urls = [...$indexableUrls, ...$placeholderUrls];
     $titles = $descriptions = [];
     foreach ($urls as $url) {
         $html = $this->get($url)->assertOk()->getContent();
         $titles[] = meta($html, '#<title>(.*?)</title>#');
         $descriptions[] = meta($html, '#<meta name="description" content="(.*?)">#');
-        expect($html)->not->toContain('noindex')->toContain('<meta property="og:locale" content="pl_PL">');
+        expect($html)->toContain('<meta property="og:locale" content="pl_PL">');
+        if (in_array($url, $placeholderUrls, true)) {
+            expect($html)->toContain('<meta name="robots" content="noindex,follow">')
+                ->not->toContain('rel="canonical"');
+        } else {
+            expect($html)->not->toContain('noindex');
+        }
     }
     expect(array_filter($titles))->toHaveCount(count($urls))->and(array_unique($titles))->toHaveCount(count($urls))
         ->and(array_filter($descriptions))->toHaveCount(count($urls))->and(array_unique($descriptions))->toHaveCount(count($urls));
@@ -67,17 +73,33 @@ it('serves robots.txt with the sitemap when indexing is on', function () {
         ->assertSee('Sitemap: '.url('/sitemap.xml'), false)->assertDontSee("Disallow: /\n", false);
 });
 
-it('lists pages and products in a valid sitemap and caches it per active batch', function () {
-    $xml = $this->get('/sitemap.xml')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8')->getContent();
-    $doc = simplexml_load_string($xml);
+it('serves a valid sitemap index with cached submaps per active batch', function () {
+    $indexXml = $this->get('/sitemap.xml')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8')->getContent();
+    $indexDoc = simplexml_load_string($indexXml);
 
-    expect($doc)->not->toBeFalse()
-        ->and($xml)->toContain('<loc>'.url('/').'</loc>', '<loc>'.url('/dobor').'</loc>', '<loc>'.url('/doradca').'</loc>', '<loc>'.url('/regulamin').'</loc>', '<loc>'.url('/katalog/fauna/FN0013').'</loc>', '<lastmod>');
+    expect($indexDoc)->not->toBeFalse()
+        ->and($indexDoc->getName())->toBe('sitemapindex')
+        ->and($indexXml)->toContain(
+            '<loc>'.url('/sitemap-static.xml').'</loc>',
+            '<loc>'.url('/sitemap-categories.xml').'</loc>',
+            '<loc>'.url('/sitemap-promotions.xml').'</loc>',
+            '<loc>'.url('/sitemap-catalog-fauna.xml').'</loc>',
+            '<lastmod>',
+        )
+        ->not->toContain('/sitemap-pages.xml', '/regulamin');
 
-    // Klucz cache zawiera ID aktywnej partii oraz skrót sekcji mapy, więc nowa aktywacja lub zmiana ustawień unieważnia mapę.
-    /** @var array<string, bool> $sections */
-    $sections = (array) app(Settings::class)->get(SettingKey::SeoSitemapSections);
-    expect(cache()->has(SeoController::sitemapCacheKey(app(Catalog::class)->activeBatchId(), $sections)))->toBeTrue();
+    $staticXml = $this->get('/sitemap-static.xml')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8')->getContent();
+    expect(simplexml_load_string($staticXml))->not->toBeFalse()
+        ->and($staticXml)->toContain('<loc>'.url('/').'</loc>', '<loc>'.url('/dobor').'</loc>', '<loc>'.url('/doradca').'</loc>')
+        ->not->toContain('<loc>'.url('/regulamin').'</loc>');
+
+    $faunaXml = $this->get('/sitemap-catalog-fauna.xml')->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8')->getContent();
+    expect(simplexml_load_string($faunaXml))->not->toBeFalse()
+        ->and($faunaXml)->toContain('<loc>'.url('/katalog/fauna/FN0013').'</loc>', '<lastmod>');
+
+    // Podmapa katalogu jest w cache per aktywna partia, więc nowa aktywacja unieważnia mapę.
+    $batchId = app(Catalog::class)->activeBatchId();
+    expect(cache()->has(SeoController::submapCacheKey('catalog-fauna', (string) $batchId)))->toBeTrue();
 });
 
 it('adds Organization and WebSite JSON-LD on the home page and BreadcrumbList on products', function () {

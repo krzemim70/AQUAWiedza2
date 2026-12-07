@@ -30,8 +30,9 @@ final class ListingFilters
         bool $defaultUserCity = false,
         string $queryPhrase = '',
         bool $allowAreaFilter = true,
+        ?int $shopId = null,
     ): ListingFilterState {
-        $cities = $this->offers->activeCities();
+        $cities = $this->offers->activeCities($shopId);
         $userCity = $defaultUserCity ? trim((string) ($request->user()->city ?? '')) : '';
         $filterCity = null;
 
@@ -84,6 +85,7 @@ final class ListingFilters
             minPriceGrosze: $minPriceGrosze,
             maxPriceGrosze: $maxPriceGrosze,
             sort: $sort,
+            shopId: $shopId,
         );
 
         $minPriceInput = $minPriceGrosze !== null ? self::formatInputPrice($minPriceGrosze) : '';

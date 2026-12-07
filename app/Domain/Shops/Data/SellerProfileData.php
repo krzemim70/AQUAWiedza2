@@ -14,5 +14,6 @@ final readonly class SellerProfileData
         public bool $isBusiness = true,
         public bool $prohibitedSpeciesDeclared = false,
         public ?string $shopTermsVersion = null,
+        public string $slug = '',
     ) {}
 }

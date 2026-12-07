@@ -431,7 +431,9 @@ class CartController
                     'area_label' => $item->area->label(),
                     'shop_id' => $item->offer->shopId,
                     'shop_name' => $item->offer->shopName,
-                    'shop_url' => route('shops.reviews.index', $item->offer->shopId),
+                    'shop_url' => $item->offer->shopSlug !== ''
+                        ? route('shops.show', $item->offer->shopSlug)
+                        : route('shops.show.legacy', $item->offer->shopId),
                     'location_city' => $item->offer->locationCity,
                     'price_grosze' => $item->offer->priceGrosze,
                     'price_formatted' => $this->formatMoney($item->offer->priceGrosze),
