@@ -10,12 +10,22 @@
     @section('canonical', $filterState->canonicalUrl)
 @endif
 
+@push('head')
+    <script type="application/ld+json">{!! \App\Domain\Seo\StructuredData::encode($jsonLd) !!}</script>
+@endpush
+
 @section('content')
     <nav aria-label="Ścieżka nawigacji" class="mb-6 text-sm text-muted">
         <ol class="m-0 flex list-none flex-wrap items-center gap-x-2 p-0">
-            <li><a href="{{ route('home') }}" class="inline-flex min-h-11 items-center">Strona główna</a></li>
-            <li><span aria-hidden="true">›</span> <a href="{{ route('promotions.index') }}" class="inline-flex min-h-11 items-center">Promocje</a></li>
-            <li aria-current="page"><span aria-hidden="true">›</span> {{ $campaign->name }}</li>
+            @foreach ($breadcrumbs as $crumb)
+                @if ($loop->first)
+                    <li><a href="{{ $crumb['url'] }}" class="inline-flex min-h-11 items-center">{{ $crumb['name'] }}</a></li>
+                @elseif ($loop->last)
+                    <li aria-current="page"><span aria-hidden="true">›</span> {{ $crumb['name'] }}</li>
+                @else
+                    <li><span aria-hidden="true">›</span> <a href="{{ $crumb['url'] }}" class="inline-flex min-h-11 items-center">{{ $crumb['name'] }}</a></li>
+                @endif
+            @endforeach
         </ol>
     </nav>
 

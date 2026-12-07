@@ -21,6 +21,17 @@ class PageController
 
     public const SLUGS = ['regulamin', 'prywatnosc', 'kontakt', 'dla-sklepow'];
 
+    /**
+     * Slugi opublikowanych stron gotowych do indeksowania i publikacji w mapie witryny.
+     * Strony w przygotowaniu pozostają z `noindex` i poza mapą.
+     *
+     * @return list<string>
+     */
+    public static function indexableSlugs(): array
+    {
+        return [];
+    }
+
     public function show(string $page, Settings $settings, ConsentState $consentState): View
     {
         $cookies = [];

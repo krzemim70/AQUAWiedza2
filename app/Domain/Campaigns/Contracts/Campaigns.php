@@ -4,6 +4,7 @@ namespace App\Domain\Campaigns\Contracts;
 
 use App\Domain\Campaigns\Data\CampaignSummary;
 use App\Domain\Campaigns\Models\Campaign;
+use Illuminate\Support\Carbon;
 
 /** Kontrakt odczytu kampanii promocyjnych dla modułu Shops oraz warstwy HTTP. */
 class Campaigns
@@ -81,6 +82,59 @@ class Campaigns
             ->get()
             ->mapWithKeys(fn (Campaign $campaign): array => [$campaign->id => $this->dto($campaign)])
             ->all();
+    }
+
+    /**
+     * Aktywne kampanie promocyjne do mapy witryny (`/sitemap-promotions.xml`).
+     *
+     * @return list<array{slug: string, updatedAt: Carbon|null}>
+     */
+    public function activeForSitemap(): array
+    {
+        /** @var list<array{slug: string, updatedAt: Carbon|null}> $rows */
+        $rows = [];
+        $campaigns = Campaign::query()
+            ->active()
+            ->orderBy('ends_at')
+            ->orderBy('id')
+            ->get(['slug', 'updated_at']);
+
+        foreach ($campaigns as $campaign) {
+            $rows[] = [
+                'slug' => $campaign->slug,
+                'updatedAt' => $campaign->updated_at,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Lekki podpis i ostatnia data aktualizacji aktywnych kampanii do cache i lastmod mapy witryny.
+     *
+     * @return array{count: int, lastmod: Carbon|null, signature: string}
+     */
+    public function sitemapMeta(): array
+    {
+        $stats = Campaign::query()
+            ->active()
+            ->selectRaw('COUNT(*) as cnt, MAX(updated_at) as last_updated')
+            ->toBase()
+            ->first();
+
+        $count = 0;
+        $lastmod = null;
+        if (is_object($stats)) {
+            $count = is_numeric($stats->cnt ?? null) ? (int) $stats->cnt : 0;
+            $rawMod = $stats->last_updated ?? null;
+            $lastmod = is_string($rawMod) && $rawMod !== '' ? Carbon::parse($rawMod) : null;
+        }
+
+        return [
+            'count' => $count,
+            'lastmod' => $lastmod,
+            'signature' => $count.':'.($lastmod?->toAtomString() ?? ''),
+        ];
     }
 
     private function dto(Campaign $campaign): CampaignSummary

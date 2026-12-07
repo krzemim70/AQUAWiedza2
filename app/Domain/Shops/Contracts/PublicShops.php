@@ -7,6 +7,7 @@ use App\Domain\Shops\Data\PublicShopProfile;
 use App\Domain\Shops\Data\PublicShopShippingMethod;
 use App\Domain\Shops\Data\SellerProfileData;
 use App\Domain\Shops\Data\ShopRating;
+use App\Domain\Shops\Models\Review;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\ShopSlug;
@@ -75,27 +76,96 @@ class PublicShops
     }
 
     /**
-     * Lista aktywnych sklepów do mapy witryny (`/sitemap.xml`).
+     * Lista aktywnych sklepów do mapy witryny (`/sitemap-shops.xml`).
      *
-     * @return list<array{slug: string, updatedAt: Carbon|null}>
+     * @return list<array{slug: string, updatedAt: Carbon|null, reviewsUpdatedAt: Carbon|null}>
      */
     public function activeForSitemap(): array
     {
-        /** @var list<array{slug: string, updatedAt: Carbon|null}> $rows */
+        /** @var list<array{slug: string, updatedAt: Carbon|null, reviewsUpdatedAt: Carbon|null}> $rows */
         $rows = [];
         $shops = Shop::query()
             ->where('state', ShopState::Active->value)
             ->orderBy('id')
-            ->get(['slug', 'updated_at']);
+            ->get(['id', 'slug', 'updated_at']);
+
+        if ($shops->isEmpty()) {
+            return [];
+        }
+
+        /** @var array<int, string|null> $reviewUpdatedByShop */
+        $reviewUpdatedByShop = Review::published()
+            ->whereIn('shop_id', $shops->pluck('id')->all())
+            ->groupBy('shop_id')
+            ->selectRaw('shop_id, MAX(updated_at) as last_updated')
+            ->pluck('last_updated', 'shop_id')
+            ->all();
 
         foreach ($shops as $shop) {
+            $rawReviewDate = $reviewUpdatedByShop[$shop->id] ?? null;
+            $reviewsUpdatedAt = is_string($rawReviewDate) && $rawReviewDate !== ''
+                ? Carbon::parse($rawReviewDate)
+                : $shop->updated_at;
+
             $rows[] = [
                 'slug' => $shop->slug,
                 'updatedAt' => $shop->updated_at,
+                'reviewsUpdatedAt' => $reviewsUpdatedAt,
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * Lekki podpis i ostatnia data aktualizacji aktywnych sklepów i opinii do cache i lastmod mapy witryny.
+     *
+     * @return array{count: int, lastmod: Carbon|null, signature: string}
+     */
+    public function sitemapMeta(): array
+    {
+        $shopStats = Shop::query()
+            ->where('state', ShopState::Active->value)
+            ->selectRaw('COUNT(*) as cnt, MAX(updated_at) as last_updated')
+            ->toBase()
+            ->first();
+
+        if (! is_object($shopStats)) {
+            return ['count' => 0, 'lastmod' => null, 'signature' => '0:'];
+        }
+
+        $count = is_numeric($shopStats->cnt ?? null) ? (int) $shopStats->cnt : 0;
+        if ($count === 0) {
+            return ['count' => 0, 'lastmod' => null, 'signature' => '0:'];
+        }
+
+        $rawShopMod = $shopStats->last_updated ?? null;
+        $shopMod = is_string($rawShopMod) && $rawShopMod !== '' ? Carbon::parse($rawShopMod) : null;
+
+        $reviewStats = Review::published()
+            ->whereIn('shop_id', Shop::query()->where('state', ShopState::Active->value)->select('id'))
+            ->selectRaw('COUNT(*) as cnt, MAX(updated_at) as last_updated')
+            ->toBase()
+            ->first();
+
+        $reviewCount = 0;
+        $reviewMod = null;
+        if (is_object($reviewStats)) {
+            $reviewCount = is_numeric($reviewStats->cnt ?? null) ? (int) $reviewStats->cnt : 0;
+            $rawReviewMod = $reviewStats->last_updated ?? null;
+            $reviewMod = is_string($rawReviewMod) && $rawReviewMod !== '' ? Carbon::parse($rawReviewMod) : null;
+        }
+
+        $lastmod = $shopMod;
+        if ($reviewMod !== null && ($lastmod === null || $reviewMod->gt($lastmod))) {
+            $lastmod = $reviewMod;
+        }
+
+        return [
+            'count' => $count,
+            'lastmod' => $lastmod,
+            'signature' => $count.':'.($shopMod?->toAtomString() ?? '').':'.$reviewCount.':'.($reviewMod?->toAtomString() ?? ''),
+        ];
     }
 
     /**

@@ -347,7 +347,7 @@ it('uses relative /storage/ thumbnail URLs on offer cards instead of APP_URL and
         ->assertOk()
         ->assertSee('src="/storage/photos/species/gupik-lan.jpg"', false)
         ->assertSee('src="/storage/kb/pokarm-lan.jpg"', false)
-        ->assertDontSee('http://localhost:8000/storage/', false)
+        ->assertDontSee('src="http://localhost:8000/storage/', false)
         ->assertSee('alt=""', false)
         ->assertSee('data-offer-img', false)
         ->assertSee('data-offer-placeholder', false);

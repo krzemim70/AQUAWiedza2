@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Seo\StructuredData;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\ListShopReviews;
@@ -88,12 +89,20 @@ class ShopReviewController
             : 1;
         $baseUrl = route('shops.reviews.index', $model->slug);
         $canonicalUrl = $page > 1 ? $baseUrl.'?page='.$page : $baseUrl;
+        $breadcrumbs = [
+            ['name' => 'Strona główna', 'url' => route('home')],
+            ['name' => 'Sklep', 'url' => route('shop.index')],
+            ['name' => $model->name, 'url' => route('shops.show', $model->slug)],
+            ['name' => 'Opinie', 'url' => $baseUrl],
+        ];
 
         return view('shops.reviews', [
             'shop' => $model,
             'reviews' => $reviews->handle($model),
             'rating' => $ratings->forShops([$model->id])[$model->id],
             'canonicalUrl' => $canonicalUrl,
+            'breadcrumbs' => $breadcrumbs,
+            'jsonLd' => StructuredData::breadcrumbs($breadcrumbs),
         ]);
     }
 
