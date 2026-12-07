@@ -80,6 +80,15 @@ it('finds similar fauna with matching parameters and evidence, skipping missing 
     // Sprzeczność opisu w rekordzie źródłowym powoduje całkowite pominięcie
     expect($engine->find($mismatchedDescription, [$guppy, $platy, $mismatchedDescription]))->toBe([]);
 
+    // Zakres z opisu nakładający się na przedział z tabeli nie jest sprzecznością
+    $overlapping = engineRecord(CatalogArea::Fauna, 'FN0098', 'Gatunek z szerszym opisem', [
+        'Typ' => 'Ryba',
+        'Temperatura' => 'Grzałka często (22-25,5)',
+        'pH' => 'Woda obojętna (6.8 - 7.5)',
+        'WielkośćAkwarium' => 'Małe (40L - 100L)',
+    ], 'Optymalna temperatura 24-28 °C.');
+    expect(collect($engine->find($guppy, [$guppy, $overlapping]))->pluck('id')->all())->toContain('FN0098');
+
     // Brak wymaganych parametrów w rekordzie źródłowym powoduje pominięcie
     $incomplete = engineRecord(CatalogArea::Fauna, 'FN0999', 'Niepełny', ['Typ' => 'Ryba']);
     expect($engine->find($incomplete, [$guppy, $platy]))->toBe([]);

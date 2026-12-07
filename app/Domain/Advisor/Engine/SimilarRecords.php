@@ -413,6 +413,7 @@ final class SimilarRecords
         return array_values($bands);
     }
 
+    /** Sprzeczność tylko wtedy, gdy zakres z opisu i przedział z tabeli są rozłączne. */
     public static function hasTemperatureMismatch(CatalogRecord $record, TemperatureBand $band): bool
     {
         $described = DescriptionRange::extract($record->description, false);
@@ -420,7 +421,7 @@ final class SimilarRecords
             return false;
         }
 
-        return ! Range::forBand($band)->hasBounds($described[1], $described[2]);
+        return Range::forBand($band)->intersect(new Range($described[1], $described[2])) === null;
     }
 
     /** @param list<PhBand> $bands */
@@ -435,7 +436,7 @@ final class SimilarRecords
             return false;
         }
 
-        return ! Range::forBand($bands[0])->hasBounds($described[1], $described[2]);
+        return Range::forBand($bands[0])->intersect(new Range($described[1], $described[2])) === null;
     }
 
     /**
