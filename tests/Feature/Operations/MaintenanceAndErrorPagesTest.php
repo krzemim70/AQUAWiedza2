@@ -4,7 +4,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Route;
 
-it('hides navigation links and avoids route calls on 500 and 503 error views', function () {
+it('uses static links and avoids route calls on 500 and 503 error views', function () {
     $originalRoutes = Route::getRoutes();
     Route::setRoutes(new RouteCollection);
 
@@ -17,15 +17,20 @@ it('hides navigation links and avoids route calls on 500 and 503 error views', f
 
     expect($html500)
         ->toContain('Wystąpił błąd')
-        ->not->toContain('Strona główna')
+        ->toContain('href="/"')
+        ->toContain('Strona główna')
+        ->toContain('href="/sklep"')
         ->not->toContain('Kontakt')
-        ->not->toContain('<a ');
+        ->not->toContain('header-search');
 
     expect($html503)
+        ->toContain('Trwają prace techniczne')
         ->toContain('Serwis jest chwilowo niedostępny')
-        ->not->toContain('Strona główna')
+        ->toContain('href="/"')
+        ->toContain('Strona główna')
+        ->toContain('href="/sklep"')
         ->not->toContain('Kontakt')
-        ->not->toContain('<a ');
+        ->not->toContain('header-search');
 });
 
 it('keeps navigation links on 403, 404, 419 and 429 error views', function (string $view, string $heading) {
@@ -42,15 +47,19 @@ it('keeps navigation links on 403, 404, 419 and 429 error views', function (stri
     ['errors.429', 'Zbyt wiele prób'],
 ]);
 
-it('renders Polish 503 view without links during maintenance mode', function () {
+it('renders standalone Polish 503 view with static home link during maintenance mode', function () {
     try {
         $this->artisan('down', ['--render' => 'errors::503'])->assertSuccessful();
 
         $this->get('/')
             ->assertStatus(503)
+            ->assertSee('Trwają prace techniczne')
             ->assertSee('Serwis jest chwilowo niedostępny')
-            ->assertDontSee('Strona główna')
-            ->assertDontSee('Kontakt');
+            ->assertSee('href="/"', false)
+            ->assertSee('Strona główna')
+            ->assertSee('<meta name="robots" content="noindex">', false)
+            ->assertDontSee('Kontakt')
+            ->assertDontSee('header-search');
 
         $this->get('/up')->assertOk();
     } finally {

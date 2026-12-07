@@ -671,3 +671,13 @@ document.querySelectorAll('select[data-auto-submit]').forEach((select) => {
         }
     });
 })();
+
+document.querySelectorAll('[data-history-back]').forEach((button) => {
+    if (window.history.length <= 1) {
+        return;
+    }
+    button.hidden = false;
+    button.addEventListener('click', () => {
+        window.history.back();
+    });
+});

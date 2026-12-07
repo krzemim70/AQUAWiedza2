@@ -1,5 +1,6 @@
 @extends('errors.layout', [
-    'heading' => 'Serwis jest chwilowo niedostępny',
-    'description' => 'Spróbuj ponownie za kilka minut.',
-    'hideLinks' => true,
+    'code' => 503,
+    'standalone' => true,
+    'heading' => 'Trwają prace techniczne',
+    'description' => 'Serwis jest chwilowo niedostępny z powodu prac technicznych. Wróć za kilka minut.',
 ])
