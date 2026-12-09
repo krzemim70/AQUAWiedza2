@@ -44,7 +44,7 @@ it('renders plans, shop information and FAQ', function () {
 });
 
 it('validates, rounds and clears the location in the session', function () {
-    $this->get('/')->assertOk()->assertSee('Podaj moją lokalizację')->assertSee('Oferty z wysyłką z całej Polski');
+    $this->get('/')->assertOk()->assertSee('Podaj moją lokalizację')->assertSee('Brak ofert w okolicy');
     $this->postJson('/okolica', ['lat' => 91, 'lng' => 20])->assertUnprocessable();
     $this->postJson('/okolica', ['lat' => 50.1234, 'lng' => 19.9876])->assertOk()
         ->assertSessionHas('home_location', ['lat' => 50.12, 'lng' => 19.99, 'label' => 'Twoja lokalizacja']);
