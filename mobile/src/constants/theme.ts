@@ -1,65 +1,53 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
- */
-
-import '@/global.css';
-
 import { Platform } from 'react-native';
 
 export const Colors = {
-  light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
-  },
-  dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
-  },
+  bg: '#f8f9fa',
+  surface: '#ffffff',
+  surfaceSubtle: '#f3f4f6',
+  border: '#e5e7eb',
+  inputBorder: '#9ca3af',
+  text: '#111827',
+  textMuted: '#4b5563',
+  accent: '#176b68',
+  accentPressed: '#115250',
+  accentSoftBg: '#eef6f5',
+  accentSoftBorder: '#b8dad8',
+  danger: '#b91c1c',
+  dangerPressed: '#991b1b',
+  dangerBg: '#fef2f2',
+  dangerBorder: '#fecaca',
+  success: '#15803d',
+  successBg: '#f0fdf4',
+  successBorder: '#bbf7d0',
+  warning: '#92400e',
+  warningBg: '#fffbeb',
+  warningBorder: '#fde68a',
+  info: '#1e40af',
+  infoBg: '#eff6ff',
+  infoBorder: '#bfdbfe',
+  white: '#ffffff',
 } as const;
-
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
-
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
 
 export const Spacing = {
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
+  xxl: 32,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;
+export const Radius = {
+  control: 6,
+  card: 8,
+} as const;
+
+export const TouchTarget = {
+  min: 44,
+  button: 48,
+} as const;
+
+export const FontFamily = Platform.select({
+  web: 'Inter, system-ui, -apple-system, sans-serif',
+  default: undefined,
+});

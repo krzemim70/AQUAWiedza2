@@ -1,6 +1,6 @@
 jest.mock('@/global.css', () => ({}));
 
-import { MaxContentWidth, Spacing } from '../constants/theme';
+import { Spacing } from '../constants/theme';
 
 describe('stałe motywu', () => {
   it('skala odstępów rośnie monotonicznie', () => {
@@ -8,9 +8,5 @@ describe('stałe motywu', () => {
     values.forEach((value, index) => {
       if (index > 0) expect(value).toBeGreaterThan(values[index - 1]);
     });
-  });
-
-  it('maksymalna szerokość treści jest ustalona', () => {
-    expect(MaxContentWidth).toBe(800);
   });
 });
