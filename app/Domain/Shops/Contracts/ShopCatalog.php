@@ -185,6 +185,25 @@ class ShopCatalog
         );
     }
 
+    /** @param list<string> $recent
+     * @return list<ShopOfferCard>
+     */
+    public function forRecent(array $recent): array
+    {
+        $page = $this->listOffers(null, new OfferFilter, perPage: PHP_INT_MAX);
+        $cards = [];
+        foreach ($recent as $key) {
+            foreach ($page->items as $card) {
+                if ($card->offer->area->value.':'.$card->offer->legacyId === $key) {
+                    $cards[] = $card;
+                    break;
+                }
+            }
+        }
+
+        return $cards;
+    }
+
     public function defaultPerPage(): int
     {
         /** @var array<string, mixed> $config */

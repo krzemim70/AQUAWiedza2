@@ -29,13 +29,16 @@ class FeaturedOffers
         private Settings $settings,
     ) {}
 
-    public function forHome(?string $city = null): FeaturedOfferGroups
+    /** @param list<string> $recent */
+    public function forHome(?string $city = null, array $recent = [], bool $personalized = false): FeaturedOfferGroups
     {
         $config = $this->config();
 
         return $this->grouped(
             placement: FeaturedPlacement::Home,
             city: $city,
+            recent: $recent,
+            personalized: $personalized,
             limitPerGroup: max(1, (int) ($config['home_limit'] ?? 8)),
         );
     }
@@ -66,6 +69,7 @@ class FeaturedOffers
         );
     }
 
+    /** @param list<string> $recent */
     public function grouped(
         FeaturedPlacement $placement,
         ?string $city = null,
@@ -73,6 +77,8 @@ class FeaturedOffers
         ?ShopCategorySummary $category = null,
         ?int $limitPerGroup = null,
         ?int $excludeOfferId = null,
+        array $recent = [],
+        bool $personalized = false,
     ): FeaturedOfferGroups {
         $config = $this->config();
         $nearbyRadiusKm = max(1, (int) ($config['nearby_radius_km'] ?? 30));
@@ -110,6 +116,40 @@ class FeaturedOffers
         }
 
         $fieldMap = $this->catalog->categoryFieldMap();
+        if ($personalized) {
+            $areas = array_unique(array_map(static fn (string $key): string => explode(':', $key, 2)[0], $recent));
+            $classFields = ['fauna' => 'Typ', 'equipment' => 'kategoria_glowna', 'care' => 'kategoria_zadania', 'decorations' => 'rodzaj'];
+            $classes = [];
+            foreach ($recent as $key) {
+                $area = explode(':', $key, 2)[0];
+                $field = $classFields[$area] ?? null;
+                if ($field !== null) {
+                    $classes[$area] = array_merge($classes[$area] ?? [], $fieldMap[$key]['values'][$field] ?? []);
+                }
+            }
+            uasort($uniqueRows, static function (FeaturedOffer $a, FeaturedOffer $b) use ($publicById, $areas, $cityKey, $classFields, $classes, $fieldMap): int {
+                $rank = static function (FeaturedOffer $row) use ($publicById, $areas, $cityKey, $classFields, $classes, $fieldMap): int {
+                    $offer = $publicById[$row->offer_id] ?? null;
+                    if ($offer === null) {
+                        return 3;
+                    }
+                    $area = $offer->area->value;
+                    $field = $classFields[$area] ?? null;
+                    $values = $field !== null ? ($fieldMap[$area.':'.$offer->legacyId]['values'][$field] ?? []) : [];
+                    if (array_intersect($classes[$area] ?? [], $values) !== []) {
+                        return 0;
+                    }
+                    if (in_array($area, $areas, true)) {
+                        return 1;
+                    }
+
+                    return $cityKey !== null && OfferAvailability::cityKey($offer->locationCity) === $cityKey ? 2 : 3;
+                };
+
+                return $rank($a) <=> $rank($b);
+            });
+        }
+
         $localities = $cityKey !== null ? OfferAvailability::localitiesForCityKey($cityKey) : [];
 
         /** @var list<array{featured: FeaturedOffer, offer: PublicOffer, name: string}> $deliverySelection */

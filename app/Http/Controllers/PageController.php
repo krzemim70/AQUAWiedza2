@@ -47,7 +47,7 @@ class PageController
                 [DropController::COOKIE, 'Niezbędne', 'Zapamiętuje wykorzystanie szybkiego doboru przez gościa.', 'Do '.$settings->get(SettingKey::DropCookieDays).' dni'],
                 [$guard->getRecallerName(), 'Niezbędne', 'Utrzymuje logowanie po wybraniu opcji „Zapamiętaj mnie”.', 'Do 400 dni'],
                 [ConsentState::COOKIE_NAME, 'Niezbędne', 'Zapamiętuje wybrany zakres zgody na ciasteczka oraz wersję ustawień.', $consentTtl],
-                [ConsentState::RECENT_COOKIE, 'Personalizacja', 'Zapamiętuje do 10 ostatnio oglądanych pozycji katalogu (bez danych osobowych), aby dopasować wyświetlane oferty. Zapisywane wyłącznie po zgodzie na personalizację.', $consentTtl],
+                [ConsentState::RECENT_COOKIE, 'Personalizacja', 'Zapamiętuje ostatnio oglądane pozycje katalogu (bez danych osobowych), aby dopasować wyświetlane oferty. Zapisywane wyłącznie po zgodzie na personalizację.', $consentTtl],
                 [ConsentState::CITY_COOKIE, 'Personalizacja', 'Zapamiętuje wybrane miasto na stronach publicznych (bez danych osobowych), aby pokazywać oferty z okolicy. Zapisywane wyłącznie po zgodzie na personalizację.', $consentTtl],
             ];
         }

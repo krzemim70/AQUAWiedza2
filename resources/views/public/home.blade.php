@@ -98,6 +98,33 @@
         </section>
     @endif
 
+    @foreach (['recentOffers' => 'Ostatnio oglądane', 'newOffers' => 'Nowe oferty'] as $key => $title)
+        @if ($$key !== [])
+            <section class="section border-b border-line" aria-labelledby="{{ $key }}-title">
+                <div class="container">
+                    <h2 id="{{ $key }}-title">{{ $title }}</h2>
+                    <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        @foreach ($$key as $card)
+                            <x-offer-card :offer="$card->offer" :name="$card->recordName" :thumbnail-url="$card->thumbnailUrl" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
+                        @endforeach
+                    </ul>
+                </div>
+            </section>
+        @endif
+    @endforeach
+
+    <section class="section section-tint" aria-labelledby="trust-title">
+        <div class="container">
+            <h2 id="trust-title">Zakupy w Aikwarium</h2>
+            <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <li>Weryfikacja firm w Białej liście VAT</li>
+                <li>Opinie tylko po odbiorze</li>
+                <li>„Na stanie” w czasie rzeczywistym</li>
+                <li>Parametry z bazy wiedzy</li>
+            </ul>
+        </div>
+    </section>
+
     @if (($featuredOffers ?? null) !== null && ! $featuredOffers->isEmpty())
         <div class="section border-b border-line">
             <div class="container">

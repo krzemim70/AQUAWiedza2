@@ -11,6 +11,7 @@ use App\Http\Middleware\RequireApiIdempotency;
 use App\Http\Middleware\RequireConsents;
 use App\Http\Middleware\RequireShopApiAbility;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\TrackRecentView;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -41,7 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
             RedirectLegacyUrls::class,
         ]);
         $middleware->authenticateSessions();
-        $middleware->web(append: RequireActiveSession::class);
+        $middleware->web(append: [RequireActiveSession::class, TrackRecentView::class]);
         $middleware->alias([
             'access' => RequireAccess::class,
             'consents' => RequireConsents::class,
