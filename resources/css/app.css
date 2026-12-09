@@ -735,15 +735,38 @@ body.drawer-open { overflow: hidden; }
 .featured-offers-group-note { margin: 0; font-size: 0.875rem; color: var(--color-text-2); }
 
 /* Działy sklepu na stronie głównej */
+.home .section { padding-block: 3rem; }
+.home-hero { display: grid; align-items: center; gap: 2rem; }
+.home-hero img { display: block; }
+.home-location { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 1rem; border-radius: var(--radius-lg); background: var(--color-tint); }
+.home-location > .icon, .home-trust .icon { color: var(--color-aqua-700); }
+.home-location + p:empty { display: none; }
+.home-location + p { margin-top: 1rem; }
+.home-location ~ h3, .home-location ~ p:last-child { margin-top: 1.5rem; }
+.home-trust { display: grid; gap: 1rem; list-style: none; margin: 2rem 0 0; padding: 1.25rem; border-radius: var(--radius-lg); background: var(--color-tint); }
+.home-trust li { display: flex; align-items: flex-start; gap: 0.75rem; }
+.home-plans { display: grid; gap: 1rem; margin-top: 1.5rem; }
+.home-plan { display: flex; flex-direction: column; align-items: flex-start; padding: 1.5rem; border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); }
+.home-plan-pro { border: 2px solid var(--color-aqua); }
+.home-plan-price { font-size: 1.25rem; font-weight: 600; }
+.home-plan ul { padding-left: 1.25rem; margin: 0 0 1.5rem; }
+.home-plan .button { margin-top: auto; }
+.home-plan-table { width: 100%; margin-top: 2rem; text-align: left; }
+.home-plan-table th, .home-plan-table td { padding: 0.75rem 0.5rem; }
+.home-shops { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.5rem; border-radius: var(--radius-lg); background: var(--color-aqua-100); }
+.home-shops p { margin: 0; }
 .home-shop-departments { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; padding: 0; margin: 1.5rem 0 0; }
 .home-shop-department-card { display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem; min-height: 5.5rem; padding: 1rem; border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); color: var(--color-ink); text-decoration: none; }
 .home-shop-department-card:hover { border-color: var(--color-aqua); background: var(--color-aqua-50); color: var(--color-aqua-700); text-decoration: none; }
 .home-shop-department-name { font-size: 1rem; line-height: 1.35; font-weight: 600; }
 .home-shop-department-count { font-size: 0.875rem; font-weight: 500; color: var(--color-aqua-700); }
 @media (min-width: 768px) {
+    .home-hero, .home-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .home-trust { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .home-shop-departments { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 1024px) {
+    .home .section { padding-block: 4rem; }
     .home-shop-departments { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 

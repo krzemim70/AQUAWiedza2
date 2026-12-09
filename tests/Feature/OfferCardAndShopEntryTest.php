@@ -421,13 +421,13 @@ it('shows Przejdź do sklepu button and ShopCatalog department tiles with offer 
         ->assertSee('href="'.route('shop.index').'"', false)
         ->assertSee('Działy sklepu')
         ->assertSee('href="'.route('shop.department', 'ryby').'"', false)
-        ->assertSee('href="'.route('shop.department', 'rosliny').'"', false)
-        ->assertSee('href="'.route('shop.department', 'sprzet').'"', false)
+        ->assertDontSee('href="'.route('shop.department', 'rosliny').'"', false)
+        ->assertDontSee('href="'.route('shop.department', 'sprzet').'"', false)
         ->assertSee('href="'.route('shop.department', 'pielegnacja').'"', false)
-        ->assertSee('href="'.route('shop.department', 'dekoracje').'"', false)
+        ->assertDontSee('href="'.route('shop.department', 'dekoracje').'"', false)
         ->assertSee("2\u{00A0}oferty", false)
         ->assertSee("1\u{00A0}oferta", false)
-        ->assertSee("0\u{00A0}ofert", false);
+        ->assertDontSee("0\u{00A0}ofert", false);
 
     expect(substr_count((string) $response->getContent(), '<h1'))->toBe(1);
 });

@@ -14,7 +14,7 @@ it('exposes the creator entry point on home, advisor, aquarium index and plans i
 
     $this->get('/')->assertOk()
         ->assertSee($creatorUrl, false)
-        ->assertSee('Kreator akwarium')
+        ->assertSee('Otwórz kreator')
         ->assertSee(route('drop.show'), false);
 
     $this->get(route('advisor'))->assertOk()
