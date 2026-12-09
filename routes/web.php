@@ -25,6 +25,7 @@ use App\Livewire\Aquarium\TankShow;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
+Route::post('/okolica', [HomeController::class, 'location'])->middleware('throttle:30,1')->name('home.location');
 Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
 Route::get('/katalog/{area}/{id}', CatalogController::class)->name('catalog.show');

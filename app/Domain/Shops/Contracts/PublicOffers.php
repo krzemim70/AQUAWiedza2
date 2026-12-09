@@ -43,6 +43,42 @@ class PublicOffers
         private ?InStockEligibility $inStock = null,
     ) {}
 
+    /** @return array{lat: float, lng: float, label: string}|null */
+    public function cityLocation(string $city): ?array
+    {
+        $locations = Location::query()->where('active', true)->where('city', $city)
+            ->whereNotNull('latitude')->whereNotNull('longitude')
+            ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))->get();
+
+        return $locations->isEmpty() ? null : [
+            'lat' => (float) $locations->avg('latitude'),
+            'lng' => (float) $locations->avg('longitude'),
+            'label' => $city,
+        ];
+    }
+
+    /** @return list<array{offer: PublicOffer, distance: float}> */
+    public function nearbyPickup(float $lat, float $lng, int $radiusKm, int $limit): array
+    {
+        if ($limit <= 0 || $radiusKm <= 0) {
+            return [];
+        }
+
+        $locations = Location::query()->where('active', true)->whereNotNull('latitude')->whereNotNull('longitude')
+            ->select('id')->selectRaw('ST_Distance_Sphere(POINT(IF(longitude = -180, 180, longitude), latitude), POINT(?, ?)) / 1000 AS distance', [$lng === -180.0 ? 180.0 : $lng, $lat])
+            ->having('distance', '<=', $radiusKm)->orderBy('distance')->get();
+        $distances = $locations->pluck('distance', 'id');
+        $ids = $this->visible()->whereIn('location_id', $locations->modelKeys())->pluck('id')->all();
+        $offers = $this->forOffers($ids);
+        $result = [];
+        foreach ($offers as $offer) {
+            $result[] = ['offer' => $offer, 'distance' => (float) $distances[$offer->locationId]];
+        }
+        usort($result, fn ($a, $b) => [$a['distance'], $a['offer']->id] <=> [$b['distance'], $b['offer']->id]);
+
+        return array_slice($result, 0, $limit);
+    }
+
     /**
      * @param  list<string>  $legacyIds
      * @return array<string, list<PublicOffer>> po `legacy_id`; rekordy bez ofert są pominięte; domyślnie najpierw oferty „Na stanie”, potem od najtańszej (wg ceny efektywnej)
