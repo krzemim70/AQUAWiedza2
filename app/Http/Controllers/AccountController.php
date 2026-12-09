@@ -3,7 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Domain\IdentityAccess\Actions\ChangePassword;
+use App\Domain\IdentityAccess\Actions\ListMobileDevices;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
+use App\Domain\IdentityAccess\Actions\RevokeAllMobileDevices;
+use App\Domain\IdentityAccess\Actions\RevokeMobileDevice;
+use App\Domain\IdentityAccess\Actions\UpdateAccountProfile;
+use App\Domain\IdentityAccess\Data\UpdateAccountProfileData;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\PushSubscriptions;
@@ -24,6 +29,7 @@ class AccountController
         Settings $settings,
         Preferences $preferences,
         PushSubscriptions $pushSubscriptions,
+        ListMobileDevices $mobileDevices,
     ): View {
         $user = $request->user();
         $pushSettings = (array) $settings->get(SettingKey::PushNotifications);
@@ -42,23 +48,41 @@ class AccountController
             'orderMessagesPushEnabled' => $preferences->allowsPush($user->id, Topic::OrderMessages),
             'serviceRequestsEmailEnabled' => $preferences->allowsEmail($user->id, Topic::ServiceRequests),
             'serviceRequestsPushEnabled' => $preferences->allowsPush($user->id, Topic::ServiceRequests),
+            'mobileDevices' => $mobileDevices->handle($user),
         ]);
     }
 
-    public function updateName(Request $request): RedirectResponse
+    public function updateName(Request $request, UpdateAccountProfile $updateProfile): RedirectResponse
     {
-        $request->user()->update($request->validate(['name' => ['required', 'string', 'max:255']]));
+        /** @var array{name: string} $data */
+        $data = $request->validate(['name' => ['required', 'string', 'max:255']]);
+        $updateProfile->handle($request->user(), new UpdateAccountProfileData(hasName: true, name: $data['name']));
 
         return back()->with('status', 'Zapisano nazwę.');
     }
 
     /** Miasto jest opcjonalne: puste pole czyści wartość. */
-    public function updateCity(Request $request): RedirectResponse
+    public function updateCity(Request $request, UpdateAccountProfile $updateProfile): RedirectResponse
     {
+        /** @var array{city?: string|null} $data */
         $data = $request->validate(['city' => ['nullable', 'string', 'max:100']]);
-        $request->user()->update(['city' => $data['city'] ?? null]);
+        $updateProfile->handle($request->user(), new UpdateAccountProfileData(hasCity: true, city: $data['city'] ?? null));
 
         return back()->with('status', 'Zapisano miasto.');
+    }
+
+    public function revokeDevice(Request $request, int $tokenId, RevokeMobileDevice $revoke): RedirectResponse
+    {
+        abort_unless($revoke->handle($request->user(), $tokenId), 404);
+
+        return back()->with('status', 'Wylogowano wybrane urządzenie.');
+    }
+
+    public function revokeAllDevices(Request $request, RevokeAllMobileDevices $revokeAll): RedirectResponse
+    {
+        $revokeAll->handle($request->user());
+
+        return back()->with('status', 'Wylogowano wszystkie urządzenia mobilne.');
     }
 
     public function updatePassword(Request $request, Settings $settings, ChangePassword $changePassword): RedirectResponse

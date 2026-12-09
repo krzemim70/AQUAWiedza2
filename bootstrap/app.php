@@ -1,8 +1,10 @@
 <?php
 
 use App\Exceptions\Handler;
+use App\Http\Middleware\EnsureMobileApiToken;
 use App\Http\Middleware\EnsureShopApiToken;
 use App\Http\Middleware\LimitApiPayloadSize;
+use App\Http\Middleware\LimitMobileApiRate;
 use App\Http\Middleware\LimitShopApiRate;
 use App\Http\Middleware\RedirectLegacyUrls;
 use App\Http\Middleware\RequireAccess;
@@ -51,6 +53,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'shop.api.rate' => LimitShopApiRate::class,
             'shop.api.payload' => LimitApiPayloadSize::class,
             'shop.api.idempotency' => RequireApiIdempotency::class,
+            'mobile.api.token' => EnsureMobileApiToken::class,
+            'mobile.api.rate' => LimitMobileApiRate::class,
         ]);
         $middleware->validateCsrfTokens(except: ['webhooki/platnosci/*', 'csp-raport']);
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->homePath() ?? '/');

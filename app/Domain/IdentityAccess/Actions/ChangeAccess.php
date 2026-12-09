@@ -14,6 +14,8 @@ use Illuminate\Validation\ValidationException;
 /** Ręczne zmiany dostępu przez admina: nadanie/cofnięcie Fishroom, zawieszenie/odwieszenie. Zmiana + historia w jednej transakcji. */
 class ChangeAccess
 {
+    public function __construct(private ?RevokeAllMobileDevices $revokeDevices = null) {}
+
     public function handle(ChangeAccessData $data): void
     {
         Gate::forUser($data->actor)->authorize('manage-users');
@@ -44,6 +46,10 @@ class ChangeAccess
                 Kind::Activated, Kind::FishroomExpired, Kind::Imported => $fail('kind', 'Wygaśnięcie jest automatyczne.'),
             };
             $user->save();
+
+            if ($data->kind === Kind::Suspended) {
+                ($this->revokeDevices ?? app(RevokeAllMobileDevices::class))->handle($user, reason: 'account_suspended');
+            }
 
             AccessChange::create([
                 'user_id' => $user->id, 'actor_id' => $data->actor->id, 'kind' => $data->kind,

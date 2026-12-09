@@ -11,7 +11,12 @@ use Illuminate\Support\Facades\DB;
 
 class ExportAccount
 {
-    public function __construct(private AquariumData $aquarium, private ShopData $shops, private NotificationData $notifications) {}
+    public function __construct(
+        private AquariumData $aquarium,
+        private ShopData $shops,
+        private NotificationData $notifications,
+        private ?ListMobileDevices $mobileDevices = null,
+    ) {}
 
     /** @return array<string, mixed> */
     public function handle(User $user): array
@@ -34,6 +39,7 @@ class ExportAccount
                 'notification_preferences' => $this->notifications->exportFor($user->id),
                 'push_preferences' => $this->notifications->pushPreferencesFor($user->id),
                 'push_subscriptions' => $this->notifications->pushSubscriptionsFor($user->id),
+                'mobile_devices' => ($this->mobileDevices ?? app(ListMobileDevices::class))->exportFor($user),
                 ...$this->shops->exportFor($user->id),
             ];
         });

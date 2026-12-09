@@ -551,3 +551,32 @@ flowchart LR
 | **2. Wsadowa synchronizacja stanów i cen (`POST /stock/batch`) oraz świeżość „Na stanie”** | **Złożona logika** | Pakiet API 1 *(może iść równolegle z Pakietem API 3 w osobnej kopii roboczej)* | Akcja domenowa `SyncShopStockBatch` (blokady rosnąco po `offer_id`, tryby `physical_minus_reserved` i `explicit_free`, kontrola `source_captured_at`, walidacja cen i zapis `PriceHistory` Omnibus, blokada ofert z `stock_source = 'backoffice'`, aktualizacja `stock_synced_at`); kontroler `StockBatchController` z limitem rozmiaru ładunku i dedykowanym `RateLimiter`. | 1) W trybie `physical_minus_reserved` aktywne `reserved_qty` pomniejsza `free_qty` bez ryzyka podwójnej sprzedaży;<br>2) Częściowo błędny wsad aktualizuje poprawne pozycje i zwraca precyzyjny raport błędów dla odrzuconych wierszy;<br>3) `Carbon::setTestNow()` potwierdza utratę statusu „Na stanie” dokładnie po `integration_freshness_minutes` i jego natychmiastowy powrót po kolejnym wsadzie. |
 | **3. Endpointy zamówień i wychodzące webhooki z podpisem HMAC-SHA256** | **Złożona logika** | Pakiet API 1 *(równolegle z Pakietem API 2)* | Migracja `shop_webhook_endpoints` i `shop_webhook_deliveries`; walidator URL i ochrona SSRF (prywatne IP, brak przekierowań); podpis HMAC-SHA256 z dwukluczową rotacją sekretu, zadanie `DeliverShopWebhookJob` (`afterCommit`, wykładnicze ponowienia, wyłącznik awaryjny i czyszczenie retencji); endpointy `GET /orders`, `GET /orders/{publicId}`, `POST .../prepare`, `ready`, `confirm-pickup`, `cancel`, `approve`, `reject` oraz endpointy `/webhooks/*`. | 1) Zamówienie „Na stanie” emituje `order.created` dopiero po `Confirmed → Paid`, bez danych osobowych w ładunku i z podpisem `X-Aikwarium-Signature` zgodnym z wektorem testowym;<br>2) `confirm-pickup` egzekwuje 6-cyfrowy `pickup_code` i blokadę po 5 błędnych próbach; `cancel` wywołuje `CancelInStockOrder`, zleca zwrot 100%, zeruje `Offer.free_qty` i aktualizuje wskaźnik anulowań;<br>3) Adresy lokalne/prywatne w URL webhooka są odrzucane, a seria niepowodzeń uruchamia wyłącznik awaryjny. |
 | **4. Panel sklepu (`/panel-sklepu`), panel `/admin` i instrukcja dla integratorów** | **UI** + **Proste** | Pakiet API 2 i Pakiet API 3 | Strona *Integracja API* w `/panel-sklepu` (tworzenie tokenów wyłącznie przez właściciela z jednorazowym wyświetleniem i kopiowaniem sekretu, unieważnianie, `last_used_at`, formularz URL webhooka, przycisk *Wyślij testowy ping*, tabela ostatnich dostarczeń); pole `external_sku` w formularzu oferty i eksporcie/imporcie CSV; widok diagnostyczny wyłączonych endpointów webhooków w `/admin`; zwięzła strona pomocy technicznej z opisem nagłówków i przykładami wywołań. | 1) Pracownik sklepu nie może utworzyć tokenu ani podejrzeć sekretów webhooka (`403`), właściciel widzi pełny token wyłącznie przy utworzeniu;<br>2) Przycisk *Wyślij testowy ping* rejestruje przesyłkę `webhook.ping` i pokazuje wynik dostarczenia (`Http::fake()`);<br>3) Administrator widzi sklepy z wyłącznikiem awaryjnym webhooka bez dostępu do jawnych sekretów podpisu. |
+
+---
+
+## 11. API konta akwarysty i aplikacji mobilnej (`/api/v1`)
+
+Obok `/api/v1/shop/*` w `routes/api.php` dołączany jest osobny plik `routes/api_mobile.php` (prefiks `/api/v1`, nazwy `api.v1.*`) obsługujący konto akwarysty w oparciu o `HasApiTokens` na `App\Models\User` i tę samą kopertę błędów `ApiError`.
+
+### 11.1. Izolacja tokenów, wygasanie i ustawienie `SettingKey::MobileApi`
+
+- Tokeny mobilne mają `tokenable_type = App\Models\User` i jedną zdolność `mobile:app`. Middleware `EnsureMobileApiToken` odrzuca tokeny sklepu (`Shop`), a `EnsureShopApiToken` odrzuca tokeny użytkownika (`User`).
+- Parametry steruje wersjonowane ustawienie `SettingKey::MobileApi` (`mobile.api`): `enabled`, `min_app_version`, `max_devices_per_user` (domyślnie `5`), `idle_days` (`60` dni od `last_used_at`), `max_age_days` (`365` dni od `created_at`), `login_per_ip_per_minute` (`20`), `login_per_email_per_minute` (`5`), `requests_per_minute` (`120`).
+- Wygasły token jest usuwany i zwraca `401 token_expired`. `EnsureMobileApiToken` weryfikuje ponadto zawieszenie (`403 account_suspended`), niepotwierdzony e-mail (`403 email_unverified`) i aktualność zgód (`403 consents_required` z `details.required_version`), odświeża `last_used_at` maksymalnie raz na 60 s oraz dodaje nagłówki `X-Request-Id` i `X-Min-App-Version`.
+- Zmiana hasła, reset hasła, zawieszenie konta i jego usunięcie odwołują wszystkie tokeny użytkownika w akcjach domeny (`ChangePassword`, `ChangeAccess`, `DeleteAccount`).
+
+### 11.2. Zestawienie endpointów pakietu 1
+
+| Metoda i ścieżka | Dostęp | Działanie |
+|---|---|---|
+| `GET /api/v1/bootstrap` | Publiczny | Zwraca `enabled`, `min_app_version`, wersję wymaganych zgód oraz podsumowanie planów Free (`tank`) i Pro (`fishroom`). |
+| `POST /api/v1/auth/register` | Publiczny (limit IP `RegistrationRate`) | Rejestracja konta akwarysty przez `RegisterAccount` z wymaganymi zgodami; nie wydaje tokenu przed potwierdzeniem e-maila (`status: verification_required`). |
+| `POST /api/v1/auth/login` | Publiczny (limity per IP i per e-mail) | Weryfikacja hasła (z migracją skrótów WordPressa), jednolity błąd `401 invalid_credentials`, limit urządzeń z usuwaniem najdawniej używanego tokenu, wpis w dzienniku aktywności, zwrot tokenu i danych konta (`Free` / `Pro`). |
+| `POST /api/v1/auth/logout` | Token `mobile:app` (bez wymogu aktualnych zgód) | Odwołuje bieżący token urządzenia. |
+| `GET /api/v1/auth/devices` | Token `mobile:app` (bez wymogu aktualnych zgód) | Lista aktywnych urządzeń konta (`name`, `created_at`, `last_used_at`, `is_current`). |
+| `DELETE /api/v1/auth/devices/{id}` | Token `mobile:app` (bez wymogu aktualnych zgód) | Odwołuje wskazane własne urządzenie (cudze lub nieistniejące zwraca `404`). |
+| `DELETE /api/v1/auth/devices` | Token `mobile:app` (bez wymogu aktualnych zgód) | Wylogowuje wszystkie urządzenia konta oprócz bieżącego. |
+| `GET /api/v1/me` | Token `mobile:app` + aktualne zgody | Profil konta, poziom (`tank` / `fishroom`, `Free` / `Pro`) i mapa uprawnień z `ResolveAccess`. |
+| `PATCH /api/v1/me` | Token `mobile:app` + aktualne zgody | Aktualizacja pól profilu (`name`, `city`) przez wspólną akcję `UpdateAccountProfile`. |
+| `POST /api/v1/consents` | Token `mobile:app` (bez wymogu aktualnych zgód) | Akceptacja aktualnej wersji dokumentów przez `AcceptConsents`. |
+| `DELETE /api/v1/me` | Token `mobile:app` (bez wymogu aktualnych zgód) | Usunięcie konta przez `DeleteAccount` po potwierdzeniu polem `current_password`. |

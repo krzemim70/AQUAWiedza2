@@ -42,6 +42,8 @@ Route::get('/moje-konto', [AccountController::class, 'show'])->middleware(['auth
 Route::post('/moje-konto/miasto', [AccountController::class, 'updateCity'])->middleware('auth')->name('account.city');
 Route::post('/moje-konto/nazwa', [AccountController::class, 'updateName'])->middleware('auth')->name('account.name');
 Route::post('/moje-konto/haslo', [AccountController::class, 'updatePassword'])->middleware(['auth', 'throttle:6,1,account-password:'])->name('account.password');
+Route::delete('/moje-konto/urzadzenia/{tokenId}', [AccountController::class, 'revokeDevice'])->whereNumber('tokenId')->middleware('auth')->name('account.devices.destroy');
+Route::post('/moje-konto/urzadzenia/wyloguj-wszedzie', [AccountController::class, 'revokeAllDevices'])->middleware('auth')->name('account.devices.destroy-all');
 Route::prefix('moje-konto/prywatnosc')->middleware(['auth', 'access:own_data'])->name('account.privacy')->group(function () {
     Route::get('/', [AccountPrivacyController::class, 'show']);
     Route::post('/newsletter', [AccountPrivacyController::class, 'withdrawNewsletter'])->name('.newsletter');

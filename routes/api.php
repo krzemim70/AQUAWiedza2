@@ -91,3 +91,5 @@ Route::prefix('v1/shop')
                 ->name('webhooks.deliveries');
         });
     });
+
+require __DIR__.'/api_mobile.php';
