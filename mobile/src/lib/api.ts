@@ -92,6 +92,204 @@ export type ConsentsResponse = {
   consents_current: boolean;
 };
 
+export type TankTypeValue =
+  | 'Nano / Krewetkarium'
+  | 'Ogólne / Towarzyskie'
+  | 'Roślinne'
+  | 'Biotop Twardowodny (Malawi/Tanganika)'
+  | 'Specjalistyczne';
+
+export type TankSizeBand = 'nano' | 'small' | 'medium' | 'large' | 'huge';
+
+export type MeasurementMethodValue = 'strip' | 'drop' | 'meter' | 'sensor';
+
+export type MeasurementParamKey =
+  | 'ph'
+  | 'temp_c'
+  | 'kh'
+  | 'gh'
+  | 'no3'
+  | 'po4'
+  | 'no2'
+  | 'nh4'
+  | 'ec_us_cm';
+
+export type MeasurementValuesMap = Record<MeasurementParamKey, number | null>;
+
+export type MeasurementSummary = {
+  id: number;
+  measured_at: string | null;
+  method: MeasurementMethodValue | string | null;
+  values: Partial<MeasurementValuesMap>;
+};
+
+export type MeasurementItem = {
+  id: number;
+  tank_id: number;
+  measured_at: string | null;
+  source: string;
+  method: MeasurementMethodValue | string | null;
+  calibration_status: string | null;
+  device_sensor_id: string | null;
+  idempotency_key: string | null;
+  values: Partial<MeasurementValuesMap>;
+  warnings: string[];
+};
+
+export type MeasurementsListMeta = {
+  full_history: boolean;
+  limit: number;
+};
+
+export type MeasurementsListResponse = {
+  data: MeasurementItem[];
+  meta: MeasurementsListMeta;
+};
+
+export type TankSummary = {
+  id: number;
+  name: string;
+  type: TankTypeValue | string;
+  volume_liters: number | null;
+  size_band: TankSizeBand | string | null;
+  size_band_label: string | null;
+  latest_measurement: MeasurementSummary | null;
+};
+
+export type TanksListMeta = {
+  tank_count: number;
+  tank_limit: number | null;
+  can_add: boolean;
+};
+
+export type TanksListResponse = {
+  data: TankSummary[];
+  meta: TanksListMeta;
+};
+
+export type TankLivestockItem = {
+  id: number;
+  area: 'fauna' | 'flora' | string;
+  catalog_id: string;
+  name: string | null;
+  quantity: number;
+};
+
+export type TankEquipmentItem = {
+  id: number;
+  area: string;
+  catalog_id: string;
+  name: string | null;
+  quantity: number;
+  installed_on: string | null;
+};
+
+export type TankDetail = TankSummary & {
+  fish_size_band: string | null;
+  temp_band: string | null;
+  ph_band: string | null;
+  notes: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  livestock: TankLivestockItem[];
+  equipment: TankEquipmentItem[];
+};
+
+export type CreateTankPayload = {
+  name: string;
+  type: TankTypeValue;
+  volume_liters: number;
+};
+
+export type CreateMeasurementPayload = {
+  idempotency_key: string;
+  measured_at: string;
+  method?: MeasurementMethodValue | null;
+  values: Partial<Record<MeasurementParamKey, number | null>>;
+};
+
+export type EvidenceItem = {
+  column: string;
+  value: string;
+  record_id: string;
+  batch: string | number | null;
+  source: string | null;
+  text: string;
+};
+
+export type WaterHintProduct = {
+  name: string;
+  area: string;
+  catalog_id: string;
+  source_label: string | null;
+  source_ref: string | null;
+  evidence: EvidenceItem;
+};
+
+export type WaterHintItem = {
+  parameter: string;
+  message: string;
+  review_stock: boolean;
+  product_direction: string | null;
+  product_block_reason: string | null;
+  product: WaterHintProduct | null;
+  evidence: EvidenceItem[];
+};
+
+export type WaterHintsReport = {
+  measurement: MeasurementItem;
+  age_in_days: number;
+  stale: boolean;
+  hints: WaterHintItem[];
+  product: WaterHintProduct | null;
+  product_block_reason: string | null;
+};
+
+export type SaveMeasurementResponse = {
+  measurement: MeasurementItem;
+  water_hints: WaterHintsReport | null;
+};
+
+export type TrendPointItem = {
+  measured_at: string | null;
+  value: number;
+  method: string | null;
+};
+
+export type TrendRowItem = {
+  measured_at: string | null;
+  value: number;
+  method_label: string | null;
+  warnings: string[];
+};
+
+export type ParameterTrendItem = {
+  parameter: string;
+  label: string;
+  point_count: number;
+  min_points: number;
+  enough_data: boolean;
+  first_value: number | null;
+  last_value: number | null;
+  delta: number | null;
+  rate_per_day: number | null;
+  mixed_methods: boolean;
+  has_unspecified_method: boolean;
+  methods: string[];
+  status_message: string | null;
+  has_stock_range_support: boolean;
+  stock_ranges: Array<{ min: number | null; max: number | null; label: string }>;
+  points: TrendPointItem[];
+  rows: TrendRowItem[];
+};
+
+export type MeasurementTrendsReport = {
+  window_days: number;
+  available_windows: number[];
+  min_points: number;
+  trends: ParameterTrendItem[];
+};
+
 export type ResponseLike = {
   ok: boolean;
   status: number;
@@ -114,6 +312,7 @@ export type ApiClientOptions = {
   tokenStore?: ApiTokenStore;
   onUnauthorized?: () => void;
   onConsentsRequired?: (requiredVersion: string | null) => void;
+  onRequestSuccess?: () => void;
 };
 
 export type RequestOptions = {
@@ -121,6 +320,9 @@ export type RequestOptions = {
   body?: unknown;
   authenticated?: boolean;
   skipUnauthorizedHandler?: boolean;
+  skipSuccessHandler?: boolean;
+  unwrapData?: boolean;
+  headers?: Record<string, string>;
 };
 
 type ApiErrorEnvelope = {
@@ -224,6 +426,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      ...(reqOptions.headers ?? {}),
     };
 
     if (reqOptions.body !== undefined) {
@@ -252,7 +455,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
     const parsed = parseJsonSafe(rawText);
 
     if (response.ok) {
-      if (parsed && typeof parsed === 'object' && 'data' in parsed) {
+      if (!reqOptions.skipSuccessHandler) {
+        options.onRequestSuccess?.();
+      }
+      if (reqOptions.unwrapData !== false && parsed && typeof parsed === 'object' && 'data' in parsed) {
         return (parsed as { data: T }).data;
       }
       return parsed as T;
@@ -351,6 +557,41 @@ export function createApiClient(options: ApiClientOptions = {}) {
       request<{ revoked: boolean }>(`/api/v1/auth/devices/${id}`, { method: 'DELETE' }),
     revokeOtherDevices: () =>
       request<{ revoked_count: number }>('/api/v1/auth/devices', { method: 'DELETE' }),
+    getTanks: () =>
+      request<TanksListResponse>('/api/v1/tanks', {
+        unwrapData: false,
+      }),
+    createTank: (payload: CreateTankPayload) =>
+      request<TankDetail>('/api/v1/tanks', {
+        method: 'POST',
+        body: payload,
+      }),
+    getTank: (tankId: number) => request<TankDetail>(`/api/v1/tanks/${tankId}`),
+    getTankMeasurements: (tankId: number, limit?: number) => {
+      const query = typeof limit === 'number' ? `?limit=${encodeURIComponent(String(limit))}` : '';
+      return request<MeasurementsListResponse>(`/api/v1/tanks/${tankId}/measurements${query}`, {
+        unwrapData: false,
+      });
+    },
+    saveMeasurement: (
+      tankId: number,
+      payload: CreateMeasurementPayload,
+      extra?: { skipSuccessHandler?: boolean }
+    ) =>
+      request<SaveMeasurementResponse>(`/api/v1/tanks/${tankId}/measurements`, {
+        method: 'POST',
+        body: payload,
+        headers: payload.idempotency_key
+          ? { 'Idempotency-Key': payload.idempotency_key }
+          : undefined,
+        skipSuccessHandler: extra?.skipSuccessHandler,
+      }),
+    getWaterHints: (tankId: number) =>
+      request<WaterHintsReport | null>(`/api/v1/tanks/${tankId}/water-hints`),
+    getTrends: (tankId: number, days?: number) => {
+      const query = typeof days === 'number' ? `?days=${encodeURIComponent(String(days))}` : '';
+      return request<MeasurementTrendsReport>(`/api/v1/tanks/${tankId}/trends${query}`);
+    },
   };
 }
 
