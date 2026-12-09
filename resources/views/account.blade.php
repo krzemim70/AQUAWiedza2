@@ -142,6 +142,46 @@
         </form>
     </section>
 
+    <section class="account-mobile-devices" aria-labelledby="mobile-devices-heading">
+        <h2 id="mobile-devices-heading">Zalogowane urządzenia</h2>
+        @if (empty($mobileDevices))
+            <p>Brak zalogowanych urządzeń mobilnych.</p>
+        @else
+            <ul class="mb-4 divide-y divide-line border-y border-line">
+                @foreach ($mobileDevices as $device)
+                    <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div>
+                            <p class="font-medium">{{ $device->name }}</p>
+                            <p class="text-sm text-muted">
+                                Utworzono:
+                                @if ($device->createdAt)
+                                    <time datetime="{{ $device->createdAt->toIso8601String() }}">{{ $device->createdAt->timezone(config('app.display_timezone'))->format('d.m.Y, H:i') }}</time>
+                                @else
+                                    brak danych
+                                @endif
+                                · Ostatnio użyto:
+                                @if ($device->lastUsedAt)
+                                    <time datetime="{{ $device->lastUsedAt->toIso8601String() }}">{{ $device->lastUsedAt->timezone(config('app.display_timezone'))->format('d.m.Y, H:i') }}</time>
+                                @else
+                                    brak danych
+                                @endif
+                            </p>
+                        </div>
+                        <form method="POST" action="{{ route('account.devices.destroy', $device->id) }}">
+                            @csrf
+                            @method('DELETE')
+                            <x-button type="submit" variant="secondary" class="min-h-11">Wyloguj</x-button>
+                        </form>
+                    </li>
+                @endforeach
+            </ul>
+            <form method="POST" action="{{ route('account.devices.destroy-all') }}">
+                @csrf
+                <p><x-button type="submit" variant="danger" class="min-h-11">Wyloguj wszędzie</x-button></p>
+            </form>
+        @endif
+    </section>
+
     <h2>Hasło</h2>
     <form method="POST" action="{{ route('account.password') }}">
         @csrf

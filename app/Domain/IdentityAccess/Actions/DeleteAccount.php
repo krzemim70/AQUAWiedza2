@@ -19,6 +19,7 @@ class DeleteAccount
         private ShopData $shops,
         private ResolveAccess $access,
         private NotificationData $notifications,
+        private ?RevokeAllMobileDevices $revokeDevices = null,
     ) {}
 
     public function handle(User $user, #[\SensitiveParameter] string|CarbonInterface $passwordOrCutoff): bool
@@ -43,6 +44,7 @@ class DeleteAccount
 
             $this->shops->eraseFor($account->id);
             $this->notifications->eraseFor($account->id);
+            ($this->revokeDevices ?? app(RevokeAllMobileDevices::class))->handle($account, reason: 'account_deleted');
             Password::broker()->deleteToken($account);
             if (config('session.driver') === 'database') {
                 DB::connection(config('session.connection'))->table(config('session.table'))->where('user_id', $account->id)->delete();

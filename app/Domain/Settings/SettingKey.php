@@ -121,6 +121,7 @@ enum SettingKey: string
     case AdSlotsPolicy = 'campaigns.ads';
     case CartUpsell = 'shops.cart.upsell';
     case ShopFeatured = 'shops.featured';
+    case MobileApi = 'mobile.api';
 
     public function default(): mixed
     {
@@ -876,6 +877,29 @@ TEXT,
                     'daily_price_grosze' => self::int(0, 100000000),
                 ]),
                 'Oferty promowane: limity wyświetlania (strona główna, dział, produkt), promień okolicy (km), maks. czas i limit na sklep oraz tryb płatny', $shops,
+            ],
+            self::MobileApi => [
+                [
+                    'enabled' => true,
+                    'min_app_version' => '1.0.0',
+                    'max_devices_per_user' => 5,
+                    'idle_days' => 60,
+                    'max_age_days' => 365,
+                    'login_per_ip_per_minute' => 20,
+                    'login_per_email_per_minute' => 5,
+                    'requests_per_minute' => 120,
+                ],
+                self::obj([
+                    'enabled' => ['present', 'boolean'],
+                    'min_app_version' => ['required', 'string', 'max:32', 'regex:/^[0-9]+\.[0-9]+\.[0-9]+$/'],
+                    'max_devices_per_user' => self::int(1, 50),
+                    'idle_days' => self::int(1, 365),
+                    'max_age_days' => [...self::int(1, 3650), 'gte:value.idle_days'],
+                    'login_per_ip_per_minute' => self::int(1, 600),
+                    'login_per_email_per_minute' => self::int(1, 100),
+                    'requests_per_minute' => self::int(10, 6000),
+                ]),
+                'API mobilne: włączenie, minimalna wersja aplikacji, limit urządzeń, wygasanie tokenów (dni) i limity zapytań', $access,
             ],
         };
     }

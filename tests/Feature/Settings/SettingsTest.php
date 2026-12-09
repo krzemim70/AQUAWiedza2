@@ -118,6 +118,16 @@ describe('Settings::get', function () {
             'webhook_log_retention_days' => 14,
             'deprecation_days' => 90,
         ]],
+        'mobile_api' => [SettingKey::MobileApi, [
+            'enabled' => true,
+            'min_app_version' => '1.0.0',
+            'max_devices_per_user' => 5,
+            'idle_days' => 60,
+            'max_age_days' => 365,
+            'login_per_ip_per_minute' => 20,
+            'login_per_email_per_minute' => 5,
+            'requests_per_minute' => 120,
+        ]],
     ]);
 });
 
@@ -255,6 +265,27 @@ describe('ChangeSetting', function () {
             $badApi2 = SettingKey::ShopIntegrationApi->default();
             $badApi2['max_tokens_per_shop'] = 0;
             expect(fn () => change($badApi2, SettingKey::ShopIntegrationApi))->toThrow(ValidationException::class);
+
+            $mobileV2 = [
+                ...SettingKey::MobileApi->default(),
+                'min_app_version' => '1.2.0',
+                'max_devices_per_user' => 3,
+                'idle_days' => 30,
+                'max_age_days' => 180,
+            ];
+            change($mobileV2, SettingKey::MobileApi, now()->addDays(5), 'aktualizacja limitów API mobilnego');
+            expect($settings->get(SettingKey::MobileApi, now()->addDay())['max_devices_per_user'])->toBe(5)
+                ->and($settings->get(SettingKey::MobileApi, now()->addDays(6))['max_devices_per_user'])->toBe(3)
+                ->and($settings->get(SettingKey::MobileApi, now()->addDays(6))['min_app_version'])->toBe('1.2.0');
+
+            $badMobileVersion = SettingKey::MobileApi->default();
+            $badMobileVersion['min_app_version'] = 'v1-beta';
+            expect(fn () => change($badMobileVersion, SettingKey::MobileApi))->toThrow(ValidationException::class);
+
+            $badMobileDays = SettingKey::MobileApi->default();
+            $badMobileDays['idle_days'] = 90;
+            $badMobileDays['max_age_days'] = 30;
+            expect(fn () => change($badMobileDays, SettingKey::MobileApi))->toThrow(ValidationException::class);
 
             Carbon::setTestNow();
         });
