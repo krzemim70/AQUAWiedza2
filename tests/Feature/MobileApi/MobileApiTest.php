@@ -15,6 +15,7 @@ use App\Domain\Shops\Models\ShopApiAbility;
 use App\Domain\Shops\Models\ShopState;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -25,6 +26,7 @@ use Spatie\Activitylog\Models\Activity;
 afterEach(fn () => Carbon::setTestNow());
 
 it('returns bootstrap config without authentication and handles api disabled flag', function (): void {
+    Carbon::setTestNow('2026-12-01 10:00:00');
     shopSetting(SettingKey::ConsentVersion, '3');
     shopSetting(SettingKey::MobileApi, [
         ...SettingKey::MobileApi->default(),
@@ -47,6 +49,7 @@ it('returns bootstrap config without authentication and handles api disabled fla
     $user = aquarist();
     $issued = app(IssueMobileToken::class)->handle(new IssueMobileTokenData($user, 'Telefon'));
 
+    Carbon::setTestNow('2026-12-01 10:05:00');
     shopSetting(SettingKey::MobileApi, [
         ...SettingKey::MobileApi->default(),
         'enabled' => false,
@@ -203,6 +206,7 @@ it('enforces login rate limits per email and per IP as well as general rate limi
 });
 
 it('evicts the least recently used device token when max_devices_per_user is exceeded', function (): void {
+    Carbon::setTestNow('2026-12-01 10:00:00');
     shopSetting(SettingKey::MobileApi, [
         ...SettingKey::MobileApi->default(),
         'max_devices_per_user' => 2,
@@ -210,7 +214,6 @@ it('evicts the least recently used device token when max_devices_per_user is exc
 
     $user = aquarist();
 
-    Carbon::setTestNow('2026-12-01 10:00:00');
     $first = $this->postJson('/api/v1/auth/login', [
         'email' => $user->email,
         'password' => 'password',
@@ -515,7 +518,9 @@ it('revokes all user tokens on password change, password reset and account suspe
     $this->withToken($t1->plainTextToken)->getJson('/api/v1/me')->assertUnauthorized();
     expect($user1->tokens()->count())->toBe(0);
 
-    // 2. Reset hasła
+    // 2. Reset hasła (trasa wymaga gościa, więc wylogowujemy sesję webową z kroku 1)
+    Auth::logout();
+    $this->actingAsGuest();
     $user2 = aquarist();
     $t2 = app(IssueMobileToken::class)->handle(new IssueMobileTokenData($user2, 'Telefon 2'));
     $resetToken = Password::broker()->createToken($user2);
