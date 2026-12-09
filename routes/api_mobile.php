@@ -3,7 +3,9 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BootstrapController;
 use App\Http\Controllers\Api\V1\ConsentApiController;
+use App\Http\Controllers\Api\V1\MeasurementApiController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\TankApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')
@@ -28,5 +30,24 @@ Route::prefix('v1')
         Route::middleware(['mobile.api.token', 'mobile.api.rate'])->group(function (): void {
             Route::get('/me', [MeController::class, 'show'])->name('me.show');
             Route::patch('/me', [MeController::class, 'update'])->name('me.update');
+
+            Route::get('/tanks', [TankApiController::class, 'index'])->name('tanks.index');
+            Route::post('/tanks', [TankApiController::class, 'store'])->name('tanks.store');
+            Route::get('/tanks/{tank}', [TankApiController::class, 'show'])->whereNumber('tank')->name('tanks.show');
+            Route::patch('/tanks/{tank}', [TankApiController::class, 'update'])->whereNumber('tank')->name('tanks.update');
+            Route::delete('/tanks/{tank}', [TankApiController::class, 'destroy'])->whereNumber('tank')->name('tanks.destroy');
+
+            Route::get('/tanks/{tank}/measurements', [MeasurementApiController::class, 'index'])
+                ->whereNumber('tank')
+                ->name('tanks.measurements.index');
+            Route::post('/tanks/{tank}/measurements', [MeasurementApiController::class, 'store'])
+                ->whereNumber('tank')
+                ->name('tanks.measurements.store');
+            Route::get('/tanks/{tank}/water-hints', [MeasurementApiController::class, 'waterHints'])
+                ->whereNumber('tank')
+                ->name('tanks.water-hints');
+            Route::get('/tanks/{tank}/trends', [MeasurementApiController::class, 'trends'])
+                ->whereNumber('tank')
+                ->name('tanks.trends');
         });
     });
