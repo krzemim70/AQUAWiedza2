@@ -1,0 +1,233 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Domain\Aquarium\Access;
+use App\Domain\Aquarium\Actions\BuildMeasurementTrends;
+use App\Domain\Aquarium\Actions\BuildWaterHints;
+use App\Domain\Aquarium\Actions\ListMeasurements;
+use App\Domain\Aquarium\Actions\RecentMeasurements;
+use App\Domain\Aquarium\Actions\SaveMeasurement;
+use App\Domain\Aquarium\Data\MeasurementData;
+use App\Domain\Aquarium\MeasurementWarnings;
+use App\Domain\Aquarium\Models\CalibrationStatus;
+use App\Domain\Aquarium\Models\Measurement;
+use App\Domain\Aquarium\Models\MeasurementMethod;
+use App\Domain\Aquarium\Models\MeasurementSource;
+use App\Domain\IdentityAccess\Actions\ResolveAccess;
+use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
+use App\Http\Api\MobileApiContext;
+use App\Http\Api\MobileAquariumPayload;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
+
+class MeasurementApiController
+{
+    public function index(
+        Request $request,
+        int $tank,
+        Access $aquariumAccess,
+        ListMeasurements $list,
+        RecentMeasurements $recent,
+        MeasurementWarnings $warnings,
+        ResolveAccess $resolveAccess,
+    ): JsonResponse {
+        $user = MobileApiContext::user($request);
+
+        try {
+            $aquariumAccess->tank($user, $tank, Feature::TankView);
+        } catch (AuthorizationException $e) {
+            return MobileAquariumPayload::denyAccess(
+                $request,
+                $resolveAccess,
+                $user,
+                Feature::TankView,
+                fallbackMessage: $e->getMessage(),
+            );
+        }
+
+        $fullHistory = $aquariumAccess->allows($user, Feature::MeasurementHistory);
+        $maxLimit = $fullHistory ? 200 : 3;
+        $requestedLimit = $request->query('limit');
+        $limit = is_numeric($requestedLimit) && (int) $requestedLimit >= 1
+            ? min($maxLimit, (int) $requestedLimit)
+            : $maxLimit;
+
+        $measurements = $fullHistory
+            ? $list->handle($user, $tank, $limit)
+            : $recent->handle($user, $tank, $limit);
+
+        return new JsonResponse([
+            'data' => $measurements
+                ->map(static fn (Measurement $measurement): array => MobileAquariumPayload::measurement($measurement, $warnings))
+                ->values()
+                ->all(),
+            'meta' => [
+                'full_history' => $fullHistory,
+                'limit' => $limit,
+            ],
+        ]);
+    }
+
+    public function store(
+        Request $request,
+        int $tank,
+        Access $aquariumAccess,
+        SaveMeasurement $saveMeasurement,
+        BuildWaterHints $buildWaterHints,
+        MeasurementWarnings $warnings,
+        ResolveAccess $resolveAccess,
+    ): JsonResponse {
+        $user = MobileApiContext::user($request);
+
+        try {
+            $aquariumAccess->tank($user, $tank, Feature::MeasurementWrite);
+        } catch (AuthorizationException $e) {
+            return MobileAquariumPayload::denyAccess(
+                $request,
+                $resolveAccess,
+                $user,
+                Feature::MeasurementWrite,
+                fallbackMessage: $e->getMessage(),
+            );
+        }
+
+        /** @var array{measured_at?: string|null, method?: string|null, source?: string|null, calibration_status?: string|null, device_sensor_id?: string|null, idempotency_key?: string|null} $meta */
+        $meta = $request->validate([
+            'measured_at' => ['nullable', 'date'],
+            'method' => ['nullable', Rule::enum(MeasurementMethod::class)],
+            'source' => ['nullable', Rule::enum(MeasurementSource::class)],
+            'calibration_status' => ['nullable', Rule::enum(CalibrationStatus::class)],
+            'device_sensor_id' => ['nullable', 'string', 'max:64'],
+            'idempotency_key' => ['nullable', 'string', 'max:64'],
+            'values' => ['sometimes', 'array'],
+        ], [
+            'measured_at.date' => 'Pole „Data pomiaru” musi być poprawną datą.',
+            'method.enum' => 'Wybierz poprawną metodę pomiaru.',
+            'source.enum' => 'Wybierz poprawne źródło pomiaru.',
+            'calibration_status.enum' => 'Wybierz poprawny status kalibracji.',
+        ]);
+
+        $rawValues = $request->input('values');
+        $valuesBag = is_array($rawValues) ? $rawValues : [];
+        $values = [];
+        foreach (array_keys(Measurement::LABELS) as $param) {
+            $raw = array_key_exists($param, $valuesBag) ? $valuesBag[$param] : $request->input($param);
+            if ($raw === null || $raw === '') {
+                $values[$param] = null;
+            } elseif (is_int($raw) || is_float($raw) || is_string($raw)) {
+                $values[$param] = (string) $raw;
+            } else {
+                $values[$param] = '__invalid__';
+            }
+        }
+
+        $measuredAt = isset($meta['measured_at']) && $meta['measured_at'] !== ''
+            ? Carbon::parse($meta['measured_at'])->utc()
+            : now()->utc();
+        $headerKey = $request->header('Idempotency-Key');
+        $idempotencyKey = $meta['idempotency_key'] ?? (is_string($headerKey) && trim($headerKey) !== '' ? trim($headerKey) : null);
+
+        $dto = new MeasurementData(
+            measuredAt: $measuredAt,
+            values: $values,
+            method: isset($meta['method']) && $meta['method'] !== '' ? MeasurementMethod::from($meta['method']) : null,
+            idempotencyKey: $idempotencyKey,
+            source: isset($meta['source']) && $meta['source'] !== '' ? MeasurementSource::from($meta['source']) : MeasurementSource::Manual,
+            calibrationStatus: isset($meta['calibration_status']) && $meta['calibration_status'] !== ''
+                ? CalibrationStatus::from($meta['calibration_status'])
+                : null,
+            deviceSensorId: $meta['device_sensor_id'] ?? null,
+        );
+
+        $measurement = $saveMeasurement->handle($user, $tank, $dto);
+        $status = $measurement->wasRecentlyCreated ? 201 : 200;
+        $report = $aquariumAccess->allows($user, Feature::WaterHints)
+            ? $buildWaterHints->handle($user, $tank)
+            : null;
+
+        return new JsonResponse([
+            'data' => [
+                'measurement' => MobileAquariumPayload::measurement($measurement, $warnings),
+                'water_hints' => MobileAquariumPayload::waterHints($report, $warnings),
+            ],
+        ], $status);
+    }
+
+    public function waterHints(
+        Request $request,
+        int $tank,
+        BuildWaterHints $buildWaterHints,
+        MeasurementWarnings $warnings,
+        ResolveAccess $resolveAccess,
+    ): JsonResponse {
+        $user = MobileApiContext::user($request);
+
+        try {
+            $report = $buildWaterHints->handle($user, $tank);
+        } catch (AuthorizationException $e) {
+            return MobileAquariumPayload::denyAccess(
+                $request,
+                $resolveAccess,
+                $user,
+                Feature::WaterHints,
+                fallbackMessage: $e->getMessage(),
+            );
+        }
+
+        return new JsonResponse([
+            'data' => MobileAquariumPayload::waterHints($report, $warnings),
+        ]);
+    }
+
+    public function trends(
+        Request $request,
+        int $tank,
+        Access $aquariumAccess,
+        BuildMeasurementTrends $buildTrends,
+        ResolveAccess $resolveAccess,
+        Settings $settings,
+    ): JsonResponse {
+        $user = MobileApiContext::user($request);
+
+        try {
+            $aquariumAccess->tank($user, $tank, Feature::MeasurementTrends);
+        } catch (AuthorizationException $e) {
+            return MobileAquariumPayload::denyAccess(
+                $request,
+                $resolveAccess,
+                $user,
+                Feature::MeasurementTrends,
+                fallbackMessage: $e->getMessage(),
+            );
+        }
+
+        /** @var array{windows_days: list<int>} $trendsConfig */
+        $trendsConfig = $settings->get(SettingKey::MeasurementTrends);
+        $availableWindows = $trendsConfig['windows_days'];
+
+        $daysRaw = $request->query('days');
+        $windowDays = null;
+        if ($daysRaw !== null && $daysRaw !== '') {
+            /** @var array{days: int|string} $validated */
+            $validated = $request->validate([
+                'days' => ['integer', Rule::in($availableWindows)],
+            ], [
+                'days.integer' => 'Parametr „days” musi być liczbą całkowitą.',
+                'days.in' => 'Parametr „days” musi być jednym z dostępnych okien: '.implode(', ', $availableWindows).'.',
+            ]);
+            $windowDays = (int) $validated['days'];
+        }
+
+        $report = $buildTrends->handle($user, $tank, $windowDays);
+
+        return new JsonResponse([
+            'data' => MobileAquariumPayload::trends($report),
+        ]);
+    }
+}
