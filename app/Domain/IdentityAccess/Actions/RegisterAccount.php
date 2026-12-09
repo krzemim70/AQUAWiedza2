@@ -3,6 +3,7 @@
 namespace App\Domain\IdentityAccess\Actions;
 
 use App\Domain\IdentityAccess\Data\RegisterAccountData;
+use App\Domain\IdentityAccess\Jobs\CheckShopApplicationInWhiteListJob;
 use App\Domain\IdentityAccess\Models\AccountType;
 use App\Domain\IdentityAccess\Models\Consent;
 use App\Domain\IdentityAccess\Models\ShopApplication;
@@ -102,6 +103,11 @@ class RegisterAccount
 
             if ($application !== null) {
                 ($this->alerts ?? app(PanelAlerts::class))->shopApplicationSubmitted($application->id, $application->company_name);
+
+                $whiteListUrl = config('services.mf_white_list.url', '');
+                if (is_string($whiteListUrl) && trim($whiteListUrl) !== '') {
+                    CheckShopApplicationInWhiteListJob::dispatch($application->id);
+                }
             }
         });
 
