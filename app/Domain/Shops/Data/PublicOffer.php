@@ -4,6 +4,7 @@ namespace App\Domain\Shops\Data;
 
 use App\Domain\KnowledgeBase\Models\Area;
 use DateTimeInterface;
+use Illuminate\Support\Str;
 
 /**
  * Widoczna oferta dla innych modułów (doradca, koszyk). `priceGrosze` to cena efektywna, `regularPriceGrosze` regularna.
@@ -71,5 +72,12 @@ final readonly class PublicOffer
     public function offersShipping(): bool
     {
         return $this->shippable && $this->locationOffersShipping;
+    }
+
+    public static function slugFor(string $recordName): string
+    {
+        $slug = Str::slug($recordName);
+
+        return $slug !== '' ? $slug : 'oferta';
     }
 }

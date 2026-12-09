@@ -7,6 +7,7 @@ use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Contracts\ShopCatalog;
@@ -34,6 +35,7 @@ class SeoController
         ShopCatalog $shopCatalog,
         Campaigns $campaigns,
         PublicServices $services,
+        PublicOffers $publicOffers,
     ): Response {
         $sections = $this->sections($settings);
         $creatorEnabled = (bool) $settings->get(SettingKey::CreatorEnabled);
@@ -50,6 +52,11 @@ class SeoController
         $promotionsMeta = ($sections['promotions'] ?? true) && Route::has('promotions.index')
             ? $campaigns->sitemapMeta()
             : ['count' => 0, 'lastmod' => null, 'signature' => 'off'];
+
+        $offersData = ($sections['offers'] ?? true) && Route::has('offers.show')
+            ? $publicOffers->sitemapData()
+            : null;
+        $offersCount = $offersData !== null ? count($offersData['offers']) : 0;
 
         $servicesData = ($sections['services'] ?? true) && Route::has('services.show')
             ? $services->sitemapData()
@@ -70,6 +77,7 @@ class SeoController
             'cat:'.$categoriesMeta['signature'],
             'shops:'.$shopsMeta['signature'],
             'promo:'.$promotionsMeta['signature'],
+            'offers:'.($offersData['signature'] ?? 'off'),
             'services:'.($servicesData['signature'] ?? 'off'),
             'areas:'.implode(',', $areaCounts),
         ]);
@@ -83,6 +91,8 @@ class SeoController
             $categoriesMeta,
             $shopsMeta,
             $promotionsMeta,
+            $offersData,
+            $offersCount,
             $servicesData,
             $servicesCount,
             $areaCounts,
@@ -110,6 +120,10 @@ class SeoController
                 $sitemaps[] = [route('sitemap.shops'), $shopsMeta['lastmod']?->toAtomString()];
             }
 
+            if ($offersData !== null && $offersCount > 0 && Route::has('sitemap.offers')) {
+                $sitemaps[] = [route('sitemap.offers'), $offersData['lastmod']?->toAtomString()];
+            }
+
             if ($servicesData !== null && $servicesCount > 0 && Route::has('sitemap.services')) {
                 $sitemaps[] = [route('sitemap.services'), $servicesData['lastmod']?->toAtomString()];
             }
@@ -120,9 +134,6 @@ class SeoController
                     $sitemaps[] = [route('sitemap.catalog', $area->value), $catalogLastmod];
                 }
             }
-
-            // Podmapy ofert `/oferta` dodawane w osobnych pakietach;
-            // pomijamy puste i wyłączone podmapy, aby indeks nie publikował pustych plików.
 
             return $this->renderIndex($sitemaps);
         });
@@ -238,6 +249,29 @@ class SeoController
                 if ($hasReviews) {
                     $urls[] = [route('shops.reviews.index', $shop['slug']), $shop['reviewsUpdatedAt']?->toAtomString()];
                 }
+            }
+
+            return $this->renderUrlset($urls);
+        });
+
+        return $this->xmlResponse($xml);
+    }
+
+    public function sitemapOffers(Settings $settings, PublicOffers $publicOffers): Response
+    {
+        $sections = $this->sections($settings);
+        abort_unless(($sections['offers'] ?? true) && Route::has('offers.show'), 404);
+
+        $data = $publicOffers->sitemapData();
+        abort_if($data['offers'] === [], 404);
+
+        $cacheKey = self::submapCacheKey('offers', $data['signature']);
+
+        $xml = Cache::remember($cacheKey, now()->addHour(), function () use ($data): string {
+            /** @var list<array{0: string, 1: string|null}> $urls */
+            $urls = [];
+            foreach ($data['offers'] as $offer) {
+                $urls[] = [route('offers.show', [$offer['id'], $offer['slug']]), $offer['updatedAt']?->toAtomString()];
             }
 
             return $this->renderUrlset($urls);

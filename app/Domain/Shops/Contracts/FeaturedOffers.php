@@ -53,7 +53,7 @@ class FeaturedOffers
         );
     }
 
-    public function forProduct(Area $area, ?string $city = null): FeaturedOfferGroups
+    public function forProduct(Area $area, ?string $city = null, ?int $excludeOfferId = null): FeaturedOfferGroups
     {
         $config = $this->config();
 
@@ -62,6 +62,7 @@ class FeaturedOffers
             city: $city,
             area: $area,
             limitPerGroup: max(1, (int) ($config['product_limit'] ?? 4)),
+            excludeOfferId: $excludeOfferId,
         );
     }
 
@@ -71,6 +72,7 @@ class FeaturedOffers
         ?Area $area = null,
         ?ShopCategorySummary $category = null,
         ?int $limitPerGroup = null,
+        ?int $excludeOfferId = null,
     ): FeaturedOfferGroups {
         $config = $this->config();
         $nearbyRadiusKm = max(1, (int) ($config['nearby_radius_km'] ?? 30));
@@ -116,6 +118,10 @@ class FeaturedOffers
         $nearbySelection = [];
 
         foreach ($uniqueRows as $offerId => $featured) {
+            if ($excludeOfferId !== null && $offerId === $excludeOfferId) {
+                continue;
+            }
+
             $offer = $publicById[$offerId] ?? null;
             if ($offer === null || $offer->freeQty <= 0) {
                 continue;

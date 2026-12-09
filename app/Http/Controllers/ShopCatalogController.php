@@ -10,6 +10,7 @@ use App\Domain\Shops\Contracts\FeaturedOffers;
 use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\ShopCatalog;
 use App\Domain\Shops\Data\OfferSort;
+use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\ShopCategorySummary;
 use App\Domain\Shops\Data\ShopOfferCard;
 use App\Http\ListingFilters;
@@ -148,7 +149,7 @@ class ShopCatalogController
             cards: $listing->items,
             name: $heading,
             url: $filterState->canonicalUrl,
-            itemUrl: static fn (ShopOfferCard $card): string => route('catalog.show', [$card->offer->area->value, $card->offer->legacyId]),
+            itemUrl: static fn (ShopOfferCard $card): string => route('offers.show', [$card->offer->id, PublicOffer::slugFor($card->recordName)]),
             imageUrl: static fn (ShopOfferCard $card): ?string => $card->thumbnailUrl !== null && $card->thumbnailUrl !== '' ? url($card->thumbnailUrl) : null,
         );
         if ($itemList !== null) {

@@ -38,6 +38,8 @@ use Illuminate\Support\Carbon;
  * @property int $reserved_qty
  * @property int $version
  * @property int $terms_version
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  * @property-read Shop $shop
  * @property-read Location $location
  * @property-read StockItem|null $stockItem
@@ -131,5 +133,23 @@ class Offer extends Model
     public function movements(): HasMany
     {
         return $this->hasMany(StockMovement::class)->latest('id');
+    }
+
+    /** @return HasMany<OfferView, $this> */
+    public function views(): HasMany
+    {
+        return $this->hasMany(OfferView::class, 'offer_id');
+    }
+
+    /** @return HasMany<OfferView, $this> */
+    public function recentViews(): HasMany
+    {
+        $sinceDate = now()
+            ->timezone((string) config('app.display_timezone'))
+            ->subDays(30)
+            ->toDateString();
+
+        return $this->hasMany(OfferView::class, 'offer_id')
+            ->where('view_date', '>=', $sinceDate);
     }
 }

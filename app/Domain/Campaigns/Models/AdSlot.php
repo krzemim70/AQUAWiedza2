@@ -38,6 +38,8 @@ class AdSlot extends Model
 
     public const CODE_PRODUCT_BOTTOM = 'product_bottom';
 
+    public const CODE_OFFER_BOTTOM = 'offer_bottom';
+
     protected $guarded = [];
 
     protected function casts(): array

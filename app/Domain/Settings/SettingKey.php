@@ -487,7 +487,7 @@ enum SettingKey: string
                 $knowledgeBase,
             ],
             self::SeoSitemapSections => [
-                ['static' => true, 'pages' => true, 'categories' => true, 'promotions' => true, 'shops' => true, 'fauna' => true, 'flora' => true, 'equipment' => true, 'care' => true, 'decorations' => true, 'services' => true],
+                ['static' => true, 'pages' => true, 'categories' => true, 'promotions' => true, 'shops' => true, 'offers' => true, 'fauna' => true, 'flora' => true, 'equipment' => true, 'care' => true, 'decorations' => true, 'services' => true],
                 self::obj([
                     ...array_fill_keys(
                         ['static', 'pages', 'promotions', 'fauna', 'flora', 'equipment', 'care'],
@@ -495,6 +495,7 @@ enum SettingKey: string
                     ),
                     'categories' => ['sometimes', 'boolean'],
                     'shops' => ['sometimes', 'boolean'],
+                    'offers' => ['sometimes', 'boolean'],
                     'decorations' => ['sometimes', 'boolean'],
                     'services' => ['sometimes', 'boolean'],
                 ]),

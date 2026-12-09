@@ -44,7 +44,7 @@
         $isPromo = $offer->promoEndsAt !== null && $offer->lowestPriorGrosze !== null;
         $displayName = (string) $name;
         $resolvedThumbnailUrl = $thumbnailUrl;
-        $resolvedHref = $href ?? route('catalog.show', [$offer->area->value, $offer->legacyId]);
+        $resolvedHref = $href ?? route('offers.show', [$offer->id, \App\Domain\Shops\Data\PublicOffer::slugFor($displayName)]);
         $resolvedShopUrl = $shopUrl ?? ($offer->shopSlug !== ''
             ? route('shops.show', $offer->shopSlug)
             : route('shops.show.legacy', $offer->shopId));
