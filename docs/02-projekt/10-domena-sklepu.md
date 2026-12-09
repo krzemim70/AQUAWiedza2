@@ -59,6 +59,8 @@ Jedno `users.id` może należeć do klienta i członka kilku sklepów. Zmiana ko
 
 Proponowany licznik aktywacji obejmuje różne opublikowane oferty ważne w chwili oceny i wskazujące aktywne rekordy katalogu oraz czynne placówki. Oferta z ilością zero liczy się do progu, a klienci kupują wyłącznie przy ilości dodatniej. Zmiana progu lub terminu oferty uruchamia ponowną ocenę sklepów w przygotowaniu. `AquaSmart-plugins-aktualne/docs/mapa-funkcjonalnosci.md:244–248,359–372` · `aquawiedza-v2/docs/01-analiza/60-aktualizacja-do-galezi-aktualnej.md:284–285,304–313`
 
+Weryfikację zgłoszenia sklepu wspiera automatyczne sprawdzenie numeru NIP w publicznym API Wykazu podatników VAT Ministerstwa Finansów (Biała lista VAT), uruchamiane raz po utworzeniu zgłoszenia w kolejce po zatwierdzeniu transakcji oraz na żądanie administratora akcją „Sprawdź ponownie”. Wynik zapisuje status (`match`: firma w wykazie i nazwa zgodna po normalizacji, `mismatch`: podmiot w wykazie o innej nazwie, `not_found`: brak podmiotu dla NIP, `inactive`: status VAT inny niż Czynny lub Zwolniony, `error`: błąd lub brak odpowiedzi API) oraz pobrane dane rejestrowe prezentowane obok danych ze zgłoszenia. Wynik wyłącznie informuje i ostrzega przy akceptacji, niczego nie odrzuca automatycznie. Biała lista obejmuje tylko podatników VAT, więc firmy bez rejestracji VAT trzeba potwierdzić ręcznie, np. w CEIDG lub KRS.
+
 ## 3. Model danych MySQL 8.4
 
 ### Konwencje i ustawienia

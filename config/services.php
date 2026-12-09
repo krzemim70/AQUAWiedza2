@@ -41,4 +41,9 @@ return [
         'private_key' => env('VAPID_PRIVATE_KEY'),
     ],
 
+    'mf_white_list' => [
+        'url' => env('MF_WHITE_LIST_URL', 'https://wl-api.mf.gov.pl'),
+        'timeout' => 10,
+    ],
+
 ];

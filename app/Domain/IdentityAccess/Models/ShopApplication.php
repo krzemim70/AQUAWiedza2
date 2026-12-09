@@ -22,6 +22,9 @@ use Illuminate\Support\Carbon;
  * @property int|null $decided_by
  * @property Carbon|null $decided_at
  * @property string|null $decision_reason
+ * @property string|null $registry_status
+ * @property array<string, mixed>|null $registry_data
+ * @property Carbon|null $registry_checked_at
  * @property-read User $user
  * @property-read User|null $decider
  */
@@ -33,6 +36,16 @@ class ShopApplication extends Model
     public const APPROVED = 'approved';
 
     public const REJECTED = 'rejected';
+
+    public const REGISTRY_MATCH = 'match';
+
+    public const REGISTRY_MISMATCH = 'mismatch';
+
+    public const REGISTRY_NOT_FOUND = 'not_found';
+
+    public const REGISTRY_INACTIVE = 'inactive';
+
+    public const REGISTRY_ERROR = 'error';
 
     public const PROFILE_SHOP = 'shop';
 
@@ -56,6 +69,8 @@ class ShopApplication extends Model
         return [
             'decided_at' => 'datetime',
             'prohibited_species_declared_at' => 'datetime',
+            'registry_data' => 'array',
+            'registry_checked_at' => 'datetime',
         ];
     }
 
