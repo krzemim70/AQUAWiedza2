@@ -12,6 +12,8 @@ use Closure;
 enum SettingKey: string
 {
     case FishroomPrice = 'fishroom.price_grosze';
+    case HomeNearbyRadius = 'shops.home_nearby_radius_km';
+    case HomeNearbyFallbackRadius = 'shops.home_nearby_fallback_radius_km';
     case FishroomCurrency = 'fishroom.currency';
     case FishroomPeriod = 'fishroom.period';
     case DropFreeSelections = 'drop.free_selections';
@@ -174,6 +176,8 @@ enum SettingKey: string
         }
 
         return match ($this) {
+            self::HomeNearbyRadius => [10, ['value' => self::int(1, 20000)], 'Strona główna: promień odbioru (km)', $shops],
+            self::HomeNearbyFallbackRadius => [30, ['value' => self::int(1, 20000)], 'Strona główna: dalszy promień odbioru (km)', $shops],
             self::FishroomPrice => [1900, ['value' => self::int()], 'Fishroom: cena (grosze)', $access],
             self::FishroomCurrency => ['PLN', ['value' => ['required', 'string', 'size:3']], 'Fishroom: waluta', $access],
             self::FishroomPeriod => [

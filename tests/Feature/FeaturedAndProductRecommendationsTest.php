@@ -71,6 +71,25 @@ function spr6PublishOffer(
     return app(PublishOffer::class)->handle($actor, $draft);
 }
 
+it('chooses nearby pickup radii and falls back to shipping', function () {
+    spr6ImportCatalog();
+    shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 150]);
+    [$shop, $owner, $location] = openShop('5260250274', 'Sklep okolica');
+    $location->update(['city' => 'Kraków', 'latitude' => 50.0647, 'longitude' => 19.945]);
+    spr6PublishOffer($owner, $shop, $location, Area::Fauna, 'FN0001');
+    app(SaveShippingMethod::class)->handle($owner, $shop, $location, new ShippingMethodData('Kurier', 1500, null, true, 0));
+    spr6PublishOffer($owner, $shop, $location, Area::Care, 'CH0015', shippable: true);
+
+    $this->withSession(['home_location' => ['lat' => 50.0647, 'lng' => 19.945, 'label' => 'Kraków']])
+        ->get('/')->assertOk()->assertSee('Odbiór osobisty do 10 km')->assertSee('0 km');
+    $this->withSession(['home_location' => ['lat' => 50.25, 'lng' => 19.945, 'label' => 'Okolica']])
+        ->get('/')->assertOk()->assertSee('Odbiór osobisty do 30 km');
+    $this->withSession(['home_location' => ['lat' => 52.23, 'lng' => 21.01, 'label' => 'Warszawa']])
+        ->get('/')->assertOk()->assertSee('Oferty z wysyłką z całej Polski')->assertSee('Algae Wafers');
+    $this->actingAs(User::factory()->create(['city' => 'Kraków']))->withSession(['home_location' => null])
+        ->get('/')->assertOk()->assertSee('Twoja okolica: Kraków')->assertSee('Odbiór osobisty do 10 km');
+});
+
 it('shows no featured blocks when there are no active featured offers', function () {
     spr6ImportCatalog();
 
@@ -177,7 +196,7 @@ it('splits featured offers into delivery and nearby groups on home page, respect
     expect($nearbySectionPos)->not->toBeFalse();
 
     $deliveryChunk = substr($html, (int) $deliverySectionPos, (int) $nearbySectionPos - (int) $deliverySectionPos);
-    $nearbyChunk = substr($html, (int) $nearbySectionPos);
+    $nearbyChunk = substr($html, (int) $nearbySectionPos, strpos($html, '</section>', (int) $nearbySectionPos) - (int) $nearbySectionPos);
 
     // Grupa 1: oferta kurierska (Algae Wafers) + oferta z dowozem do Poznania (Platka)
     expect($deliveryChunk)->toContain('Algae Wafers')
