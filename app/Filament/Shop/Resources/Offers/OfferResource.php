@@ -159,7 +159,7 @@ class OfferResource extends Resource
     {
         return $table
             ->defaultSort('id', 'desc')
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('location'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('location')->withSum('recentViews', 'views'))
             ->columns([
                 TextColumn::make('name')
                     ->label('Pozycja')
@@ -178,6 +178,12 @@ class OfferResource extends Resource
                 TextColumn::make('free_qty')
                     ->label('Dostępna ilość')
                     ->summarize(Sum::make('free_qty_sum')->label('Razem')),
+                TextColumn::make('recent_views_sum_views')
+                    ->label('Wyświetlenia (30 dni)')
+                    ->getStateUsing(fn (Offer $r): int => (int) ($r->getAttribute('recent_views_sum_views') ?? 0))
+                    ->numeric()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('legacy_id')
                     ->label('ID')
                     ->searchable()

@@ -7,9 +7,13 @@ use App\Domain\Campaigns\Data\CampaignSummary;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Shops\Data\OfferFilter;
+use App\Domain\Shops\Data\OfferLookupResult;
+use App\Domain\Shops\Data\OfferLookupStatus;
 use App\Domain\Shops\Data\OfferSort;
 use App\Domain\Shops\Data\PromotedOfferCard;
 use App\Domain\Shops\Data\PublicOffer;
+use App\Domain\Shops\Data\PublicShopLocation;
+use App\Domain\Shops\Data\PublicShopShippingMethod;
 use App\Domain\Shops\Data\ShopRating;
 use App\Domain\Shops\EffectivePrice;
 use App\Domain\Shops\InStockEligibility;
@@ -23,6 +27,7 @@ use App\Domain\Shops\OfferAvailability;
 use App\Domain\Shops\PriceHistory;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 /**
  * Odczyt widocznych ofert dla innych modułów (doradca, koszyk, promocje). Jedna polityka kwalifikacji: oferta opublikowana,
@@ -257,6 +262,140 @@ class PublicOffers
         $inStock = $this->inStockEligibility()->forOffers($offers, assumeCatalogActive: true);
 
         return $offers->mapWithKeys(fn (Offer $o) => [$o->id => $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns, $inStock[$o->id] ?? false)])->all();
+    }
+
+    /**
+     * Rozstrzyga stan pojedynczej oferty dla karty `/oferta/{id}-{slug}`:
+     * Active (200/301), Gone (410 dla wygasłej, wycofanej lub wstrzymanej), NotFound (404 dla nieistniejącej lub szkicu).
+     */
+    public function lookup(int $id): OfferLookupResult
+    {
+        $offer = Offer::withoutGlobalScopes()
+            ->with(['shop', 'location.activeShippingMethods'])
+            ->find($id);
+
+        if ($offer === null) {
+            return new OfferLookupResult(OfferLookupStatus::NotFound);
+        }
+
+        $now = now();
+        $recordName = $this->catalog->labels($offer->area, [$offer->legacy_id])[$offer->legacy_id] ?? null;
+
+        $isPubliclyActive = $offer->state === OfferState::Published
+            && $offer->valid_from <= $now
+            && $offer->valid_to > $now
+            && $offer->shop->state === ShopState::Active
+            && $offer->location->active
+            && $recordName !== null;
+
+        if ($isPubliclyActive) {
+            $collection = $offer->newCollection([$offer]);
+            $ratings = $this->ratings->forShops([$offer->shop_id]);
+            $refs = $this->history->references($collection->filter(fn (Offer $o): bool => EffectivePrice::promoActive($o)));
+            $activeCampaigns = $this->activeCampaignsFor($collection);
+            $inStock = $this->inStockEligibility()->forOffers($collection, assumeCatalogActive: true);
+
+            return new OfferLookupResult(
+                status: OfferLookupStatus::Active,
+                offer: $this->dto(
+                    $offer,
+                    $ratings[$offer->shop_id],
+                    $refs[$offer->id] ?? null,
+                    $activeCampaigns,
+                    $inStock[$offer->id] ?? false,
+                ),
+                area: $offer->area,
+                legacyId: $offer->legacy_id,
+                recordName: $recordName,
+                slug: PublicOffer::slugFor($recordName),
+                location: $this->locationDto($offer->location),
+            );
+        }
+
+        $isGone = in_array($offer->state, [OfferState::Expired, OfferState::Withdrawn], true)
+            || (
+                $offer->state === OfferState::Published
+                && $offer->valid_from <= $now
+                && (
+                    $offer->valid_to <= $now
+                    || in_array($offer->shop->state, [ShopState::Suspended, ShopState::Ended], true)
+                    || ! $offer->location->active
+                    || $recordName === null
+                )
+            );
+
+        if ($isGone) {
+            return new OfferLookupResult(
+                status: OfferLookupStatus::Gone,
+                area: $offer->area,
+                legacyId: $offer->legacy_id,
+                recordName: $recordName,
+            );
+        }
+
+        return new OfferLookupResult(OfferLookupStatus::NotFound);
+    }
+
+    /**
+     * Aktywne publicznie oferty do podmapy `/sitemap-offers.xml` wraz z podpisem do cache i lastmod.
+     *
+     * @return array{
+     *     offers: list<array{id: int, slug: string, updatedAt: Carbon|null}>,
+     *     lastmod: Carbon|null,
+     *     signature: string,
+     * }
+     */
+    public function sitemapData(): array
+    {
+        $offers = Offer::query()
+            ->where('state', OfferState::Published->value)
+            ->where('valid_from', '<=', now())
+            ->where('valid_to', '>', now())
+            ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))
+            ->whereHas('location', fn ($q) => $q->where('active', true))
+            ->orderBy('id')
+            ->get(['id', 'area', 'legacy_id', 'updated_at']);
+
+        if ($offers->isEmpty()) {
+            return ['offers' => [], 'lastmod' => null, 'signature' => '0:'];
+        }
+
+        $fieldMap = $this->catalog->categoryFieldMap();
+        /** @var list<array{id: int, slug: string, updatedAt: Carbon|null}> $rows */
+        $rows = [];
+        /** @var list<string> $sigParts */
+        $sigParts = [];
+        $lastmod = null;
+
+        foreach ($offers as $offer) {
+            $entry = $fieldMap[$offer->area->value.':'.$offer->legacy_id] ?? null;
+            if ($entry === null) {
+                continue;
+            }
+
+            $slug = PublicOffer::slugFor($entry['name']);
+            $updatedAt = $offer->updated_at;
+            if ($updatedAt !== null && ($lastmod === null || $updatedAt->gt($lastmod))) {
+                $lastmod = $updatedAt;
+            }
+
+            $rows[] = [
+                'id' => $offer->id,
+                'slug' => $slug,
+                'updatedAt' => $updatedAt,
+            ];
+            $sigParts[] = $offer->id.':'.$slug.':'.($updatedAt?->getTimestamp() ?? 0);
+        }
+
+        if ($rows === []) {
+            return ['offers' => [], 'lastmod' => null, 'signature' => '0:'];
+        }
+
+        return [
+            'offers' => $rows,
+            'lastmod' => $lastmod,
+            'signature' => count($rows).':'.substr(hash('xxh3', implode('|', $sigParts)), 0, 12),
+        ];
     }
 
     /**
@@ -693,6 +832,39 @@ class PublicOffers
             minShippingFeeGrosze: ($canBeShipped && $locationOffersShipping) ? $o->location->minShippingFeeGrosze() : null,
             shippingFreeFromGrosze: ($canBeShipped && $locationOffersShipping) ? $o->location->minFreeShippingFromGrosze() : null,
             shopSlug: $o->shop->slug,
+        );
+    }
+
+    private function locationDto(Location $location): PublicShopLocation
+    {
+        /** @var list<PublicShopShippingMethod> $shippingMethods */
+        $shippingMethods = [];
+        foreach ($location->activeShippingMethods as $method) {
+            $shippingMethods[] = new PublicShopShippingMethod(
+                id: $method->id,
+                name: $method->name,
+                feeGrosze: $method->fee_grosze,
+                freeFromGrosze: $method->free_from_grosze,
+            );
+        }
+
+        $offersDelivery = $location->offersDelivery();
+        $address = $location->hide_street_address
+            ? null
+            : (filled($location->address) ? $location->address : null);
+
+        return new PublicShopLocation(
+            id: $location->id,
+            name: $location->name,
+            city: $location->city,
+            address: $address,
+            phone: filled($location->phone) ? $location->phone : null,
+            openingHours: filled($location->opening_hours) ? $location->opening_hours : null,
+            offersDelivery: $offersDelivery,
+            deliveryRadiusKm: $offersDelivery ? $location->delivery_radius_km : null,
+            deliveryFeeGrosze: $offersDelivery ? $location->delivery_fee_grosze : 0,
+            deliveryFreeFromGrosze: $offersDelivery ? $location->delivery_free_from_grosze : null,
+            shippingMethods: $shippingMethods,
         );
     }
 

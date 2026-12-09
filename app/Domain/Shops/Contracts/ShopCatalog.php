@@ -219,6 +219,133 @@ class ShopCatalog
     }
 
     /**
+     * Aktywny dział główny i dopasowana podkategoria dla rekordu bazy wiedzy (do okruszków na karcie oferty).
+     *
+     * @return array{
+     *     department: array{slug: string, name: string}|null,
+     *     subcategory: array{slug: string, name: string}|null,
+     * }
+     */
+    public function categoryLinksForRecord(Area $area, string $legacyId): array
+    {
+        $department = ShopCategory::query()
+            ->active()
+            ->roots()
+            ->where('area', $area->value)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->first();
+
+        if ($department === null) {
+            return ['department' => null, 'subcategory' => null];
+        }
+
+        $departmentLink = [
+            'slug' => $department->slug,
+            'name' => $department->name,
+        ];
+
+        $entry = $this->catalog->categoryFieldMap()[$area->value.':'.$legacyId] ?? null;
+        if ($entry === null) {
+            return ['department' => $departmentLink, 'subcategory' => null];
+        }
+
+        $children = ShopCategory::query()
+            ->active()
+            ->where('parent_id', $department->id)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($children as $child) {
+            if ($child->matchesEntry($area, $entry['values'])) {
+                return [
+                    'department' => $departmentLink,
+                    'subcategory' => [
+                        'slug' => $child->slug,
+                        'name' => $child->name,
+                    ],
+                ];
+            }
+        }
+
+        return ['department' => $departmentLink, 'subcategory' => null];
+    }
+
+    /**
+     * Inne dostępne oferty tego samego sklepu (z priorytetem dla tej samej placówki), bez bieżącej oferty.
+     * Limit pochodzi z ustawienia `advisor.search.listing` (`similar_limit`).
+     *
+     * @return list<ShopOfferCard>
+     */
+    public function moreFromShop(int $shopId, int $locationId, int $excludeOfferId, ?int $limit = null): array
+    {
+        /** @var array<string, mixed> $config */
+        $config = (array) $this->settings->get(SettingKey::ListingConfig);
+        $max = max(1, $limit ?? (int) ($config['similar_limit'] ?? 4));
+
+        $offers = $this->publicOffers->search(new OfferFilter(
+            shopId: $shopId,
+        ));
+
+        $candidates = array_values(array_filter(
+            $offers,
+            static fn (PublicOffer $offer): bool => $offer->id !== $excludeOfferId && $offer->freeQty > 0,
+        ));
+
+        if ($candidates === []) {
+            return [];
+        }
+
+        usort($candidates, static fn (PublicOffer $a, PublicOffer $b): int => [
+            $a->locationId !== $locationId,
+            ! $a->inStock,
+            $a->priceGrosze,
+            $a->id,
+        ] <=> [
+            $b->locationId !== $locationId,
+            ! $b->inStock,
+            $b->priceGrosze,
+            $b->id,
+        ]);
+
+        $fieldMap = $this->catalog->categoryFieldMap();
+        /** @var list<array{offer: PublicOffer, name: string}> $selected */
+        $selected = [];
+        foreach ($candidates as $offer) {
+            $entry = $fieldMap[$offer->area->value.':'.$offer->legacyId] ?? null;
+            if ($entry === null) {
+                continue;
+            }
+            $selected[] = ['offer' => $offer, 'name' => $entry['name']];
+            if (count($selected) >= $max) {
+                break;
+            }
+        }
+
+        if ($selected === []) {
+            return [];
+        }
+
+        $thumbnails = $this->thumbnailsForSlice($selected);
+
+        $cards = [];
+        foreach ($selected as $row) {
+            $offer = $row['offer'];
+            $thumb = $thumbnails[$offer->area->value.':'.$offer->legacyId] ?? null;
+            $cards[] = new ShopOfferCard(
+                offer: $offer,
+                recordName: $row['name'],
+                thumbnailUrl: $thumb !== null ? $thumb['url'] : null,
+                thumbnailIsTest: $thumb !== null ? $thumb['is_test'] : false,
+                thumbnailShopName: $thumb !== null ? $thumb['shop_name'] : null,
+            );
+        }
+
+        return $cards;
+    }
+
+    /**
      * Aktywne działy i podkategorie (wyłącznie gdy dział nadrzędny jest aktywny) do mapy witryny.
      *
      * @return list<array{slug: string, parentSlug: string|null, updatedAt: Carbon|null}>

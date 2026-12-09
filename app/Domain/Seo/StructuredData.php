@@ -7,6 +7,7 @@ use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\PublicShopProfile;
 use App\Domain\Shops\Data\ShopOfferCard;
 use App\Domain\Shops\Services\Data\PublicService;
+use Illuminate\Support\Carbon;
 
 /** Centralny generator danych strukturalnych JSON-LD (schema.org) dla stron publicznych i sklepu. */
 final class StructuredData
@@ -108,7 +109,8 @@ final class StructuredData
     }
 
     /**
-     * Karta produktu katalogu (`/katalog/{area}/{id}`): `Product` oraz `AggregateOffer` (tylko gdy są aktywne oferty).
+     * Karta produktu katalogu (`/katalog/{area}/{id}`): `Product` + `AggregateOffer`,
+     * albo karta pojedynczej oferty (`/oferta/{id}-{slug}`): `Product` + pojedynczy `Offer` ze sprzedawcą.
      *
      * @param  list<PublicOffer>  $offers
      * @return array<string, mixed>
@@ -118,7 +120,9 @@ final class StructuredData
         string $url,
         string $description,
         ?string $imageUrl,
-        array $offers,
+        array $offers = [],
+        ?PublicOffer $singleOffer = null,
+        ?string $sellerUrl = null,
     ): array {
         $schema = [
             '@context' => 'https://schema.org',
@@ -140,6 +144,36 @@ final class StructuredData
                 '@type' => 'Brand',
                 'name' => $brand,
             ];
+        }
+
+        if ($singleOffer !== null) {
+            if ($singleOffer->ean !== null && preg_match('/^\d{13}$/', $singleOffer->ean) === 1) {
+                $schema['gtin13'] = $singleOffer->ean;
+            }
+
+            $seller = [
+                '@type' => 'Organization',
+                'name' => $singleOffer->shopName,
+            ];
+            if ($sellerUrl !== null && trim($sellerUrl) !== '') {
+                $seller['url'] = trim($sellerUrl);
+            }
+
+            $schema['offers'] = [
+                '@type' => 'Offer',
+                'url' => $url,
+                'priceCurrency' => 'PLN',
+                'price' => self::formatPrice($singleOffer->priceGrosze),
+                'priceValidUntil' => Carbon::instance($singleOffer->validTo)
+                    ->timezone((string) config('app.display_timezone'))
+                    ->format('Y-m-d'),
+                'availability' => $singleOffer->freeQty > 0
+                    ? 'https://schema.org/InStock'
+                    : 'https://schema.org/OutOfStock',
+                'seller' => $seller,
+            ];
+
+            return $schema;
         }
 
         if ($offers !== []) {

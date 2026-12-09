@@ -11,6 +11,7 @@ use App\Domain\Shops\Actions\ChangeCart;
 use App\Domain\Shops\Actions\PublishOffer;
 use App\Domain\Shops\Actions\SaveOffer;
 use App\Domain\Shops\Data\OfferData;
+use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\MerchantAccount;
 use App\Domain\Shops\Models\Offer;
@@ -136,6 +137,7 @@ it('renders shared offer-card with cart button, shop link, Omnibus price and wit
     $buyer = aquarist();
     $shopUrl = route('shops.show', $shop->slug);
     $productUrl = route('catalog.show', ['fauna', 'FN0001']);
+    $offerUrl = route('offers.show', [$promoOffer->id, PublicOffer::slugFor('Gupik Pawie Oczko')]);
 
     // Wszystkie publiczne listy ofert: /sklep, /szukaj, /promocje, /promocje/{campaign}, /katalog/{area}/{id}
     foreach ([
@@ -151,7 +153,7 @@ it('renders shared offer-card with cart button, shop link, Omnibus price and wit
         $response
             ->assertSee('data-offer-card', false)
             ->assertSee('class="offer-card-link"', false)
-            ->assertSee('href="'.$productUrl.'"', false)
+            ->assertSee('href="'.$offerUrl.'"', false)
             ->assertSee('class="offer-card-shop-link"', false)
             ->assertSee('href="'.$shopUrl.'"', false)
             ->assertSee('Sklep Kafelek')
@@ -237,6 +239,7 @@ it('grays out zero-stock offers without cart or login button while keeping produ
 
     $buyer = aquarist();
     $productUrl = route('catalog.show', ['fauna', 'FN0001']);
+    $offerUrl = route('offers.show', [$zeroOffer->id, PublicOffer::slugFor('Gupik Pawie Oczko')]);
     $shopUrl = route('shops.show', $shop->slug);
 
     foreach ([route('shop.index'), $productUrl] as $url) {
@@ -245,7 +248,7 @@ it('grays out zero-stock offers without cart or login button while keeping produ
             ->assertSee('offer-card-unavailable', false)
             ->assertSee('data-offer-unavailable', false)
             ->assertSee('Niedostępna')
-            ->assertSee('href="'.$productUrl.'"', false)
+            ->assertSee('href="'.$offerUrl.'"', false)
             ->assertSee('href="'.$shopUrl.'"', false)
             ->assertDontSee('name="offer_id" value="'.$zeroOffer->id.'"', false)
             ->assertDontSee('Dodaj do koszyka')
@@ -257,7 +260,7 @@ it('grays out zero-stock offers without cart or login button while keeping produ
             ->assertOk()
             ->assertSee('offer-card-unavailable', false)
             ->assertSee('Niedostępna')
-            ->assertSee('href="'.$productUrl.'"', false)
+            ->assertSee('href="'.$offerUrl.'"', false)
             ->assertDontSee('Zaloguj się, aby kupić')
             ->assertDontSee('Dodaj do koszyka');
     }

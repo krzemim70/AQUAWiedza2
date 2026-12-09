@@ -76,11 +76,12 @@ function createBanner(
     );
 }
 
-it('seeds four default active ad slots in own_then_external mode', function (): void {
+it('seeds default active ad slots in own_then_external mode', function (): void {
     $slots = AdSlot::query()->orderBy('code')->get();
 
     expect($slots->pluck('code')->all())->toBe([
         AdSlot::CODE_HOME_MID,
+        AdSlot::CODE_OFFER_BOTTOM,
         AdSlot::CODE_PRODUCT_BOTTOM,
         AdSlot::CODE_PROMOTIONS_SIDEBAR,
         AdSlot::CODE_SEARCH_SIDEBAR,
