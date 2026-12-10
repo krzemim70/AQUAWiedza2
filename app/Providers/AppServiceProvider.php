@@ -11,10 +11,12 @@ use App\Domain\Aquarium\Actions\SendLowStockNotices;
 use App\Domain\Aquarium\Contracts\LowStockNotifier;
 use App\Domain\Aquarium\Events\MeasurementRecorded;
 use App\Domain\Aquarium\Events\TankCreated;
+use App\Domain\Aquarium\Models\JournalEntry;
 use App\Domain\Aquarium\Models\Reminder;
 use App\Domain\Aquarium\Models\Tank;
 use App\Domain\Aquarium\Models\TankPlan;
 use App\Domain\Aquarium\Models\TankSupply;
+use App\Domain\Aquarium\Policies\JournalEntryPolicy;
 use App\Domain\Aquarium\Policies\ReminderPolicy;
 use App\Domain\Aquarium\Policies\TankPlanPolicy;
 use App\Domain\Aquarium\Policies\TankPolicy;
@@ -37,9 +39,12 @@ use App\Domain\KnowledgeBase\Policies\EntryPolicy;
 use App\Domain\KnowledgeBase\Policies\PhotoPolicy;
 use App\Domain\KnowledgeBase\Policies\RecordSpecPolicy;
 use App\Domain\KnowledgeBase\Policies\SimulationFactPolicy;
+use App\Domain\Notifications\Contracts\MobilePushDevices;
 use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Notifications\Contracts\PushTransport;
+use App\Domain\Notifications\Models\MobilePushDevice;
 use App\Domain\Notifications\Models\NotificationUserSetting;
+use App\Domain\Notifications\Policies\MobilePushDevicePolicy;
 use App\Domain\Notifications\Policies\NotificationPreferencePolicy;
 use App\Domain\Notifications\WebPushTransport;
 use App\Domain\Settings\SettingChanged;
@@ -89,6 +94,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -133,6 +139,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(AccessChange::class, ProTrialPolicy::class);
         Gate::policy(Tank::class, TankPolicy::class);
         Gate::policy(Reminder::class, ReminderPolicy::class);
+        Gate::policy(JournalEntry::class, JournalEntryPolicy::class);
         Gate::policy(TankSupply::class, TankSupplyPolicy::class);
         Gate::policy(TankPlan::class, TankPlanPolicy::class);
         Gate::policy(AssistantDailyUsage::class, AssistantPolicy::class);
@@ -143,6 +150,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
         Gate::policy(SimulationFact::class, SimulationFactPolicy::class);
         Gate::policy(NotificationUserSetting::class, NotificationPreferencePolicy::class);
+        Gate::policy(MobilePushDevice::class, MobilePushDevicePolicy::class);
         Gate::policy(CityShopAlert::class, CityShopAlertPolicy::class);
         Gate::policy(FeaturedOffer::class, FeaturedOfferPolicy::class);
         Gate::policy(ShopArchiveExport::class, ShopArchivePolicy::class);
@@ -163,6 +171,13 @@ class AppServiceProvider extends ServiceProvider
 
         Event::listen(LocationActivated::class, static function (LocationActivated $event): void {
             app(NotifyCityShopAlerts::class)->handle($event);
+        });
+
+        PersonalAccessToken::deleting(static function (PersonalAccessToken $token): void {
+            $tokenId = (int) $token->getKey();
+            if ($tokenId > 0) {
+                app(MobilePushDevices::class)->deleteForToken($tokenId);
+            }
         });
 
         // zmiana progu lub limitu uruchamia ponowną ocenę sklepów w przygotowaniu oraz odświeżenie pakietu kreatora

@@ -13,19 +13,26 @@ use App\Domain\KnowledgeBase\Models\Area;
 use App\Models\User;
 
 /**
- * Podpowiada rodzaje przypomnień z zapisanej obsady i sprzętu zbiornika, ale tylko tam, gdzie opis rekordu bazy wiedzy
- * w jednym zdaniu mówi o czynności: regularne podmiany (fauna), regularne nawożenie (flora), czyszczenie (filtr z katalogu sprzętu).
- * Nie podaje terminów ani interwałów (baza ich nie zawiera). Bez takiego zdania nie ma podpowiedzi.
+ * Podpowiada rodzaje przypomnień (tylko w Pro) wyłącznie na podstawie dowodów z bazy wiedzy:
+ * - z opisów obsady i sprzętu: regularne podmiany (fauna), regularne nawożenie (flora), czyszczenie (filtr),
+ * - z ostatniego pomiaru wody: test wody tylko wtedy, gdy odczyt wykracza poza zweryfikowany zakres bazy wiedzy
+ *   dla obsady zbiornika i ma jawny dowód (brak dowodu lub brak danych oznacza brak podpowiedzi).
+ * Nie podaje terminów ani interwałów (baza ich nie zawiera).
  */
 class SuggestReminders
 {
-    public function __construct(private Access $access, private Catalog $catalog) {}
+    public function __construct(
+        private Access $access,
+        private Catalog $catalog,
+        private ?BuildWaterHints $waterHints = null,
+    ) {}
 
     /** @return list<ReminderHint> */
     public function handle(User $actor, int $tankId): array
     {
         $tank = $this->access->tank($actor, $tankId, Feature::ReminderSuggestions);
         $batch = $this->catalog->activeBatchId();
+        /** @var array<string, list<array{name: string, evidence: Evidence}>> $found */
         $found = [];
 
         $rows = [...$tank->livestock()->orderBy('id')->get()->all(), ...$tank->equipment()->orderBy('id')->get()->all()];
@@ -40,9 +47,39 @@ class SuggestReminders
             }
         }
 
+        if ($tank->latestMeasurement !== null) {
+            $report = ($this->waterHints ?? app(BuildWaterHints::class))->handle($actor, $tankId);
+            if ($report !== null) {
+                $seenEvidence = [];
+                foreach ($report->hints as $hint) {
+                    if ($hint->evidence === []) {
+                        continue;
+                    }
+                    if (! str_contains($hint->message, 'powyżej zakresu') && ! str_contains($hint->message, 'poniżej zakresu')) {
+                        continue;
+                    }
+
+                    foreach ($hint->evidence as $evidence) {
+                        if ($evidence->recordId === '' || trim($evidence->value) === '') {
+                            continue;
+                        }
+                        $dedupKey = $hint->parameter.'|'.$evidence->recordId.'|'.$evidence->column.'|'.$evidence->value;
+                        if (isset($seenEvidence[$dedupKey])) {
+                            continue;
+                        }
+                        $seenEvidence[$dedupKey] = true;
+                        $found[ReminderType::WaterTest->value][] = [
+                            'name' => $hint->message,
+                            'evidence' => $evidence,
+                        ];
+                    }
+                }
+            }
+        }
+
         $hints = [];
         foreach (ReminderType::cases() as $type) {
-            if (isset($found[$type->value])) {
+            if (isset($found[$type->value]) && $found[$type->value] !== []) {
                 $hints[] = new ReminderHint($type, $found[$type->value]);
             }
         }

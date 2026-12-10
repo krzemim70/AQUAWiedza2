@@ -3,13 +3,16 @@
 namespace App\Domain\IdentityAccess\Actions;
 
 use App\Domain\IdentityAccess\MobileTokenPolicy;
+use App\Domain\Notifications\Contracts\MobilePushDevices;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
 
-/** Odwołuje pojedynczy token urządzenia należący wyłącznie do wskazanego użytkownika. */
+/** Odwołuje pojedynczy token urządzenia należący wyłącznie do wskazanego użytkownika i czyści powiązane tokeny push. */
 class RevokeMobileDevice
 {
+    public function __construct(private ?MobilePushDevices $mobilePushDevices = null) {}
+
     public function handle(User $user, int $tokenId): bool
     {
         return DB::transaction(function () use ($user, $tokenId): bool {
@@ -19,6 +22,7 @@ class RevokeMobileDevice
             }
 
             $deviceName = (string) $token->name;
+            ($this->mobilePushDevices ?? app(MobilePushDevices::class))->deleteForToken($tokenId);
             $token->delete();
 
             activity('mobile_api')

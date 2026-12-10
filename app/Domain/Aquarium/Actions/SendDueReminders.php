@@ -10,6 +10,7 @@ use App\Domain\Aquarium\Notifications\ReminderDueNotice;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Contracts\Accounts;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\Notifications\Contracts\MobilePushDevices;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\PushSubscriptions;
 use App\Domain\Notifications\NotificationGate;
@@ -35,12 +36,15 @@ class SendDueReminders
         private LowStockNotifier $lowStockNotifier,
         private ?NotificationGate $gate = null,
         private ?Access $aquariumAccess = null,
+        private ?MobilePushDevices $mobilePushDevices = null,
     ) {}
 
     public function handle(?CarbonInterface $now = null): int
     {
         $config = (array) $this->settings->get(SettingKey::PushNotifications);
         $pushGlobalEnabled = (bool) ($config['enabled'] ?? false);
+        $mobilePushConfig = (array) $this->settings->get(SettingKey::MobilePush);
+        $mobilePushEnabled = (bool) ($mobilePushConfig['enabled'] ?? false);
 
         $moment = Carbon::instance($now ?? now());
         $local = $moment->copy()->timezone((string) config('app.display_timezone', 'Europe/Warsaw'));
@@ -79,6 +83,9 @@ class SendDueReminders
             $subscribedIds = $pushGlobalEnabled
                 ? array_flip($this->pushSubscriptions->userIdsWithSubscriptions($userIds))
                 : [];
+            $mobileDeviceIds = $mobilePushEnabled
+                ? array_flip(($this->mobilePushDevices ?? app(MobilePushDevices::class))->userIdsWithDevices($userIds))
+                : [];
             $users = $this->accounts->forIds($userIds);
 
             foreach ($byUser as $userId => $userOccurrences) {
@@ -92,8 +99,8 @@ class SendDueReminders
                 }
 
                 $canEmail = $this->preferences->allowsEmail($user->id, Topic::Reminders);
-                $canPush = $pushGlobalEnabled
-                    && isset($subscribedIds[$userId])
+                $hasPushTarget = isset($subscribedIds[$userId]) || isset($mobileDeviceIds[$userId]);
+                $canPush = $hasPushTarget
                     && $this->access->handle($user, Feature::PushNotifications)->allowed
                     && $this->preferences->allowsPush($user->id, Topic::Reminders);
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Aquarium;
 
+use App\Domain\Aquarium\Models\JournalEntry;
 use App\Domain\Aquarium\Models\Reminder;
 use App\Domain\Aquarium\Models\ReminderOccurrence;
 use App\Domain\Aquarium\Models\Tank;
@@ -297,6 +298,23 @@ class Access
         Gate::forUser($actor)->authorize('update', $supply);
 
         return $supply;
+    }
+
+    public function journalEntry(User $actor, int $tankId, int $entryId): JournalEntry
+    {
+        $entry = JournalEntry::query()
+            ->where('tank_id', $tankId)
+            ->whereHas('tank', static fn ($q) => $q->ownedBy($actor))
+            ->with('tank')
+            ->findOrFail($entryId);
+        $this->authorize($actor, Feature::TankView);
+
+        return $entry;
+    }
+
+    public function journalReadOnlyMessage(): string
+    {
+        return 'Po zakończeniu planu Pro (Fishroom) dziennik jest dostępny w trybie tylko do odczytu. Twoje wpisy zostały zachowane; możesz je przeglądać i usuwać, a włączenie Pro przywróci dodawanie nowych wpisów.';
     }
 
     private function tierLimit(User $actor, SettingKey $key): ?int

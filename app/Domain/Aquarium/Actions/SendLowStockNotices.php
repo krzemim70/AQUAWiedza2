@@ -11,6 +11,7 @@ use App\Domain\IdentityAccess\Contracts\Accounts;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\Notifications\Contracts\MobilePushDevices;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\PushSubscriptions;
 use App\Domain\Notifications\NotificationGate;
@@ -39,12 +40,15 @@ class SendLowStockNotices implements LowStockNotifier
         private Catalog $catalog,
         private PublicOffers $offers,
         private ?NotificationGate $gate = null,
+        private ?MobilePushDevices $mobilePushDevices = null,
     ) {}
 
     public function handle(CarbonInterface $localNow): int
     {
         $pushConfig = (array) $this->settings->get(SettingKey::PushNotifications);
         $pushGlobalEnabled = (bool) ($pushConfig['enabled'] ?? false);
+        $mobilePushConfig = (array) $this->settings->get(SettingKey::MobilePush);
+        $mobilePushEnabled = (bool) ($mobilePushConfig['enabled'] ?? false);
 
         $suppliesConfig = (array) $this->settings->get(SettingKey::Supplies);
         $defaultSupplies = (array) SettingKey::Supplies->default();
@@ -125,6 +129,9 @@ class SendLowStockNotices implements LowStockNotifier
         $subscribedIds = $pushGlobalEnabled
             ? array_flip($this->pushSubscriptions->userIdsWithSubscriptions($userIds))
             : [];
+        $mobileDeviceIds = $mobilePushEnabled
+            ? array_flip(($this->mobilePushDevices ?? app(MobilePushDevices::class))->userIdsWithDevices($userIds))
+            : [];
         $users = $this->accounts->forIds($userIds);
 
         /** @var list<string> $catalogIds */
@@ -150,8 +157,8 @@ class SendLowStockNotices implements LowStockNotifier
             }
 
             $canEmail = $this->preferences->allowsEmail($user->id, Topic::LowStock);
-            $canPush = $pushGlobalEnabled
-                && isset($subscribedIds[$userId])
+            $hasPushTarget = isset($subscribedIds[$userId]) || isset($mobileDeviceIds[$userId]);
+            $canPush = $hasPushTarget
                 && $this->access->handle($user, Feature::PushNotifications)->allowed
                 && $this->preferences->allowsPush($user->id, Topic::LowStock);
 
