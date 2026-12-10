@@ -17,12 +17,17 @@ class LimitMobileApiRate
 
     public function handle(Request $request, Closure $next): Response
     {
-        $token = MobileApiContext::token($request);
+        $token = MobileApiContext::optionalToken($request);
         $config = MobileApiContext::config($this->settings);
         $limit = max(1, (int) ($config['requests_per_minute'] ?? 120));
         $minAppVersion = (string) ($config['min_app_version'] ?? '1.0.0');
 
-        $key = 'mobile-api:token:'.(int) $token->getKey();
+        if ($token !== null) {
+            $key = 'mobile-api:token:'.(int) $token->getKey();
+        } else {
+            $ipHash = hash_hmac('sha256', (string) ($request->ip() ?? 'unknown'), (string) config('app.key'));
+            $key = "mobile-api:guest:{$ipHash}";
+        }
 
         if (RateLimiter::tooManyAttempts($key, $limit)) {
             $retryAfter = max(1, RateLimiter::availableIn($key));

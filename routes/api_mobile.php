@@ -1,8 +1,13 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdvisorApiController;
+use App\Http\Controllers\Api\V1\AssistantParseController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BootstrapController;
+use App\Http\Controllers\Api\V1\CalculatorApiController;
+use App\Http\Controllers\Api\V1\CatalogApiController;
 use App\Http\Controllers\Api\V1\ConsentApiController;
+use App\Http\Controllers\Api\V1\KnowledgeBundleController;
 use App\Http\Controllers\Api\V1\MeasurementApiController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\TankApiController;
@@ -16,6 +21,22 @@ Route::prefix('v1')
 
         Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
         Route::post('/auth/register', [AuthController::class, 'register'])->name('auth.register');
+
+        Route::middleware(['mobile.api.token:optional', 'mobile.api.rate'])->group(function (): void {
+            Route::get('/kb/bundle', [KnowledgeBundleController::class, 'manifest'])->name('kb.bundle.manifest');
+            Route::get('/kb/bundle/{version}', [KnowledgeBundleController::class, 'show'])
+                ->where('version', '[a-z0-9-]+')
+                ->name('kb.bundle.show');
+
+            Route::get('/catalog/search', [CatalogApiController::class, 'search'])->name('catalog.search');
+            Route::get('/catalog/{area}/{id}', [CatalogApiController::class, 'show'])
+                ->where('area', '[a-z]+')
+                ->name('catalog.show');
+
+            Route::post('/calculators/{name}', [CalculatorApiController::class, 'calculate'])
+                ->where('name', '[a-z0-9_-]+')
+                ->name('calculators.calculate');
+        });
 
         Route::middleware(['mobile.api.token:allow_stale_consents', 'mobile.api.rate'])->group(function (): void {
             Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
@@ -31,6 +52,9 @@ Route::prefix('v1')
         Route::middleware(['mobile.api.token', 'mobile.api.rate'])->group(function (): void {
             Route::get('/me', [MeController::class, 'show'])->name('me.show');
             Route::patch('/me', [MeController::class, 'update'])->name('me.update');
+
+            Route::post('/advisor/check', [AdvisorApiController::class, 'check'])->name('advisor.check');
+            Route::post('/assistant/parse', [AssistantParseController::class, 'parse'])->name('assistant.parse');
 
             Route::get('/tanks', [TankApiController::class, 'index'])->name('tanks.index');
             Route::post('/tanks', [TankApiController::class, 'store'])->name('tanks.store');

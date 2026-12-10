@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Domain\Advisor\CreatorBundle;
+use App\Domain\Advisor\MobileCatalogBundle;
 use App\Domain\Aquarium\Actions\SendLowStockNotices;
 use App\Domain\Aquarium\Contracts\LowStockNotifier;
 use App\Domain\Campaigns\Models\AdBanner;
@@ -140,6 +141,7 @@ class AppServiceProvider extends ServiceProvider
             if (isset($bundleKeys[$event->version->key])) {
                 app(Settings::class)->forget($bundleKeys[$event->version->key]);
                 app(CreatorBundle::class)->rebuild();
+                app(MobileCatalogBundle::class)->forget();
             }
         });
     }

@@ -80,6 +80,38 @@ class StructuredSpecs
             ->all();
     }
 
+    /** Lekki podpis zweryfikowanych specyfikacji do unieważniania pamięci podręcznej paczek offline. */
+    public function verifiedSignature(): string
+    {
+        $rows = RecordSpec::query()
+            ->verified()
+            ->with('record:id,area,legacy_id')
+            ->orderBy('id')
+            ->get(['id', 'record_id', 'source_kind', 'source_ref', 'evidence_quote', 'ean', 'attributes', 'verified_at', 'updated_at']);
+
+        if ($rows->isEmpty()) {
+            return 'empty';
+        }
+
+        $fingerprint = [];
+        foreach ($rows as $spec) {
+            $fingerprint[] = [
+                'id' => $spec->id,
+                'area' => $spec->record->area->value,
+                'legacy_id' => $spec->record->legacy_id,
+                'source_kind' => $spec->source_kind->value,
+                'source_ref' => $spec->source_ref,
+                'evidence_quote' => $spec->evidence_quote,
+                'ean' => $spec->ean,
+                'attributes' => $spec->attributes,
+                'verified_at' => $spec->verified_at?->getTimestamp(),
+                'updated_at' => $spec->updated_at->getTimestamp(),
+            ];
+        }
+
+        return hash('sha256', json_encode($fingerprint, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    }
+
     private function dto(RecordSpec $spec): StructuredSpec
     {
         return new StructuredSpec(

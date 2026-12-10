@@ -3,6 +3,7 @@
 namespace App\Domain\KnowledgeBase\Actions;
 
 use App\Domain\Advisor\CreatorBundle;
+use App\Domain\Advisor\MobileCatalogBundle;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Contracts\WaterHintProducts;
 use App\Domain\KnowledgeBase\Models\Area;
@@ -57,6 +58,7 @@ class ActivateBatch
             $disabledVerified = $this->checkRecordSpecQuotes($batch, $by);
             DB::afterCommit(function () use ($batch, $disabledVerified): void {
                 ($this->creatorBundle ?? app(CreatorBundle::class))->rebuild();
+                app(MobileCatalogBundle::class)->forget();
 
                 if ($disabledVerified > 0) {
                     ($this->alerts ?? app(PanelAlerts::class))->recordSpecsDisabledAfterBatch($batch->id, $disabledVerified);

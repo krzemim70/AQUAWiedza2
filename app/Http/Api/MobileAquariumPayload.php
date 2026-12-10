@@ -278,7 +278,7 @@ final class MobileAquariumPayload
     }
 
     /** @return array<string, mixed> */
-    private static function evidence(Evidence $evidence): array
+    public static function evidence(Evidence $evidence): array
     {
         return [
             'column' => $evidence->column,
