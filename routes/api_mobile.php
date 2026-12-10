@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BarcodeApiController;
 use App\Http\Controllers\Api\V1\BootstrapController;
 use App\Http\Controllers\Api\V1\ConsentApiController;
 use App\Http\Controllers\Api\V1\MeasurementApiController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\SupplyApiController;
 use App\Http\Controllers\Api\V1\TankApiController;
 use Illuminate\Support\Facades\Route;
 
@@ -12,6 +14,9 @@ Route::prefix('v1')
     ->name('api.v1.')
     ->group(function (): void {
         Route::get('/bootstrap', BootstrapController::class)->name('bootstrap');
+        Route::get('/barcodes/{code}', [BarcodeApiController::class, 'show'])
+            ->where('code', '[A-Za-z0-9_-]+')
+            ->name('barcodes.show');
 
         Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
         Route::post('/auth/register', [AuthController::class, 'register'])->name('auth.register');
@@ -49,5 +54,17 @@ Route::prefix('v1')
             Route::get('/tanks/{tank}/trends', [MeasurementApiController::class, 'trends'])
                 ->whereNumber('tank')
                 ->name('tanks.trends');
+
+            Route::get('/supplies', [SupplyApiController::class, 'index'])->name('supplies.index');
+            Route::post('/supplies', [SupplyApiController::class, 'store'])->name('supplies.store');
+            Route::patch('/supplies/{supply}', [SupplyApiController::class, 'update'])
+                ->whereNumber('supply')
+                ->name('supplies.update');
+            Route::delete('/supplies/{supply}', [SupplyApiController::class, 'destroy'])
+                ->whereNumber('supply')
+                ->name('supplies.destroy');
+            Route::post('/supplies/{supply}/events', [SupplyApiController::class, 'recordEvent'])
+                ->whereNumber('supply')
+                ->name('supplies.events.store');
         });
     });

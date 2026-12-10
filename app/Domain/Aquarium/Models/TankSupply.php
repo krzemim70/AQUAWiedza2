@@ -20,9 +20,11 @@ use Illuminate\Support\Carbon;
  * @property string $package_amount
  * @property string $remaining_amount
  * @property Carbon $balance_at
- * @property string $dose_amount
+ * @property Carbon|null $opened_at
+ * @property string|null $dose_amount
  * @property string|null $dose_per_liters
  * @property int|null $interval_days
+ * @property Carbon|null $manual_reminder_on
  * @property int|null $preferred_shop_id
  * @property Carbon|null $low_stock_notified_at
  * @property Carbon|null $archived_at
@@ -31,8 +33,9 @@ use Illuminate\Support\Carbon;
  */
 #[Table('tank_supplies')]
 #[Fillable([
-    'tank_id', 'catalog_id', 'unit', 'package_amount', 'remaining_amount', 'balance_at',
-    'dose_amount', 'dose_per_liters', 'interval_days', 'preferred_shop_id', 'low_stock_notified_at', 'archived_at',
+    'tank_id', 'catalog_id', 'unit', 'package_amount', 'remaining_amount', 'balance_at', 'opened_at',
+    'dose_amount', 'dose_per_liters', 'interval_days', 'manual_reminder_on', 'preferred_shop_id',
+    'low_stock_notified_at', 'archived_at',
 ])]
 class TankSupply extends Model
 {
@@ -43,9 +46,11 @@ class TankSupply extends Model
             'package_amount' => 'decimal:2',
             'remaining_amount' => 'decimal:2',
             'balance_at' => 'datetime',
+            'opened_at' => 'datetime',
             'dose_amount' => 'decimal:2',
             'dose_per_liters' => 'decimal:2',
             'interval_days' => 'integer',
+            'manual_reminder_on' => 'date',
             'preferred_shop_id' => 'integer',
             'low_stock_notified_at' => 'datetime',
             'archived_at' => 'datetime',
