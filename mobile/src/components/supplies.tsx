@@ -516,7 +516,7 @@ export function SupplyCard({
             <Text style={styles.metaValueTabular}>{view.manualReminderLabel}</Text>
           </View>
 
-          {!reminderEditorOpen ? (
+          {view.readOnly ? null : !reminderEditorOpen ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => setReminderEditorOpen(true)}
@@ -582,9 +582,18 @@ export function SupplyCard({
         </View>
       )}
 
+      {view.readOnly ? (
+        <Banner
+          variant="info"
+          message={view.readOnlyMessage ?? 'Ten zapas jest tylko do odczytu na koncie Free.'}
+        />
+      ) : null}
+
       {useBlockedMessage ? <Banner variant="info" message={useBlockedMessage} /> : null}
 
       <View style={styles.actionsColumn}>
+        {view.readOnly ? null : (
+          <>
         <SecondaryButton
           label="Zastosowałem"
           loading={busyAction === 'use'}
@@ -598,6 +607,8 @@ export function SupplyCard({
             onRecordRestock(supply);
           }}
         />
+          </>
+        )}
         <SecondaryButton
           label={reorderOpen ? 'Ukryj propozycję zamówienia' : 'Zamów ponownie'}
           onPress={() => setReorderOpen((prev) => !prev)}

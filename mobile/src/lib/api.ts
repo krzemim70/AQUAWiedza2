@@ -1,3 +1,6 @@
+import type { LimitNotice, ProTrialState } from '@/lib/proLevel';
+import { mapLimitError } from '@/lib/proLevel';
+
 export const DEFAULT_API_URL = 'http://localhost:8000';
 
 export type BootstrapData = {
@@ -49,6 +52,12 @@ export type UserProfile = {
   email_verified_at: string | null;
   consents_current: boolean;
   permissions?: Record<string, boolean>;
+  trial?: ProTrialState;
+};
+
+export type ProTrialResponse = {
+  user: UserProfile;
+  trial: ProTrialState;
 };
 
 export type LoginPayload = {
@@ -153,6 +162,8 @@ export type TankSummary = {
   volume_liters: number | null;
   size_band: TankSizeBand | string | null;
   size_band_label: string | null;
+  read_only?: boolean;
+  read_only_message?: string | null;
   latest_measurement: MeasurementSummary | null;
 };
 
@@ -380,6 +391,8 @@ export type SupplyForecastData = {
 };
 
 export type SupplyItem = {
+  read_only?: boolean;
+  read_only_message?: string | null;
   id: number;
   tank_id: number;
   tank_name: string;
@@ -1252,6 +1265,7 @@ export type ApiClientOptions = {
   tokenStore?: ApiTokenStore;
   onUnauthorized?: () => void;
   onConsentsRequired?: (requiredVersion: string | null) => void;
+  onLimitReached?: (notice: LimitNotice) => void;
   onRequestSuccess?: () => void;
 };
 
@@ -1480,6 +1494,11 @@ export function createApiClient(options: ApiClientOptions = {}) {
       );
     }
 
+    const limitNotice = mapLimitError(response.status, code, serverMessage ?? '');
+    if (limitNotice) {
+      options.onLimitReached?.(limitNotice);
+    }
+
     const fieldErrors = response.status === 422 ? extractFieldErrors(details) : {};
     throw new ApiRequestError(
       response.status,
@@ -1507,6 +1526,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
       }),
     logout: () => request<{ logged_out: boolean }>('/api/v1/auth/logout', { method: 'POST' }),
     getMe: () => request<UserProfile>('/api/v1/me'),
+    startProTrial: () => request<ProTrialResponse>('/api/v1/pro/trial', { method: 'POST' }),
+    cancelProTrial: () => request<ProTrialResponse>('/api/v1/pro/trial', { method: 'DELETE' }),
     updateMe: (payload: { name?: string; city?: string | null }) =>
       request<UserProfile>('/api/v1/me', { method: 'PATCH', body: payload }),
     deleteMe: (currentPassword: string) =>

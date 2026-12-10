@@ -311,6 +311,12 @@ export default function TankDetailScreen() {
 
                 {view.notes ? <Text style={styles.notesText}>{view.notes}</Text> : null}
 
+                {view.readOnly ? (
+                  <Banner
+                    variant="info"
+                    message={view.readOnlyMessage ?? 'Ten zbiornik jest tylko do odczytu na koncie Free.'}
+                  />
+                ) : (
                 <View style={styles.primaryActionWrap}>
                   <PrimaryButton
                     label="Zapisz pomiar"
@@ -322,6 +328,7 @@ export default function TankDetailScreen() {
                     }
                   />
                 </View>
+                )}
               </View>
 
               <View style={styles.card}>

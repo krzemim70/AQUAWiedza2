@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { LimitSheet } from '@/components/limitSheet';
 import { PrimaryButton, SecondaryButton } from '@/components/ui';
 import { Colors, FontFamily, Spacing } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/state/session';
@@ -193,6 +194,7 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       <SessionProvider>
         <RootNavigator />
+        <LimitSheet />
       </SessionProvider>
     </SafeAreaProvider>
   );

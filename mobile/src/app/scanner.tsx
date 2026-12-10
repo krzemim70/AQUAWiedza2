@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -63,6 +63,14 @@ export default function ScannerScreen() {
   const [permission, requestPermission] = useCameraPermissions();
 
   const [cameraActive, setCameraActive] = useState(true);
+  // Kamera odpina się, gdy ekran traci fokus (np. przejście do innej karty lub ekranu).
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, [])
+  );
   const [torchOn, setTorchOn] = useState(false);
   const [scanLocked, setScanLocked] = useState(false);
 
@@ -332,6 +340,7 @@ export default function ScannerScreen() {
     Platform.OS !== 'web' &&
     Boolean(permission?.granted) &&
     cameraActive &&
+    focused &&
     !lookupData &&
     !notFoundInfo;
 

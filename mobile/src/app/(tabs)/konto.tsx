@@ -25,7 +25,8 @@ import {
   formatPrivacyExportError,
   serializePrivacyExportJson,
 } from '@/lib/commerce';
-import { displayOrMissing, formatDateTimePl, mapPlanLabel } from '@/lib/plan';
+import { displayOrMissing, formatDateTimePl } from '@/lib/plan';
+import { mapAccountLevel, PRO_BENEFITS, trialButtonLabel } from '@/lib/proLevel';
 import { useSession } from '@/state/session';
 
 function GuestAccountView() {
@@ -66,7 +67,12 @@ export default function KontoScreen() {
     updateName,
     signOut,
     deleteAccount,
+    startProTrial,
+    cancelProTrial,
   } = useSession();
+  const [trialBusy, setTrialBusy] = useState(false);
+  const [confirmCancelTrial, setConfirmCancelTrial] = useState(false);
+  const [trialError, setTrialError] = useState<string | null>(null);
 
   const [devices, setDevices] = useState<MobileDevice[]>([]);
   const [loadingData, setLoadingData] = useState(true);
@@ -151,7 +157,20 @@ export default function KontoScreen() {
   }
 
   const user = state.user;
-  const planLabel = mapPlanLabel(user?.tier, user?.plan);
+  const level = mapAccountLevel(user);
+
+  async function runTrial(action: () => Promise<void>) {
+    setTrialBusy(true);
+    setTrialError(null);
+    try {
+      await action();
+      setConfirmCancelTrial(false);
+    } catch (error) {
+      setTrialError(error instanceof ApiRequestError ? error.message : 'Brak połączenia');
+    } finally {
+      setTrialBusy(false);
+    }
+  }
 
   async function handleSaveName() {
     setNameError(null);
@@ -366,10 +385,47 @@ export default function KontoScreen() {
             <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Plan</Text>
               <View style={styles.planBadge}>
-                <Text style={styles.planBadgeText}>{planLabel}</Text>
+                <Text style={styles.planBadgeText}>{level.label}</Text>
               </View>
             </View>
           </View>
+
+          {level.detail ? <Text style={styles.description}>{level.detail}</Text> : null}
+          {trialError ? <Banner variant="error" message={trialError} /> : null}
+          {level.kind === 'free' && level.canStartTrial ? (
+            <>
+              <Text style={styles.description}>{'Pro daje: ' + PRO_BENEFITS.join(', ').toLowerCase() + '.'}</Text>
+              <PrimaryButton
+                label={trialButtonLabel(level.trialDays)}
+                loading={trialBusy}
+                onPress={() => {
+                  void runTrial(startProTrial);
+                }}
+              />
+            </>
+          ) : null}
+          {level.canCancelTrial ? (
+            confirmCancelTrial ? (
+              <View style={styles.confirmBox}>
+                <Text style={styles.confirmText}>
+                  Zrezygnować z okresu próbnego Pro? Plan Free wróci od razu, a okresu próbnego nie
+                  da się wykorzystać ponownie. Twoje dane zostaną zachowane.
+                </Text>
+                <View style={styles.stackActions}>
+                  <DestructiveButton
+                    label="Tak, zrezygnuj z Pro"
+                    loading={trialBusy}
+                    onPress={() => {
+                      void runTrial(cancelProTrial);
+                    }}
+                  />
+                  <SecondaryButton label="Zostaję w Pro" onPress={() => setConfirmCancelTrial(false)} />
+                </View>
+              </View>
+            ) : (
+              <SecondaryButton label="Zrezygnuj z Pro" onPress={() => setConfirmCancelTrial(true)} />
+            )
+          ) : null}
 
           <View style={styles.divider} />
 
