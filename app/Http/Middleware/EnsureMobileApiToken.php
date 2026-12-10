@@ -48,6 +48,16 @@ class EnsureMobileApiToken
             );
         }
 
+        $rawAuthHeader = $request->header('Authorization');
+        $hasAuthHeader = is_string($rawAuthHeader) && trim($rawAuthHeader) !== '';
+        if ($mode === 'optional' && ! $hasAuthHeader) {
+            $response = $next($request);
+            $response->headers->set('X-Request-Id', $requestId);
+            $response->headers->set('X-Min-App-Version', $minAppVersion);
+
+            return $response;
+        }
+
         $invalidLimit = max(1, (int) ($config['invalid_auth_per_minute'] ?? 20));
         $ipHash = hash_hmac('sha256', (string) ($request->ip() ?? 'unknown'), (string) config('app.key'));
         $authLimiterKey = "mobile-api:invalid-auth:{$ipHash}";

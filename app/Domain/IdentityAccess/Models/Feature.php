@@ -36,13 +36,14 @@ enum Feature: string
     case PublicTogether = 'public_together';
     case CreatorOffers = 'creator_offers';
     case CatalogSpecEdit = 'catalog_spec_edit';
+    case MobileFullBundle = 'mobile_full_bundle';
 
     /** Najniższy poziom konta, który daje funkcję (null = obsługiwane osobno). Kreator może być otwarty dla Tank ustawieniem. */
     public function minTier(): ?Tier
     {
         return match ($this) {
             self::Login, self::PublicOffers, self::Calculators, self::PublicTogether => Tier::Drop,
-            self::GuidedAdvisor, self::MeasurementHistory, self::ReminderSuggestions, self::MeasurementTrends => Tier::Fishroom,
+            self::GuidedAdvisor, self::MeasurementHistory, self::ReminderSuggestions, self::MeasurementTrends, self::MobileFullBundle => Tier::Fishroom,
             self::DropSelection, self::ShopPanel, self::ShopBackofficeRead, self::ShopBackofficeWrite, self::AdminPanel, self::CatalogSpecEdit => null,
             default => Tier::Tank,
         };
