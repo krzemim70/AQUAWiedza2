@@ -12,8 +12,8 @@ use App\Http\Controllers\Api\V1\EventApiController;
 use App\Http\Controllers\Api\V1\KnowledgeBundleController;
 use App\Http\Controllers\Api\V1\MeasurementApiController;
 use App\Http\Controllers\Api\V1\MeController;
-use App\Http\Controllers\Api\V1\SupplyApiController;
 use App\Http\Controllers\Api\V1\NotificationPreferencesApiController;
+use App\Http\Controllers\Api\V1\SupplyApiController;
 use App\Http\Controllers\Api\V1\TankApiController;
 use Illuminate\Support\Facades\Route;
 
