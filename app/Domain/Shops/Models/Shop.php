@@ -21,6 +21,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * @property string|null $address
  * @property string|null $contact_email
  * @property string|null $contact_phone
+ * @property string|null $return_policy
  * @property Carbon|null $prohibited_species_declared_at
  * @property string|null $shop_terms_version
  * @property Carbon|null $shop_terms_accepted_at
@@ -44,6 +45,7 @@ use Laravel\Sanctum\PersonalAccessToken;
     'address',
     'contact_email',
     'contact_phone',
+    'return_policy',
     'prohibited_species_declared_at',
     'shop_terms_version',
     'shop_terms_accepted_at',
@@ -52,6 +54,8 @@ use Laravel\Sanctum\PersonalAccessToken;
 ])]
 class Shop extends Model
 {
+    public const DEFAULT_RETURN_POLICY = "Konsument może odstąpić od umowy zawartej na odległość w terminie 14 dni od otrzymania towaru (sprzęt, pokarmy, preparaty, dekoracje). Zwrot towaru odbywa się na koszt kupującego po wcześniejszym kontakcie ze sklepem.\n\nZwierzęta żywe (ryby, krewetki, ślimaki) oraz rośliny żywe nie podlegają zwrotowi w ramach odstąpienia od umowy (art. 38 pkt 4 ustawy o prawach konsumenta), co nie wyłącza odpowiedzialności sklepu za zgodność towaru z umową i reklamacji.";
+
     /** @use HasApiTokens<PersonalAccessToken> */
     use HasApiTokens;
 

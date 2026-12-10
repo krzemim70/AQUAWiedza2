@@ -16,6 +16,7 @@
         $sellerAddress = $snapshot !== null ? ($snapshot['address'] ?? null) : $order->shop->address;
         $sellerEmail = $snapshot !== null ? ($snapshot['email'] ?? null) : $order->shop->contact_email;
         $sellerPhone = $snapshot !== null ? ($snapshot['phone'] ?? null) : $order->shop->contact_phone;
+        $sellerReturnPolicy = $snapshot !== null ? ($snapshot['return_policy'] ?? $order->shop->return_policy) : $order->shop->return_policy;
         $hasAdjustedItems = $order->items->contains(fn ($item) => $item->qty_confirmed !== null && $item->qty_confirmed !== $item->qty);
         $deliveryAddress = $order->contactVisible() ? $order->contact?->formattedDeliveryAddress() : null;
         $deliveryDistanceKm = $order->contactVisible() ? $order->contact?->delivery_distance_km : null;
@@ -245,6 +246,7 @@
             :address="$sellerAddress"
             :contact-email="$sellerEmail"
             :contact-phone="$sellerPhone"
+            :return-policy="$sellerReturnPolicy"
             :open="true"
             :framed="false"
         />

@@ -14,11 +14,19 @@ class LimitApiPayloadSize
 {
     public function __construct(private Settings $settings) {}
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $scope = 'shop'): Response
     {
-        /** @var array<string, mixed> $config */
-        $config = $this->settings->get(SettingKey::ShopIntegrationApi);
-        $maxBytes = max(16384, (int) ($config['max_payload_bytes'] ?? 1048576));
+        if ($scope === 'mobile') {
+            /** @var array<string, mixed> $config */
+            $config = $this->settings->get(SettingKey::MobileApi);
+            $maxBytes = max(1024, (int) ($config['max_payload_bytes'] ?? 65536));
+            $headers = ['X-Min-App-Version' => (string) ($config['min_app_version'] ?? '1.0.0')];
+        } else {
+            /** @var array<string, mixed> $config */
+            $config = $this->settings->get(SettingKey::ShopIntegrationApi);
+            $maxBytes = max(16384, (int) ($config['max_payload_bytes'] ?? 1048576));
+            $headers = [];
+        }
 
         $contentLength = $request->header('Content-Length');
         if (is_string($contentLength) && ctype_digit($contentLength) && (int) $contentLength > $maxBytes) {
@@ -26,6 +34,7 @@ class LimitApiPayloadSize
                 413,
                 'payload_too_large',
                 "Rozmiar ciała żądania przekracza maksymalny limit {$maxBytes} bajtów.",
+                headers: $headers,
             );
         }
 
@@ -35,16 +44,18 @@ class LimitApiPayloadSize
                 413,
                 'payload_too_large',
                 "Rozmiar ciała żądania przekracza maksymalny limit {$maxBytes} bajtów.",
+                headers: $headers,
             );
         }
 
-        if (in_array($request->method(), ['POST', 'PUT', 'PATCH'], true) && trim($rawBody) !== '') {
+        if (in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true) && trim($rawBody) !== '') {
             json_decode($rawBody, true);
             if (json_last_error() !== JSON_ERROR_NONE) {
                 throw new ShopApiException(
                     400,
                     'malformed_json',
                     'Treść żądania nie jest poprawnym obiektem JSON.',
+                    headers: $headers,
                 );
             }
         }

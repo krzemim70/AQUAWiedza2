@@ -49,6 +49,11 @@
                 @if (count($ranking->matches) > 1)
                     <p>Pozostałe wyniki: {{ count($ranking->matches) - 1 }}. <a href="{{ route('register') }}">Załóż bezpłatne konto</a>, aby zobaczyć pełną listę z nazwami.</p>
                 @endif
+                @isset($saveTankUrl)
+                    <p class="mt-4">
+                        <x-button variant="secondary" :href="$saveTankUrl">Zapisz w moim akwarium</x-button>
+                    </p>
+                @endisset
             </section>
         @endif
 

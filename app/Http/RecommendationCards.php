@@ -23,7 +23,7 @@ class RecommendationCards
      * Rekordy z dostępną ofertą mają pierwszeństwo, z zachowaniem merytorycznej kolejności z silnika.
      *
      * @param  list<RecommendedRecord>  $records
-     * @return list<array{record: RecommendedRecord, offer: PublicOffer|null, thumbnailUrl: string|null}>
+     * @return list<array{record: RecommendedRecord, offer: PublicOffer|null, thumbnailUrl: string|null, thumbnailIsFallback: bool}>
      */
     public function build(
         array $records,
@@ -78,26 +78,51 @@ class RecommendationCards
             return [];
         }
 
-        /** @var array<string, list<string>> $thumbIdsByArea */
-        $thumbIdsByArea = [];
+        /** @var list<array{area: Area, legacy_id: string, shop_id: int}> $offerThumbRequests */
+        $offerThumbRequests = [];
+        /** @var array<string, list<string>> $plainThumbIdsByArea */
+        $plainThumbIdsByArea = [];
         foreach ($selected as $row) {
-            $thumbIdsByArea[$row['record']->area->value][] = $row['record']->id;
+            if ($row['offer'] !== null) {
+                $offerThumbRequests[] = [
+                    'area' => $row['offer']->area,
+                    'legacy_id' => $row['offer']->legacyId,
+                    'shop_id' => $row['offer']->shopId,
+                ];
+            } else {
+                $plainThumbIdsByArea[$row['record']->area->value][] = $row['record']->id;
+            }
         }
 
-        $thumbnails = [];
-        foreach ($thumbIdsByArea as $areaValue => $ids) {
+        $offerThumbnails = $this->catalog->offerThumbnails($offerThumbRequests);
+        $plainThumbnails = [];
+        foreach ($plainThumbIdsByArea as $areaValue => $ids) {
             $areaEnum = Area::from($areaValue);
             foreach ($this->catalog->thumbnails($areaEnum, array_values(array_unique($ids))) as $legacyId => $url) {
-                $thumbnails[$areaValue.':'.$legacyId] = $url;
+                $plainThumbnails[$areaValue.':'.$legacyId] = $url;
             }
         }
 
         return array_map(
-            static fn (array $row): array => [
-                'record' => $row['record'],
-                'offer' => $row['offer'],
-                'thumbnailUrl' => $thumbnails[$row['record']->area->value.':'.$row['record']->id] ?? null,
-            ],
+            static function (array $row) use ($offerThumbnails, $plainThumbnails): array {
+                if ($row['offer'] !== null) {
+                    $thumb = $offerThumbnails[$row['offer']->area->value.':'.$row['offer']->legacyId.':'.$row['offer']->shopId] ?? null;
+
+                    return [
+                        'record' => $row['record'],
+                        'offer' => $row['offer'],
+                        'thumbnailUrl' => $thumb['url'] ?? null,
+                        'thumbnailIsFallback' => $thumb['is_fallback'] ?? false,
+                    ];
+                }
+
+                return [
+                    'record' => $row['record'],
+                    'offer' => null,
+                    'thumbnailUrl' => $plainThumbnails[$row['record']->area->value.':'.$row['record']->id] ?? null,
+                    'thumbnailIsFallback' => false,
+                ];
+            },
             $selected,
         );
     }

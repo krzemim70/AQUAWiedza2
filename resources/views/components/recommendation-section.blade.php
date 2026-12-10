@@ -32,6 +32,7 @@
                         :offer="$offer"
                         :name="$record->name"
                         :thumbnail-url="$thumb"
+                        :thumbnail-is-fallback="$item['thumbnailIsFallback'] ?? false"
                         :can-cart="$canCart"
                         :guest="$guest"
                         :login-url="$loginUrl"

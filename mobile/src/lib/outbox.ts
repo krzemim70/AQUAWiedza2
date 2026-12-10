@@ -8,6 +8,7 @@ export type OutboxStatus = 'pending' | 'rejected';
 
 export type OutboxItem = {
   idempotencyKey: string;
+  userId: number | null;
   kind: 'measurement';
   tankId: number;
   measuredAt: string;
@@ -29,6 +30,7 @@ export type OutboxStore = {
   markRetry(idempotencyKey: string, errorMessage: string, updatedAt: string): Promise<void>;
   markRejected(idempotencyKey: string, errorMessage: string, updatedAt: string): Promise<void>;
   clearAll(): Promise<void>;
+  clearExceptUser(userId: number): Promise<void>;
 };
 
 export type OutboxFlushResult = {
@@ -47,6 +49,7 @@ export const CREATE_OUTBOX_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS offline_outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   idempotency_key TEXT NOT NULL UNIQUE,
+  user_id INTEGER,
   kind TEXT NOT NULL,
   tank_id INTEGER NOT NULL,
   measured_at TEXT NOT NULL,
@@ -192,6 +195,10 @@ export class MemoryOutboxStore implements OutboxStore {
   async clearAll(): Promise<void> {
     this.items = [];
   }
+
+  async clearExceptUser(userId: number): Promise<void> {
+    this.items = this.items.filter((entry) => entry.userId === userId);
+  }
 }
 
 export type OutboxQueueOptions = {
@@ -206,6 +213,9 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
   const now = options.now ?? (() => new Date());
   const listeners = new Set<() => void>();
   let activeFlush: Promise<OutboxFlushResult> | null = null;
+  let currentUserId: number | null = null;
+  const mine = (items: OutboxItem[]) =>
+    currentUserId === null ? [] : items.filter((entry) => entry.userId === currentUserId);
 
   function emitChange() {
     for (const listener of listeners) {
@@ -231,8 +241,12 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
       values: input.values,
     };
 
+    if (currentUserId === null) {
+      throw new Error('Brak zalogowanego użytkownika.');
+    }
     const item: OutboxItem = {
       idempotencyKey,
+      userId: currentUserId,
       kind: 'measurement',
       tankId,
       measuredAt: input.measuredAt,
@@ -250,7 +264,7 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
   }
 
   async function runFlushOnce(sender: OutboxMeasurementSender): Promise<OutboxFlushResult> {
-    const pending = await store.listPending();
+    const pending = mine(await store.listPending());
     const result: OutboxFlushResult = {
       sent: 0,
       retried: 0,
@@ -308,15 +322,17 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
   }
 
   async function getPendingCount(tankId?: number): Promise<number> {
-    return store.countPending(tankId);
+    return mine(await store.listPending()).filter(
+      (entry) => tankId === undefined || entry.tankId === tankId
+    ).length;
   }
 
   async function getItemsForTank(tankId: number): Promise<OutboxItem[]> {
-    return store.listForTank(tankId);
+    return mine(await store.listForTank(tankId));
   }
 
   async function getAllItems(): Promise<OutboxItem[]> {
-    return store.listAll();
+    return mine(await store.listAll());
   }
 
   async function dismissItem(idempotencyKey: string): Promise<void> {
@@ -326,6 +342,17 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
 
   async function clearAll(): Promise<void> {
     await store.clearAll();
+    emitChange();
+  }
+
+  // Ustawia bieżącego użytkownika i usuwa wpisy innych użytkowników (null = brak sesji, czyści wszystko).
+  async function setUser(userId: number | null): Promise<void> {
+    currentUserId = userId;
+    if (userId === null) {
+      await store.clearAll();
+    } else {
+      await store.clearExceptUser(userId);
+    }
     emitChange();
   }
 
@@ -344,6 +371,7 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
     getAllItems,
     dismissItem,
     clearAll,
+    setUser,
     subscribe,
   };
 }

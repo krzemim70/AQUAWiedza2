@@ -11,6 +11,7 @@ Katalog `app/Domain/<Module>` powstaje razem z pierwszym kodem modułu (bez pust
 | Shops | Sklep (stany, aktywacja), placówki, członkostwo, oferty z historią ilości, koszyk, zamówienia (decyzja, rezerwacje, EAN-13, realizacja), raport dobowy, pseudonimizacja; publiczny odczyt ofert (`Contracts\PublicOffers`) |
 | Tracking | Zapis kliknięć w oferty i kontrola przekierowań |
 | Metrics | Próbki dzienne, okresy, raporty, estymaty, telemetria |
+| Analytics | Własne zdarzenia lejka po zgodzie na statystyki, raport lejka i retencja |
 | Settings | Definicje i wersje ustawień (`effective_from`), audyt |
 | Campaigns | Okna kampanii, segmenty, kody, wykorzystania |
 | Notifications | Szablony, preferencje, wysyłka i stan dostarczenia |

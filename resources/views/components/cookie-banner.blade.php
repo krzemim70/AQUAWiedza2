@@ -6,6 +6,7 @@
     $showBanner = $needsBanner || $reopenSettings;
     $personalizationChecked = $currentChoice?->personalization ?? false;
     $marketingChecked = $currentChoice?->marketing ?? false;
+    $statisticsChecked = $currentChoice?->statistics ?? false;
     $settingsOpenUrl = request()->fullUrlWithQuery(['ustawienia-ciasteczek' => '1']).'#ustawienia-ciasteczek';
     $settingsCloseUrl = request()->fullUrlWithoutQuery(['ustawienia-ciasteczek']);
 @endphp
@@ -30,7 +31,7 @@
                 <div class="cookie-banner-copy">
                     <h2 id="cookie-banner-title" class="cookie-banner-title" tabindex="-1">Ustawienia ciasteczek</h2>
                     <p class="cookie-banner-text">
-                        Używamy niezbędnych ciasteczek do działania serwisu. Za Twoją zgodą możemy zapisywać personalizację ofert oraz wyświetlać reklamy partnerów.
+                        Używamy niezbędnych ciasteczek do działania serwisu. Za Twoją zgodą możemy personalizować oferty, wyświetlać reklamy partnerów i zbierać statystyki.
                         <a href="{{ route('page', 'prywatnosc') }}">Polityka prywatności</a>.
                     </p>
                 </div>
@@ -88,6 +89,14 @@
                             @checked($personalizationChecked)
                             data-cookie-personalization
                         >
+                    </label>
+
+                    <label class="cookie-banner-option cookie-banner-toggle" for="cookie-consent-statistics">
+                        <div>
+                            <span class="cookie-banner-option-title">Statystyki</span>
+                            <p class="cookie-banner-option-desc">Pozwala mierzyć korzystanie z serwisu.</p>
+                        </div>
+                        <input id="cookie-consent-statistics" type="checkbox" role="switch" name="statistics" value="1" @checked($statisticsChecked) data-cookie-statistics>
                     </label>
 
                     <label class="cookie-banner-option cookie-banner-toggle" for="cookie-consent-marketing">

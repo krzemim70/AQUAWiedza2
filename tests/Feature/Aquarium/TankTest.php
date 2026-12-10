@@ -146,7 +146,7 @@ describe('bands', function () {
     });
 
     it('shows validation messages in the form', function () {
-        Livewire::actingAs(aquarist())->test(TankForm::class)->call('save')
+        Livewire::actingAs(aquarist())->test(TankForm::class)->set('name', '')->call('save')
             ->assertHasErrors(['name', 'type', 'size_band'])->assertSee('jest wymagane');
     });
 });

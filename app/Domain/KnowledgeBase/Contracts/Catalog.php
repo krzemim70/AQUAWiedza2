@@ -15,6 +15,7 @@ use App\Domain\Settings\Settings;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -258,6 +259,90 @@ class Catalog
     }
 
     /**
+     * Miniatury zdjęć dla ofert przypiętych do rekordów katalogu.
+     * Najpierw szuka publicznie widocznego zdjęcia własnego sklepu (`shop_id === $shopId`),
+     * w przeciwnym razie wybiera pierwsze publicznie widoczne zdjęcie rekordu z bazy wiedzy (`is_fallback = true`).
+     * Klucz wynikowy: `"{area}:{legacy_id}:{shop_id}"`.
+     *
+     * @param  list<array{area: Area, legacy_id: string, shop_id: int}>  $offers
+     * @return array<string, array{url: string, is_fallback: bool, is_test: bool, shop_name: string|null}>
+     */
+    public function offerThumbnails(array $offers, ?int $batch = null): array
+    {
+        if ($offers === []) {
+            return [];
+        }
+
+        /** @var array<string, list<string>> $idsByArea */
+        $idsByArea = [];
+        foreach ($offers as $offer) {
+            $idsByArea[$offer['area']->value][] = $offer['legacy_id'];
+        }
+
+        $showTest = $this->showTestPhotos();
+        /** @var array<string, EloquentCollection<int, Photo>> $photosByRecord */
+        $photosByRecord = [];
+        foreach ($idsByArea as $areaValue => $ids) {
+            $area = Area::from($areaValue);
+            $entries = $this->records($area, array_values(array_unique($ids)), $batch)
+                ->select(['id', 'record_id'])
+                ->with(['record', 'photos' => $this->visiblePhotosQuery($showTest)])
+                ->get();
+
+            foreach ($entries as $entry) {
+                $photosByRecord[$areaValue.':'.$entry->record->legacy_id] = $entry->photos;
+            }
+        }
+
+        $result = [];
+        foreach ($offers as $offer) {
+            $recordKey = $offer['area']->value.':'.$offer['legacy_id'];
+            $resultKey = $recordKey.':'.$offer['shop_id'];
+            if (isset($result[$resultKey])) {
+                continue;
+            }
+
+            $photos = $photosByRecord[$recordKey] ?? null;
+            if ($photos === null || $photos->isEmpty()) {
+                continue;
+            }
+
+            $ownPhoto = $photos->first(
+                static fn (Photo $photo): bool => $photo->shop_id === $offer['shop_id'] && $photo->publicUrl() !== null,
+            );
+
+            if ($ownPhoto !== null) {
+                $ownUrl = $ownPhoto->publicUrl();
+                if ($ownUrl !== null) {
+                    $result[$resultKey] = [
+                        'url' => $ownUrl,
+                        'is_fallback' => false,
+                        'is_test' => ! $ownPhoto->verified && $ownPhoto->is_test,
+                        'shop_name' => $ownPhoto->shop_name,
+                    ];
+
+                    continue;
+                }
+            }
+
+            $fallbackPhoto = $photos->first(
+                static fn (Photo $photo): bool => $photo->publicUrl() !== null,
+            );
+            $fallbackUrl = $fallbackPhoto?->publicUrl();
+            if ($fallbackPhoto !== null && $fallbackUrl !== null) {
+                $result[$resultKey] = [
+                    'url' => $fallbackUrl,
+                    'is_fallback' => true,
+                    'is_test' => ! $fallbackPhoto->verified && $fallbackPhoto->is_test,
+                    'shop_name' => $fallbackPhoto->shop_name,
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * @param  list<string>  $ids
      * @return Builder<Entry>
      */
@@ -325,6 +410,7 @@ class Catalog
                 'licence' => $p->licence,
                 'is_test' => ! $p->verified && $p->is_test,
                 'is_shop' => $p->isFromShop(),
+                'shop_id' => $p->shop_id,
                 'shop_name' => $p->shop_name,
             ])->all() : [],
         );

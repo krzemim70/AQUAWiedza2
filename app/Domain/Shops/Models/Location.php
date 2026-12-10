@@ -144,6 +144,39 @@ class Location extends Model
         return $thresholds === [] ? null : min($thresholds);
     }
 
+    /** Czy placówka ma dane pozwalające na bezpłatny odbiór osobisty. */
+    public function offersPickup(): bool
+    {
+        return $this->active
+            && (trim($this->city) !== '' || trim($this->address) !== '' || trim($this->name) !== '');
+    }
+
+    /**
+     * Najniższy koszt dostawy (w groszach) spośród dostępnych dla oferty metod wysyłki kurierskiej i dowozu lokalnego,
+     * liczony istniejącą logiką opłat (`ShippingMethod::feeFor`, `Location::deliveryFeeFor`) dla ceny 1 szt. oferty.
+     * Zwraca null, gdy oferta nie ma dostępnej ani wysyłki, ani dowozu.
+     */
+    public function lowestDeliveryFeeForOffer(bool $canBeShipped, int $itemPriceGrosze): ?int
+    {
+        $fees = [];
+
+        if ($this->offersDelivery()) {
+            $fees[] = $this->deliveryFeeFor($itemPriceGrosze);
+        }
+
+        if ($canBeShipped && $this->offersShipping()) {
+            $methods = $this->relationLoaded('activeShippingMethods')
+                ? $this->activeShippingMethods
+                : $this->activeShippingMethods()->get();
+
+            foreach ($methods as $method) {
+                $fees[] = $method->feeFor($itemPriceGrosze);
+            }
+        }
+
+        return $fees === [] ? null : min($fees);
+    }
+
     /** @return BelongsTo<Shop, $this> */
     public function shop(): BelongsTo
     {

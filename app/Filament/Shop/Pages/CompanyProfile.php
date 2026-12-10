@@ -14,6 +14,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -114,6 +115,15 @@ class CompanyProfile extends Page
                         ->rule('regex:/^[0-9 +()-]{7,32}$/')
                         ->validationMessages(['regex' => 'Podaj numer telefonu (cyfry, spacje, + i -).']),
                 ]),
+            Section::make('Zasady zwrotów')
+                ->description('Wyświetlane kupującym przy ofertach i na stronie sklepu. Dostosuj wzór do zasad swojego sklepu, w tym dla zwierząt żywych.')
+                ->schema([
+                    Textarea::make('return_policy')
+                        ->label('Zasady zwrotów i odstąpienia od umowy')
+                        ->rows(6)
+                        ->maxLength(4000)
+                        ->helperText('Domyślny wzór możesz dowolnie edytować. Pozostawienie pustego pola wyświetli przy ofercie komunikat „Sklep nie podał zasad zwrotów” z linkiem do regulaminu serwisu.'),
+                ]),
             Section::make('Oświadczenia i regulamin')
                 ->schema([
                     Checkbox::make('declare_prohibited_species')
@@ -193,6 +203,8 @@ class CompanyProfile extends Page
                     acceptShopTerms: (bool) ($data['accept_shop_terms'] ?? false),
                     profileType: $profileType ?? Support::shop()->profile_type,
                     slug: is_string($data['slug'] ?? null) ? $data['slug'] : null,
+                    returnPolicy: is_string($data['return_policy'] ?? null) ? $data['return_policy'] : null,
+                    updateReturnPolicy: true,
                 ),
             );
         } catch (ValidationException $e) {
@@ -207,7 +219,7 @@ class CompanyProfile extends Page
             return;
         }
 
-        $this->fillFromShop($shop);
+        $this->fillFromShop($shop, useReturnPolicyDefault: false);
 
         Notification::make()
             ->title('Zapisano dane firmy i oświadczenia.')
@@ -215,7 +227,7 @@ class CompanyProfile extends Page
             ->send();
     }
 
-    private function fillFromShop(Shop $shop): void
+    private function fillFromShop(Shop $shop, bool $useReturnPolicyDefault = true): void
     {
         $currentTerms = ShopTermsVersion::currentAt();
 
@@ -227,6 +239,7 @@ class CompanyProfile extends Page
             'address' => $shop->address ?? '',
             'contact_email' => $shop->contact_email ?? '',
             'contact_phone' => $shop->contact_phone ?? '',
+            'return_policy' => $shop->return_policy ?? ($useReturnPolicyDefault ? Shop::DEFAULT_RETURN_POLICY : ''),
             'declare_prohibited_species' => $shop->prohibited_species_declared_at !== null,
             'accept_shop_terms' => $currentTerms !== null
                 && $shop->shop_terms_version === $currentTerms->version

@@ -66,10 +66,15 @@
                         decoding="async"
                         class="aspect-[4/3] w-full rounded-lg border border-line bg-tint object-contain"
                     >
-                    @if (($mainPhoto['is_test'] ?? false) || ($mainPhoto['shop_name'] ?? null) || $mainPhoto['author'] || $mainPhoto['licence'])
-                        <figcaption class="mt-2 text-sm text-muted">
-                            @if ($mainPhoto['is_test'] ?? false) Zdjęcie poglądowe @endif
-                            @if (($mainPhoto['is_test'] ?? false) && (($mainPhoto['shop_name'] ?? null) || $mainPhoto['author'] || $mainPhoto['licence'])) · @endif
+                    @php
+                        $fallbackCaption = ($mainPhotoIsFallback ?? false) ? $entry->area->fallbackPhotoCaption() : null;
+                        $leadCaption = $fallbackCaption ?? (($mainPhoto['is_test'] ?? false) ? 'Zdjęcie poglądowe' : null);
+                        $hasAttribution = ($mainPhoto['shop_name'] ?? null) || $mainPhoto['author'] || $mainPhoto['licence'];
+                    @endphp
+                    @if ($leadCaption !== null || $hasAttribution)
+                        <figcaption class="mt-2 text-sm text-muted" data-offer-photo-caption>
+                            @if ($leadCaption !== null) {{ $leadCaption }} @endif
+                            @if ($leadCaption !== null && $hasAttribution) · @endif
                             @if ($mainPhoto['shop_name'] ?? null)
                                 Zdjęcie: {{ $mainPhoto['shop_name'] }}
                                 @if ($mainPhoto['author'] && $mainPhoto['author'] !== $mainPhoto['shop_name']) · Autor zdjęcia: {{ $mainPhoto['author'] }} @endif
@@ -217,6 +222,10 @@
                     <x-offer-price :offer="$offer" />
                 </div>
 
+                <p class="!mb-0 text-sm font-medium text-text-2 tabular-nums" data-offer-delivery-summary>
+                    {{ $offer->deliveryFromLabel() }}
+                </p>
+
                 @if (! $available)
                     <x-alert type="info">Ta oferta jest obecnie niedostępna w tym sklepie.</x-alert>
                 @elseif ($isOwnShop)
@@ -271,15 +280,17 @@
                 @endif
 
                 <ul class="m-0 list-none space-y-2 border-t border-line px-0 pb-0 pt-4 text-sm text-text-2">
-                    <li class="flex items-start gap-2">
-                        <x-heroicon-o-building-storefront class="mt-0.5 h-5 w-5 shrink-0 text-aqua-700" aria-hidden="true" />
-                        <span>
-                            Odbiór osobisty: {{ $locationName }}, {{ $city }}@if ($locationAddress !== null), {{ $locationAddress }}@endif
-                            @if ($openingHours !== null)
-                                <span class="block text-xs text-muted">Godziny otwarcia: {{ $openingHours }}</span>
-                            @endif
-                        </span>
-                    </li>
+                    @if ($offer->hasPickupData())
+                        <li class="flex items-start gap-2">
+                            <x-heroicon-o-building-storefront class="mt-0.5 h-5 w-5 shrink-0 text-aqua-700" aria-hidden="true" />
+                            <span>
+                                Odbiór osobisty (bezpłatnie): {{ $locationName }}, {{ $city }}@if ($locationAddress !== null), {{ $locationAddress }}@endif
+                                @if ($openingHours !== null)
+                                    <span class="block text-xs text-muted">Godziny otwarcia: {{ $openingHours }}</span>
+                                @endif
+                            </span>
+                        </li>
+                    @endif
                     @if ($offer->offersDelivery() && $offer->deliveryRadiusKm !== null)
                         <li class="flex items-start gap-2 tabular-nums">
                             <x-heroicon-o-truck class="mt-0.5 h-5 w-5 shrink-0 text-aqua-700" aria-hidden="true" />
@@ -306,6 +317,9 @@
                             </span>
                         </li>
                     @endforeach
+                    @if (! $offer->hasPickupData() && ! ($offer->offersDelivery() && $offer->deliveryRadiusKm !== null) && $shippingMethods === [])
+                        <li>Dostawa: brak danych</li>
+                    @endif
                 </ul>
 
                 <dl class="!my-0 border-t border-line pt-4 text-sm">
@@ -345,7 +359,7 @@
                     :shop-name="$offer->shopName"
                 />
 
-                <x-seller-omnibus-card :offer="$offer" :open="false" :framed="false" class="!mt-0" />
+                <x-seller-omnibus-card :offer="$offer" :open="true" :framed="false" class="!mt-0" />
             </x-card>
         </div>
     </div>
@@ -401,6 +415,7 @@
                         :offer="$card->offer"
                         :name="$card->recordName"
                         :thumbnail-url="$card->thumbnailUrl"
+                        :thumbnail-is-fallback="$card->thumbnailIsFallback"
                         :can-cart="$canCart"
                         :guest="$guest"
                         :login-url="$loginUrl"

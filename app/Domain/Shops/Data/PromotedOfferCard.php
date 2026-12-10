@@ -12,5 +12,6 @@ final readonly class PromotedOfferCard
         public string $recordName,
         public Area $area,
         public ?string $thumbnailUrl = null,
+        public bool $thumbnailIsFallback = false,
     ) {}
 }

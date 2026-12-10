@@ -210,30 +210,40 @@ class FeaturedOffers
         $thumbnails = $this->thumbnailsFor([...$deliverySelection, ...$nearbySelection]);
 
         $withDelivery = array_map(
-            static fn (array $item): FeaturedOfferCard => new FeaturedOfferCard(
-                featuredId: $item['featured']->id,
-                offer: $item['offer'],
-                recordName: $item['name'],
-                thumbnailUrl: $thumbnails[$item['offer']->area->value.':'.$item['offer']->legacyId] ?? null,
-                placement: $item['featured']->placement,
-                source: $item['featured']->source,
-                priority: $item['featured']->priority,
-                withDelivery: true,
-            ),
+            static function (array $item) use ($thumbnails): FeaturedOfferCard {
+                $thumb = $thumbnails[$item['offer']->area->value.':'.$item['offer']->legacyId.':'.$item['offer']->shopId] ?? null;
+
+                return new FeaturedOfferCard(
+                    featuredId: $item['featured']->id,
+                    offer: $item['offer'],
+                    recordName: $item['name'],
+                    thumbnailUrl: $thumb['url'] ?? null,
+                    placement: $item['featured']->placement,
+                    source: $item['featured']->source,
+                    priority: $item['featured']->priority,
+                    withDelivery: true,
+                    thumbnailIsFallback: $thumb['is_fallback'] ?? false,
+                );
+            },
             $deliverySelection,
         );
 
         $nearbyLocal = array_map(
-            static fn (array $item): FeaturedOfferCard => new FeaturedOfferCard(
-                featuredId: $item['featured']->id,
-                offer: $item['offer'],
-                recordName: $item['name'],
-                thumbnailUrl: $thumbnails[$item['offer']->area->value.':'.$item['offer']->legacyId] ?? null,
-                placement: $item['featured']->placement,
-                source: $item['featured']->source,
-                priority: $item['featured']->priority,
-                withDelivery: false,
-            ),
+            static function (array $item) use ($thumbnails): FeaturedOfferCard {
+                $thumb = $thumbnails[$item['offer']->area->value.':'.$item['offer']->legacyId.':'.$item['offer']->shopId] ?? null;
+
+                return new FeaturedOfferCard(
+                    featuredId: $item['featured']->id,
+                    offer: $item['offer'],
+                    recordName: $item['name'],
+                    thumbnailUrl: $thumb['url'] ?? null,
+                    placement: $item['featured']->placement,
+                    source: $item['featured']->source,
+                    priority: $item['featured']->priority,
+                    withDelivery: false,
+                    thumbnailIsFallback: $thumb['is_fallback'] ?? false,
+                );
+            },
             $nearbySelection,
         );
 
@@ -304,25 +314,20 @@ class FeaturedOffers
 
     /**
      * @param  list<array{featured: FeaturedOffer, offer: PublicOffer, name: string}>  $items
-     * @return array<string, string>
+     * @return array<string, array{url: string, is_fallback: bool, is_test: bool, shop_name: string|null}>
      */
     private function thumbnailsFor(array $items): array
     {
-        /** @var array<string, list<string>> $idsByArea */
-        $idsByArea = [];
-        foreach ($items as $item) {
-            $idsByArea[$item['offer']->area->value][] = $item['offer']->legacyId;
-        }
-
-        $result = [];
-        foreach ($idsByArea as $areaValue => $ids) {
-            $area = Area::from($areaValue);
-            foreach ($this->catalog->thumbnails($area, array_values(array_unique($ids))) as $legacyId => $url) {
-                $result[$areaValue.':'.$legacyId] = $url;
-            }
-        }
-
-        return $result;
+        return $this->catalog->offerThumbnails(
+            array_map(
+                static fn (array $item): array => [
+                    'area' => $item['offer']->area,
+                    'legacy_id' => $item['offer']->legacyId,
+                    'shop_id' => $item['offer']->shopId,
+                ],
+                $items,
+            ),
+        );
     }
 
     /** @return array<string, mixed> */

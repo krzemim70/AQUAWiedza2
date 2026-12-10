@@ -654,12 +654,10 @@ class PublicOffers
         }
 
         $present = [];
-        $thumbnails = [];
         foreach ($offers->groupBy(fn (Offer $o): string => $o->area->value) as $areaValue => $group) {
             $areaEnum = Area::from($areaValue);
             $ids = $group->pluck('legacy_id')->unique()->values()->all();
             $present[$areaValue] = $this->catalog->labels($areaEnum, $ids);
-            $thumbnails[$areaValue] = $this->catalog->thumbnails($areaEnum, array_keys($present[$areaValue]));
         }
 
         $offers = $offers->filter(fn (Offer $o): bool => isset($present[$o->area->value][$o->legacy_id]));
@@ -672,6 +670,14 @@ class PublicOffers
         if ($offers->isEmpty()) {
             return [];
         }
+
+        $thumbnails = $this->catalog->offerThumbnails(
+            $offers->map(static fn (Offer $o): array => [
+                'area' => $o->area,
+                'legacy_id' => $o->legacy_id,
+                'shop_id' => $o->shop_id,
+            ])->values()->all(),
+        );
 
         $ratings = $this->ratings->forShops($offers->pluck('shop_id')->unique()->values()->all());
         $activeCampaigns = $this->activeCampaignsFor($offers);
@@ -690,11 +696,13 @@ class PublicOffers
             if ($filter !== null && ! $filter->matchesOfferAttributes($dto)) {
                 continue;
             }
+            $thumb = $thumbnails[$o->area->value.':'.$o->legacy_id.':'.$o->shop_id] ?? null;
             $cards[] = new PromotedOfferCard(
                 offer: $dto,
                 recordName: $present[$o->area->value][$o->legacy_id],
                 area: $o->area,
-                thumbnailUrl: $thumbnails[$o->area->value][$o->legacy_id] ?? null,
+                thumbnailUrl: $thumb['url'] ?? null,
+                thumbnailIsFallback: $thumb['is_fallback'] ?? false,
             );
         }
 
@@ -972,11 +980,12 @@ class PublicOffers
             ? $o->shop->address
             : trim($o->location->address.($o->location->city !== '' ? ', '.$o->location->city : ''), ', ');
 
+        $effectivePrice = EffectivePrice::of($o);
         $canBeShipped = $o->canBeShipped();
         $locationOffersShipping = $o->location->offersShipping();
 
         return new PublicOffer(
-            $o->id, $o->area, $o->legacy_id, $o->variant, EffectivePrice::of($o), $o->free_qty, $o->valid_from, $o->valid_to,
+            $o->id, $o->area, $o->legacy_id, $o->variant, $effectivePrice, $o->free_qty, $o->valid_from, $o->valid_to,
             $o->shop_id, $o->shop->name, $o->location_id, $o->location->name, $o->location->address, $o->location->city,
             $o->terms_version,
             regularPriceGrosze: $o->price_grosze,
@@ -1007,6 +1016,9 @@ class PublicOffers
             minShippingFeeGrosze: ($canBeShipped && $locationOffersShipping) ? $o->location->minShippingFeeGrosze() : null,
             shippingFreeFromGrosze: ($canBeShipped && $locationOffersShipping) ? $o->location->minFreeShippingFromGrosze() : null,
             shopSlug: $o->shop->slug,
+            lowestDeliveryFeeGrosze: $o->location->lowestDeliveryFeeForOffer($canBeShipped, $effectivePrice),
+            pickupAvailable: $o->location->offersPickup(),
+            shopReturnPolicy: $o->shop->return_policy,
             distanceKm: $distanceKm,
         );
     }

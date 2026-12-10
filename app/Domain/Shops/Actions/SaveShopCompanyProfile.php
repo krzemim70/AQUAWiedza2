@@ -28,6 +28,10 @@ class SaveShopCompanyProfile
         $contactPhone = trim($data->contactPhone);
         $targetProfile = $data->profileType ?? $shop->profile_type;
         $slug = $data->slug !== null ? ShopSlug::normalize($data->slug) : null;
+        $returnPolicy = $data->returnPolicy !== null ? trim($data->returnPolicy) : null;
+        if ($returnPolicy === '') {
+            $returnPolicy = null;
+        }
 
         if ($targetProfile !== $shop->profile_type && $targetProfile !== ShopProfile::Both) {
             throw ValidationException::withMessages([
@@ -61,6 +65,10 @@ class SaveShopCompanyProfile
                 Rule::unique('shops', 'slug')->ignore($shop->id),
             ];
         }
+        if ($data->updateReturnPolicy) {
+            $input['return_policy'] = $returnPolicy;
+            $rules['return_policy'] = ['nullable', 'string', 'max:4000'];
+        }
 
         Validator::make(
             $input,
@@ -81,10 +89,11 @@ class SaveShopCompanyProfile
                 'contact_email' => 'e-mail kontaktowy',
                 'contact_phone' => 'telefon kontaktowy',
                 'slug' => 'adres strony sklepu (slug)',
+                'return_policy' => 'zasady zwrotów',
             ],
         )->validate();
 
-        return DB::transaction(function () use ($actor, $shop, $address, $contactEmail, $contactPhone, $data, $targetProfile, $requiresProhibitedSpecies, $slug): Shop {
+        return DB::transaction(function () use ($actor, $shop, $address, $contactEmail, $contactPhone, $data, $targetProfile, $requiresProhibitedSpecies, $slug, $returnPolicy): Shop {
             $shop = Shop::lockForUpdate()->findOrFail($shop->id);
             $currentTerms = $data->acceptShopTerms ? ShopTermsVersion::currentAt() : null;
 
@@ -97,6 +106,10 @@ class SaveShopCompanyProfile
 
             if ($slug !== null) {
                 $updates['slug'] = $slug;
+            }
+
+            if ($data->updateReturnPolicy) {
+                $updates['return_policy'] = $returnPolicy;
             }
 
             if ($requiresProhibitedSpecies && $shop->prohibited_species_declared_at === null) {
@@ -117,6 +130,7 @@ class SaveShopCompanyProfile
                     'shop_terms_version' => $shop->shop_terms_version,
                     'profile_type' => $shop->profile_type->value,
                     'slug' => $shop->slug,
+                    'has_return_policy' => filled($shop->return_policy),
                 ])
                 ->log('shop company profile updated');
 
