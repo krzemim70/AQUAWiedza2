@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\ConsentApiController;
 use App\Http\Controllers\Api\V1\EventApiController;
 use App\Http\Controllers\Api\V1\MeasurementApiController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\NotificationPreferencesApiController;
 use App\Http\Controllers\Api\V1\TankApiController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,6 +36,10 @@ Route::prefix('v1')
         Route::middleware(['mobile.api.token', 'mobile.api.rate'])->group(function (): void {
             Route::get('/me', [MeController::class, 'show'])->name('me.show');
             Route::patch('/me', [MeController::class, 'update'])->name('me.update');
+            Route::get('/notification-preferences', [NotificationPreferencesApiController::class, 'show'])
+                ->name('notification-preferences.show');
+            Route::patch('/notification-preferences', [NotificationPreferencesApiController::class, 'update'])
+                ->name('notification-preferences.update');
 
             Route::get('/tanks', [TankApiController::class, 'index'])->name('tanks.index');
             Route::post('/tanks', [TankApiController::class, 'store'])->name('tanks.store');

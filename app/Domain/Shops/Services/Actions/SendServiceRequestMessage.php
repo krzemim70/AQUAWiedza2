@@ -14,7 +14,6 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -140,17 +139,22 @@ class SendServiceRequestMessage
             return;
         }
 
+        /** @var list<User> $recipients */
         $recipients = $recipientSide === 'shop'
             ? User::query()
                 ->whereNull('suspended_at')
                 ->whereIn('id', Member::withoutGlobalScopes()->where('shop_id', $serviceRequest->shop_id)->pluck('user_id'))
                 ->get()
-            : collect([$serviceRequest->customer])->filter(static fn (?User $user): bool => $user !== null && ! $user->isSuspended());
+                ->all()
+            : ($serviceRequest->customer instanceof User && ! $serviceRequest->customer->isSuspended() ? [$serviceRequest->customer] : []);
 
-        if ($recipients->isEmpty()) {
+        if ($recipients === []) {
             return;
         }
 
-        Notification::send($recipients, new ServiceRequestNotice($serviceRequest, 'message', $recipientSide));
+        $notice = new ServiceRequestNotice($serviceRequest, 'message', $recipientSide);
+        foreach ($recipients as $recipient) {
+            $notice->dispatchTo($recipient);
+        }
     }
 }

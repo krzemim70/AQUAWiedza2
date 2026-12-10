@@ -2,6 +2,9 @@
 
 namespace App\Domain\Shops\Notifications;
 
+use App\Domain\Notifications\Contracts\Preferences;
+use App\Domain\Notifications\NotificationLinks;
+use App\Domain\Notifications\Topic;
 use App\Models\User;
 use App\Notifications\QueuedMail;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
@@ -22,16 +25,20 @@ class CityShopOpenedNotice extends Notification implements ShouldQueueAfterCommi
 
     public function shouldSend(User $notifiable, string $channel): bool
     {
-        return $channel === 'mail' && ! $notifiable->isSuspended();
+        return $channel === 'mail'
+            && ! $notifiable->isSuspended()
+            && app(Preferences::class)->allowsEmail($notifiable->id, Topic::CityShops);
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->subject('Nowy sklep akwarystyczny w mieście '.$this->city)
             ->greeting('Nowy sklep w Twojej okolicy')
             ->line("W mieście {$this->city} pojawiła się aktywna placówka sklepu {$this->shopName}.")
             ->line('To jednorazowe powiadomienie wysłane na Twoją prośbę. Prośba dla tego miasta została automatycznie usunięta.')
             ->action('Zobacz ofertę sklepu', route('shops.show', $this->shopSlug));
+
+        return NotificationLinks::applyFooter($mail, $notifiable, Topic::CityShops);
     }
 }

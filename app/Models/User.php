@@ -10,6 +10,8 @@ use App\Domain\IdentityAccess\Models\ShopApplication;
 use App\Domain\IdentityAccess\Models\Tier;
 use App\Domain\IdentityAccess\Notifications\ResetPasswordNotice;
 use App\Domain\IdentityAccess\Notifications\VerifyEmailNotice;
+use App\Domain\Notifications\NotificationGate;
+use App\Domain\Notifications\Topic;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Models\Shop;
@@ -69,12 +71,12 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     public function sendEmailVerificationNotification(): void
     {
         $lifetime = (int) app(Settings::class)->get(SettingKey::ActivationLifetime);
-        $this->notify(new VerifyEmailNotice($lifetime));
+        app(NotificationGate::class)->send($this, new VerifyEmailNotice($lifetime), Topic::AccountSecurity, urgent: true);
     }
 
     public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
     {
-        $this->notify(new ResetPasswordNotice($token));
+        app(NotificationGate::class)->send($this, new ResetPasswordNotice($token), Topic::AccountSecurity, urgent: true);
     }
 
     public function canAccessPanel(Panel $panel): bool

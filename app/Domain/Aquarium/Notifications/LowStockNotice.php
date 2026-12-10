@@ -7,6 +7,7 @@ use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\WebPushNotification;
 use App\Domain\Notifications\Data\PushPayload;
+use App\Domain\Notifications\NotificationLinks;
 use App\Domain\Notifications\Topic;
 use App\Domain\Notifications\WebPushChannel;
 use App\Domain\Settings\SettingKey;
@@ -14,6 +15,7 @@ use App\Domain\Settings\Settings;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -45,11 +47,39 @@ class LowStockNotice extends Notification implements ShouldQueueAfterCommit, Web
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return $notifiable instanceof User ? [WebPushChannel::class] : [];
+        if (! $notifiable instanceof User || $notifiable->isSuspended()) {
+            return [];
+        }
+
+        $preferences = app(Preferences::class);
+        $channels = [];
+
+        if ($preferences->allowsEmail($notifiable->id, Topic::LowStock)) {
+            $channels[] = 'mail';
+        }
+
+        if ($preferences->allowsPush($notifiable->id, Topic::LowStock)) {
+            $channels[] = WebPushChannel::class;
+        }
+
+        return $channels;
     }
 
     public function shouldSend(User $notifiable, string $channel): bool
     {
+        if ($notifiable->isSuspended() || $this->items === []) {
+            return false;
+        }
+
+        $access = app(ResolveAccess::class);
+        if (! $access->handle($notifiable, Feature::TankSupplies)->allowed) {
+            return false;
+        }
+
+        if ($channel === 'mail') {
+            return app(Preferences::class)->allowsEmail($notifiable->id, Topic::LowStock);
+        }
+
         if ($channel !== WebPushChannel::class) {
             return false;
         }
@@ -59,11 +89,41 @@ class LowStockNotice extends Notification implements ShouldQueueAfterCommit, Web
             return false;
         }
 
-        $access = app(ResolveAccess::class);
-
         return $access->handle($notifiable, Feature::PushNotifications)->allowed
-            && $access->handle($notifiable, Feature::TankSupplies)->allowed
             && app(Preferences::class)->allowsPush($notifiable->id, Topic::LowStock);
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $count = count($this->items);
+        $mail = new MailMessage;
+
+        if ($count === 1) {
+            $item = $this->items[0];
+            $mail
+                ->subject('Kończy się zapas: '.$item['product_name'])
+                ->greeting('Szacowany niski stan zapasu ('.$item['tank_name'].')')
+                ->line('Na podstawie zapisanego przez Ciebie harmonogramu szacujemy, że '.$item['product_name'].' skończy się za około '.$this->daysLabel($item['days_remaining']).'.')
+                ->action('Zobacz zapasy zbiornika', route('aquarium.tank', ['tank' => $item['tank_id'], 'karta' => 'zapasy']));
+        } else {
+            $mail
+                ->subject("Kończą się zapasy ({$count})")
+                ->greeting("Szacowany niski stan zapasów ({$count})")
+                ->line('Na podstawie zapisanych harmonogramów szacujemy, że wkrótce skończą się:');
+
+            foreach ($this->items as $item) {
+                $mail->line($item['tank_name'].': '.$item['product_name'].' (za około '.$this->daysLabel($item['days_remaining']).')');
+            }
+
+            $tankIds = array_values(array_unique(array_column($this->items, 'tank_id')));
+            $url = count($tankIds) === 1
+                ? route('aquarium.tank', ['tank' => $tankIds[0], 'karta' => 'zapasy'])
+                : route('aquarium.index');
+
+            $mail->action('Otwórz zapasy', $url);
+        }
+
+        return NotificationLinks::applyFooter($mail, $notifiable, Topic::LowStock);
     }
 
     public function toWebPush(User $notifiable): ?PushPayload
@@ -111,7 +171,7 @@ class LowStockNotice extends Notification implements ShouldQueueAfterCommit, Web
 
     public function failed(Throwable $exception): void
     {
-        Log::error('Wysyłka powiadomienia push o niskim stanie zapasów zakończyła się błędem.', [
+        Log::error('Wysyłka powiadomienia o niskim stanie zapasów zakończyła się błędem.', [
             'notification' => static::class,
             'notification_id' => $this->id,
             'error_type' => $exception::class,

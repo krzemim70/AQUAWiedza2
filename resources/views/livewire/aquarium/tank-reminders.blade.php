@@ -1,4 +1,30 @@
 <div class="space-y-6">
+    <div aria-live="polite" aria-atomic="true">
+        @if ($consentStatus !== null)
+            <x-alert type="success" role="status">{{ $consentStatus }}</x-alert>
+        @endif
+    </div>
+
+    @if ($askEmailConsent)
+        <aside
+            class="rounded-md border border-line bg-surface p-4 space-y-3"
+            role="region"
+            aria-labelledby="reminder-email-consent-heading"
+            data-notification-consent-card="reminders"
+        >
+            <p id="reminder-email-consent-heading" class="!mb-0 font-medium">
+                {{ \App\Domain\Notifications\Topic::Reminders->consentQuestion() }}
+            </p>
+            <p class="!mb-0 text-sm text-muted">
+                Możesz to później zmienić w ustawieniach powiadomień w Moim koncie.
+            </p>
+            <div class="flex flex-wrap gap-3">
+                <x-button type="button" class="min-h-11" wire:click="respondEmailConsent(true)">Tak, wysyłaj e-maile</x-button>
+                <x-button type="button" variant="secondary" class="min-h-11" wire:click="respondEmailConsent(false)">Nie, dziękuję</x-button>
+            </div>
+        </aside>
+    @endif
+
     <div>
         <h3>Najbliższe przypomnienia</h3>
         @error('form')

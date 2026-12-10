@@ -11,6 +11,7 @@ use App\Domain\IdentityAccess\Contracts\Accounts;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\PushSubscriptions;
+use App\Domain\Notifications\NotificationGate;
 use App\Domain\Notifications\Topic;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
@@ -19,8 +20,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Dzienna wysyłka powiadomień push o przypomnieniach z terminem na dziś (po godzinie z ustawień, idempotentnie
- * przez `reminder_notices`) oraz wywołanie punktu rozszerzenia dla kończących się zapasów.
+ * Dzienna wysyłka powiadomień (e-mail i push) o przypomnieniach z terminem na dziś przez bramę NotificationGate
+ * (idempotentnie przez `reminder_notices`) oraz wywołanie punktu rozszerzenia dla kończących się zapasów.
  */
 class SendDueReminders
 {
@@ -31,14 +32,13 @@ class SendDueReminders
         private Preferences $preferences,
         private PushSubscriptions $pushSubscriptions,
         private LowStockNotifier $lowStockNotifier,
+        private ?NotificationGate $gate = null,
     ) {}
 
     public function handle(?CarbonInterface $now = null): int
     {
         $config = (array) $this->settings->get(SettingKey::PushNotifications);
-        if (! ($config['enabled'] ?? false)) {
-            return 0;
-        }
+        $pushGlobalEnabled = (bool) ($config['enabled'] ?? false);
 
         $moment = Carbon::instance($now ?? now());
         $local = $moment->copy()->timezone((string) config('app.display_timezone', 'Europe/Warsaw'));
@@ -68,22 +68,37 @@ class SendDueReminders
             $byUser[$tank->user_id][] = $occurrence;
         }
 
+        $gate = $this->gate ?? app(NotificationGate::class);
         $sent = 0;
+
         if ($byUser !== []) {
             $userIds = array_keys($byUser);
-            $subscribedIds = array_flip($this->pushSubscriptions->userIdsWithSubscriptions($userIds));
+            $subscribedIds = $pushGlobalEnabled
+                ? array_flip($this->pushSubscriptions->userIdsWithSubscriptions($userIds))
+                : [];
             $users = $this->accounts->forIds($userIds);
 
             foreach ($byUser as $userId => $userOccurrences) {
-                if (! isset($subscribedIds[$userId])) {
+                $user = $users->get($userId);
+                if ($user === null || $user->isSuspended()) {
                     continue;
                 }
 
-                $user = $users->get($userId);
-                if ($user === null
-                    || ! $this->access->handle($user, Feature::PushNotifications)->allowed
-                    || ! $this->access->handle($user, Feature::MeasurementHistory)->allowed
-                    || ! $this->preferences->allowsPush($user->id, Topic::Reminders)) {
+                if (! $this->access->handle($user, Feature::MeasurementHistory)->allowed) {
+                    continue;
+                }
+
+                $canEmail = $this->preferences->allowsEmail($user->id, Topic::Reminders);
+                $canPush = $pushGlobalEnabled
+                    && isset($subscribedIds[$userId])
+                    && $this->access->handle($user, Feature::PushNotifications)->allowed
+                    && $this->preferences->allowsPush($user->id, Topic::Reminders);
+
+                if (! $canEmail && ! $canPush) {
+                    continue;
+                }
+
+                if (! $gate->hasDailyQuota($user->id, $moment)) {
                     continue;
                 }
 
@@ -112,8 +127,16 @@ class SendDueReminders
                 });
 
                 if ($items !== []) {
-                    $user->notify(new ReminderDueNotice($items));
-                    $sent += count($items);
+                    $result = $gate->send(
+                        $user,
+                        new ReminderDueNotice($items),
+                        Topic::Reminders,
+                        now: $moment,
+                        allowPushOnly: $canPush,
+                    );
+                    if ($result->isDispatched()) {
+                        $sent += count($items);
+                    }
                 }
             }
         }

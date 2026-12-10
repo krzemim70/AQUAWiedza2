@@ -2,6 +2,8 @@
 
 namespace App\Domain\Shops\Actions;
 
+use App\Domain\Notifications\NotificationGate;
+use App\Domain\Notifications\Topic;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Data\OrderMessageData;
@@ -16,7 +18,6 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -145,16 +146,22 @@ class SendOrderMessage
             return;
         }
 
+        /** @var list<User> $recipients */
         $recipients = $recipientSide === 'shop'
             ? User::whereNull('suspended_at')
                 ->whereIn('id', Member::where('shop_id', $order->shop_id)->pluck('user_id'))
                 ->get()
-            : collect([$order->customer])->filter(static fn (?User $user): bool => $user !== null && ! $user->isSuspended());
+                ->all()
+            : ($order->customer instanceof User && ! $order->customer->isSuspended() ? [$order->customer] : []);
 
-        if ($recipients->isEmpty()) {
+        if ($recipients === []) {
             return;
         }
 
-        Notification::send($recipients, new OrderMessageNotice($order, $recipientSide));
+        $gate = app(NotificationGate::class);
+        $notice = new OrderMessageNotice($order, $recipientSide);
+        foreach ($recipients as $recipient) {
+            $gate->send($recipient, $notice, Topic::OrderMessages, allowPushOnly: true);
+        }
     }
 }

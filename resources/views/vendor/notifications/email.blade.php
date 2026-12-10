@@ -1,4 +1,4 @@
-<x-mail::message>
+<x-mail::message :category-unsubscribe-url="$categoryUnsubscribeUrl ?? null" :category-unsubscribe-label="$categoryUnsubscribeLabel ?? null">
 <x-slot:title>{{ $subject }}</x-slot:title>
 
 <h1>{{ $greeting ?: $subject }}</h1>

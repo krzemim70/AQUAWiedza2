@@ -8,6 +8,7 @@ use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\PushSubscriptions;
 use App\Domain\Notifications\Contracts\WebPushNotification;
 use App\Domain\Notifications\Data\PushPayload;
+use App\Domain\Notifications\NotificationLinks;
 use App\Domain\Notifications\Topic;
 use App\Domain\Notifications\WebPushChannel;
 use App\Domain\Settings\SettingKey;
@@ -106,7 +107,7 @@ class OrderMessageNotice extends Notification implements ShouldQueueAfterCommit,
         $mail = new MailMessage;
 
         if ($this->recipientSide === 'shop') {
-            return $mail
+            $mail
                 ->subject("Nowa wiadomość w zamówieniu #{$order->id}")
                 ->line("Klient wysłał nową wiadomość dotyczącą zamówienia #{$order->id} w sklepie {$order->shop->name}.")
                 ->line('Otwórz zamówienie w panelu sklepu, aby przeczytać wiadomość i odpowiedzieć.')
@@ -114,13 +115,17 @@ class OrderMessageNotice extends Notification implements ShouldQueueAfterCommit,
                     'tenant' => $order->shop_id,
                     'record' => $order->id,
                 ]));
+
+            return NotificationLinks::applyFooter($mail, $notifiable, Topic::OrderMessages);
         }
 
-        return $mail
+        $mail
             ->subject("Nowa wiadomość od sklepu w zamówieniu #{$order->id}")
             ->line("Sklep {$order->shop->name} wysłał nową wiadomość dotyczącą Twojego zamówienia #{$order->id}.")
             ->line('Otwórz stronę zamówienia, aby przeczytać wiadomość i odpowiedzieć.')
             ->action('Zobacz zamówienie', route('orders.show', $order->id));
+
+        return NotificationLinks::applyFooter($mail, $notifiable, Topic::OrderMessages);
     }
 
     public function toWebPush(User $notifiable): ?PushPayload

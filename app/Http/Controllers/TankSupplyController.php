@@ -10,13 +10,15 @@ use App\Domain\Aquarium\Data\SupplyData;
 use App\Domain\Aquarium\Data\SupplyEventData;
 use App\Domain\Aquarium\Models\SupplyEventKind;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\Notifications\Contracts\Preferences;
+use App\Domain\Notifications\Topic;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 class TankSupplyController
 {
-    public function store(Request $request, SaveSupply $save): RedirectResponse
+    public function store(Request $request, SaveSupply $save, Preferences $preferences): RedirectResponse
     {
         $tank = filter_var($request->input('tank'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $phrase = $request->query('szukaj');
@@ -48,7 +50,7 @@ class TankSupplyController
                 'preferred_shop_id' => 'preferowany sklep',
             ]);
 
-            $save->handle($request->user(), (int) $data['tank'], new SupplyData(
+            $supply = $save->handle($request->user(), (int) $data['tank'], new SupplyData(
                 catalogId: (string) $data['catalog_id'],
                 unit: (string) $data['unit'],
                 packageAmount: (string) $data['package_amount'],
@@ -62,7 +64,12 @@ class TankSupplyController
             throw $exception->errorBag('supply')->redirectTo($search);
         }
 
-        return redirect()->to($tab)->with('supply_status', 'Dodano pozycję do zapasów.');
+        $redirect = redirect()->to($tab)->with('supply_status', 'Dodano pozycję do zapasów.');
+        if ($supply->interval_days !== null && ! $preferences->hasEmailDecision($request->user()->id, Topic::LowStock)) {
+            $redirect->with('ask_notification_consent', Topic::LowStock->value);
+        }
+
+        return $redirect;
     }
 
     public function event(Request $request, int $tank, int $supply, RecordSupplyEvent $record, Access $access): RedirectResponse

@@ -16,17 +16,12 @@ abstract class PreferenceMail extends Notification implements ShouldQueueAfterCo
 
     abstract protected function topic(): Topic;
 
-    /** Wywołać po zatwierdzeniu transakcji. Preferencja zostanie sprawdzona ponownie przed wysyłką. */
+    /** Wywołać po zatwierdzeniu transakcji. Przechodzi przez bramę preferencji, ciszy nocnej i limitu dziennego. */
     public function queueFor(User $user): bool
     {
-        if (! $this->allowsEmail($user)) {
-            return false;
-        }
-
         $this->queueRecipient = $user->id;
-        $user->notify($this);
 
-        return true;
+        return app(NotificationGate::class)->send($user, $this, $this->topic())->isDispatched();
     }
 
     /** @return list<string> */
