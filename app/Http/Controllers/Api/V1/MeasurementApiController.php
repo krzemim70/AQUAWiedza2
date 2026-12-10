@@ -20,6 +20,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Http\Api\MobileApiContext;
 use App\Http\Api\MobileAquariumPayload;
+use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -82,6 +83,7 @@ class MeasurementApiController
         BuildWaterHints $buildWaterHints,
         MeasurementWarnings $warnings,
         ResolveAccess $resolveAccess,
+        Settings $settings,
     ): JsonResponse {
         $user = MobileApiContext::user($request);
 
@@ -97,9 +99,39 @@ class MeasurementApiController
             );
         }
 
+        $config = MobileApiContext::config($settings);
+        $maxPastDays = max(1, (int) ($config['measurement_max_past_days'] ?? 365));
+        $maxFutureDays = max(0, (int) ($config['measurement_max_future_days'] ?? 1));
+        $now = now()->utc();
+        $minMeasuredAt = $now->copy()->subDays($maxPastDays)->startOfSecond();
+        $maxMeasuredAt = $now->copy()->addDays($maxFutureDays)->endOfSecond();
+
         /** @var array{measured_at?: string|null, method?: string|null, source?: string|null, calibration_status?: string|null, device_sensor_id?: string|null, idempotency_key?: string|null} $meta */
         $meta = $request->validate([
-            'measured_at' => ['nullable', 'date'],
+            'measured_at' => [
+                'bail',
+                'nullable',
+                'date',
+                static function (string $attribute, mixed $value, Closure $fail) use ($minMeasuredAt, $maxMeasuredAt, $maxPastDays, $maxFutureDays): void {
+                    if (! is_string($value) || trim($value) === '') {
+                        return;
+                    }
+
+                    $parsed = Carbon::parse($value)->utc();
+                    if ($parsed->lt($minMeasuredAt)) {
+                        $daysLabel = $maxPastDays === 1 ? '1 dzień' : "{$maxPastDays} dni";
+                        $fail("Data pomiaru nie może być wcześniejsza niż {$daysLabel} wstecz.");
+
+                        return;
+                    }
+
+                    if ($parsed->gt($maxMeasuredAt)) {
+                        $fail($maxFutureDays === 0
+                            ? 'Data pomiaru nie może być z przyszłości.'
+                            : 'Data pomiaru nie może być późniejsza niż '.($maxFutureDays === 1 ? '1 dzień' : "{$maxFutureDays} dni").' w przód.');
+                    }
+                },
+            ],
             'method' => ['nullable', Rule::enum(MeasurementMethod::class)],
             'source' => ['nullable', Rule::enum(MeasurementSource::class)],
             'calibration_status' => ['nullable', Rule::enum(CalibrationStatus::class)],
