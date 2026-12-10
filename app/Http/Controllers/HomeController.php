@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\Aquarium\Models\Tank;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
@@ -18,6 +19,7 @@ use App\Domain\Shops\Contracts\ShopCatalog;
 use App\Domain\Shops\Data\FeaturedOfferGroups;
 use App\Domain\Shops\Data\OfferFilter;
 use App\Domain\Shops\Data\OfferSort;
+use App\Http\Analytics\WebAnalytics;
 use App\Http\Middleware\TrackRecentView;
 use App\Http\UserLocationResolver;
 use Illuminate\Contracts\View\View;
@@ -144,6 +146,8 @@ class HomeController
 
         $cityAlertRequested = $user !== null && $cityAlertCity !== null
             && $cityShopAlerts->hasForUser($user->id, $cityAlertCity);
+
+        app(WebAnalytics::class)->record(FunnelEvent::HomeVisit, request: $request);
 
         return view('public.home', [
             'counts' => $counts,

@@ -27,6 +27,13 @@ final class MobileApiContext
         return $user;
     }
 
+    public static function optionalUser(Request $request): ?User
+    {
+        $user = $request->attributes->get(self::ATTR_USER);
+
+        return $user instanceof User ? $user : null;
+    }
+
     public static function token(Request $request): PersonalAccessToken
     {
         $token = $request->attributes->get(self::ATTR_TOKEN);
@@ -35,6 +42,13 @@ final class MobileApiContext
         }
 
         return $token;
+    }
+
+    public static function optionalToken(Request $request): ?PersonalAccessToken
+    {
+        $token = $request->attributes->get(self::ATTR_TOKEN);
+
+        return $token instanceof PersonalAccessToken ? $token : null;
     }
 
     /** @return array<string, mixed> */

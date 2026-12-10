@@ -47,6 +47,9 @@
             @if (! $isQuestion && $backUrl && ! $isEmpty)
                 <x-button variant="secondary" :href="$backUrl"><x-heroicon-o-arrow-left class="icon" aria-hidden="true" /> Wstecz</x-button>
             @endif
+            @if (! $isQuestion && ! $isEmpty && isset($saveTankUrl))
+                <x-button variant="secondary" :href="$saveTankUrl">Zapisz w moim akwarium</x-button>
+            @endif
             @if (! $isQuestion)
                 <x-button :variant="$isEmpty ? 'secondary' : 'primary'" :href="$nextAreaUrl">Dobierz kolejny obszar</x-button>
             @endif

@@ -11,20 +11,31 @@
         @forelse ($tanks as $tank)
             <article>
                 <h3><a class="inline-flex min-h-11 items-center" href="{{ route('aquarium.tank', $tank->id) }}">{{ $tank->name }}</a></h3>
-                <p>{{ $tank->type->value }}, {{ $tank->size_band?->label() ?? 'bez wielkości' }}@if ($tank->size_band) (ok. {{ $tank->volumeLiters() }}&nbsp;l)@endif</p>
+                <p class="tabular-nums">{{ $tank->type->value }}, {{ $tank->size_band?->label() ?? 'bez wielkości' }}@if ($tank->volume_liters !== null) ({{ $tank->volume_liters }}&nbsp;l)@elseif ($tank->size_band) (ok. {{ $tank->volumeLiters() }}&nbsp;l)@endif</p>
                 <x-button variant="secondary" :href="route('aquarium.tank', ['tank' => $tank->id, 'karta' => 'wyposazenie'])"
                     :aria-label="'Wyposażenie zbiornika '.$tank->name">Wyposażenie</x-button>
             </article>
         @empty
             <x-empty-state class="mt-4">
                 <h3>Nie masz jeszcze żadnego zbiornika</h3>
-                <p>Dodaj pierwsze akwarium poniżej, aby zapisywać obsadę, pomiary i przypomnienia.</p>
+                <p>Dodaj pierwsze akwarium poniżej w 3 polach, aby zapisywać obsadę, pomiary i przypomnienia.</p>
                 @if ($canAdd)
-                    <x-button variant="secondary" href="#add-heading">Przejdź do formularza dodawania</x-button>
+                    <x-button variant="secondary" href="#add-heading">Dodaj pierwsze akwarium</x-button>
                 @endif
             </x-empty-state>
         @endforelse
     </section>
+
+    @if ($tanks->isEmpty())
+        <section id="dodaj-zbiornik" aria-labelledby="add-heading">
+            <h2 id="add-heading">Dodaj zbiornik</h2>
+            @if ($canAdd)
+                <livewire:aquarium.tank-form :prefill="$prefill" />
+            @else
+                <p>{{ $addMessage }}</p>
+            @endif
+        </section>
+    @endif
 
     @if ($upcoming !== null)
         <section aria-labelledby="upcoming-heading">
@@ -57,12 +68,14 @@
         </section>
     @endif
 
-    <section aria-labelledby="add-heading">
-        <h2 id="add-heading">Dodaj zbiornik</h2>
-        @if ($canAdd)
-            <livewire:aquarium.tank-form />
-        @else
-            <p>{{ $addMessage }}</p>
-        @endif
-    </section>
+    @if ($tanks->isNotEmpty())
+        <section id="dodaj-zbiornik" aria-labelledby="add-heading">
+            <h2 id="add-heading">Dodaj zbiornik</h2>
+            @if ($canAdd)
+                <livewire:aquarium.tank-form :prefill="$prefill" />
+            @else
+                <p>{{ $addMessage }}</p>
+            @endif
+        </section>
+    @endif
 </div>

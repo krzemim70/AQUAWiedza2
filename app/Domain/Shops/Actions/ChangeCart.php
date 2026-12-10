@@ -8,6 +8,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Contracts\PublicOffers;
+use App\Domain\Shops\Events\CartItemAdded;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +54,10 @@ class ChangeCart
                 ['user_id' => $user->id, 'offer_id' => $offer->id],
                 ['shop_id' => $offer->shopId, 'qty' => $new, 'price_seen_grosze' => $offer->priceGrosze, 'created_at' => now(), 'updated_at' => now()],
             );
+
+            if ($add) {
+                CartItemAdded::dispatch($user->id, $offer->id, $offer->shopId, $qty);
+            }
         });
     }
 }

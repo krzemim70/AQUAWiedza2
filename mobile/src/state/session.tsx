@@ -135,12 +135,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     flushOutboxRef.current = flushOutbox;
   }, [flushOutbox]);
 
-  // Automatyczna synchronizacja kolejki offline po starcie aplikacji (gdy zalogowany).
+  // Kolejka offline należy do konkretnego użytkownika; przy zmianie lub utracie sesji wpisy innych znikają.
+  const sessionUserId = state.status === 'authenticated' ? (state.user?.id ?? null) : null;
+  const clearsQueue = state.status === 'unauthenticated' || state.status === 'guest';
   useEffect(() => {
-    if (state.status === 'authenticated') {
-      void flushOutbox();
-    }
-  }, [state.status, flushOutbox]);
+    void (async () => {
+      if (sessionUserId !== null) {
+        await outbox.setUser(sessionUserId);
+        void flushOutbox();
+      } else if (clearsQueue) {
+        await outbox.setUser(null);
+      }
+    })();
+  }, [sessionUserId, clearsQueue, outbox, flushOutbox]);
 
   // Automatyczna synchronizacja kolejki offline po powrocie aplikacji na pierwszy plan.
   useEffect(() => {

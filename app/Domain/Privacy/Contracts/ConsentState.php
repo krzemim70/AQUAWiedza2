@@ -16,10 +16,17 @@ class ConsentState
 
     public const CITY_COOKIE = 'aikwarium_city';
 
+    public const STATISTICS_COOKIE = 'aikwarium_stats_id';
+
     /** @var list<string> */
     public const PERSONALIZATION_COOKIES = [
         self::RECENT_COOKIE,
         self::CITY_COOKIE,
+    ];
+
+    /** @var list<string> */
+    public const STATISTICS_COOKIES = [
+        self::STATISTICS_COOKIE,
     ];
 
     public function __construct(
@@ -38,6 +45,13 @@ class ConsentState
         $choice = $this->current($request);
 
         return $choice !== null && $choice->marketing;
+    }
+
+    public function allowsStatistics(?Request $request = null): bool
+    {
+        $choice = $this->current($request);
+
+        return $choice !== null && $choice->statistics;
     }
 
     public function needsBanner(?Request $request = null): bool
@@ -77,8 +91,8 @@ class ConsentState
         $config = $this->settings->get(SettingKey::CookieConsent);
 
         return is_array($config) && is_string($config['version'] ?? null) && $config['version'] !== ''
-            ? $config['version']
-            : '1';
+            ? $config['version'].'.2'
+            : '1.2';
     }
 
     public function ttlDays(): int

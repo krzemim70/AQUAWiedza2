@@ -1,0 +1,51 @@
+appId: pl.aikwarium.app
+---
+- stopApp
+- clearState
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: 'Zaloguj się'
+          timeout: 60000
+- tapOn: 'jan@example.pl'
+- inputText: ${EMAIL}
+- tapOn: 'Wpisz hasło'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: 'Zaloguj się'
+    index: 1
+- extendedWaitUntil:
+    visible: 'Zbiorniki'
+    timeout: 20000
+- tapOn: 'Zbiorniki'
+# Konto Free ma limit jednego zbiornika: gdy zbiornik już jest, dodawanie pomijamy.
+- runFlow:
+    when:
+      visible: 'np. Salon 120 l'
+    commands:
+      - tapOn: 'np. Salon 120 l'
+      - inputText: 'Maestro'
+      - tapOn: 'np. 120'
+      - inputText: '50'
+      - hideKeyboard
+      - tapOn: 'Dodaj zbiornik'
+- extendedWaitUntil:
+    visible: 'Otwórz zbiornik.*'
+    timeout: 15000
+- tapOn: 'Otwórz zbiornik.*'
+- extendedWaitUntil:
+    visible: 'Zapisz pomiar'
+    timeout: 15000
+- tapOn: 'Zapisz pomiar'
+- tapOn: 'np. 7,0'
+- inputText: '7,0'
+- hideKeyboard
+- scrollUntilVisible:
+    element: 'Zapisz pomiar'
+- tapOn: 'Zapisz pomiar'
+- assertVisible: 'Pomiar zapisany'
+- assertVisible: 'Ostatni pomiar'
+- assertVisible: '7'
