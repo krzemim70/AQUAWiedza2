@@ -9,10 +9,12 @@ use App\Domain\Advisor\Engine\PhBand;
 use App\Domain\Advisor\Engine\TankBand;
 use App\Domain\Advisor\Engine\TankProfile;
 use App\Domain\Advisor\Engine\TemperatureBand;
+use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Http\Analytics\WebAnalytics;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -25,8 +27,10 @@ class DropController
 {
     public const COOKIE = 'drop_allowance';
 
-    public function show(): Response
+    public function show(Request $request): Response
     {
+        app(WebAnalytics::class)->record(FunnelEvent::AdvisorStart, ['mode' => 'drop'], $request);
+
         return $this->page();
     }
 
@@ -83,6 +87,7 @@ class DropController
         if ($ranking->top() === null) {
             return $this->page($data + ['state' => 'none']);
         }
+        app(WebAnalytics::class)->record(FunnelEvent::AdvisorResult, ['mode' => 'drop'], $request);
         if ($ranking->topCount > 1 && ! $request->boolean('reveal')) {
             return $this->page($data + ['state' => 'tie']);
         }

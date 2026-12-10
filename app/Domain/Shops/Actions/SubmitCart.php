@@ -14,6 +14,7 @@ use App\Domain\Shops\Data\DeliveryAddressData;
 use App\Domain\Shops\Data\OrderInvoiceData;
 use App\Domain\Shops\Data\ShippingAddressData;
 use App\Domain\Shops\EanNumber;
+use App\Domain\Shops\Events\OrdersPlaced;
 use App\Domain\Shops\InStockEligibility;
 use App\Domain\Shops\LocalDelivery;
 use App\Domain\Shops\Models\Checkout;
@@ -748,6 +749,8 @@ class SubmitCart
 
             DB::table('shop_customer_request_days')->where('user_id', $user->id)->where('business_date', $date)->update(['used_orders' => $used + count($groups)]);
             DB::table('shop_cart_items')->where('user_id', $user->id)->delete();
+
+            OrdersPlaced::dispatch($user->id, count($created));
 
             return $created;
         });

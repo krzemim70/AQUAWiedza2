@@ -11,12 +11,14 @@ use App\Domain\Advisor\Engine\Question;
 use App\Domain\Advisor\Engine\Result;
 use App\Domain\Advisor\Engine\Verification;
 use App\Domain\Advisor\GuidedStep;
+use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Data\CatalogEntry;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Http\AdvisorReturn;
+use App\Http\Analytics\WebAnalytics;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -38,6 +40,11 @@ class GuidedAdvisorController
         }
 
         $step = $guided->step;
+        if ($answers === [] && $step instanceof Question) {
+            app(WebAnalytics::class)->record(FunnelEvent::AdvisorStart, ['mode' => 'guided'], $request);
+        } elseif ($step instanceof Result || $step instanceof Verification) {
+            app(WebAnalytics::class)->record(FunnelEvent::AdvisorResult, ['mode' => 'guided'], $request);
+        }
         $params = $this->parameters($guided->batch, $carry ?: $guided->answers);
         $query = $request->query('q');
         $phrase = is_string($query) ? trim($query) : '';

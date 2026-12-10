@@ -4,7 +4,9 @@ namespace App\Domain\Aquarium\Actions;
 
 use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Data\MeasurementData;
+use App\Domain\Aquarium\Events\MeasurementRecorded;
 use App\Domain\Aquarium\Models\Measurement;
+use App\Domain\Aquarium\Models\Tank;
 use App\Domain\Aquarium\Validation;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Models\User;
@@ -71,7 +73,9 @@ class SaveMeasurement
                 }
             }
 
-            return Measurement::create([
+            $hadAnyMeasurement = Measurement::whereIn('tank_id', Tank::ownedBy($actor)->select('id'))->exists();
+
+            $measurement = Measurement::create([
                 'tank_id' => $tank->id,
                 'measured_at' => $data->measuredAt->utc(),
                 'source' => $data->source,
@@ -80,6 +84,10 @@ class SaveMeasurement
                 'device_sensor_id' => $deviceSensorId,
                 'idempotency_key' => $idempotencyKey,
             ] + $values);
+
+            MeasurementRecorded::dispatch($actor->id, $tank->id, $measurement->id, ! $hadAnyMeasurement);
+
+            return $measurement;
         }, attempts: 3);
     }
 }

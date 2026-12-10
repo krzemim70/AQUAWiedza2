@@ -4,6 +4,7 @@ namespace App\Domain\Aquarium\Actions;
 
 use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Data\TankData;
+use App\Domain\Aquarium\Events\TankCreated;
 use App\Domain\Aquarium\Models\Tank;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Models\User;
@@ -20,9 +21,14 @@ class CreateTank
 
         return DB::transaction(function () use ($actor, $attributes) {
             User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
-            $this->access->authorize($actor, Feature::TankAdd, ['tank_count' => Tank::ownedBy($actor)->count()]);
+            $existingCount = Tank::ownedBy($actor)->count();
+            $this->access->authorize($actor, Feature::TankAdd, ['tank_count' => $existingCount]);
 
-            return Tank::create($attributes + ['user_id' => $actor->id]);
+            $tank = Tank::create($attributes + ['user_id' => $actor->id]);
+
+            TankCreated::dispatch($actor->id, $tank->id, $existingCount === 0);
+
+            return $tank;
         });
     }
 }

@@ -9,6 +9,7 @@ final readonly class ConsentChoice
         public string $version,
         public bool $personalization,
         public bool $marketing,
+        public bool $statistics = false,
     ) {}
 
     public function toCookieValue(): string
@@ -17,6 +18,7 @@ final readonly class ConsentChoice
             'v' => $this->version,
             'p' => $this->personalization,
             'm' => $this->marketing,
+            's' => $this->statistics,
         ], JSON_THROW_ON_ERROR);
     }
 
@@ -34,15 +36,16 @@ final readonly class ConsentChoice
         $version = $data['v'] ?? null;
         $personalization = $data['p'] ?? null;
         $marketing = $data['m'] ?? null;
+        $statistics = $data['s'] ?? null;
 
         if (! is_string($version) || $version !== $expectedVersion) {
             return null;
         }
 
-        if (! is_bool($personalization) || ! is_bool($marketing)) {
+        if (! is_bool($personalization) || ! is_bool($marketing) || ! is_bool($statistics)) {
             return null;
         }
 
-        return new self($version, $personalization, $marketing);
+        return new self($version, $personalization, $marketing, $statistics);
     }
 }

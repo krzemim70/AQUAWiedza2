@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Advisor\Contracts\ProductRecommendations;
+use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
@@ -17,6 +18,7 @@ use App\Domain\Shops\Contracts\ShopCatalog;
 use App\Domain\Shops\Data\OfferLookupResult;
 use App\Domain\Shops\Data\OfferLookupStatus;
 use App\Domain\Shops\Data\RecordOfferViewData;
+use App\Http\Analytics\WebAnalytics;
 use App\Http\RecommendationCards;
 use App\View\CatalogDetails;
 use Illuminate\Http\RedirectResponse;
@@ -75,6 +77,12 @@ class OfferController
         if ($counted) {
             $request->session()->put($sessionKey, true);
         }
+
+        app(WebAnalytics::class)->record(
+            FunnelEvent::OfferClick,
+            ['area' => $offer->area->value, 'offer_id' => $offer->id, 'shop_id' => $offer->shopId],
+            $request,
+        );
 
         /** @var list<array{id: int, url: string, author: string|null, licence: string|null, is_test: bool, is_shop: bool, shop_name: string|null}> $photos */
         $photos = [];

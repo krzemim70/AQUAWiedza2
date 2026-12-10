@@ -414,6 +414,7 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
     const title = banner.querySelector('#cookie-banner-title');
     const personalizationInput = banner.querySelector('[data-cookie-personalization]');
     const marketingInput = banner.querySelector('[data-cookie-marketing]');
+    const statisticsInput = banner.querySelector('[data-cookie-statistics]');
     const errorEl = banner.querySelector('[data-cookie-error]');
     const statusEl = banner.querySelector('[data-cookie-status]');
     const openers = document.querySelectorAll('[data-cookie-open]');
@@ -536,6 +537,7 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
                     action,
                     personalization: Boolean(personalizationInput && personalizationInput.checked),
                     marketing: Boolean(marketingInput && marketingInput.checked),
+                    statistics: Boolean(statisticsInput && statisticsInput.checked),
                 }),
             });
 
@@ -549,6 +551,10 @@ document.querySelectorAll('[data-push-widget]').forEach((widget) => {
             }
             if (marketingInput) {
                 marketingInput.checked = Boolean(data.marketing);
+            }
+
+            if (statisticsInput) {
+                statisticsInput.checked = Boolean(data.statistics);
             }
 
             banner.dataset.needsBanner = '0';

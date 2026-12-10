@@ -353,7 +353,7 @@ it('stosuje miasto z ciasteczka aikwarium_city w /sklep/uslugi wyłącznie po zg
         ->assertSee('Serwis w Krakowie');
 
     // Po zgodzie na personalizację ciasteczko aikwarium_city zawęża wyniki do Krakowa.
-    $consentCookie = (new ConsentChoice('1', true, false))->toCookieValue();
+    $consentCookie = (new ConsentChoice(app(ConsentState::class)->currentVersion(), true, false))->toCookieValue();
     $this->withCookie(ConsentState::COOKIE_NAME, $consentCookie)
         ->withCookie(ConsentState::CITY_COOKIE, 'Kraków')
         ->get('/sklep/uslugi')

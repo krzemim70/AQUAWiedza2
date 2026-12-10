@@ -20,14 +20,23 @@ class SaveCookieConsent
             version: $this->consentState->currentVersion(),
             personalization: $data->personalization,
             marketing: $data->marketing,
+            statistics: $data->statistics,
         );
+
+        $cookiesToForget = [];
+        if (! $data->personalization) {
+            $cookiesToForget = [...$cookiesToForget, ...ConsentState::PERSONALIZATION_COOKIES];
+        }
+        if (! $data->statistics) {
+            $cookiesToForget = [...$cookiesToForget, ...ConsentState::STATISTICS_COOKIES];
+        }
 
         return new SavedCookieConsent(
             choice: $choice,
             cookieName: ConsentState::COOKIE_NAME,
             cookieValue: $choice->toCookieValue(),
             ttlMinutes: $this->consentState->ttlDays() * 24 * 60,
-            cookiesToForget: $data->personalization ? [] : ConsentState::PERSONALIZATION_COOKIES,
+            cookiesToForget: $cookiesToForget,
         );
     }
 }
