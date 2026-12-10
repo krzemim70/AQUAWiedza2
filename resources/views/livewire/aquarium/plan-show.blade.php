@@ -6,6 +6,9 @@
         <p><a class="inline-flex min-h-11 items-center" href="{{ route('creator.show', ['plan' => $plan->id]) }}">Otwórz w kreatorze akwarium</a></p>
     @endif
     <p>{{ $plan->type->value }}, {{ $plan->size_band->label() }}@if ($plan->liters) ({{ $plan->liters }}&nbsp;l)@endif</p>
+    @if ($draft && $readOnly)
+        <x-alert type="info" role="status">{{ $readOnlyMessage }}</x-alert>
+    @endif
     @error('form')
         <x-alert type="error" role="alert">{{ $message }}</x-alert>
     @enderror
@@ -25,7 +28,7 @@
                     @if ($line['entry']?->nameLatin)(<span class="latin-name" lang="la">{{ $line['entry']->nameLatin }}</span>)@endif
                     , <span class="tabular-nums">{{ $line['quantity'] }}&nbsp;szt.</span>
                 </p>
-                @if ($draft)
+                @if ($draft && ! $readOnly)
                     <x-button type="button" variant="secondary" wire:click="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')" wire:loading.attr="disabled" wire:target="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')" aria-label="Usuń z planu: {{ $line['entry']?->name ?? $line['id'] }}">
                         <span wire:loading.remove wire:target="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')">Usuń z planu</span>
                         <span wire:loading.inline wire:target="remove('{{ $line['area']->value }}', '{{ $line['id'] }}')" aria-busy="true">Usuwanie…</span>
@@ -42,7 +45,7 @@
             </x-empty-state>
         @endforelse
 
-        @if ($draft)
+        @if ($draft && ! $readOnly)
             <div class="mt-6 border-t border-line pt-6">
                 <h3>Dodaj gatunek</h3>
                 @error('species')

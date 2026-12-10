@@ -1,6 +1,12 @@
 <div>
     <h1>Moje akwarium</h1>
 
+    @if (session('status'))
+        <x-alert type="success" role="status">{{ session('status') }}</x-alert>
+    @endif
+
+    @include('account._pro-trial', ['proTrial' => $proTrial, 'tier' => $tier])
+
     <section aria-labelledby="tanks-heading">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 id="tanks-heading" class="!mb-0">Moje zbiorniki</h2>
@@ -10,8 +16,16 @@
         </div>
         @forelse ($tanks as $tank)
             <article>
-                <h3><a class="inline-flex min-h-11 items-center" href="{{ route('aquarium.tank', $tank->id) }}">{{ $tank->name }}</a></h3>
+                <h3>
+                    <a class="inline-flex min-h-11 items-center" href="{{ route('aquarium.tank', $tank->id) }}">{{ $tank->name }}</a>
+                    @if (in_array($tank->id, $readOnlyTankIds, true))
+                        <span class="ml-2 inline-block rounded border border-line bg-tint px-2 py-0.5 text-xs font-medium text-muted">Tylko do odczytu</span>
+                    @endif
+                </h3>
                 <p class="tabular-nums">{{ $tank->type->value }}, {{ $tank->size_band?->label() ?? 'bez wielkości' }}@if ($tank->volume_liters !== null) ({{ $tank->volume_liters }}&nbsp;l)@elseif ($tank->size_band) (ok. {{ $tank->volumeLiters() }}&nbsp;l)@endif</p>
+                @if (in_array($tank->id, $readOnlyTankIds, true))
+                    <p class="text-sm text-muted">{{ $tankReadOnlyMessage }}</p>
+                @endif
                 <x-button variant="secondary" :href="route('aquarium.tank', ['tank' => $tank->id, 'karta' => 'wyposazenie'])"
                     :aria-label="'Wyposażenie zbiornika '.$tank->name">Wyposażenie</x-button>
             </article>

@@ -15,7 +15,7 @@ class SaveTankVolume
 
     public function handle(User $actor, int $tankId, float $liters): Tank
     {
-        $tank = $this->access->tank($actor, $tankId);
+        $tank = $this->access->editableTank($actor, $tankId);
         $v = Validation::validate(['liters' => (string) round($liters)], ['liters' => $this->limits->rules('volume_l', integer: true)], ['liters' => 'Litraż']);
         $tank->update(['volume_liters' => (int) $v['liters']]);
 

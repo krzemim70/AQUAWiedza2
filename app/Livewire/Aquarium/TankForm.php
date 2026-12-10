@@ -16,6 +16,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -124,6 +125,16 @@ class TankForm extends Component
             || $this->ph_band !== ''
             || $this->notes !== '';
 
+        $readOnly = false;
+        $readOnlyMessage = '';
+        if ($this->tankId !== null) {
+            $user = auth()->user();
+            $tank = app(Access::class)->tank($user, $this->tankId);
+            $updateResponse = Gate::forUser($user)->inspect('update', $tank);
+            $readOnly = ! $updateResponse->allowed();
+            $readOnlyMessage = $updateResponse->message() ?? '';
+        }
+
         return view('livewire.aquarium.tank-form', [
             'types' => TankType::cases(),
             'sizes' => TankBand::cases(),
@@ -132,6 +143,8 @@ class TankForm extends Component
             'phs' => PhBand::cases(),
             'volumeBounds' => $volumeBounds,
             'hasDetailValues' => $hasDetailValues,
+            'readOnly' => $readOnly,
+            'readOnlyMessage' => $readOnlyMessage,
         ]);
     }
 

@@ -18,6 +18,7 @@ enum SettingKey: string
     case CityShopAlertLimit = 'shops.city_alert_limit';
     case FishroomCurrency = 'fishroom.currency';
     case FishroomPeriod = 'fishroom.period';
+    case ProTrialDays = 'fishroom.trial_days';
     case DropFreeSelections = 'drop.free_selections';
     case DropCookieDays = 'drop.cookie_days';
     case DropIpEnabled = 'drop.ip_enabled';
@@ -39,6 +40,8 @@ enum SettingKey: string
     case EquipmentLimit = 'aquarium.equipment.limit';
     case ReminderHorizon = 'aquarium.reminders.horizon_days';
     case ReminderInterval = 'aquarium.reminders.interval_days';
+    case ReminderLimit = 'aquarium.reminders.limit';
+    case MeasurementHistoryDays = 'aquarium.measurements.history_days';
     case WarningRanges = 'aquarium.measurements.warning_ranges';
     case RedfieldMaxInput = 'aquarium.redfield.max_input_mg_l';
     case RedfieldZoneEdges = 'aquarium.redfield.zone_edges';
@@ -51,6 +54,7 @@ enum SettingKey: string
     case VerificationThresholds = 'advisor.verification.thresholds';
     case VerificationCorrections = 'advisor.verification.correction_rules';
     case GuidedAdvisorForTank = 'advisor.guided.tank_access';
+    case AssistantDailyLimit = 'advisor.assistant.daily_limit';
     case TrackingDedupWindow = 'tracking.dedup_window_seconds';
     case TrackingRate = 'tracking.rate';
     case MetricsSampleTime = 'metrics.sample_time';
@@ -154,6 +158,11 @@ enum SettingKey: string
     {
         return match ($this) {
             self::AdminTwoFactorRequired => 'Domyślnie włączone na produkcji; wyłączaj wyłącznie lokalnie.',
+            self::ProTrialDays => 'Liczba dni jednorazowego okresu próbnego planu Pro bez podawania karty płatniczej.',
+            self::MeasurementHistoryDays => 'Liczba dni wstecz dostępnych w historii pomiarów (null oznacza pełną historię bez limitu).',
+            self::ReminderLimit => 'Maksymalna liczba aktywnych przypomnień na koncie (null oznacza brak limitu).',
+            self::AssistantDailyLimit => 'Dzienna liczba pytań w Asystencie liczona dla doby w strefie wyświetlania (null oznacza brak limitu).',
+            self::Supplies => 'Limit aktywnych pozycji zapasów na zbiornik (null oznacza brak limitu) i liczba dni wyprzedzenia powiadomienia.',
             default => null,
         };
     }
@@ -202,6 +211,11 @@ enum SettingKey: string
                 self::obj(['count' => self::int(), 'unit' => ['required', 'in:day,month']]),
                 'Fishroom: domyślny okres nadania (liczba, day/month)', $access,
             ],
+            self::ProTrialDays => [
+                14,
+                ['value' => self::int(1, 365)],
+                'Okres próbny Pro (Fishroom): długość bez karty (dni)', $access,
+            ],
             self::DropFreeSelections => [1, ['value' => self::int(0, 1000)], 'Drop: liczba bezpłatnych doborów gościa', $access],
             self::DropCookieDays => [30, ['value' => self::int(1, 3650)], 'Drop: okno bezpłatnych doborów w cookie (dni)', $access],
             self::DropIpLimit => [3, ['value' => self::int(1, 1000)], 'Drop: limit doborów na IP w oknie (gdy licznik IP włączony)', $access],
@@ -227,6 +241,22 @@ enum SettingKey: string
             self::EquipmentLimit => [50, ['value' => self::int()], 'Limit pozycji wyposażenia na zbiornik', $aquarium],
             self::ReminderHorizon => [30, ['value' => self::int()], 'Horyzont przypomnień (dni)', $aquarium],
             self::ReminderInterval => [['min' => 1, 'max' => 365], self::minMax(1, 65535), 'Interwał przypomnienia (dni)', $aquarium],
+            self::ReminderLimit => [
+                ['tank' => 3, 'fishroom' => null],
+                self::obj([
+                    'tank' => ['present', 'nullable', 'integer', 'min:0', 'max:1000'],
+                    'fishroom' => ['present', 'nullable', 'integer', 'min:0', 'max:1000'],
+                ]),
+                'Limit aktywnych przypomnień: Free (Tank), Pro (Fishroom) (null = bez limitu)', $aquarium,
+            ],
+            self::MeasurementHistoryDays => [
+                ['tank' => 30, 'fishroom' => null],
+                self::obj([
+                    'tank' => ['present', 'nullable', 'integer', 'min:1', 'max:3650'],
+                    'fishroom' => ['present', 'nullable', 'integer', 'min:1', 'max:3650'],
+                ]),
+                'Historia pomiarów (dni wstecz): Free (Tank), Pro (Fishroom) (null = bez limitu)', $aquarium,
+            ],
             self::WarningRanges => [array_map(fn (array $r) => ['min' => $r[0], 'max' => $r[1]], $ranges), $warning, 'Zakresy ostrzeżeń pomiarów', $aquarium],
             self::RedfieldMaxInput => [100, ['value' => ['required', 'numeric', 'gt:0', 'max:100']], 'Redfield: maks. wartość wejściowa (mg/l)', $aquarium],
             self::RedfieldZoneEdges => [[5, 10, 20, 30], self::increasing(4), 'Redfield: granice stref (rosnąco)', $aquarium],
@@ -269,6 +299,14 @@ enum SettingKey: string
                 'Korekta weryfikacji: frazy szukane w pielęgnacji (pH kwaśne, pH inne, CO2), kategoria sprzętu na temperaturę i procent korekty', $advisor,
             ],
             self::GuidedAdvisorForTank => [true, $bool, 'Kreator doradcy dostępny dla planu Tank (nie tylko Fishroom)', $advisor],
+            self::AssistantDailyLimit => [
+                ['tank' => 3, 'fishroom' => null],
+                self::obj([
+                    'tank' => ['present', 'nullable', 'integer', 'min:0', 'max:10000'],
+                    'fishroom' => ['present', 'nullable', 'integer', 'min:0', 'max:10000'],
+                ]),
+                'Asystent: dzienny limit pytań dla Free (Tank) i Pro (Fishroom) (null = bez limitu)', $advisor,
+            ],
             self::TrackingDedupWindow => [30, ['value' => self::int()], 'Tracker: okno deduplikacji (s)', $tracking],
             self::TrackingRate => [['max' => 60, 'window_seconds' => 60], $rate(), 'Tracker: limit żądań na klienta', $tracking],
             self::MetricsSampleTime => ['03:00', ['value' => ['required', 'date_format:H:i']], 'Godzina próbkowania metryk', $tracking],
@@ -454,9 +492,13 @@ enum SettingKey: string
                 'Statystyki popytu: próg k, retencja liczników (dni), poziom regionu', $tracking,
             ],
             self::Supplies => [
-                ['tank' => 5, 'fishroom' => 50, 'low_stock_lead_days' => 14],
-                self::obj(['tank' => self::int(0), 'fishroom' => [...self::int(0), 'gte:value.tank'], 'low_stock_lead_days' => self::int(0, 3650)]),
-                'Zapasy: limit pozycji na zbiornik (Tank, Fishroom) i wyprzedzenie powiadomienia o niskim stanie (dni)', $aquarium,
+                ['tank' => 5, 'fishroom' => null, 'low_stock_lead_days' => 14],
+                self::obj([
+                    'tank' => ['present', 'nullable', 'integer', 'min:0'],
+                    'fishroom' => ['present', 'nullable', 'integer', 'min:0'],
+                    'low_stock_lead_days' => self::int(0, 3650),
+                ]),
+                'Zapasy: limit pozycji na zbiornik (Tank, Fishroom; null = bez limitu) i wyprzedzenie powiadomienia o niskim stanie (dni)', $aquarium,
             ],
             self::PushNotifications => [
                 ['enabled' => true, 'reminder_hour' => 8, 'low_stock_default' => false],

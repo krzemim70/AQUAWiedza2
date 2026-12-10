@@ -9,15 +9,19 @@ use App\Domain\Aquarium\Actions\CreateReminder;
 use App\Domain\Aquarium\Actions\UpcomingReminders;
 use App\Domain\Aquarium\Actions\UpdateReminder;
 use App\Domain\Aquarium\Data\ReminderData;
+use App\Domain\Aquarium\Models\Reminder;
 use App\Domain\Aquarium\Models\ReminderOccurrence;
 use App\Domain\Aquarium\Models\ReminderType;
+use App\Domain\IdentityAccess\Actions\GetProTrialStatus;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Notifications\Actions\UpdateNotificationSettings;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Data\NotificationSettingsData;
 use App\Domain\Notifications\Topic;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -48,7 +52,7 @@ class TankReminders extends Component
     public function mount(int $tankId): void
     {
         $this->tankId = $tankId;
-        app(Access::class)->tank(auth()->user(), $tankId, Feature::MeasurementHistory);
+        app(Access::class)->tank(auth()->user(), $tankId, Feature::Reminders);
         $this->due_on = now()->timezone(config('app.display_timezone'))->toDateString();
         // Typ z odnośnika podpowiedzi; interwał zostaje pusty (podaje go użytkownik).
         $hinted = ReminderType::tryFrom((string) request()->query('typ'));
@@ -63,14 +67,20 @@ class TankReminders extends Component
         abort_unless($user instanceof User, 403);
         $creating = $this->editingId === null;
         $data = new ReminderData($this->type, $this->label, $this->due_on, $this->interval_days, $this->version);
-        if ($creating) {
-            $create->handle($user, $this->tankId, $data);
-            if (! $preferences->hasEmailDecision($user->id, Topic::Reminders)) {
-                $this->askEmailConsent = true;
-                $this->consentStatus = null;
+        try {
+            if ($creating) {
+                $create->handle($user, $this->tankId, $data);
+                if (! $preferences->hasEmailDecision($user->id, Topic::Reminders)) {
+                    $this->askEmailConsent = true;
+                    $this->consentStatus = null;
+                }
+            } else {
+                $update->handle($user, $this->editingId, $data);
             }
-        } else {
-            $update->handle($user, $this->editingId, $data);
+        } catch (AuthorizationException $e) {
+            $this->addError('form', $e->getMessage());
+
+            return;
         }
         $this->cancelEdit();
     }
@@ -93,8 +103,17 @@ class TankReminders extends Component
 
     public function edit(int $reminderId): void
     {
-        $reminder = app(Access::class)->reminder(auth()->user(), $reminderId);
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+        $reminder = app(Access::class)->reminder($user, $reminderId);
         abort_unless($reminder->tank_id === $this->tankId, 404);
+
+        $updateResponse = Gate::forUser($user)->inspect('update', $reminder);
+        if (! $updateResponse->allowed()) {
+            $this->addError('form', $updateResponse->message() ?? app(Access::class)->reminderReadOnlyMessage($user));
+
+            return;
+        }
 
         $due = $reminder->occurrences()->where('state', ReminderOccurrence::PENDING)->first()?->due_on;
         $this->fill([
@@ -113,7 +132,11 @@ class TankReminders extends Component
 
     public function complete(CompleteReminder $complete, int $occurrenceId): void
     {
-        $complete->handle(auth()->user(), $occurrenceId);
+        try {
+            $complete->handle(auth()->user(), $occurrenceId);
+        } catch (AuthorizationException $e) {
+            $this->addError('form', $e->getMessage());
+        }
     }
 
     public function cancel(CancelReminder $cancel, int $reminderId): void
@@ -124,12 +147,35 @@ class TankReminders extends Component
         }
     }
 
-    public function render(UpcomingReminders $upcoming): View
+    public function render(UpcomingReminders $upcoming, Access $access): View
     {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+
+        $tank = $access->tank($user, $this->tankId, Feature::Reminders);
+        $occurrences = $upcoming->handle($user, $this->tankId);
+        $tankUpdate = Gate::forUser($user)->inspect('update', $tank);
+        $createResponse = Gate::forUser($user)->inspect('create', [Reminder::class, $tank]);
+        $readOnlyReminderIds = $occurrences
+            ->filter(static fn (ReminderOccurrence $occ): bool => ! Gate::forUser($user)->allows('update', $occ->reminder))
+            ->pluck('reminder_id')
+            ->unique()
+            ->values()
+            ->all();
+
         return view('livewire.aquarium.tank-reminders', [
-            'occurrences' => $upcoming->handle(auth()->user(), $this->tankId),
+            'occurrences' => $occurrences,
             'types' => ReminderType::cases(),
             'today' => now()->timezone(config('app.display_timezone'))->toDateString(),
+            'activeCount' => $access->activeReminderCount($user),
+            'reminderLimit' => $access->reminderLimit($user),
+            'canAdd' => $createResponse->allowed(),
+            'addMessage' => $createResponse->message() ?? '',
+            'tankReadOnly' => ! $tankUpdate->allowed(),
+            'tankReadOnlyMessage' => $tankUpdate->message() ?? $access->tankReadOnlyMessage($user),
+            'readOnlyReminderIds' => $readOnlyReminderIds,
+            'reminderReadOnlyMessage' => $access->reminderReadOnlyMessage($user),
+            'proTrial' => app(GetProTrialStatus::class)->handle($user),
         ]);
     }
 }

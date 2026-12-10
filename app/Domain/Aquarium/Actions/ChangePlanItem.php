@@ -21,7 +21,7 @@ class ChangePlanItem
     public function handle(User $actor, int $planId, Area $area, string $catalogId, int $quantity): void
     {
         DB::transaction(function () use ($actor, $planId, $area, $catalogId, $quantity) {
-            $plan = $this->access->plan($actor, $planId, forUpdate: true);
+            $plan = $this->access->editablePlan($actor, $planId, forUpdate: true);
             $plan->state === TankPlan::DRAFT || throw ValidationException::withMessages(['plan' => 'Ten plan został już zamieniony w zbiornik.']);
             $quantity >= 0 && $quantity <= LivestockData::MAX_QUANTITY
                 || throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 0-'.LivestockData::MAX_QUANTITY.'.']);

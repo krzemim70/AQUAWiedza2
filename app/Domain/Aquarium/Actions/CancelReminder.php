@@ -6,6 +6,7 @@ use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Models\Reminder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class CancelReminder
 {
@@ -13,7 +14,8 @@ class CancelReminder
 
     public function handle(User $actor, int $reminderId): void
     {
-        $this->access->reminder($actor, $reminderId);
+        $reminder = $this->access->reminder($actor, $reminderId);
+        Gate::forUser($actor)->authorize('cancel', $reminder);
 
         DB::transaction(function () use ($reminderId) {
             $reminder = Reminder::lockForUpdate()->findOrFail($reminderId);

@@ -169,13 +169,17 @@ describe('upcoming list', function () {
         expect(app(UpcomingReminders::class)->handle($user))->toHaveCount(2);
     });
 
-    it('is closed to Tank, which gets the invitation instead', function () {
+    it('allows Tank up to 3 active reminders and blocks the fourth with Pro explanation', function () {
         $user = aquarist();
         $tank = tankFor($user);
 
-        expect(fn () => app(UpcomingReminders::class)->handle($user, $tank->id))->toThrow(AuthorizationException::class)
-            ->and(fn () => app(CreateReminder::class)->handle($user, $tank->id, new ReminderData('other', null, '2026-06-05')))->toThrow(AuthorizationException::class);
-        $this->actingAs($user)->get('/moje-akwarium')->assertDontSee('Najbliższe przypomnienia');
+        remind($user, $tank->id, '2026-06-05');
+        remind($user, $tank->id, '2026-06-06');
+        remind($user, $tank->id, '2026-06-07');
+
+        expect(app(UpcomingReminders::class)->handle($user, $tank->id))->toHaveCount(3)
+            ->and(fn () => remind($user, $tank->id, '2026-06-08'))->toThrow(AuthorizationException::class);
+        $this->actingAs($user)->get('/moje-akwarium')->assertSee('Najbliższe przypomnienia');
     });
 });
 

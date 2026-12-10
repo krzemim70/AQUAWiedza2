@@ -20,13 +20,13 @@ class CreateTank
         $attributes = $data->attributes();
 
         return DB::transaction(function () use ($actor, $attributes) {
-            User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
-            $existingCount = Tank::ownedBy($actor)->count();
-            $this->access->authorize($actor, Feature::TankAdd, ['tank_count' => $existingCount]);
+            $locked = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
+            $existingCount = Tank::ownedBy($locked)->count();
+            $this->access->authorize($locked, Feature::TankAdd, ['tank_count' => $existingCount]);
 
-            $tank = Tank::create($attributes + ['user_id' => $actor->id]);
+            $tank = Tank::create($attributes + ['user_id' => $locked->id]);
 
-            TankCreated::dispatch($actor->id, $tank->id, $existingCount === 0);
+            TankCreated::dispatch($locked->id, $tank->id, $existingCount === 0);
 
             return $tank;
         });

@@ -4,8 +4,10 @@ namespace App\Livewire\Aquarium;
 
 use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Models\Tank;
+use App\Domain\IdentityAccess\Actions\GetProTrialStatus;
 use App\Domain\IdentityAccess\Models\Feature;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -67,6 +69,7 @@ class TankShow extends Component
 
         $tank = Tank::ownedBy($user)->findOrFail($this->tankId);
         $isFreshTank = ! $tank->livestock()->exists() && ! $tank->measurements()->exists();
+        $updateResponse = Gate::forUser($user)->inspect('update', $tank);
 
         return view('livewire.aquarium.tank-show', [
             'tank' => $tank,
@@ -74,6 +77,9 @@ class TankShow extends Component
             'current' => $tab,
             'justCreated' => $this->justCreated,
             'isFreshTank' => $isFreshTank,
+            'tankReadOnly' => ! $updateResponse->allowed(),
+            'tankReadOnlyMessage' => $updateResponse->message() ?? $access->tankReadOnlyMessage($user),
+            'proTrial' => app(GetProTrialStatus::class)->handle($user),
         ]);
     }
 }

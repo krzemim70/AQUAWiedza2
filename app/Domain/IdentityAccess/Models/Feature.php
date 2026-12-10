@@ -14,6 +14,9 @@ enum Feature: string
     case TankAdd = 'tank_add';
     case MeasurementWrite = 'measurement_write';
     case MeasurementHistory = 'measurement_history';
+    case Reminders = 'reminders';
+    case Journal = 'journal';
+    case AssistantQuery = 'assistant_query';
     case Redfield = 'redfield';
     case PublicOffers = 'public_offers';
     case ShopCart = 'shop_cart';
@@ -43,7 +46,7 @@ enum Feature: string
     {
         return match ($this) {
             self::Login, self::PublicOffers, self::Calculators, self::PublicTogether => Tier::Drop,
-            self::GuidedAdvisor, self::MeasurementHistory, self::ReminderSuggestions, self::MeasurementTrends, self::MobileFullBundle => Tier::Fishroom,
+            self::GuidedAdvisor, self::Journal, self::ReminderSuggestions, self::MeasurementTrends, self::MobileFullBundle => Tier::Fishroom,
             self::DropSelection, self::ShopPanel, self::ShopBackofficeRead, self::ShopBackofficeWrite, self::AdminPanel, self::CatalogSpecEdit => null,
             default => Tier::Tank,
         };

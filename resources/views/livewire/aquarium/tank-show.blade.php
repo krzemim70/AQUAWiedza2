@@ -8,6 +8,19 @@
             <span><strong>Uwaga: wybierz wielkość zbiornika.</strong> Bez niej doradca nie dobierze ryb. <a href="{{ route('aquarium.tank', ['tank' => $tank->id, 'karta' => 'zbiornik']) }}">Przejdź do edycji</a></span>
         </p>
     @endunless
+    @if ($tankReadOnly)
+        <x-alert type="info" role="status">
+            <p class="!mt-0">{{ $tankReadOnlyMessage }}</p>
+            @if ($proTrial->canStart)
+                <form method="POST" action="{{ route('account.pro-trial.start') }}" class="mt-3 !mb-0">
+                    @csrf
+                    <x-button type="submit" class="min-h-11">
+                        Rozpocznij {{ $proTrial->trialDays }}-dniowy okres próbny Pro bez karty
+                    </x-button>
+                </form>
+            @endif
+        </x-alert>
+    @endif
     <p><a class="inline-flex min-h-11 items-center" href="{{ route('advisor.tank', ['tank' => $tank->id]) }}">Dobierz ryby do tego zbiornika</a></p>
 
     @if ($current === 'zbiornik' && ($justCreated || $isFreshTank))
@@ -56,7 +69,15 @@
             <div class="locked-state">
                 <x-heroicon-o-lock-closed aria-hidden="true" />
                 <p>{{ $tabs[$current]['message'] }}</p>
-                <p>Historia parametrów, dziennik i przypomnienia dla wielu zbiorników są dostępne w planie Fishroom.</p>
+                <p>Plan Pro odblokowuje dziennik zbiornika, automatyczne podpowiedzi przypomnień, pełną historię z trendami oraz nielimitowane zbiorniki i zapasy.</p>
+                @if ($proTrial->canStart)
+                    <form method="POST" action="{{ route('account.pro-trial.start') }}" class="mt-3 !mb-0">
+                        @csrf
+                        <x-button type="submit" class="min-h-11">
+                            Wypróbuj Pro przez {{ $proTrial->trialDays }} dni bez karty
+                        </x-button>
+                    </form>
+                @endif
             </div>
         @endif
     </section>

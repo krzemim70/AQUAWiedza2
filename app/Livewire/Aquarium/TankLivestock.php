@@ -11,7 +11,9 @@ use App\Domain\Aquarium\LivestockFitWarning;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -45,6 +47,10 @@ class TankLivestock extends Component
             $this->pending = ['area' => $area, 'id' => $catalogId, 'quantity' => (int) $this->quantity];
 
             return;
+        } catch (AuthorizationException $e) {
+            $this->addError('species', $e->getMessage());
+
+            return;
         }
         $this->phrase = '';
     }
@@ -64,21 +70,32 @@ class TankLivestock extends Component
     public function changeQuantity(ChangeLivestock $change, int $id): void
     {
         $row = app(Access::class)->tank(auth()->user(), $this->tankId)->livestock()->findOrFail($id);
-        $change->handle(auth()->user(), $this->tankId, new LivestockData($row->area, $row->catalog_id, (int) ($this->quantities[$id] ?? $row->quantity)));
+        try {
+            $change->handle(auth()->user(), $this->tankId, new LivestockData($row->area, $row->catalog_id, (int) ($this->quantities[$id] ?? $row->quantity)));
+        } catch (AuthorizationException $e) {
+            $this->addError('species', $e->getMessage());
+
+            return;
+        }
         unset($this->quantities[$id]);
     }
 
     public function remove(ChangeLivestock $change, int $id): void
     {
         $row = app(Access::class)->tank(auth()->user(), $this->tankId)->livestock()->findOrFail($id);
-        $change->handle(auth()->user(), $this->tankId, new LivestockData($row->area, $row->catalog_id, 0));
+        try {
+            $change->handle(auth()->user(), $this->tankId, new LivestockData($row->area, $row->catalog_id, 0));
+        } catch (AuthorizationException $e) {
+            $this->addError('species', $e->getMessage());
+        }
     }
 
     public function render(Catalog $catalog, CheckLivestockFit $fit): View
     {
+        $user = auth()->user();
         $access = app(Access::class);
-        $tank = $access->tank(auth()->user(), $this->tankId);
-        $report = $access->allows(auth()->user(), Feature::CompatibilityCheck) ? $fit->forTank($tank) : null;
+        $tank = $access->tank($user, $this->tankId);
+        $report = $access->allows($user, Feature::CompatibilityCheck) ? $fit->forTank($tank) : null;
         $confirm = null;
         if ($this->pending !== null) {
             $confirm = ['entry' => $catalog->find(Area::from($this->pending['area']), $this->pending['id']),
@@ -86,10 +103,13 @@ class TankLivestock extends Component
         }
         $rows = $tank->livestock()->orderBy('id')->get()
             ->map(fn ($row) => ['row' => $row, 'entry' => $catalog->find($row->area, $row->catalog_id)]);
+        $updateResponse = Gate::forUser($user)->inspect('update', $tank);
 
         return view('livewire.aquarium.tank-livestock', [
             'rows' => $rows, 'report' => $report, 'confirm' => $confirm,
             'results' => $catalog->search($this->phrase, [Area::Fauna, Area::Flora]),
+            'readOnly' => ! $updateResponse->allowed(),
+            'readOnlyMessage' => $updateResponse->message() ?? '',
         ]);
     }
 }

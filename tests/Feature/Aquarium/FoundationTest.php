@@ -66,5 +66,5 @@ it('lists the tank tabs from the tab files and marks Fishroom tabs for Tank', fu
     foreach (['Zbiornik', 'Obsada', 'Pomiary', 'Historia parametrów', 'Dziennik', 'Przypomnienia', 'Podpowiedzi przypomnień'] as $label) {
         $page->assertSee($label);
     }
-    expect(substr_count($page->html(), '(Fishroom)'))->toBe(4);
+    expect(substr_count($page->html(), '(Fishroom)'))->toBe(2);
 });

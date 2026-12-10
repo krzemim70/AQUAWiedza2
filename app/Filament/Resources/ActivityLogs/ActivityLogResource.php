@@ -56,6 +56,7 @@ class ActivityLogResource extends Resource
     /** @var array<string, string> */
     public const LOG_NAMES = [
         'default' => 'System i katalog',
+        'access' => 'Konta i okres próbny Pro',
         'shop_applications' => 'Zgłoszenia sklepów',
         'catalog_record_specs' => 'Redakcja specyfikacji',
         'shop_reviews' => 'Opinie o sklepach',

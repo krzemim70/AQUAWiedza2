@@ -53,7 +53,11 @@ describe('Settings::get', function () {
     it('returns expected defaults for stage Teraz keys', function (SettingKey $key, mixed $expected) {
         expect(app(Settings::class)->get($key))->toBe($expected);
     })->with([
-        'supplies' => [SettingKey::Supplies, ['tank' => 5, 'fishroom' => 50, 'low_stock_lead_days' => 14]],
+        'supplies' => [SettingKey::Supplies, ['tank' => 5, 'fishroom' => null, 'low_stock_lead_days' => 14]],
+        'pro_trial_days' => [SettingKey::ProTrialDays, 14],
+        'measurement_history_days' => [SettingKey::MeasurementHistoryDays, ['tank' => 30, 'fishroom' => null]],
+        'reminder_limit' => [SettingKey::ReminderLimit, ['tank' => 3, 'fishroom' => null]],
+        'assistant_daily_limit' => [SettingKey::AssistantDailyLimit, ['tank' => 3, 'fishroom' => null]],
         'push' => [SettingKey::PushNotifications, ['enabled' => true, 'reminder_hour' => 8, 'low_stock_default' => false]],
         'trends' => [SettingKey::MeasurementTrends, ['min_points' => 3, 'windows_days' => [7, 30, 90]]],
         'together' => [SettingKey::TogetherSpeciesLimits, ['min' => 2, 'max' => 8]],

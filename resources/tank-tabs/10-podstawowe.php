@@ -12,6 +12,6 @@ return [
     'obsada' => ['Obsada', Feature::TankView, 'aquarium.tank-livestock'],
     'pomiary' => ['Pomiary', Feature::TankView, 'aquarium.tank-measurements'],
     'historia' => ['Historia parametrów', Feature::MeasurementHistory, 'aquarium.measurement-history'],
-    'dziennik' => ['Dziennik', Feature::MeasurementHistory, 'aquarium.tank-journal'],
-    'przypomnienia' => ['Przypomnienia', Feature::MeasurementHistory, 'aquarium.tank-reminders'],
+    'dziennik' => ['Dziennik', Feature::Journal, 'aquarium.tank-journal'],
+    'przypomnienia' => ['Przypomnienia', Feature::Reminders, 'aquarium.tank-reminders'],
 ];

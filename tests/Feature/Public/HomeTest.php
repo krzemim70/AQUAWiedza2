@@ -59,10 +59,10 @@ it('validates, rounds and clears the location in the session', function () {
 });
 
 it('uses features from the access matrix in the plan comparison', function () {
-    foreach ([Feature::TankView, Feature::TankRanking, Feature::MeasurementWrite, Feature::Redfield] as $feature) {
+    foreach ([Feature::TankView, Feature::TankRanking, Feature::MeasurementWrite, Feature::MeasurementHistory, Feature::Reminders, Feature::AssistantQuery, Feature::Redfield] as $feature) {
         expect($feature->minTier())->toBe(Tier::Tank);
     }
-    foreach ([Feature::MeasurementHistory, Feature::MeasurementTrends, Feature::ReminderSuggestions] as $feature) {
+    foreach ([Feature::MeasurementTrends, Feature::ReminderSuggestions, Feature::Journal] as $feature) {
         expect($feature->minTier())->toBe(Tier::Fishroom);
     }
     expect(Feature::GuidedAdvisor->minTier())->toBe(Tier::Fishroom);

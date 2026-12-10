@@ -22,7 +22,7 @@ class UpcomingReminders
      */
     public function handle(User $actor, ?int $tankId = null): Collection
     {
-        $tankId === null ? $this->access->authorize($actor, Feature::MeasurementHistory) : $this->access->tank($actor, $tankId, Feature::MeasurementHistory);
+        $tankId === null ? $this->access->authorize($actor, Feature::Reminders) : $this->access->tank($actor, $tankId, Feature::Reminders);
 
         $until = now()->timezone(config('app.display_timezone'))->addDays((int) $this->settings->get(SettingKey::ReminderHorizon))->toDateString();
 

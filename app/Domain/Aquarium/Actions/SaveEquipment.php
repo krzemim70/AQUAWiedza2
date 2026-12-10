@@ -19,7 +19,7 @@ class SaveEquipment
     public function handle(User $actor, int $tankId, EquipmentData $data): void
     {
         DB::transaction(function () use ($actor, $tankId, $data) {
-            $tank = $this->access->tank($actor, $tankId, forUpdate: true);
+            $tank = $this->access->editableTank($actor, $tankId, forUpdate: true);
             if ($data->quantity < 1 || $data->quantity > EquipmentData::MAX_QUANTITY) {
                 throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 1-'.EquipmentData::MAX_QUANTITY.'.']);
             }

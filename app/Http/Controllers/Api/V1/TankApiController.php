@@ -13,11 +13,13 @@ use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Http\Api\ApiError;
 use App\Http\Api\MobileApiContext;
 use App\Http\Api\MobileAquariumPayload;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class TankApiController
 {
@@ -49,7 +51,15 @@ class TankApiController
 
         return new JsonResponse([
             'data' => $tanks
-                ->map(static fn (Tank $tank): array => MobileAquariumPayload::tankSummary($tank))
+                ->map(static function (Tank $tank) use ($user): array {
+                    $updateResponse = Gate::forUser($user)->inspect('update', $tank);
+
+                    return MobileAquariumPayload::tankSummary(
+                        $tank,
+                        ! $updateResponse->allowed(),
+                        $updateResponse->message(),
+                    );
+                })
                 ->values()
                 ->all(),
             'meta' => [
@@ -124,9 +134,15 @@ class TankApiController
         }
 
         $model->load(['latestMeasurement', 'livestock', 'equipment']);
+        $updateResponse = Gate::forUser($user)->inspect('update', $model);
 
         return new JsonResponse([
-            'data' => MobileAquariumPayload::tankDetail($model, $catalog),
+            'data' => MobileAquariumPayload::tankDetail(
+                $model,
+                $catalog,
+                ! $updateResponse->allowed(),
+                $updateResponse->message(),
+            ),
         ]);
     }
 
@@ -186,6 +202,10 @@ class TankApiController
         try {
             $updated = $updateTank->handle($user, $tank, $data);
         } catch (AuthorizationException $e) {
+            if ($aquariumAccess->allows($user, Feature::TankView) && $aquariumAccess->isTankReadOnly($user, $existing)) {
+                return ApiError::response($request, 403, 'tank_read_only', $e->getMessage());
+            }
+
             return MobileAquariumPayload::denyAccess(
                 $request,
                 $resolveAccess,

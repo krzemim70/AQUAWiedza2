@@ -15,7 +15,7 @@ class SaveJournalEntry
 
     public function handle(User $actor, int $tankId, JournalEntryData $data): JournalEntry
     {
-        $tank = $this->access->tank($actor, $tankId, Feature::MeasurementHistory);
+        $tank = $this->access->editableTank($actor, $tankId, Feature::Journal);
 
         $v = Validation::validate(
             ['entry_date' => $data->entryDate, 'content' => trim($data->content)],

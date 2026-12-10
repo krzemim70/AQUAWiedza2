@@ -13,8 +13,10 @@ use App\Domain\Aquarium\Models\Measurement;
 use App\Domain\Aquarium\Models\MeasurementMethod;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -85,7 +87,13 @@ class TankMeasurements extends Component
             $values[$param] = $this->$param;
         }
         $method = $this->method !== '' ? MeasurementMethod::from($this->method) : null;
-        $measurement = $save->handle($actor, $this->tankId, new MeasurementData($measuredAt, $values, method: $method));
+        try {
+            $measurement = $save->handle($actor, $this->tankId, new MeasurementData($measuredAt, $values, method: $method));
+        } catch (AuthorizationException $e) {
+            $this->addError('values', $e->getMessage());
+
+            return;
+        }
 
         $this->warnings = $warnings->for($measurement);
         $this->saved = true;
@@ -110,6 +118,9 @@ class TankMeasurements extends Component
             'warnings' => $measurementWarnings->for($m),
         ]);
 
+        $tank = $access->tank($actor, $this->tankId);
+        $updateResponse = Gate::forUser($actor)->inspect('update', $tank);
+
         return view('livewire.aquarium.tank-measurements', [
             'latest' => $canCompare ? $report?->measurement : $latest->handle($actor, $this->tankId),
             'recent' => $recentRows,
@@ -119,6 +130,8 @@ class TankMeasurements extends Component
             'canHistory' => $access->allows($actor, Feature::MeasurementHistory),
             'labels' => Measurement::LABELS,
             'methods' => MeasurementMethod::cases(),
+            'readOnly' => ! $updateResponse->allowed(),
+            'readOnlyMessage' => $updateResponse->message() ?? '',
         ]);
     }
 }
