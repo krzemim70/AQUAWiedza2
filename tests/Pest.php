@@ -100,7 +100,18 @@ function openShop(string $nip = '5260250274', string $name = 'Sklep'): array
 {
     $owner = User::factory()->shop()->create();
     $shop = app(OpenShop::class)->handle($owner, $name, $nip);
-    $location = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Główna', 'Rynek 1', 'Poznań'));
+    $location = app(SaveLocation::class)->handle(
+        $owner,
+        $shop,
+        new LocationData(
+            name: 'Główna',
+            address: 'Rynek 1',
+            city: 'Poznań',
+            latitude: 52.4064,
+            longitude: 16.9252,
+            postalCode: '61-772',
+        ),
+    );
 
     return [$shop, $owner, $location];
 }

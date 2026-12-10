@@ -6,10 +6,10 @@ use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Seo\StructuredData;
+use App\Domain\Shops\Contracts\CityShopAlerts;
 use App\Domain\Shops\Contracts\FeaturedOffers;
 use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\ShopCatalog;
-use App\Domain\Shops\Data\OfferSort;
 use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\ShopCategorySummary;
 use App\Domain\Shops\Data\ShopOfferCard;
@@ -27,6 +27,7 @@ class ShopCatalogController
         private PublicServices $publicServices,
         private ListingFilters $listingFilters,
         private ResolveAccess $access,
+        private CityShopAlerts $cityShopAlerts,
     ) {}
 
     public function index(Request $request): View
@@ -110,11 +111,30 @@ class ShopCatalogController
             options: ['path' => $request->url()],
         ))->withQueryString();
 
+        $shippingFallbackCards = [];
+        $shippingFallback = false;
+        if ($listing->total === 0 && $filterState->filter->hasLocation()) {
+            $fallbackListing = $this->shopCatalog->listOffers(
+                category: $activeCategory,
+                filter: $filterState->filter->forShippingFallback(),
+                page: 1,
+                perPage: $perPage,
+            );
+            if ($fallbackListing->items !== []) {
+                $shippingFallback = true;
+                $shippingFallbackCards = $fallbackListing->items;
+            }
+        }
+
         $user = $request->user();
         $canCart = $user !== null && $this->access->handle($user, Feature::ShopCart)->allowed;
         $guest = $user === null;
         $loginUrl = route('login', ['wroc' => $request->getRequestUri()]);
         $userCity = $user !== null && trim((string) $user->city) !== '' ? trim((string) $user->city) : null;
+        $cityAlertCity = $filterState->unknownCity ?? $filterState->selectedCity ?? $userCity;
+        $cityAlertRequested = $user !== null && $cityAlertCity !== null
+            && $this->cityShopAlerts->hasForUser($user->id, $cityAlertCity);
+        $showCityAlert = $listing->total === 0 && $filterState->filter->hasLocation();
         $featuredGroups = ($filterState->page === 1 && ! $filterState->hasExplicitFiltersOrSort)
             ? $this->featuredOffers->forCategory($activeCategory, $userCity)
             : null;
@@ -174,10 +194,15 @@ class ShopCatalogController
             'chips' => $chips,
             'featuredOffers' => $featuredGroups,
             'cards' => $listing->items,
+            'shippingFallback' => $shippingFallback,
+            'shippingFallbackCards' => $shippingFallbackCards,
+            'showCityAlert' => $showCityAlert,
+            'cityAlertCity' => $cityAlertCity,
+            'cityAlertRequested' => $cityAlertRequested,
             'paginator' => $paginator,
             'filterState' => $filterState,
             'areas' => Area::cases(),
-            'sorts' => OfferSort::cases(),
+            'sorts' => $filterState->sorts(),
             'canCart' => $canCart,
             'guest' => $guest,
             'loginUrl' => $loginUrl,

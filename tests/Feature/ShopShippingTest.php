@@ -626,6 +626,7 @@ it('uses lowest free shipping or local delivery threshold with label in cart mod
             new ShippingMethodData('Kurier', 1600, 15000, true, 1),
             new ShippingMethodData('Paczkomat', 1200, 10000, true, 0),
         ],
+        postalCode: '61-772',
     ), $location);
 
     $heaterOffer = createPublishedShippingOffer($owner, $shop, $location, Area::Equipment, 'SP0001', 6000);

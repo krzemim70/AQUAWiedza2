@@ -6,12 +6,14 @@ use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Events\LocationActivated;
 use App\Domain\Shops\Models\ActivationException;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\MemberRole;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\OfferAvailability;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,6 +40,27 @@ class EvaluateShop
             if ($serviceProviderWithoutProductThreshold || $this->hasException($shop) || $this->qualifying($shop) >= $this->threshold()) {
                 $shop->forceFill(['state' => ShopState::Active, 'activated_at' => now()])->save();
                 activity()->performedOn($shop)->log('shop activated');
+
+                $activeLocations = Location::query()
+                    ->where('shop_id', $shop->id)
+                    ->where('active', true)
+                    ->get(['id', 'city']);
+
+                foreach ($activeLocations as $location) {
+                    $cityKey = OfferAvailability::cityKey($location->city);
+                    if ($cityKey === null) {
+                        continue;
+                    }
+                    $event = new LocationActivated(
+                        shopId: $shop->id,
+                        shopName: $shop->name,
+                        shopSlug: $shop->slug,
+                        locationId: $location->id,
+                        city: trim($location->city),
+                        cityKey: $cityKey,
+                    );
+                    DB::afterCommit(static fn () => event($event));
+                }
             }
 
             return $shop;

@@ -85,7 +85,7 @@ it('chooses nearby pickup radii and falls back to shipping', function () {
     $this->withSession(['home_location' => ['lat' => 50.25, 'lng' => 19.945, 'label' => 'Okolica']])
         ->get('/')->assertOk()->assertSee('Odbiór osobisty do 30 km');
     $this->withSession(['home_location' => ['lat' => 52.23, 'lng' => 21.01, 'label' => 'Warszawa']])
-        ->get('/')->assertOk()->assertSee('Oferty z wysyłką z całej Polski')->assertSee('Algae Wafers');
+        ->get('/')->assertOk()->assertSee('W Twojej okolicy brak ofert, oto oferty z wysyłką')->assertSee('Algae Wafers');
     $this->actingAs(User::factory()->create(['city' => 'Kraków']))->withSession(['home_location' => null])
         ->get('/')->assertOk()->assertSee('Twoja okolica: Kraków')->assertSee('Odbiór osobisty do 10 km');
 });
@@ -118,6 +118,7 @@ it('splits featured offers into delivery and nearby groups on home page, respect
         city: 'Kraków',
         latitude: 50.06465,
         longitude: 19.94498,
+        postalCode: '31-019',
     ), $locKrakow);
     app(SaveShippingMethod::class)->handle(
         $owner1,
@@ -139,6 +140,7 @@ it('splits featured offers into delivery and nearby groups on home page, respect
         city: 'Gdańsk',
         latitude: 54.352025,
         longitude: 18.646638,
+        postalCode: '80-827',
     ), $locGdansk);
     $farOffer = spr6PublishOffer($owner3, $shopGdansk, $locGdansk, Area::Fauna, 'FN0011', 1800);
 
@@ -160,6 +162,7 @@ it('splits featured offers into delivery and nearby groups on home page, respect
         deliveryEnabled: true,
         deliveryRadiusKm: 25,
         deliveryFeeGrosze: 1000,
+        postalCode: '62-020',
     ), $locSwarzedz);
     $deliveryOffer = spr6PublishOffer($owner4, $shopSwarzedz, $locSwarzedz, Area::Fauna, 'FN0004', 2100);
 

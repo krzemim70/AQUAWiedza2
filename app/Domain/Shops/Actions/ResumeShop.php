@@ -2,9 +2,12 @@
 
 namespace App\Domain\Shops\Actions;
 
+use App\Domain\Shops\Events\LocationActivated;
+use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\MemberRole;
 use App\Domain\Shops\Models\Shop;
 use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\OfferAvailability;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -32,8 +35,32 @@ class ResumeShop
                 throw ValidationException::withMessages(['shop' => 'Przed wznowieniem przypisz sklepowi właściciela.']);
             }
 
-            $shop->forceFill(['state' => $shop->activated_at ? ShopState::Active : ShopState::Preparation])->save();
+            $resumedActive = $shop->activated_at !== null;
+            $shop->forceFill(['state' => $resumedActive ? ShopState::Active : ShopState::Preparation])->save();
             activity()->performedOn($shop)->causedBy($admin)->withProperties(['reason' => $reason])->log('Wznowiono działalność sklepu.');
+
+            if ($resumedActive) {
+                $activeLocations = Location::query()
+                    ->where('shop_id', $shop->id)
+                    ->where('active', true)
+                    ->get(['id', 'city']);
+
+                foreach ($activeLocations as $location) {
+                    $cityKey = OfferAvailability::cityKey($location->city);
+                    if ($cityKey === null) {
+                        continue;
+                    }
+                    $event = new LocationActivated(
+                        shopId: $shop->id,
+                        shopName: $shop->name,
+                        shopSlug: $shop->slug,
+                        locationId: $location->id,
+                        city: trim($location->city),
+                        cityKey: $cityKey,
+                    );
+                    DB::afterCommit(static fn () => event($event));
+                }
+            }
 
             return $this->evaluate->handle($shop);
         });

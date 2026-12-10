@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\IdentityAccess\Actions\ResolveAccess;
+use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Seo\StructuredData;
 use App\Domain\Shops\Access;
+use App\Domain\Shops\Contracts\CityShopAlerts;
 use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\ShopCatalog;
-use App\Domain\Shops\Data\OfferSort;
+use App\Domain\Shops\Data\OfferFilter;
 use App\Domain\Shops\Services\Data\ServiceCategorySummary;
 use App\Domain\Shops\Services\Data\ServiceLookupStatus;
 use App\Domain\Shops\Services\Models\ServiceMode;
@@ -28,6 +31,8 @@ class ServiceCatalogController
         private ServiceListingFilters $filters,
         private ServiceRequests $serviceRequests,
         private Access $access,
+        private ResolveAccess $resolveAccess,
+        private CityShopAlerts $cityShopAlerts,
     ) {}
 
     public function index(Request $request): View
@@ -155,6 +160,32 @@ class ServiceCatalogController
             options: ['path' => $request->url()],
         ))->withQueryString();
 
+        $user = $request->user();
+        $canCart = $user !== null && $this->resolveAccess->handle($user, Feature::ShopCart)->allowed;
+        $guest = $user === null;
+        $loginUrl = route('login', ['wroc' => $request->getRequestUri()]);
+
+        $shippingFallbackCards = [];
+        $shippingFallback = false;
+        if ($listing->total === 0 && $filterState->filter->hasLocation()) {
+            $fallbackListing = $this->shopCatalog->listOffers(
+                category: null,
+                filter: new OfferFilter(shippingOnly: true),
+                page: 1,
+                perPage: $perPage,
+            );
+            if ($fallbackListing->items !== []) {
+                $shippingFallback = true;
+                $shippingFallbackCards = $fallbackListing->items;
+            }
+        }
+
+        $userCity = $user !== null && trim((string) $user->city) !== '' ? trim((string) $user->city) : null;
+        $cityAlertCity = $filterState->unknownCity ?? $filterState->selectedCity ?? $userCity;
+        $cityAlertRequested = $user !== null && $cityAlertCity !== null
+            && $this->cityShopAlerts->hasForUser($user->id, $cityAlertCity);
+        $showCityAlert = $listing->total === 0 && $filterState->filter->hasLocation();
+
         $shopResolved = $this->shopCatalog->resolve();
         $shopTree = $shopResolved !== null ? $shopResolved['tree'] : [];
         $totalShopOffers = $shopResolved !== null ? $shopResolved['totalOffers'] : 0;
@@ -204,10 +235,18 @@ class ServiceCatalogController
             'parentCategory' => $parentCategory,
             'chips' => $chips,
             'services' => $listing->items,
+            'shippingFallback' => $shippingFallback,
+            'shippingFallbackCards' => $shippingFallbackCards,
+            'showCityAlert' => $showCityAlert,
+            'cityAlertCity' => $cityAlertCity,
+            'cityAlertRequested' => $cityAlertRequested,
+            'canCart' => $canCart,
+            'guest' => $guest,
+            'loginUrl' => $loginUrl,
             'paginator' => $paginator,
             'filterState' => $filterState,
             'modes' => ServiceMode::cases(),
-            'sorts' => OfferSort::cases(),
+            'sorts' => $filterState->sorts(),
             'breadcrumbs' => $breadcrumbs,
             'seoTitle' => $seoTitle,
             'seoDescription' => $seoDescription,

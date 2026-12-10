@@ -242,8 +242,8 @@ describe('split shopping list and active cities', function () {
     it('splits lines across all four areas, sorts by coverage then price and enforces guest settings', function () {
         [$shopA, $ownerA, $locA] = openShop('5260250274', 'Sklep Alfa');
         [$shopB, $ownerB, $locB] = openShop('7740001454', 'Sklep Beta');
-        $locC = app(SaveLocation::class)->handle($ownerB, $shopB, new LocationData('Filia Taniej', 'Głogowska 5', 'Poznań'));
-        $locOtherCity = app(SaveLocation::class)->handle($ownerB, $shopB, new LocationData('Warszawa', 'Prosta 1', 'Warszawa'));
+        $locC = app(SaveLocation::class)->handle($ownerB, $shopB, new LocationData('Filia Taniej', 'Głogowska 5', 'Poznań', latitude: 52.4064, longitude: 16.9252, postalCode: '60-702'));
+        $locOtherCity = app(SaveLocation::class)->handle($ownerB, $shopB, new LocationData('Warszawa', 'Prosta 1', 'Warszawa', latitude: 52.2297, longitude: 21.0122, postalCode: '00-850'));
 
         // locA: covers 2 items (1 fully, 1 partial) -> covered=2, fully=1
         creatorOffer($ownerA, $shopA, $locA, Area::Fauna, 'FN0001', 1000, 2);
@@ -343,7 +343,7 @@ describe('batch add location offers to cart', function () {
 
     it('rejects own shop and conflicting shop locations in cart or request', function () {
         [$shop, $owner, $locA] = openShop('5260250274', 'Sklep Testowy');
-        $locB = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Filia', 'Polna 2', 'Poznań'));
+        $locB = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Filia', 'Polna 2', 'Poznań', latitude: 52.4064, longitude: 16.9252, postalCode: '60-535'));
         $offerA = creatorOffer($owner, $shop, $locA, Area::Fauna, 'FN0001', 1500, 4);
         $offerB = creatorOffer($owner, $shop, $locB, Area::Flora, 'FL0001', 1200, 4);
         $buyer = aquarist();

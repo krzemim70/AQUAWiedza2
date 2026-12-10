@@ -8,7 +8,9 @@ use App\Domain\Shops\Access;
 use App\Domain\Shops\Actions\SaveLocation;
 use App\Domain\Shops\Data\LocationData;
 use App\Domain\Shops\Data\ShippingMethodData;
+use App\Domain\Shops\LocationAddress;
 use App\Domain\Shops\Models\Location;
+use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\ShippingMethod;
 use App\Domain\Shops\Models\Shop;
 use App\Filament\Shop\Resources\Locations\Pages\ListLocations;
@@ -51,7 +53,7 @@ class LocationResource extends Resource
 
     protected static ?int $navigationSort = 1;
 
-    protected static string|Htmlable|null $navigationBadgeTooltip = 'Placówki bez podanego miasta';
+    protected static string|Htmlable|null $navigationBadgeTooltip = 'Placówki wymagające uzupełnienia adresu lub współrzędnych';
 
     public static function canViewAny(): bool
     {
@@ -76,10 +78,18 @@ class LocationResource extends Resource
             return null;
         }
 
-        $count = Location::query()
+        $missingCityIds = Location::query()
             ->where('shop_id', $shop->id)
             ->where(fn (Builder $q) => $q->whereNull('city')->orWhereRaw("TRIM(city) = ''"))
-            ->count();
+            ->pluck('id');
+
+        $incompletePickupIds = Offer::query()
+            ->where('shop_id', $shop->id)
+            ->live()
+            ->whereNot(static fn ($q) => $q->eligibleForPublicListing())
+            ->pluck('location_id');
+
+        $count = $missingCityIds->merge($incompletePickupIds)->unique()->count();
 
         return $count > 0 ? (string) $count : null;
     }
@@ -133,6 +143,10 @@ class LocationResource extends Resource
                 TextColumn::make('address')
                     ->label('Adres')
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('postal_code')
+                    ->label('Kod pocztowy')
+                    ->placeholder('brak danych')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('phone')
                     ->label('Telefon')
                     ->placeholder('brak danych')
@@ -152,16 +166,16 @@ class LocationResource extends Resource
                             ...$r->only([
                                 'name',
                                 'address',
+                                'postal_code',
                                 'hide_street_address',
                                 'city',
                                 'phone',
                                 'opening_hours',
                                 'active',
-                                'latitude',
-                                'longitude',
                                 'delivery_enabled',
                                 'delivery_radius_km',
                             ]),
+                            'coordinates' => LocationAddress::formatCoordinates($r->latitude, $r->longitude),
                             'delivery_fee' => $r->delivery_fee_grosze / 100,
                             'delivery_free_from' => $r->delivery_free_from_grosze !== null ? $r->delivery_free_from_grosze / 100 : null,
                             'shipping_methods' => $r->shippingMethods->map(static fn (ShippingMethod $m): array => [
@@ -190,43 +204,40 @@ class LocationResource extends Resource
     {
         return [
             TextInput::make('name')->label('Nazwa')->required()->maxLength(255),
-            TextInput::make('address')->label('Adres odbioru')->required()->maxLength(255),
+            TextInput::make('address')
+                ->label('Adres odbioru (ulica i numer)')
+                ->placeholder('np. ul. Floriańska 5')
+                ->helperText('Dla ofert tylko do odbioru osobistego wymagany jest adres z numerem budynku.')
+                ->required()
+                ->maxLength(255),
+            Grid::make(2)
+                ->schema([
+                    TextInput::make('postal_code')
+                        ->label('Kod pocztowy')
+                        ->placeholder('np. 31-019')
+                        ->maxLength(10)
+                        ->helperText('Format NN-NNN. Wymagany dla ofert tylko do odbioru osobistego.'),
+                    TextInput::make('city')->label('Miasto')->required()->maxLength(120),
+                ]),
+            TextInput::make('coordinates')
+                ->label('Współrzędne')
+                ->placeholder('np. 50.0614, 19.9366')
+                ->helperText('Otwórz Mapy Google, kliknij prawym przyciskiem na punkt placówki, skopiuj pierwszą pozycję ze współrzędnymi i wklej tutaj (separator: przecinek lub spacja). Wymagane dla ofert tylko do odbioru osobistego oraz dowozu lokalnego.')
+                ->required(fn (Get $get): bool => (bool) $get('delivery_enabled')),
             Toggle::make('hide_street_address')
                 ->label('Ukryj dokładny adres ulicy (dla firm mobilnych)')
-                ->helperText('Na stronach publicznych wyświetlane będzie wyłącznie miasto oraz zasięg dojazdu.')
+                ->helperText('Ukrywa ulicę publicznie; pełny adres i współrzędne nadal muszą być zapisane dla odbioru osobistego.')
                 ->default(false),
-            TextInput::make('city')->label('Miasto')->required()->maxLength(120),
             TextInput::make('phone')->label('Telefon')->maxLength(32),
             Textarea::make('opening_hours')->label('Godziny otwarcia'),
             Toggle::make('active')->label('Czynna')->default(true),
             Section::make('Dowóz lokalny z placówki')
-                ->description('Współrzędne geograficzne wpisz ręcznie w formacie dziesiętnym (np. z Map Google po kliknięciu prawym przyciskiem na punkt placówki: 52.406374, 16.925168). Dowóz działa tylko wtedy, gdy podasz współrzędne, włączysz dowóz i ustalisz promień.')
+                ->description('Dowóz działa tylko wtedy, gdy podasz współrzędne powyżej, włączysz dowóz i ustalisz promień.')
                 ->schema([
                     Toggle::make('delivery_enabled')
                         ->label('Placówka oferuje dowóz lokalny')
                         ->default(false)
                         ->live(),
-                    Grid::make(2)
-                        ->schema([
-                            TextInput::make('latitude')
-                                ->label('Szerokość geograficzna (N/S)')
-                                ->numeric()
-                                ->step('0.000001')
-                                ->minValue(-90)
-                                ->maxValue(90)
-                                ->placeholder('np. 52.406374')
-                                ->helperText('Stopnie dziesiętne (dla Polski ok. 49.0-54.9).')
-                                ->required(fn (Get $get): bool => (bool) $get('delivery_enabled')),
-                            TextInput::make('longitude')
-                                ->label('Długość geograficzna (E/W)')
-                                ->numeric()
-                                ->step('0.000001')
-                                ->minValue(-180)
-                                ->maxValue(180)
-                                ->placeholder('np. 16.925168')
-                                ->helperText('Stopnie dziesiętne (dla Polski ok. 14.1-24.2).')
-                                ->required(fn (Get $get): bool => (bool) $get('delivery_enabled')),
-                        ]),
                     Grid::make(3)
                         ->schema([
                             TextInput::make('delivery_radius_km')
@@ -323,6 +334,14 @@ class LocationResource extends Resource
             }
         }
 
+        $latitude = self::nullableFloat($data['latitude'] ?? null);
+        $longitude = self::nullableFloat($data['longitude'] ?? null);
+        if (array_key_exists('coordinates', $data)) {
+            $parsed = LocationAddress::parseCoordinates(is_string($data['coordinates']) ? $data['coordinates'] : null);
+            $latitude = $parsed['latitude'] ?? null;
+            $longitude = $parsed['longitude'] ?? null;
+        }
+
         return new LocationData(
             name: (string) $data['name'],
             address: (string) $data['address'],
@@ -330,14 +349,15 @@ class LocationResource extends Resource
             phone: filled($data['phone'] ?? null) ? (string) $data['phone'] : null,
             openingHours: filled($data['opening_hours'] ?? null) ? (string) $data['opening_hours'] : null,
             active: (bool) ($data['active'] ?? false),
-            latitude: self::nullableFloat($data['latitude'] ?? null),
-            longitude: self::nullableFloat($data['longitude'] ?? null),
+            latitude: $latitude,
+            longitude: $longitude,
             deliveryEnabled: (bool) ($data['delivery_enabled'] ?? false),
             deliveryRadiusKm: filled($data['delivery_radius_km'] ?? null) ? (int) $data['delivery_radius_km'] : null,
             deliveryFeeGrosze: self::moneyToGrosze($data['delivery_fee'] ?? null) ?? 0,
             deliveryFreeFromGrosze: self::moneyToGrosze($data['delivery_free_from'] ?? null),
             shippingMethods: $shippingMethods,
             hideStreetAddress: (bool) ($data['hide_street_address'] ?? false),
+            postalCode: filled($data['postal_code'] ?? null) ? (string) $data['postal_code'] : null,
         );
     }
 

@@ -223,7 +223,7 @@ it('displays full seller omnibus information on the fauna product page and expos
         prohibitedSpeciesDeclaredAt: now(),
         shopTermsVersion: '1.0',
     );
-    $location = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Salon Gdańsk', 'ul. Morska 10', 'Gdańsk'));
+    $location = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Salon Gdańsk', 'ul. Morska 10', 'Gdańsk', latitude: 54.3520, longitude: 18.6466, postalCode: '80-001'));
     [$faunaId] = faunaIds(1);
     publishedOffer($owner, $shop, $location, $faunaId, 4);
 

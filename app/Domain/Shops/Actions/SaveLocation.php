@@ -7,9 +7,15 @@ use App\Domain\Settings\Settings;
 use App\Domain\Shops\Access;
 use App\Domain\Shops\Data\LocationData;
 use App\Domain\Shops\Data\ShippingMethodData;
+use App\Domain\Shops\Events\LocationActivated;
+use App\Domain\Shops\LocationAddress;
 use App\Domain\Shops\Models\Location;
+use App\Domain\Shops\Models\Offer;
+use App\Domain\Shops\Models\OfferState;
 use App\Domain\Shops\Models\ShippingMethod;
 use App\Domain\Shops\Models\Shop;
+use App\Domain\Shops\Models\ShopState;
+use App\Domain\Shops\OfferAvailability;
 use App\Domain\Shops\Policies\ShippingMethodPolicy;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -37,9 +43,12 @@ class SaveLocation
         $maxFeeGrosze = (int) ($deliveryBounds['max_fee_grosze'] ?? 50000);
         $maxFreeFromGrosze = (int) ($deliveryBounds['max_free_from_grosze'] ?? 1000000);
 
+        $postalCode = LocationAddress::normalizePostalCode($data->postalCode);
+
         Validator::make([
             'name' => $data->name,
             'address' => $data->address,
+            'postal_code' => $postalCode,
             'city' => $data->city,
             'phone' => $data->phone,
             'latitude' => $data->latitude,
@@ -52,6 +61,7 @@ class SaveLocation
         ], [
             'name' => ['required', 'string', 'max:255'],
             'address' => ['required', 'string', 'max:255'],
+            'postal_code' => ['nullable', 'string', 'regex:/^\d{2}-\d{3}$/'],
             'city' => ['required', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:32'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
@@ -62,10 +72,12 @@ class SaveLocation
             'delivery_free_from_grosze' => ['nullable', 'integer', 'min:1', "max:{$maxFreeFromGrosze}"],
             'hide_street_address' => ['boolean'],
         ], [
+            'postal_code.regex' => 'Podaj kod pocztowy w formacie NN-NNN (np. 31-019).',
             'latitude.required_with' => 'Podaj obie współrzędne geograficzne placówki (szerokość i długość).',
             'longitude.required_with' => 'Podaj obie współrzędne geograficzne placówki (szerokość i długość).',
             'delivery_radius_km.max' => "Maksymalny dopuszczalny promień dowozu to {$maxRadiusKm} km.",
         ], [
+            'postal_code' => 'kod pocztowy',
             'latitude' => 'szerokość geograficzna',
             'longitude' => 'długość geograficzna',
             'delivery_radius_km' => 'promień dowozu',
@@ -95,11 +107,33 @@ class SaveLocation
             $normalizedShipping = $this->validateShippingMethods($data->shippingMethods);
         }
 
-        return DB::transaction(function () use ($shop, $data, $location, $normalizedShipping) {
-            $location = $location === null ? new Location(['shop_id' => $shop->id]) : Location::where('shop_id', $shop->id)->findOrFail($location->id);
+        if ($data->active && $location !== null && $this->hasPickupOnlyOffers($location, $normalizedShipping)) {
+            $pickupErrors = [];
+            if (! LocationAddress::hasBuildingNumber($data->address)) {
+                $pickupErrors['address'] = ['Placówka z ofertami tylko do odbioru musi mieć pełny adres z numerem budynku.'];
+            }
+            if (! LocationAddress::isValidPostalCode($postalCode)) {
+                $pickupErrors['postal_code'] = ['Placówka z ofertami tylko do odbioru wymaga kodu pocztowego w formacie NN-NNN.'];
+            }
+            if ($data->latitude === null || $data->longitude === null) {
+                $pickupErrors['latitude'] = ['Placówka z ofertami tylko do odbioru wymaga podania współrzędnych geograficznych.'];
+            }
+            if ($pickupErrors !== []) {
+                throw ValidationException::withMessages($pickupErrors);
+            }
+        }
+
+        return DB::transaction(function () use ($shop, $data, $location, $normalizedShipping, $postalCode) {
+            $wasShopActive = $shop->state === ShopState::Active;
+            $existing = $location === null ? null : Location::where('shop_id', $shop->id)->findOrFail($location->id);
+            $wasActive = $existing !== null && $existing->active;
+            $previousCityKey = $existing !== null ? OfferAvailability::cityKey($existing->city) : null;
+
+            $location = $existing ?? new Location(['shop_id' => $shop->id]);
             $location->forceFill(['shop_id' => $shop->id])->fill([
                 'name' => $data->name,
                 'address' => $data->address,
+                'postal_code' => $postalCode,
                 'city' => $data->city,
                 'phone' => $data->phone,
                 'opening_hours' => $data->openingHours,
@@ -117,10 +151,55 @@ class SaveLocation
                 $this->syncShippingMethods($shop, $location, $normalizedShipping);
             }
 
-            $this->evaluate->handle($shop);
+            $evaluatedShop = $this->evaluate->handle($shop);
+            $cityKey = OfferAvailability::cityKey($location->city);
+
+            if (
+                $wasShopActive
+                && $evaluatedShop->state === ShopState::Active
+                && $location->active
+                && $cityKey !== null
+                && (! $wasActive || $previousCityKey !== $cityKey)
+            ) {
+                $event = new LocationActivated(
+                    shopId: $evaluatedShop->id,
+                    shopName: $evaluatedShop->name,
+                    shopSlug: $evaluatedShop->slug,
+                    locationId: $location->id,
+                    city: trim($location->city),
+                    cityKey: $cityKey,
+                );
+                DB::afterCommit(static fn () => event($event));
+            }
 
             return $location;
         });
+    }
+
+    /**
+     * @param  list<array{id: int|null, name: string, fee_grosze: int, free_from_grosze: int|null, active: bool, sort_order: int}>|null  $normalizedShipping
+     */
+    private function hasPickupOnlyOffers(Location $location, ?array $normalizedShipping): bool
+    {
+        $offers = Offer::query()
+            ->where('location_id', $location->id)
+            ->where('state', '!=', OfferState::Withdrawn->value)
+            ->where('valid_to', '>', now())
+            ->get(['id', 'area', 'shippable']);
+
+        if ($offers->isEmpty()) {
+            return false;
+        }
+
+        $willOfferShipping = $normalizedShipping !== null
+            ? collect($normalizedShipping)->contains(static fn (array $row): bool => $row['active'])
+            : $location->offersShipping();
+
+        if (! $willOfferShipping) {
+            return true;
+        }
+
+        return $offers->contains(static fn (Offer $offer): bool => ! $offer->canBeShipped());
     }
 
     /**

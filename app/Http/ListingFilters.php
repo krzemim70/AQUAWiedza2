@@ -8,12 +8,11 @@ use App\Domain\Settings\Settings;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\Data\OfferFilter;
 use App\Domain\Shops\Data\OfferSort;
-use App\Domain\Shops\OfferAvailability;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
- * Adapter HTTP budujący stan filtrów, sortowania, etykiet i paginacji dla list ofert (/szukaj, /promocje).
+ * Adapter HTTP budujący stan filtrów, okolicy, sortowania, etykiet i paginacji dla list ofert (/sklep, /szukaj, /promocje, /sklepy).
  */
 final class ListingFilters
 {
@@ -22,6 +21,7 @@ final class ListingFilters
     public function __construct(
         private PublicOffers $offers,
         private Settings $settings,
+        private UserLocationResolver $locationResolver,
     ) {}
 
     public function fromRequest(
@@ -33,34 +33,23 @@ final class ListingFilters
         ?int $shopId = null,
     ): ListingFilterState {
         $cities = $this->offers->activeCities($shopId);
-        $userCity = $defaultUserCity ? trim((string) ($request->user()->city ?? '')) : '';
-        $filterCity = null;
+        $useGlobalLocation = $shopId === null;
 
-        if ($request->query->has('miasto')) {
-            $rawCity = $request->query('miasto');
-            $trimmed = is_string($rawCity) ? trim($rawCity) : '';
-            if ($trimmed !== '' && mb_strtolower($trimmed) !== 'wszystkie') {
-                $filterCity = $trimmed;
-            }
-        } elseif ($userCity !== '') {
-            $filterCity = $userCity;
-        }
+        $resolved = $this->locationResolver->resolve(
+            request: $request,
+            activeCities: $cities,
+            applyDefaultRadius: true,
+            allowSessionAndCookie: $useGlobalLocation,
+            allowUserCity: $useGlobalLocation || $defaultUserCity,
+        );
 
-        $selectedCity = null;
-        if ($filterCity !== null) {
-            $wantedKey = OfferAvailability::cityKey($filterCity);
-            $matched = null;
-            foreach ($cities as $city) {
-                if (OfferAvailability::cityKey($city) === $wantedKey) {
-                    $matched = $city;
-                    break;
-                }
-            }
-            $selectedCity = $matched ?? $filterCity;
-            if ($matched === null) {
-                $cities[] = $selectedCity;
-                sort($cities, SORT_STRING);
-            }
+        $location = $resolved['location'];
+        $selectedCity = $location?->city;
+        $selectedRadius = $location !== null && $location->hasCoordinates() ? $location->radiusKm : null;
+
+        if ($selectedCity !== null && ! in_array($selectedCity, $cities, true)) {
+            $cities[] = $selectedCity;
+            sort($cities, SORT_STRING);
         }
 
         $rawArea = $allowAreaFilter ? $request->query('obszar') : null;
@@ -73,8 +62,14 @@ final class ListingFilters
         $minPriceGrosze = self::parsePriceGrosze($request->query('cena_od'));
         $maxPriceGrosze = self::parsePriceGrosze($request->query('cena_do'));
 
+        $hasCoordinates = $location !== null && $location->hasCoordinates();
+        $availableSorts = OfferSort::available($hasCoordinates);
+
         $rawSort = $request->query('sortuj');
         $sort = is_string($rawSort) ? (OfferSort::tryFrom(trim($rawSort)) ?? OfferSort::Relevance) : OfferSort::Relevance;
+        if ($sort === OfferSort::Nearest && ! $hasCoordinates) {
+            $sort = OfferSort::Relevance;
+        }
 
         $filter = new OfferFilter(
             city: $selectedCity,
@@ -86,10 +81,14 @@ final class ListingFilters
             maxPriceGrosze: $maxPriceGrosze,
             sort: $sort,
             shopId: $shopId,
+            latitude: $location?->latitude,
+            longitude: $location?->longitude,
+            radiusKm: $selectedRadius,
         );
 
         $minPriceInput = $minPriceGrosze !== null ? self::formatInputPrice($minPriceGrosze) : '';
         $maxPriceInput = $maxPriceGrosze !== null ? self::formatInputPrice($maxPriceGrosze) : '';
+        $hasImplicitDefault = $resolved['hasImplicitDefault'];
 
         $baseParams = [];
         if ($queryPhrase !== '') {
@@ -97,8 +96,11 @@ final class ListingFilters
         }
         if ($selectedCity !== null) {
             $baseParams['miasto'] = $selectedCity;
-        } elseif ($defaultUserCity && $userCity !== '') {
+        } elseif ($hasImplicitDefault && $resolved['explicitlyCleared']) {
             $baseParams['miasto'] = 'wszystkie';
+        }
+        if ($selectedRadius !== null && ($resolved['fromQuery'] || self::hasNonEmptyQuery($request, 'promien'))) {
+            $baseParams['promien'] = (string) $selectedRadius;
         }
         if ($selectedArea !== null) {
             $baseParams['obszar'] = $selectedArea->value;
@@ -123,16 +125,20 @@ final class ListingFilters
         }
 
         $activeChips = [];
-        if ($selectedCity !== null) {
+        if ($location !== null) {
             $params = $baseParams;
-            if ($defaultUserCity && $userCity !== '') {
+            unset($params['promien']);
+            if ($hasImplicitDefault) {
                 $params['miasto'] = 'wszystkie';
             } else {
                 unset($params['miasto']);
             }
+            $locationChipLabel = $location->isBrowserCoords()
+                ? 'Okolica: '.$location->label.($selectedRadius !== null ? ', '.$selectedRadius.' km' : '')
+                : 'Miasto: '.$location->label.($selectedRadius !== null ? ' ('.$selectedRadius.' km)' : '');
             $activeChips[] = [
                 'key' => 'miasto',
-                'label' => 'Miasto: '.$selectedCity,
+                'label' => $locationChipLabel,
                 'removeUrl' => self::buildUrl($baseUrl, $params),
             ];
         }
@@ -201,7 +207,7 @@ final class ListingFilters
         if ($queryPhrase !== '') {
             $clearParams['q'] = $queryPhrase;
         }
-        if ($defaultUserCity && $userCity !== '') {
+        if ($hasImplicitDefault) {
             $clearParams['miasto'] = 'wszystkie';
         }
         $clearUrl = self::buildUrl($baseUrl, $clearParams);
@@ -219,6 +225,7 @@ final class ListingFilters
 
         $hasExplicitFiltersOrSort = $queryPhrase !== ''
             || self::hasNonEmptyQuery($request, 'miasto')
+            || self::hasNonEmptyQuery($request, 'promien')
             || self::hasNonEmptyQuery($request, 'obszar')
             || $inStockOnly
             || $deliveryOnly
@@ -245,6 +252,13 @@ final class ListingFilters
             query: $queryPhrase,
             filterHiddenParams: $filterHiddenParams,
             queryHiddenParams: $queryHiddenParams,
+            location: $location,
+            radiusOptions: $resolved['radiusOptions'],
+            selectedRadius: $selectedRadius,
+            unknownCityMessage: $resolved['unknownCityMessage'],
+            unknownCity: $resolved['unknownCity'],
+            canSaveAsUserCity: $resolved['canSaveAsUserCity'],
+            availableSorts: $availableSorts,
         );
     }
 

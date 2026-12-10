@@ -81,6 +81,48 @@ class Offer extends Model
         return $this->shippable && self::allowsShippingForArea($this->area);
     }
 
+    /** Czy oferta nie ma dostępnej wysyłki kurierskiej (tylko odbiór osobisty lub dowóz lokalny). */
+    public function isPickupOnly(): bool
+    {
+        return ! ($this->canBeShipped() && $this->location->offersShipping());
+    }
+
+    /**
+     * Jedno miejsce sprawdzenia reguły publikacji oferty:
+     * oferty z wysyłką działają jak dotąd, a oferty tylko do odbioru wymagają pełnego adresu i współrzędnych placówki.
+     */
+    public function isEligibleForPublicListing(): bool
+    {
+        if (! $this->isPickupOnly()) {
+            return true;
+        }
+
+        return $this->location->hasCompletePickupAddress();
+    }
+
+    /**
+     * Zakres SQL odpowiadający `isEligibleForPublicListing()` dla publicznych listingów i mapy witryny.
+     *
+     * @param  Builder<Offer>  $query
+     */
+    public function scopeEligibleForPublicListing(Builder $query): void
+    {
+        $query->where(static function ($eligible): void {
+            $eligible->where(static function ($shippable): void {
+                $shippable->where('shippable', true)
+                    ->where('area', '!=', Area::Fauna->value)
+                    ->whereHas('location.activeShippingMethods');
+            })->orWhereHas('location', static function ($location): void {
+                $location->whereNotNull('latitude')
+                    ->whereNotNull('longitude')
+                    ->whereNotNull('postal_code')
+                    ->whereRaw("postal_code REGEXP '^[0-9]{2}-[0-9]{3}$'")
+                    ->whereRaw("TRIM(city) != ''")
+                    ->whereRaw("address REGEXP '[0-9]'");
+            });
+        });
+    }
+
     protected function casts(): array
     {
         return [

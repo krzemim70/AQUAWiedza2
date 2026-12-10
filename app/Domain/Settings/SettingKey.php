@@ -14,6 +14,8 @@ enum SettingKey: string
     case FishroomPrice = 'fishroom.price_grosze';
     case HomeNearbyRadius = 'shops.home_nearby_radius_km';
     case HomeNearbyFallbackRadius = 'shops.home_nearby_fallback_radius_km';
+    case LocationRadii = 'shops.location_radii';
+    case CityShopAlertLimit = 'shops.city_alert_limit';
     case FishroomCurrency = 'fishroom.currency';
     case FishroomPeriod = 'fishroom.period';
     case DropFreeSelections = 'drop.free_selections';
@@ -178,6 +180,19 @@ enum SettingKey: string
         return match ($this) {
             self::HomeNearbyRadius => [10, ['value' => self::int(1, 20000)], 'Strona główna: promień odbioru (km)', $shops],
             self::HomeNearbyFallbackRadius => [30, ['value' => self::int(1, 20000)], 'Strona główna: dalszy promień odbioru (km)', $shops],
+            self::LocationRadii => [
+                ['options' => [10, 25, 50], 'default' => 25],
+                [
+                    ...self::obj([
+                        'options' => ['required', 'array', 'min:1'],
+                        'default' => self::int(1, 500),
+                    ]),
+                    'value.options.*' => [...self::int(1, 500), 'distinct'],
+                ],
+                'Okolica: dostępne promienie (km) i domyślny promień',
+                $shops,
+            ],
+            self::CityShopAlertLimit => [3, ['value' => self::int(1, 50)], 'Powiadomienia o nowym sklepie w mieście: limit aktywnych próśb na konto', $shops],
             self::FishroomPrice => [1900, ['value' => self::int()], 'Fishroom: cena (grosze)', $access],
             self::FishroomCurrency => ['PLN', ['value' => ['required', 'string', 'size:3']], 'Fishroom: waluta', $access],
             self::FishroomPeriod => [
