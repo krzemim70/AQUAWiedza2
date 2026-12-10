@@ -384,6 +384,7 @@ test('ekran w Moim koncie zapisuje kategorie, ciszę nocną, limit dzienny oraz 
 });
 
 test('stopka e-maila ma link Zarządzaj powiadomieniami i jednoklikowe wypisanie podpisanym linkiem', function (): void {
+    Carbon::setTestNow('2026-12-10 12:00:00');
     $user = aquarist();
     notifAcceptConsents($user, newsletter: true);
     app(SaveNotificationPreference::class)->handle($user, Topic::CityShops, email: true);
@@ -399,7 +400,7 @@ test('stopka e-maila ma link Zarządzaj powiadomieniami i jednoklikowe wypisanie
         ->toContain(e($unsubscribeUrl));
 
     // Kliknięcie podpisanego linku bez logowania wyłącza kategorię.
-    $this->get($unsubscribeUrl)
+    $this->post($unsubscribeUrl)
         ->assertOk()
         ->assertSee('Wyłączono powiadomienia e-mail dla kategorii');
 
@@ -407,7 +408,7 @@ test('stopka e-maila ma link Zarządzaj powiadomieniami i jednoklikowe wypisanie
 
     // Wypisanie z marketingu cofa także zgodę marketingową.
     $marketingUnsubscribeUrl = NotificationLinks::unsubscribeUrl($user->id, Topic::Marketing);
-    $this->get($marketingUnsubscribeUrl)->assertOk();
+    $this->post($marketingUnsubscribeUrl)->assertOk();
     expect(app(Preferences::class)->allowsEmail($user->id, Topic::Marketing))->toBeFalse()
         ->and(app(MarketingConsent::class)->isGranted($user->id))->toBeFalse();
 

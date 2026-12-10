@@ -350,6 +350,8 @@ it('handles mobile API POST /api/v1/events for guests, authenticated users, cons
     shopSetting(SettingKey::MobileApi, $mobileConfig);
 
     $rateGuestId = Str::uuid()->toString();
+    // Gość jest limitowany po IP (nie po installation_id), więc osobne IP daje czysty budżet.
+    $this->withServerVariables(['REMOTE_ADDR' => '10.7.7.7']);
     for ($i = 0; $i < 10; $i++) {
         $this->postJson('/api/v1/events', [
             'consent_statistics' => false,

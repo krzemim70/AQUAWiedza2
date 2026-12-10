@@ -31,7 +31,7 @@ class SearchCatalog
         private Settings $settings,
     ) {}
 
-    public function handle(string $rawQuery, bool $includeOffers = true, ?OfferFilter $filter = null): CatalogSearchResult
+    public function handle(string $rawQuery, bool $includeOffers = true, ?OfferFilter $filter = null, ?int $candidateLimit = null): CatalogSearchResult
     {
         $phrase = trim($rawQuery);
         $minChars = (int) $this->settings->get(SettingKey::SearchMinChars);
@@ -67,7 +67,9 @@ class SearchCatalog
         }
 
         $areas = $effectiveFilter->area !== null ? [$effectiveFilter->area] : Area::cases();
-        $entries = $this->findProduct->handle($phrase, areas: $areas, applyLimit: false);
+        // Limit kandydatów w zapytaniu SQL (np. API mobilne); przy filtrach ofertowych nie ucinamy przed filtrem.
+        $cap = $candidateLimit !== null && ! $effectiveFilter->hasOfferFilters();
+        $entries = $this->findProduct->handle($phrase, areas: $areas, applyLimit: $cap, limit: $cap ? $candidateLimit : null);
         $offersByKey = $includeOffers ? $this->loadOffersForEntries($entries, $effectiveFilter) : [];
 
         $hits = [];

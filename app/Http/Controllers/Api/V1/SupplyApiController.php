@@ -10,6 +10,7 @@ use App\Domain\Aquarium\Actions\UpdateSupply;
 use App\Domain\Aquarium\Data\SupplyData;
 use App\Domain\Aquarium\Data\SupplyEventData;
 use App\Domain\Aquarium\Data\UpdateSupplyData;
+use App\Domain\Aquarium\Exceptions\SupplyEventIdempotencyConflict;
 use App\Domain\Aquarium\Models\SupplyEventKind;
 use App\Domain\Aquarium\Models\SupplyEventSource;
 use App\Domain\Aquarium\Models\Tank;
@@ -23,6 +24,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\EanNumber;
+use App\Http\Api\ApiError;
 use App\Http\Api\MobileApiContext;
 use App\Http\Api\MobileAquariumPayload;
 use App\Http\Api\MobileSupplyPayload;
@@ -150,7 +152,7 @@ class SupplyApiController
             'unit' => ['nullable', 'string', 'max:16'],
             'package_amount' => ['nullable', 'numeric', 'gt:0'],
             'remaining_amount' => ['nullable', 'numeric', 'min:0'],
-            'opened_at' => ['nullable', 'date'],
+            'opened_at' => ['nullable', 'date', 'after:2000-01-01', 'before:'.now()->addDay()->toDateString()],
             'interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
             'manual_reminder_on' => ['nullable', 'date_format:Y-m-d'],
             'preferred_shop_id' => ['nullable', 'integer', 'min:1'],
@@ -254,7 +256,7 @@ class SupplyApiController
         $validated = $request->validate([
             'package_amount' => ['sometimes', 'required', 'numeric', 'gt:0'],
             'remaining_amount' => ['sometimes', 'required', 'numeric', 'min:0'],
-            'opened_at' => ['sometimes', 'required', 'date'],
+            'opened_at' => ['sometimes', 'required', 'date', 'after:2000-01-01', 'before:'.now()->addDay()->toDateString()],
             'interval_days' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:3650'],
             'manual_reminder_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'preferred_shop_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
@@ -344,7 +346,7 @@ class SupplyApiController
         $validated = $request->validate([
             'kind' => ['required', Rule::enum(SupplyEventKind::class)],
             'idempotency_key' => ['nullable', 'string', 'max:64'],
-            'occurred_at' => ['nullable', 'date'],
+            'occurred_at' => ['nullable', 'date', 'after:2000-01-01', 'before:'.now()->addDay()->toDateString()],
             'source' => ['nullable', Rule::enum(SupplyEventSource::class)],
             'device_sensor_id' => ['nullable', 'string', 'max:64'],
         ], [
@@ -374,6 +376,8 @@ class SupplyApiController
                 deviceSensorId: $validated['device_sensor_id'] ?? null,
                 occurredAt: $occurredAt,
             ));
+        } catch (SupplyEventIdempotencyConflict $e) {
+            return ApiError::response($request, 409, 'idempotency_conflict', $e->getMessage());
         } catch (AuthorizationException $e) {
             return MobileAquariumPayload::denyAccess(
                 $request,

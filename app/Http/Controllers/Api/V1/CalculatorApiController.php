@@ -17,6 +17,7 @@ use App\Http\Api\MobileAquariumPayload;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /** Deleguje obliczenia do istniejących kalkulatorów Aquarium i zwraca wynik wraz z jawną nazwą wzoru. */
 class CalculatorApiController
@@ -173,13 +174,24 @@ class CalculatorApiController
             $input['volume'] = $input['volume_liters'];
         }
 
+        foreach (['items', 'species', 'quantity', 'length'] as $key) {
+            if (isset($input[$key]) && (! is_array($input[$key]) || count($input[$key]) > 30)) {
+                throw ValidationException::withMessages([$key => 'Podaj tablicę o najwyżej 30 pozycjach.']);
+            }
+        }
+
         if (isset($input['items']) && is_array($input['items'])) {
             $species = [];
             $quantity = [];
             $length = [];
             foreach (array_values($input['items']) as $i => $row) {
                 if (! is_array($row)) {
-                    continue;
+                    throw ValidationException::withMessages(["items.$i" => 'Każda pozycja musi być obiektem.']);
+                }
+                foreach (['species', 'catalog_id', 'quantity', 'length', 'length_cm'] as $field) {
+                    if (isset($row[$field]) && ! is_scalar($row[$field])) {
+                        throw ValidationException::withMessages(["items.$i.$field" => 'Wartość musi być tekstem lub liczbą.']);
+                    }
                 }
                 $species[$i] = $row['species'] ?? ($row['catalog_id'] ?? '');
                 $quantity[$i] = $row['quantity'] ?? '';

@@ -359,7 +359,7 @@ class Catalog
      * @param  list<Area>|null  $areas
      * @return list<CatalogEntry>
      */
-    public function search(string $phrase, ?array $areas = null, ?int $batch = null, bool $applyLimit = true): array
+    public function search(string $phrase, ?array $areas = null, ?int $batch = null, bool $applyLimit = true, ?int $limit = null): array
     {
         $needle = self::fold($phrase);
         if (mb_strlen($needle) < (int) $this->settings->get(SettingKey::SearchMinChars)) {
@@ -371,7 +371,7 @@ class Catalog
                 ->orWhereHas('record', fn ($r) => $r->whereRaw('lower(legacy_id) = ?', [trim($needle)])))
             ->when($areas !== null, fn ($q) => $q->whereHas('record', fn ($r) => $r->whereIn('area', array_map(fn (Area $a) => $a->value, $areas ?? []))))
             ->orderBy('id')
-            ->when($applyLimit, fn ($q) => $q->limit((int) $this->settings->get(SettingKey::SearchMaxHits)))
+            ->when($applyLimit, fn ($q) => $q->limit($limit ?? (int) $this->settings->get(SettingKey::SearchMaxHits)))
             ->get()
             ->map(fn (Entry $e) => $this->dto($e))->all();
     }

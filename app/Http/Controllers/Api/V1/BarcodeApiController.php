@@ -10,14 +10,12 @@ use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Models\Livestock;
 use App\Domain\Aquarium\Models\Tank;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
-use App\Domain\IdentityAccess\MobileTokenPolicy;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Contracts\StructuredSpecs;
 use App\Domain\KnowledgeBase\Data\CatalogEntry;
 use App\Domain\KnowledgeBase\Data\StructuredSpec;
 use App\Domain\KnowledgeBase\Models\Area;
-use App\Domain\Settings\Settings;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\EanNumber;
@@ -26,20 +24,15 @@ use App\Http\Api\MobileApiContext;
 use App\Http\Api\MobileAquariumPayload;
 use App\Http\Api\MobileSupplyPayload;
 use App\Models\User;
-use DateTimeInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\RateLimiter;
-use Laravel\Sanctum\PersonalAccessToken;
 
 class BarcodeApiController
 {
     public function show(
         Request $request,
         string $code,
-        Settings $settings,
         ResolveAccess $resolveAccess,
         StructuredSpecs $structuredSpecs,
         Catalog $catalog,
@@ -48,54 +41,7 @@ class BarcodeApiController
         Compatibility $compatibility,
         ContraindicationGuard $contraindications,
     ): JsonResponse {
-        $config = MobileApiContext::config($settings);
-        $minAppVersion = (string) ($config['min_app_version'] ?? '1.0.0');
-        $baseHeaders = ['X-Min-App-Version' => $minAppVersion];
-
-        if (! (bool) ($config['enabled'] ?? true)) {
-            return ApiError::response(
-                $request,
-                503,
-                'api_disabled',
-                'API aplikacji mobilnej jest chwilowo wyłączone.',
-                headers: $baseHeaders,
-            );
-        }
-
-        $auth = $this->resolveOptionalAuth($request, $config, $resolveAccess, $baseHeaders);
-        if ($auth instanceof JsonResponse) {
-            return $auth;
-        }
-        [$user, $token] = $auth;
-
-        $limit = max(1, (int) ($config['requests_per_minute'] ?? 120));
-        $rateKey = $token instanceof PersonalAccessToken
-            ? 'mobile-api:token:'.(int) $token->getKey()
-            : 'mobile-api:barcode:ip:'.hash_hmac('sha256', (string) ($request->ip() ?? 'unknown'), (string) config('app.key'));
-
-        if (RateLimiter::tooManyAttempts($rateKey, $limit)) {
-            $retryAfter = max(1, RateLimiter::availableIn($rateKey));
-
-            return ApiError::response(
-                $request,
-                429,
-                'rate_limit_exceeded',
-                'Przekroczono limit zapytań API. Spróbuj ponownie później.',
-                headers: [
-                    'Retry-After' => (string) $retryAfter,
-                    'X-RateLimit-Limit' => (string) $limit,
-                    'X-RateLimit-Remaining' => '0',
-                    'X-Min-App-Version' => $minAppVersion,
-                ],
-            );
-        }
-
-        RateLimiter::hit($rateKey, 60);
-        $remaining = RateLimiter::remaining($rateKey, $limit);
-        $responseHeaders = MobileApiContext::headers($request, $minAppVersion, [
-            'X-RateLimit-Limit' => (string) $limit,
-            'X-RateLimit-Remaining' => (string) $remaining,
-        ]);
+        $user = MobileApiContext::optionalUser($request);
 
         $offerDecision = $resolveAccess->handle($user, Feature::PublicOffers);
         if (! $offerDecision->allowed) {
@@ -104,7 +50,6 @@ class BarcodeApiController
                 403,
                 $offerDecision->reason,
                 $offerDecision->message ?? 'Brak uprawnień do odczytu produktów.',
-                headers: $responseHeaders,
             );
         }
 
@@ -121,7 +66,6 @@ class BarcodeApiController
                 'validation_failed',
                 $message,
                 details: ['code' => [$message]],
-                headers: $responseHeaders,
             );
         }
 
@@ -139,7 +83,6 @@ class BarcodeApiController
                     'format' => $format,
                     'manual_entry_allowed' => true,
                 ],
-                headers: $responseHeaders,
             );
         }
 
@@ -203,74 +146,7 @@ class BarcodeApiController
                 canSaveSupply: $canSaveSupply,
                 contraindicationWarning: $contraindicationWarning,
             ),
-        ], 200, $responseHeaders);
-    }
-
-    /**
-     * @param  array<string, mixed>  $config
-     * @param  array<string, string|int>  $baseHeaders
-     * @return array{User|null, PersonalAccessToken|null}|JsonResponse
-     */
-    private function resolveOptionalAuth(
-        Request $request,
-        array $config,
-        ResolveAccess $resolveAccess,
-        array $baseHeaders,
-    ): array|JsonResponse {
-        $bearer = $request->bearerToken();
-        if (! is_string($bearer) || trim($bearer) === '') {
-            return [null, null];
-        }
-
-        $token = PersonalAccessToken::findToken(trim($bearer));
-        $user = $token instanceof PersonalAccessToken ? $token->tokenable : null;
-
-        if (
-            ! $token instanceof PersonalAccessToken
-            || ! $user instanceof User
-            || ! MobileTokenPolicy::isMobileToken($token)
-        ) {
-            return ApiError::response(
-                $request,
-                401,
-                'unauthenticated',
-                'Wymagany jest ważny token aplikacji mobilnej.',
-                headers: $baseHeaders,
-            );
-        }
-
-        $now = now();
-        if (MobileTokenPolicy::isExpired($token, $config, $now)) {
-            $token->delete();
-
-            return ApiError::response(
-                $request,
-                401,
-                'token_expired',
-                'Sesja urządzenia wygasła. Zaloguj się ponownie.',
-                headers: $baseHeaders,
-            );
-        }
-
-        $loginDecision = $resolveAccess->handle($user, Feature::Login);
-        if (! $loginDecision->allowed) {
-            return ApiError::response(
-                $request,
-                403,
-                'account_suspended',
-                $loginDecision->message ?? 'Konto jest zawieszone. Skontaktuj się z administratorem.',
-                headers: $baseHeaders,
-            );
-        }
-
-        $lastUsedAt = $token->last_used_at instanceof DateTimeInterface
-            ? Carbon::instance($token->last_used_at)
-            : null;
-        if ($lastUsedAt === null || $lastUsedAt->lte($now->copy()->subSeconds(60))) {
-            $token->forceFill(['last_used_at' => $now])->save();
-        }
-
-        return [$user, $token];
+        ]);
     }
 
     /** @return array{StructuredSpec, CatalogEntry}|null */

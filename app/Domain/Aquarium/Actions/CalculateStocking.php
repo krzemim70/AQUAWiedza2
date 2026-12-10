@@ -50,7 +50,7 @@ class CalculateStocking
         $names = ['volume' => 'Litraż netto'];
         foreach ($indexes as $i) {
             $row = [
-                'species' => (string) ($ids[$i] ?? ''),
+                'species' => is_scalar($ids[$i] ?? null) ? (string) $ids[$i] : '',
                 'quantity' => CalculatorLimits::norm($quantities[$i] ?? ''),
                 'length' => CalculatorLimits::norm($lengths[$i] ?? ''),
             ];
