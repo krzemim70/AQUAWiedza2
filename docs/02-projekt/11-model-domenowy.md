@@ -96,6 +96,13 @@ Zmiana i reset hasła zmieniają skrót sprawdzany przy następnym żądaniu z p
 
 Punkt odniesienia rejestracji i decyzji o zgodach. `aquawiedza-v2/docs/01-analiza/60-aktualizacja-do-galezi-aktualnej.md:218–227` · `AquaSmart-plugins-aktualne/aquasmart-auth/includes/class-aqs-auth.php:176–240,244–304` · `AquaSmart-plugins-aktualne/aquasmart-auth/includes/class-aqs-registration-security.php:16–35,91–142,164–204,249–291` · `AquaSmart-plugins-aktualne/docs/mapa-funkcjonalnosci.md:205–221`
 
+### Logowanie przez Google i Apple
+
+- Tabela `social_accounts` (użytkownik, dostawca, identyfikator u dostawcy, adres z chwili powiązania; unikalne `provider` + `provider_user_id`). Kolumna `users.password` dopuszcza NULL: konto założone przez dostawcę nie ma hasła, a hasło ustawia się zwykłym resetem.
+- Akcja `SignInWithSocialIdentity`: istniejące powiązanie; inaczej powiązanie z kontem o tym samym adresie wyłącznie przy potwierdzonym adresie u dostawcy (konto bez potwierdzonego adresu traci wtedy hasło, aby nie dało się go przejąć z góry); inaczej nowe konto bez zgód. Brak potwierdzenia adresu to odmowa. Powiązanie i utworzenie trafiają do dziennika `identity` (`social_linked`, `social_created`, `social_unlinked`).
+- Strona: `/logowanie/{google|apple}` i powrót (`/logowanie/google/powrot`, `POST /logowanie/apple/powrot` bez tokenu CSRF; Apple niesie nonce w zaszyfrowanym ciasteczku). Aplikacja: `POST /api/v1/auth/social` weryfikuje po stronie serwera podpis (klucze JWKS dostawcy), wystawcę, odbiorcę, ważność i opcjonalny nonce, po czym zwraca odpowiedź jak `/auth/login`.
+- Ustawienia `identity.social.google_enabled` i `identity.social.apple_enabled` (domyślnie wyłączone) oraz klucze w `config/services.php` (`.env.example`).
+
 ### Prywatność konta w bieżącej implementacji
 
 - Historia w `consents` zachowuje wersję i czas każdej decyzji. Wycofanie newslettera dopisuje odmowę dla wersji ostatnio udzielonej zgody. Aktualizacja wersji dokumentów nie blokuje dostępu do sekcji prywatności.

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SocialButtons } from '@/components/SocialButtons';
 import { Banner, LinkButton, PrimaryButton, SecondaryButton, TextField } from '@/components/ui';
 import { Colors, FontFamily, Spacing } from '@/constants/theme';
 import { ApiRequestError } from '@/lib/api';
@@ -135,6 +136,7 @@ export default function LoginScreen() {
                     void handleSubmit();
                   }}
                 />
+                <SocialButtons onError={setFormError} />
                 <SecondaryButton label="Kontynuuj bez konta" onPress={handleContinueAsGuest} />
               </View>
             </View>

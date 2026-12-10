@@ -89,6 +89,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
+use SocialiteProviders\Apple\Provider;
+use SocialiteProviders\Manager\SocialiteWasCalled;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -120,6 +122,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Event::listen(function (SocialiteWasCalled $event): void {
+            $event->extendSocialite('apple', Provider::class);
+        });
+
         View::composer('advisor.tank', TankResultCards::class);
 
         // hasła zaimportowane z WordPressa działają do pierwszego logowania, potem są przepisywane na bcrypt

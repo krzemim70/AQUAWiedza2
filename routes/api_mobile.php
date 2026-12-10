@@ -30,6 +30,7 @@ Route::prefix('v1')
     ->group(function (): void {
         Route::get('/bootstrap', BootstrapController::class)->name('bootstrap');
         Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
+        Route::post('/auth/social', [AuthController::class, 'social'])->name('auth.social');
         Route::post('/auth/register', [AuthController::class, 'register'])->name('auth.register');
         Route::post('/events', EventApiController::class)
             ->middleware(['mobile.api.token:optional', 'mobile.api.rate'])

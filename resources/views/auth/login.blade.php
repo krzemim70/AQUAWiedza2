@@ -32,6 +32,7 @@
         </div>
         <p><x-button type="submit">Zaloguj się</x-button></p>
     </form>
+    @include('auth._social')
     <p><a href="{{ route('password.request') }}">Nie pamiętam hasła</a> · <a href="{{ route('register') }}">Załóż konto</a> · <a href="{{ route('verification.notice') }}">Nie dotarł link potwierdzający?</a></p>
 </div>
 @endsection

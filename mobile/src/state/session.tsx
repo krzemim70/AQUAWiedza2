@@ -35,6 +35,7 @@ import {
 } from '@/lib/outbox';
 import { createDefaultKnowledgeBundleStore } from '@/lib/sqliteKnowledgeStore';
 import { createDefaultOutboxStore } from '@/lib/sqliteOutboxStore';
+import type { SocialCredential } from '@/lib/socialLogin';
 import { secureTokenStorage } from '@/lib/tokenStorage';
 import {
   evaluateBootstrap,
@@ -62,6 +63,7 @@ export type SessionContextValue = {
   syncKnowledgeBundle: () => Promise<BundleSyncResult>;
   retryBootstrap: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
+  signInSocial: (credential: SocialCredential) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<RegisterResponse>;
   enterGuestMode: () => void;
   acceptConsents: (payload: ConsentsPayload) => Promise<void>;
@@ -335,6 +337,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [api]
   );
 
+  const signInSocial = useCallback(
+    async (credential: SocialCredential) => {
+      const result = await api.socialLogin({
+        provider: credential.provider,
+        id_token: credential.idToken,
+        device_name: getDeviceName(),
+        ...(credential.fullName ? { full_name: credential.fullName } : {}),
+      });
+      await secureTokenStorage.setToken(result.token);
+      dispatch({ type: 'AUTH_SUCCESS', user: result.user });
+    },
+    [api]
+  );
+
   const register = useCallback(
     async (payload: RegisterPayload): Promise<RegisterResponse> => {
       return api.register({
@@ -448,6 +464,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       syncKnowledgeBundle: triggerKnowledgeSync,
       retryBootstrap: initialize,
       signIn,
+      signInSocial,
       register,
       enterGuestMode,
       acceptConsents,
@@ -473,6 +490,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       triggerKnowledgeSync,
       initialize,
       signIn,
+      signInSocial,
       register,
       enterGuestMode,
       acceptConsents,

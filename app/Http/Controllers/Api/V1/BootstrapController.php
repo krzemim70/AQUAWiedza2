@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\IdentityAccess\MobileTokenPolicy;
 use App\Domain\IdentityAccess\Models\Tier;
+use App\Domain\IdentityAccess\SocialProviders;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Http\Api\MobileApiContext;
@@ -40,6 +41,7 @@ class BootstrapController
                     'version' => (string) $this->settings->get(SettingKey::ConsentVersion),
                     'required_documents' => ['terms', 'privacy', 'adult'],
                 ],
+                'social_login' => app(SocialProviders::class)->flags(),
                 'email_verification_required' => (bool) $this->settings->get(SettingKey::EmailVerificationRequired),
                 'password_min_length' => (int) $this->settings->get(SettingKey::PasswordMinLength),
                 'plans' => [

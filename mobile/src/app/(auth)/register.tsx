@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SocialButtons } from '@/components/SocialButtons';
 import {
   Banner,
   CheckboxField,
@@ -292,6 +293,7 @@ export default function RegisterScreen() {
                     void handleSubmit();
                   }}
                 />
+                <SocialButtons onError={setFormError} />
                 <SecondaryButton label="Kontynuuj bez konta" onPress={handleContinueAsGuest} />
               </View>
             </View>

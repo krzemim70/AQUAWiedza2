@@ -9,11 +9,15 @@ use App\Domain\IdentityAccess\Actions\RegisterAccount;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Actions\RevokeAllMobileDevices;
 use App\Domain\IdentityAccess\Actions\RevokeMobileDevice;
+use App\Domain\IdentityAccess\Actions\SignInWithSocialIdentity;
+use App\Domain\IdentityAccess\Actions\VerifySocialIdToken;
 use App\Domain\IdentityAccess\Data\IssueMobileTokenData;
 use App\Domain\IdentityAccess\Data\MobileDeviceData;
 use App\Domain\IdentityAccess\Data\RegisterAccountData;
+use App\Domain\IdentityAccess\Exceptions\SocialSignInFailed;
 use App\Domain\IdentityAccess\Models\AccountType;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\IdentityAccess\SocialProviders;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Http\Api\ApiError;
@@ -127,6 +131,73 @@ class AuthController
         }
 
         RateLimiter::clear($emailIpKey);
+
+        $issued = $issueToken->handle(new IssueMobileTokenData($user, $validated['device_name']));
+
+        return new JsonResponse([
+            'data' => [
+                'token' => $issued->plainTextToken,
+                'token_type' => 'Bearer',
+                'device' => $issued->device->toApiArray(),
+                'user' => MobileApiContext::userPayload($user, $consents->current($user)),
+            ],
+        ], 200, MobileApiContext::headers($request, $minAppVersion));
+    }
+
+    /** Logowanie tokenem ID z natywnego okna Google lub Apple; ta sama odpowiedź i limity IP co `login`. */
+    public function social(
+        Request $request,
+        SocialProviders $providers,
+        VerifySocialIdToken $verify,
+        SignInWithSocialIdentity $signIn,
+        ResolveAccess $access,
+        AcceptConsents $consents,
+        IssueMobileToken $issueToken,
+    ): JsonResponse {
+        $config = MobileApiContext::config($this->settings);
+        $minAppVersion = (string) ($config['min_app_version'] ?? '1.0.0');
+        $baseHeaders = ['X-Min-App-Version' => $minAppVersion];
+
+        if (! (bool) ($config['enabled'] ?? true)) {
+            return ApiError::response($request, 503, 'api_disabled', 'API aplikacji mobilnej jest chwilowo wyłączone.', headers: $baseHeaders);
+        }
+
+        $provider = (string) $request->input('provider');
+        if (! $providers->enabled($provider)) {
+            return ApiError::response($request, 404, 'resource_not_found', 'Ten sposób logowania jest niedostępny.', headers: $baseHeaders);
+        }
+
+        $ipKey = 'mobile-api:login:ip:'.hash_hmac('sha256', (string) ($request->ip() ?? 'unknown'), (string) config('app.key'));
+        $ipLimit = max(1, (int) ($config['login_per_ip_per_minute'] ?? 20));
+        if (RateLimiter::tooManyAttempts($ipKey, $ipLimit)) {
+            return $this->rateLimited($request, $ipKey, $ipLimit, $minAppVersion);
+        }
+        RateLimiter::hit($ipKey, 60);
+
+        /** @var array{id_token: string, device_name: string, nonce?: string|null, full_name?: string|null} $validated */
+        $validated = $request->validate([
+            'id_token' => ['required', 'string', 'max:8192'],
+            'device_name' => ['required', 'string', 'min:2', 'max:100'],
+            'nonce' => ['nullable', 'string', 'max:255'],
+            'full_name' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $identity = $verify->handle($provider, $validated['id_token'], $validated['nonce'] ?? null, $validated['full_name'] ?? null);
+        } catch (SocialSignInFailed $e) {
+            return ApiError::response($request, 401, 'invalid_credentials', $e->getMessage(), headers: $baseHeaders);
+        }
+
+        try {
+            $user = $signIn->handle($identity);
+        } catch (SocialSignInFailed $e) {
+            return ApiError::response($request, 422, 'validation_failed', $e->getMessage(), headers: $baseHeaders);
+        }
+
+        $decision = $access->handle($user, Feature::Login);
+        if (! $decision->allowed) {
+            return ApiError::response($request, 403, 'account_suspended', $decision->message ?? 'Konto jest zawieszone. Skontaktuj się z administratorem.', headers: $baseHeaders);
+        }
 
         $issued = $issueToken->handle(new IssueMobileTokenData($user, $validated['device_name']));
 

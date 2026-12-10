@@ -11,6 +11,7 @@ export type BootstrapData = {
     required_documents: string[];
   };
   email_verification_required: boolean;
+  social_login?: { google: boolean; apple: boolean };
   password_min_length: number;
   plans: {
     free: {
@@ -64,6 +65,13 @@ export type LoginPayload = {
   email: string;
   password: string;
   device_name: string;
+};
+
+export type SocialLoginPayload = {
+  provider: 'google' | 'apple';
+  id_token: string;
+  device_name: string;
+  full_name?: string;
 };
 
 export type LoginResponse = {
@@ -1513,6 +1521,13 @@ export function createApiClient(options: ApiClientOptions = {}) {
     bootstrap: () => request<BootstrapData>('/api/v1/bootstrap', { authenticated: false }),
     login: (payload: LoginPayload) =>
       request<LoginResponse>('/api/v1/auth/login', {
+        method: 'POST',
+        body: payload,
+        authenticated: false,
+        skipUnauthorizedHandler: true,
+      }),
+    socialLogin: (payload: SocialLoginPayload) =>
+      request<LoginResponse>('/api/v1/auth/social', {
         method: 'POST',
         body: payload,
         authenticated: false,

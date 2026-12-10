@@ -218,7 +218,27 @@
         @endif
     </section>
 
+    @if ($socialAccounts !== [])
+        <h2>Logowanie przez Google i Apple</h2>
+        @error('social')<x-alert type="error" role="alert">{{ $message }}</x-alert>@enderror
+        <ul>
+            @foreach ($socialAccounts as $provider)
+                <li class="flex items-center gap-2">
+                    <span>{{ \App\Domain\IdentityAccess\Models\SocialAccount::LABELS[$provider] ?? $provider }}</span>
+                    <form method="POST" action="{{ route('account.social.destroy', $provider) }}">
+                        @csrf
+                        @method('DELETE')
+                        <x-button type="submit" variant="secondary" class="min-h-11">Odłącz</x-button>
+                    </form>
+                </li>
+            @endforeach
+        </ul>
+    @endif
+
     <h2>Hasło</h2>
+    @if ($user->password === null)
+        <p>To konto nie ma hasła. Aby je ustawić, wyloguj się i użyj „Nie pamiętam hasła” z adresem {{ $user->email }}.</p>
+    @else
     <form method="POST" action="{{ route('account.password') }}">
         @csrf
         <div class="field">
@@ -247,5 +267,6 @@
         </div>
         <p><x-button type="submit" variant="secondary">Zmień hasło</x-button></p>
     </form>
+    @endif
 </div>
 @endsection
