@@ -15,6 +15,8 @@ use App\Domain\Notifications\Contracts\PushSubscriptions;
 use App\Domain\Notifications\Topic;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\CityShopAlerts;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
@@ -30,6 +32,7 @@ class AccountController
         Preferences $preferences,
         PushSubscriptions $pushSubscriptions,
         ListMobileDevices $mobileDevices,
+        CityShopAlerts $cityShopAlerts,
     ): View {
         $user = $request->user();
         $pushSettings = (array) $settings->get(SettingKey::PushNotifications);
@@ -49,6 +52,7 @@ class AccountController
             'serviceRequestsEmailEnabled' => $preferences->allowsEmail($user->id, Topic::ServiceRequests),
             'serviceRequestsPushEnabled' => $preferences->allowsPush($user->id, Topic::ServiceRequests),
             'mobileDevices' => $mobileDevices->handle($user),
+            'cityShopAlerts' => $cityShopAlerts->forUser($user->id),
         ]);
     }
 
@@ -62,8 +66,13 @@ class AccountController
     }
 
     /** Miasto jest opcjonalne: puste pole czyści wartość. */
-    public function updateCity(Request $request, UpdateAccountProfile $updateProfile): RedirectResponse
+    public function updateCity(Request $request, UpdateAccountProfile $updateProfile, ResolveAccess $access): RedirectResponse
     {
+        $decision = $access->handle($request->user(), Feature::OwnData);
+        if (! $decision->allowed) {
+            throw new AuthorizationException($decision->message);
+        }
+
         /** @var array{city?: string|null} $data */
         $data = $request->validate(['city' => ['nullable', 'string', 'max:100']]);
         $updateProfile->handle($request->user(), new UpdateAccountProfileData(hasCity: true, city: $data['city'] ?? null));

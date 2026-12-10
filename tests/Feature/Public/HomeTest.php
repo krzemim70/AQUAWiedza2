@@ -44,10 +44,17 @@ it('renders plans, shop information and FAQ', function () {
 });
 
 it('validates, rounds and clears the location in the session', function () {
-    $this->get('/')->assertOk()->assertSee('Podaj moją lokalizację')->assertSee('Brak ofert w okolicy');
+    $this->get('/')->assertOk()->assertSee('Użyj mojej lokalizacji')->assertSee('Przejdź do Doradcy');
     $this->postJson('/okolica', ['lat' => 91, 'lng' => 20])->assertUnprocessable();
     $this->postJson('/okolica', ['lat' => 50.1234, 'lng' => 19.9876])->assertOk()
-        ->assertSessionHas('home_location', ['lat' => 50.12, 'lng' => 19.99, 'label' => 'Twoja lokalizacja']);
+        ->assertSessionHas('home_location', [
+            'source' => 'coords',
+            'label' => 'Twoja lokalizacja',
+            'city' => null,
+            'lat' => 50.12,
+            'lng' => 19.99,
+            'radius' => 25,
+        ]);
     $this->post('/okolica', ['clear' => 1])->assertRedirect(route('home'))->assertSessionMissing('home_location');
 });
 

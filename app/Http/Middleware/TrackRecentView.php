@@ -44,10 +44,12 @@ class TrackRecentView
 
         if ($request->routeIs('shop.*', 'services.*', 'promotions.*', 'catalog.search') && $request->query->has('miasto')) {
             $city = $request->query('miasto');
-            if (is_string($city) && trim($city) !== '' && mb_strtolower(trim($city)) !== 'wszystkie' && mb_strlen($city) <= 100) {
+            if (is_string($city) && mb_strtolower(trim($city)) === 'wszystkie') {
+                $response->headers->setCookie(cookie()->forget(ConsentState::CITY_COOKIE));
+            } elseif (is_string($city) && trim($city) !== '' && mb_strlen($city) <= 100) {
                 $response->headers->setCookie(cookie(ConsentState::CITY_COOKIE, trim($city), $this->consent->ttlDays() * 1440));
             }
-        } elseif (! $request->cookies->has(ConsentState::CITY_COOKIE)) {
+        } elseif (! $request->cookies->has(ConsentState::CITY_COOKIE) && ! ($request->hasSession() && $request->session()->get('home_location_cleared', false))) {
             $city = trim((string) ($request->user()->city ?? ''));
             if ($city !== '') {
                 $response->headers->setCookie(cookie(ConsentState::CITY_COOKIE, $city, $this->consent->ttlDays() * 1440));

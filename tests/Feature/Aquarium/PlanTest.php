@@ -136,7 +136,7 @@ describe('shopping list', function () {
         [$shopA, $ownerA, $locationA] = openShop(name: 'Sklep Poznań');
         [$shopB, $ownerB, $locationB] = openShop('7740001454', 'Sklep Warszawa');
         $locationB->update(['city' => 'Warszawa']);
-        $branch = app(SaveLocation::class)->handle($ownerA, $shopA, new LocationData('Filia', 'Półwiejska 1', 'Poznań'));
+        $branch = app(SaveLocation::class)->handle($ownerA, $shopA, new LocationData('Filia', 'Półwiejska 1', 'Poznań', latitude: 52.4064, longitude: 16.9252, postalCode: '61-888'));
 
         $first = publishedOffer($ownerA, $shopA, $locationA, 'FN0001', 5);
         $short = publishedOffer($ownerA, $shopA, $locationA, 'FN0002', 2);

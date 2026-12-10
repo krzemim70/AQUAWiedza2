@@ -2,85 +2,45 @@
 
 namespace App\Http;
 
-use App\Domain\Privacy\Contracts\ConsentState;
 use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Data\OfferSort;
-use App\Domain\Shops\OfferAvailability;
 use App\Domain\Shops\Services\Data\ServiceFilter;
 use App\Domain\Shops\Services\Models\ServiceMode;
 use Illuminate\Http\Request;
 
 /**
- * Adapter HTTP budujący stan filtrów okolicy (miasto z URL -> konto -> ciasteczko po zgodzie, promień),
+ * Adapter HTTP budujący stan filtrów okolicy (URL > sesja > ciasteczko po zgodzie > konto),
  * trybu realizacji, ceny, sortowania i SEO dla `/sklep/uslugi*`.
  */
 final class ServiceListingFilters
 {
-    /** @var list<int> */
-    private const RADIUS_PRESETS = [10, 25, 50, 100];
-
-    private const MAX_RADIUS_KM = 500;
-
     public function __construct(
         private PublicServices $services,
-        private ConsentState $consent,
+        private UserLocationResolver $locationResolver,
     ) {}
 
     public function fromRequest(Request $request, string $baseUrl): ServiceListingFilterState
     {
         $cities = $this->services->activeCities();
 
-        $implicitCity = '';
-        $userCity = trim((string) ($request->user()->city ?? ''));
-        if ($userCity !== '') {
-            $implicitCity = $userCity;
-        } elseif ($this->consent->allowsPersonalization($request)) {
-            $rawCookieCity = $request->cookie(ConsentState::CITY_COOKIE);
-            if (is_string($rawCookieCity) && trim($rawCookieCity) !== '') {
-                $implicitCity = trim($rawCookieCity);
-            }
+        $resolved = $this->locationResolver->resolve(
+            request: $request,
+            activeCities: $cities,
+            applyDefaultRadius: false,
+            allowSessionAndCookie: true,
+            allowUserCity: true,
+        );
+
+        $location = $resolved['location'];
+        $selectedCity = $location?->city;
+        $radiusKm = $location?->radiusKm;
+
+        if ($selectedCity !== null && ! in_array($selectedCity, $cities, true)) {
+            $cities[] = $selectedCity;
+            sort($cities, SORT_STRING);
         }
 
-        $filterCity = null;
-        if ($request->query->has('miasto')) {
-            $rawCity = $request->query('miasto');
-            $trimmed = is_string($rawCity) ? trim($rawCity) : '';
-            if ($trimmed !== '' && mb_strtolower($trimmed) !== 'wszystkie') {
-                $filterCity = $trimmed;
-            }
-        } elseif ($implicitCity !== '') {
-            $filterCity = $implicitCity;
-        }
-
-        $selectedCity = null;
-        if ($filterCity !== null) {
-            $wantedKey = OfferAvailability::cityKey($filterCity);
-            $matched = null;
-            foreach ($cities as $city) {
-                if (OfferAvailability::cityKey($city) === $wantedKey) {
-                    $matched = $city;
-                    break;
-                }
-            }
-            $selectedCity = $matched ?? $filterCity;
-            if ($matched === null) {
-                $cities[] = $selectedCity;
-                sort($cities, SORT_STRING);
-            }
-        }
-
-        $radiusOptions = self::RADIUS_PRESETS;
-        $radiusKm = null;
-        if ($selectedCity !== null) {
-            $parsedRadius = self::parseRadiusKm($request->query('promien'));
-            if ($parsedRadius !== null) {
-                $radiusKm = $parsedRadius;
-                if (! in_array($radiusKm, $radiusOptions, true)) {
-                    $radiusOptions[] = $radiusKm;
-                    sort($radiusOptions, SORT_NUMERIC);
-                }
-            }
-        }
+        $radiusOptions = $resolved['radiusOptions'];
 
         $rawMode = $request->query('tryb');
         $mode = is_string($rawMode) ? ServiceMode::tryFrom(trim($rawMode)) : null;
@@ -88,8 +48,14 @@ final class ServiceListingFilters
         $minPriceGrosze = ListingFilters::parsePriceGrosze($request->query('cena_od'));
         $maxPriceGrosze = ListingFilters::parsePriceGrosze($request->query('cena_do'));
 
+        $hasCoordinates = $location !== null && $location->hasCoordinates();
+        $availableSorts = OfferSort::available($hasCoordinates);
+
         $rawSort = $request->query('sortuj');
         $sort = is_string($rawSort) ? (OfferSort::tryFrom(trim($rawSort)) ?? OfferSort::Relevance) : OfferSort::Relevance;
+        if ($sort === OfferSort::Nearest && ! $hasCoordinates) {
+            $sort = OfferSort::Relevance;
+        }
 
         $filter = new ServiceFilter(
             city: $selectedCity,
@@ -98,16 +64,19 @@ final class ServiceListingFilters
             minPriceGrosze: $minPriceGrosze,
             maxPriceGrosze: $maxPriceGrosze,
             sort: $sort,
+            latitude: $location?->latitude,
+            longitude: $location?->longitude,
         );
 
         $minPriceInput = $minPriceGrosze !== null ? self::formatInputPrice($minPriceGrosze) : '';
         $maxPriceInput = $maxPriceGrosze !== null ? self::formatInputPrice($maxPriceGrosze) : '';
-        $allCitiesValue = $implicitCity !== '' ? 'wszystkie' : '';
+        $hasImplicitDefault = $resolved['hasImplicitDefault'];
+        $allCitiesValue = $hasImplicitDefault ? 'wszystkie' : '';
 
         $baseParams = [];
         if ($selectedCity !== null) {
             $baseParams['miasto'] = $selectedCity;
-        } elseif ($implicitCity !== '') {
+        } elseif ($hasImplicitDefault && $resolved['explicitlyCleared']) {
             $baseParams['miasto'] = 'wszystkie';
         }
         if ($radiusKm !== null) {
@@ -127,17 +96,19 @@ final class ServiceListingFilters
         }
 
         $activeChips = [];
-        if ($selectedCity !== null) {
+        if ($location !== null) {
             $params = $baseParams;
             unset($params['promien']);
-            if ($implicitCity !== '') {
+            if ($hasImplicitDefault) {
                 $params['miasto'] = 'wszystkie';
             } else {
                 unset($params['miasto']);
             }
             $activeChips[] = [
                 'key' => 'miasto',
-                'label' => 'Miasto: '.$selectedCity,
+                'label' => $location->isBrowserCoords()
+                    ? 'Okolica: '.$location->label.($radiusKm !== null ? ', '.$radiusKm.' km' : '')
+                    : 'Miasto: '.$location->label,
                 'removeUrl' => self::buildUrl($baseUrl, $params),
             ];
         }
@@ -183,7 +154,7 @@ final class ServiceListingFilters
         }
 
         $clearParams = [];
-        if ($implicitCity !== '') {
+        if ($hasImplicitDefault) {
             $clearParams['miasto'] = 'wszystkie';
         }
         $clearUrl = self::buildUrl($baseUrl, $clearParams);
@@ -221,26 +192,13 @@ final class ServiceListingFilters
             baseUrl: $baseUrl,
             allCitiesValue: $allCitiesValue,
             filterHiddenParams: $filterHiddenParams,
+            location: $location,
+            selectedRadius: $radiusKm,
+            unknownCityMessage: $resolved['unknownCityMessage'],
+            unknownCity: $resolved['unknownCity'],
+            canSaveAsUserCity: $resolved['canSaveAsUserCity'],
+            availableSorts: $availableSorts,
         );
-    }
-
-    private static function parseRadiusKm(mixed $raw): ?int
-    {
-        if (! is_scalar($raw)) {
-            return null;
-        }
-
-        $trimmed = trim((string) $raw);
-        if ($trimmed === '' || ! ctype_digit($trimmed)) {
-            return null;
-        }
-
-        $value = (int) $trimmed;
-        if ($value < 1) {
-            return null;
-        }
-
-        return min($value, self::MAX_RADIUS_KM);
     }
 
     private static function hasNonEmptyQuery(Request $request, string $key): bool

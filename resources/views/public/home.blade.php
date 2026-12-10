@@ -34,31 +34,44 @@
             </section>
         @endif
     @endforeach
-    <section class="section" aria-labelledby="nearby-title" x-data="{ error: '', locate() { if (!navigator.geolocation) { this.error = 'Lokalizacja jest niedostępna.'; return; } navigator.geolocation.getCurrentPosition(async position => { try { const response = await fetch('{{ route('home.location') }}', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' }, body: JSON.stringify({ lat: Number(position.coords.latitude.toFixed(2)), lng: Number(position.coords.longitude.toFixed(2)) }) }); if (!response.ok) throw new Error(); location.reload(); } catch { this.error = 'Nie udało się zapisać lokalizacji.'; } }, () => { this.error = 'Nie udało się ustalić lokalizacji.'; }); } }">
+    <section class="section" aria-labelledby="nearby-title">
         <h2 id="nearby-title">W okolicy</h2>
         <div class="home-location">
-            <x-heroicon-o-map-pin class="icon" aria-hidden="true" />
-            @if ($location)
-                <span>Twoja okolica: {{ $location['label'] }}</span>
-                <form method="post" action="{{ route('home.location') }}">@csrf<input type="hidden" name="clear" value="1"><x-button type="submit" variant="secondary">Zmień</x-button></form>
-            @else
-                <x-button type="button" variant="secondary" @click="locate()">Podaj moją lokalizację</x-button>
+            <x-location-picker
+                :location="$userLocation"
+                :cities="$activeCities"
+                :radius-options="$radiusOptions"
+                :can-save-as-user-city="$canSaveAsUserCity"
+                dialog-id="home-location-dialog"
+                :return-to="route('home')"
+            />
+            @if (! $userLocation)
                 <span>Pokażemy oferty z odbiorem w Twojej okolicy</span>
             @endif
         </div>
-        <p aria-live="polite" x-text="error"></p>
+        @if ($unknownCityMessage !== null)
+            <x-alert type="info" class="mt-4">{{ $unknownCityMessage }}</x-alert>
+        @endif
+        @if ($showCityAlert)
+            <div class="mt-4">
+                <x-city-shop-alert :city="$cityAlertCity" :already-requested="$cityAlertRequested" />
+            </div>
+        @endif
         @if ($nearbyCards !== [] || $shippingOffers !== [])
-        <h3>{{ $nearbyTitle }}</h3>
-        <ul class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-            @foreach ($nearbyCards as $card)
-                <x-offer-card :offer="$card['offer']" :name="$card['name']" :thumbnail-url="$card['thumbnail']" :reason="round($card['distance']).' km'" heading-tag="h4" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
-            @endforeach
-            @foreach ($shippingOffers as $card)
-                <x-offer-card :offer="$card->offer" :name="$card->recordName" :thumbnail-url="$card->thumbnailUrl" heading-tag="h4" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
-            @endforeach
-        </ul>
+            <h3 class="mt-6">{{ $nearbyTitle }}</h3>
+            <ul class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+                @foreach ($nearbyCards as $card)
+                    <x-offer-card :offer="$card['offer']" :name="$card['name']" :thumbnail-url="$card['thumbnail']" :reason="$card['distance'] !== null ? round($card['distance']).' km' : null" heading-tag="h4" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
+                @endforeach
+                @foreach ($shippingOffers as $card)
+                    <x-offer-card :offer="$card->offer" :name="$card->recordName" :thumbnail-url="$card->thumbnailUrl" heading-tag="h4" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
+                @endforeach
+            </ul>
         @else
-            <p>Brak ofert w okolicy</p>
+            <div class="empty-state mt-6">
+                <p class="!mb-4 text-text-2">Obecnie brak dostępnych ofert. Skorzystaj z Doradcy, aby dobrać obsadę i zaplanować akwarium.</p>
+                <x-button variant="secondary" :href="route('advisor')">Przejdź do Doradcy</x-button>
+            </div>
         @endif
     </section>
     <x-ad-slot code="home_mid" class="my-8" />

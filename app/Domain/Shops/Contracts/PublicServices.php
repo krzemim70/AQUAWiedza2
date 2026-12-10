@@ -8,6 +8,7 @@ use App\Domain\Shops\Data\OfferSort;
 use App\Domain\Shops\Data\ShopRating;
 use App\Domain\Shops\GeoDistance;
 use App\Domain\Shops\Models\DeliveryLocality;
+use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\ShopProfile;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\OfferAvailability;
@@ -488,6 +489,10 @@ class PublicServices
     {
         $cityKey = OfferAvailability::cityKey($filter->city);
         $localities = $cityKey !== null ? OfferAvailability::localitiesForCityKey($cityKey) : [];
+        $useCoordSearch = $filter->hasCoordinates() && ($cityKey === null || $filter->radiusKm !== null);
+        $coordDistances = $useCoordSearch
+            ? $this->locationDistances((float) $filter->latitude, (float) $filter->longitude, $filter->radiusKm)
+            : [];
 
         /** @var list<array{offer: ServiceOffer, distanceKm: float|null}> $matched */
         $matched = [];
@@ -511,7 +516,22 @@ class PublicServices
             }
 
             $distanceKm = null;
-            if ($cityKey !== null) {
+            if ($useCoordSearch) {
+                $location = $offer->location;
+                if ($location->latitude !== null && $location->longitude !== null) {
+                    if (! isset($coordDistances[$offer->location_id])) {
+                        continue;
+                    }
+                    $distanceKm = $coordDistances[$offer->location_id];
+                    if ($offer->service_mode === ServiceMode::Onsite) {
+                        if ($offer->service_radius_km === null || $offer->service_radius_km <= 0 || $distanceKm > (float) $offer->service_radius_km) {
+                            continue;
+                        }
+                    }
+                } elseif ($cityKey === null || OfferAvailability::cityKey($location->city) !== $cityKey) {
+                    continue;
+                }
+            } elseif ($cityKey !== null) {
                 $areaMatch = $this->matchArea($offer, $cityKey, $localities, $filter->radiusKm);
                 if (! $areaMatch['matched']) {
                     continue;
@@ -695,10 +715,38 @@ class PublicServices
         );
     }
 
+    /**
+     * @return array<int, float> mapa location_id => odległość w km (MySQL ST_Distance_Sphere)
+     */
+    private function locationDistances(float $lat, float $lng, ?int $radiusKm = null): array
+    {
+        $query = Location::query()
+            ->where('active', true)
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->select('id')
+            ->selectRaw(
+                'ST_Distance_Sphere(POINT(IF(longitude = -180, 180, longitude), latitude), POINT(?, ?)) / 1000 AS distance',
+                [$lng === -180.0 ? 180.0 : $lng, $lat],
+            );
+
+        if ($radiusKm !== null && $radiusKm > 0) {
+            $query->having('distance', '<=', $radiusKm);
+        }
+
+        $rows = $query->orderBy('distance')->get();
+        $result = [];
+        foreach ($rows as $row) {
+            $result[(int) $row->id] = (float) $row->getAttribute('distance');
+        }
+
+        return $result;
+    }
+
     private function compareServices(PublicService $a, PublicService $b, OfferSort $sort): int
     {
         return match ($sort) {
-            OfferSort::Relevance => [
+            OfferSort::Relevance, OfferSort::Nearest => [
                 $a->distanceKm ?? 999999.0,
                 $a->priceFromGrosze,
                 $a->id,

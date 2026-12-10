@@ -71,7 +71,7 @@ it('offers the catalogue option after saving and links to offers from the accoun
     $tank = tankFor($user);
     Livestock::create(['tank_id' => $tank->id, 'area' => Area::Fauna, 'catalog_id' => 'FN0029', 'quantity' => 1]);
     [$shop, $owner, $local] = openShop();
-    $other = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Punkt wrocławski', 'Rynek 2', 'Wrocław'));
+    $other = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Punkt wrocławski', 'Rynek 2', 'Wrocław', latitude: 51.1079, longitude: 17.0385, postalCode: '50-101'));
     foreach ([$local, $other] as $location) {
         $draft = app(SaveOffer::class)->handle($owner, $shop, new OfferData($location->id, Area::Care, 'CH0089', '', 2500, now()->subHour(), now()->addDay(), 5));
         app(PublishOffer::class)->handle($owner, $draft);

@@ -125,6 +125,7 @@
         drawer-id="shop-profile-filters-dialog"
         :summary-text="$summaryText"
         :show-area-filter="true"
+        :show-location-picker="false"
     >
         <section aria-labelledby="shop-profile-offers-heading">
             <h2 id="shop-profile-offers-heading" class="sr-only">Oferty sklepu {{ $shop->name }}</h2>
@@ -143,6 +144,7 @@
                         Pokazujemy wyłącznie aktywne oferty powiązane z bazą wiedzy Aikwarium.
                     </p>
                     <div class="flex flex-wrap gap-3">
+                        <x-button variant="secondary" :href="route('advisor')">Przejdź do Doradcy</x-button>
                         @if ($filterState->hasActiveFilters())
                             <x-button variant="secondary" :href="$filterState->clearUrl">Wyczyść filtry</x-button>
                         @endif

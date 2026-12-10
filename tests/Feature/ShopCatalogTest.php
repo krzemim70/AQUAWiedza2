@@ -206,7 +206,14 @@ it('filters and paginates category offers with 12 per page from settings and inl
     shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 150]);
     [$shopPoznan, $owner1, $locPoznan] = openShop(nip: '5260250274', name: 'Sklep Poznań');
     [$shopKrakow, $owner2, $locKrakow] = openShop(nip: '5261040828', name: 'Sklep Kraków');
-    app(SaveLocation::class)->handle($owner2, $shopKrakow, new LocationData('Krakowska', 'Floriańska 5', 'Kraków'), $locKrakow);
+    app(SaveLocation::class)->handle($owner2, $shopKrakow, new LocationData(
+        name: 'Krakowska',
+        address: 'Floriańska 5',
+        city: 'Kraków',
+        latitude: 50.0614,
+        longitude: 19.9366,
+        postalCode: '31-019',
+    ), $locKrakow);
 
     $ids = ['FN0001', 'FN0002', 'FN0003', 'FN0004', 'FN0005', 'FN0006', 'FN0007', 'FN0008', 'FN0009', 'FN0010', 'FN0011', 'FN0012', 'FN0013', 'FN0014'];
     foreach ($ids as $index => $legacyId) {
@@ -411,6 +418,7 @@ it('renders mobile-friendly offer card button labels, full shop name and concise
         deliveryEnabled: true,
         deliveryRadiusKm: 50,
         deliveryFeeGrosze: 1500,
+        postalCode: '31-019',
     ), $locKrakow);
     app(SaveShippingMethod::class)->handle(
         $owner1,
@@ -429,6 +437,9 @@ it('renders mobile-friendly offer card button labels, full shop name and concise
         name: 'Gdańska',
         address: 'Długa 10',
         city: 'Gdańsk',
+        latitude: 54.3520,
+        longitude: 18.6466,
+        postalCode: '80-827',
     ), $locGdansk);
     publishShopOffer($owner2, $shopPickup, $locGdansk, Area::Fauna, 'FN0011', 1800);
 

@@ -33,6 +33,7 @@
             : route('shops.show.legacy', $service->shopId));
         $resolvedLoginUrl = null;
         $city = trim($service->locationCity) !== '' ? $service->locationCity : 'brak danych';
+        $distanceLabel = $service->distanceKm !== null ? ((int) round($service->distanceKm))."\u{00A0}km" : null;
         $linkAriaLabel = $displayName.', '.$service->shopName.', '.$city;
         $deliveryText = $service->fulfilmentLabel();
         $deliveryTitle = $service->areaSummary();
@@ -50,6 +51,7 @@
             : route('shops.show.legacy', $offer->shopId));
         $resolvedLoginUrl = $loginUrl ?? str_replace('%2F', '/', route('login', ['wroc' => request()->getRequestUri()]));
         $city = trim($offer->locationCity) !== '' ? $offer->locationCity : 'brak danych';
+        $distanceLabel = $offer->distanceKm !== null ? ((int) round($offer->distanceKm))."\u{00A0}km" : null;
         $linkAriaLabel = $displayName
             .($offer->variant !== '' ? ' ('.$offer->variant.')' : '')
             .', '.$offer->shopName
@@ -168,7 +170,7 @@
                 href="{{ $resolvedShopUrl }}"
                 class="offer-card-shop-link"
                 aria-label="{{ ($isService ? $service->shopName : $offer->shopName).', strona '.($isService ? 'firmy' : 'sklepu') }}"
-            >{{ $isService ? $service->shopName : $offer->shopName }}</a><span class="offer-card-seller-sep" aria-hidden="true">, </span><span class="offer-card-city">{{ $city }}</span>
+            >{{ $isService ? $service->shopName : $offer->shopName }}</a><span class="offer-card-seller-sep" aria-hidden="true">, </span><span class="offer-card-city">{{ $city }}</span>@if ($distanceLabel !== null)<span class="offer-card-distance tabular-nums"> · {{ $distanceLabel }}</span>@endif
         </p>
 
         <p class="offer-card-delivery" title="{{ $deliveryTitle }}">

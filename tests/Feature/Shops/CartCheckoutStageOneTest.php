@@ -59,7 +59,15 @@ function stageOneShop(
         contactPhone: $phone,
         contactEmail: $email,
     );
-    $location = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Główna', 'Rynek 1', 'Poznań', openingHours: 'Pn-Pt 10:00-18:00'));
+    $location = app(SaveLocation::class)->handle($owner, $shop, new LocationData(
+        name: 'Główna',
+        address: 'Rynek 1',
+        city: 'Poznań',
+        openingHours: 'Pn-Pt 10:00-18:00',
+        latitude: 52.4064,
+        longitude: 16.9252,
+        postalCode: '61-001',
+    ));
 
     return [$shop, $owner, $location];
 }

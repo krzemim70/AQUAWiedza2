@@ -50,6 +50,21 @@ final readonly class CatalogSearchHit
         return $max;
     }
 
+    public function minDistanceKm(): ?float
+    {
+        $min = null;
+        foreach ($this->offers as $offer) {
+            if ($offer->distanceKm === null) {
+                continue;
+            }
+            if ($min === null || $offer->distanceKm < $min) {
+                $min = $offer->distanceKm;
+            }
+        }
+
+        return $min;
+    }
+
     public function newestOfferTimestamp(): int
     {
         $max = 0;

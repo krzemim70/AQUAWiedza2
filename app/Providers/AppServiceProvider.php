@@ -25,11 +25,14 @@ use App\Domain\Settings\SettingChanged;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\EvaluateShop;
+use App\Domain\Shops\Actions\NotifyCityShopAlerts;
 use App\Domain\Shops\Contracts\MerchantVerification;
 use App\Domain\Shops\Contracts\PaymentGateway;
 use App\Domain\Shops\DatabaseMerchantVerification;
+use App\Domain\Shops\Events\LocationActivated;
 use App\Domain\Shops\Gateways\DisabledPaymentGateway;
 use App\Domain\Shops\Gateways\FakePaymentGateway;
+use App\Domain\Shops\Models\CityShopAlert;
 use App\Domain\Shops\Models\FeaturedOffer;
 use App\Domain\Shops\Models\ShippingMethod;
 use App\Domain\Shops\Models\Shop;
@@ -37,6 +40,7 @@ use App\Domain\Shops\Models\ShopArchiveExport;
 use App\Domain\Shops\Models\ShopCategory;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\OnlinePayments;
+use App\Domain\Shops\Policies\CityShopAlertPolicy;
 use App\Domain\Shops\Policies\FeaturedOfferPolicy;
 use App\Domain\Shops\Policies\ShippingMethodPolicy;
 use App\Domain\Shops\Policies\ShopArchivePolicy;
@@ -104,6 +108,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Photo::class, PhotoPolicy::class);
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
         Gate::policy(SimulationFact::class, SimulationFactPolicy::class);
+        Gate::policy(CityShopAlert::class, CityShopAlertPolicy::class);
         Gate::policy(FeaturedOffer::class, FeaturedOfferPolicy::class);
         Gate::policy(ShopArchiveExport::class, ShopArchivePolicy::class);
         Gate::policy(ShopCategory::class, ShopCategoryPolicy::class);
@@ -120,6 +125,10 @@ class AppServiceProvider extends ServiceProvider
             SettingKey::ShowTestPhotos->value => SettingKey::ShowTestPhotos,
             SettingKey::CreatorSimulation->value => SettingKey::CreatorSimulation,
         ];
+
+        Event::listen(LocationActivated::class, static function (LocationActivated $event): void {
+            app(NotifyCityShopAlerts::class)->handle($event);
+        });
 
         // zmiana progu lub limitu uruchamia ponowną ocenę sklepów w przygotowaniu oraz odświeżenie pakietu kreatora
         Event::listen(SettingChanged::class, function (SettingChanged $event) use ($bundleKeys) {
