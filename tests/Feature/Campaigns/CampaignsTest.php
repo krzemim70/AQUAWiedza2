@@ -53,8 +53,8 @@ use Livewire\Livewire;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
-    app(ImportPackage::class)->handle(kbPackage());
     Carbon::setTestNow('2026-12-10 10:00:00');
+    app(ImportPackage::class)->handle(kbPackage());
     shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 30]);
 });
 

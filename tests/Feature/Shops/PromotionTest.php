@@ -30,8 +30,8 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function () {
-    app(ImportPackage::class)->handle(kbPackage());
     Carbon::setTestNow('2026-12-10 10:00:00');
+    app(ImportPackage::class)->handle(kbPackage());
     shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 20]);
 });
 

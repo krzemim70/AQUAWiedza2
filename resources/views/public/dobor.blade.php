@@ -40,6 +40,7 @@
             <section class="result-card" aria-labelledby="result-heading">
                 <h2 id="result-heading">{{ $top->record->name }}</h2>
                 <p><span class="latin-name" lang="la">{{ $top->record->latinName }}</span>, dopasowanie <span class="tabular-nums">{{ $top->percent() }}%</span></p>
+                @include('advisor._fauna-specs', ['spec' => $topSpec ?? null])
                 @if ($ranking->topCount > 1)
                     <p>To jeden z {{ $ranking->topCount }} równorzędnych gatunków z wynikiem {{ $top->percent() }}%.</p>
                 @endif

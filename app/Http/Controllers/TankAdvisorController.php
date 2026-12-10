@@ -13,6 +13,7 @@ use App\Domain\Aquarium\Models\Tank;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
+use App\Domain\KnowledgeBase\Contracts\StructuredSpecs;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Http\Analytics\WebAnalytics;
@@ -23,7 +24,7 @@ use Illuminate\View\View;
 /** Ranking Tank dla własnego zbiornika użytkownika (`?tank=ID`, domyślnie pierwszy). Obcy zbiornik to 404. */
 class TankAdvisorController
 {
-    public function show(Request $request, RunTank $run, Catalog $catalog, ResolveAccess $access, PublicOffers $publicOffers, CheckLivestockFit $fit): View
+    public function show(Request $request, RunTank $run, Catalog $catalog, StructuredSpecs $structuredSpecs, ResolveAccess $access, PublicOffers $publicOffers, CheckLivestockFit $fit): View
     {
         $user = $request->user();
         $tanks = Tank::ownedBy($user)->orderBy('id')->get();
@@ -48,6 +49,7 @@ class TankAdvisorController
         $card = $cardId !== null && $access->handle($user, Feature::TankHitDescription)->allowed
             ? $catalog->find(Area::Fauna, $cardId)
             : null;
+        $cardSpec = $cardId !== null ? $structuredSpecs->find(Area::Fauna, $cardId) : null;
 
         // oferty sklepów tylko dla jednoznacznego zwycięzcy
         $winner = $ranking->topCount === 1 ? ($group[0] ?? null) : null;
@@ -58,7 +60,7 @@ class TankAdvisorController
             ? $fit->notes($user, $tank, array_map(fn ($m) => $m->record->id, $ranking->matches))
             : [];
 
-        return view('advisor.tank', ['tanks' => $tanks, 'tank' => $tank, 'ranking' => $ranking, 'card' => $card, 'offers' => $offers, 'stockNotes' => $stockNotes]);
+        return view('advisor.tank', ['tanks' => $tanks, 'tank' => $tank, 'ranking' => $ranking, 'card' => $card, 'cardSpec' => $cardSpec, 'offers' => $offers, 'stockNotes' => $stockNotes]);
     }
 
     /** Dodaje wskazany gatunek (zwycięzcę Doradcy) do obsady własnego zbiornika. */

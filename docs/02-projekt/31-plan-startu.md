@@ -56,4 +56,6 @@ Limity Free to ustawienia admina, nie stałe w kodzie. Liczby do potwierdzenia p
 - Produkty do prognozy zapasu: brak EAN, wielkości opakowania i dawkowania w katalogu; prognoza działa dziś tylko z danych wpisanych ręcznie przez użytkownika.
 - Popularność: brak realnego sygnału (oferty w bazie deweloperskiej to dane testowe).
 
+Specyfikacje fauny obsługują pola litrażu minimalnego, wielkości, minimalnej grupy i diety. Import CSV zapisuje je jako szkice wymagające uzupełnienia cytatu i weryfikacji; edytor w `/admin` umożliwia tworzenie i edycję rekordów, wgrywanie zdjęć z wymogiem licencji do publikacji oraz przegląd kolejki `/admin/do-weryfikacji`. Doradca i API v1 pokazują nowe pola wyłącznie po weryfikacji (brak = „brak danych”); samo wdrożenie edytora nie uzupełnia jeszcze danych z audytu.
+
 Kolejność uzupełnień: zakresy liczbowe ze źródłem dla najpopularniejszych gatunków, potem litraż, grupa i dieta; EAN, opakowanie i dawkowanie dla karm, nawozów, uzdatniaczy i testów; zdjęcia brakujących gatunków; flora (GH, KH, światło, CO2). Lista najpopularniejszych gatunków z zewnętrznego źródła, dopóki nie zbierzemy własnych danych.

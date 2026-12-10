@@ -81,6 +81,12 @@ class Entry extends Model
         return $this->hasOne(RecordSpec::class, 'record_id', 'record_id');
     }
 
+    /** @return HasMany<RecordSpec, $this> */
+    public function specs(): HasMany
+    {
+        return $this->hasMany(RecordSpec::class, 'record_id', 'record_id');
+    }
+
     public function label(): string
     {
         return $this->name_pl ?: $this->product_name ?: (string) $this->name_latin;

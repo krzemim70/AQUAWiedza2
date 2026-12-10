@@ -7,6 +7,7 @@ use App\Domain\KnowledgeBase\Models\Entry;
 use App\Filament\Resources\Entries\EntryResource;
 use App\Filament\Support;
 use Filament\Actions\Action;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
@@ -19,6 +20,7 @@ class ViewEntry extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            EditAction::make()->label('Edytuj rekord'),
             Action::make('editDescription')
                 ->label('Edytuj opis')
                 ->icon(Heroicon::OutlinedPencilSquare)

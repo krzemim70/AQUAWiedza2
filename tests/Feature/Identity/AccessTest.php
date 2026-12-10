@@ -55,6 +55,7 @@ const MATRIX = [
     'creator_offers' => [true, true, true],
     'catalog_spec_edit' => [false, false, false],
     'mobile_full_bundle' => [false, false, true],
+    'knowledge_base_edit' => [false, false, false],
 ];
 
 function fishroomUser(): User

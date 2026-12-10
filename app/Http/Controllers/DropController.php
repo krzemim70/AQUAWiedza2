@@ -13,6 +13,8 @@ use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\Aquarium\Models\TankType;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\KnowledgeBase\Contracts\StructuredSpecs;
+use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Http\Analytics\WebAnalytics;
@@ -35,7 +37,7 @@ class DropController
         return $this->page();
     }
 
-    public function run(Request $request, ResolveAccess $access, RunDrop $drop, Settings $settings): Response|RedirectResponse
+    public function run(Request $request, ResolveAccess $access, RunDrop $drop, Settings $settings, StructuredSpecs $structuredSpecs): Response|RedirectResponse
     {
         if (! $access->handle($request->user(), Feature::DropSelection)->allowed) {
             return redirect()->route('advisor.tank');
@@ -97,7 +99,8 @@ class DropController
             'requestKey' => $requestKey,
             'saveTankUrl' => route('aquarium.index', $saveTankParams).'#add-heading',
         ];
-        if ($ranking->top() === null) {
+        $top = $ranking->top();
+        if ($top === null) {
             return $this->page($data + ['state' => 'none']);
         }
         app(WebAnalytics::class)->record(FunnelEvent::AdvisorResult, ['mode' => 'drop'], $request);
@@ -112,8 +115,10 @@ class DropController
         }
         $minutes = (int) ceil(($allowance->startedAt + $window - time()) / 60);
 
-        return $this->page($data + ['state' => 'card'])
-            ->withCookie(cookie(self::COOKIE, $allowance->toCookie(), $minutes));
+        return $this->page($data + [
+            'state' => 'card',
+            'topSpec' => $structuredSpecs->find(Area::Fauna, $top->record->id),
+        ])->withCookie(cookie(self::COOKIE, $allowance->toCookie(), $minutes));
     }
 
     /** @param array<string, mixed> $data */

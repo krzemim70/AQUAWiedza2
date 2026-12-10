@@ -9,6 +9,7 @@ use App\Filament\Resources\Entries\EntryResource;
 use App\Filament\StatusBadges;
 use App\Filament\Support;
 use Filament\Actions\Action;
+use Filament\Actions\CreateAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\ListRecords;
@@ -22,6 +23,7 @@ class ListEntries extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            CreateAction::make()->label('Dodaj rekord'),
             Action::make('addDecoration')->label('Dodaj dekorację')->authorize('manage-knowledge')
                 ->schema([
                     TextInput::make('id')->label('ID dekoracji (DK i cyfry)')->required()->regex('/^DK[0-9]{1,62}$/D'),

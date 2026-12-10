@@ -189,6 +189,7 @@ it('outputs Product with AggregateOffer, og:type product, image dimensions and m
     Photo::query()->create([
         'record_id' => $record->id,
         'file_path' => 'kb/test-ryba.png',
+        'licence' => 'CC BY 4.0',
         'verified' => true,
         'verified_at' => now(),
     ]);
