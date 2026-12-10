@@ -69,6 +69,7 @@ function configureLocationDelivery(
         deliveryRadiusKm: $radiusKm,
         deliveryFeeGrosze: $feeGrosze,
         deliveryFreeFromGrosze: $freeFromGrosze,
+        postalCode: $location->postal_code ?? '61-001',
     ), $location);
 }
 
@@ -324,7 +325,7 @@ it('includes delivering locations in PublicOffers city filter without breaking d
 
     // Sklep 3: bezpośrednio w Swarzędzu, bez dowozu
     [$shopLocal, $owner3, $locLocal] = openShop('5252344078', 'Aqua Swarzędz');
-    $locLocal = app(SaveLocation::class)->handle($owner3, $shopLocal, new LocationData('Swarzędz Centrum', 'Rynek 2', 'Swarzędz'), $locLocal);
+    $locLocal = app(SaveLocation::class)->handle($owner3, $shopLocal, new LocationData('Swarzędz Centrum', 'Rynek 2', 'Swarzędz', latitude: 52.4119, longitude: 17.0789, postalCode: '62-020'), $locLocal);
 
     // Sklep 4: Kraków, dowozi 20 km (za daleko od Swarzędza)
     [$shopFar, $owner4, $locFar] = openShop('5213017228', 'Aqua Kraków');
@@ -336,6 +337,7 @@ it('includes delivering locations in PublicOffers city filter without breaking d
         longitude: 19.944980,
         deliveryEnabled: true,
         deliveryRadiusKm: 20,
+        postalCode: '31-019',
     ), $locFar);
 
     $offerDelivery = publishedOffer($owner1, $shopDelivery, $locDelivery, $id, qty: 5);
@@ -392,26 +394,26 @@ it('edits location delivery fields and views delivery details on order in the sh
         ->callTableAction('edit', $location, [
             'name' => $location->name,
             'address' => $location->address,
+            'postal_code' => $location->postal_code,
             'city' => $location->city,
             'active' => true,
             'delivery_enabled' => true,
-            'latitude' => null,
-            'longitude' => null,
+            'coordinates' => '',
             'delivery_radius_km' => 15,
             'delivery_fee' => '15.00',
         ])
-        ->assertHasTableActionErrors(['latitude', 'longitude']);
+        ->assertHasTableActionErrors(['coordinates']);
 
     // Poprawna edycja pól dowozu placówki w panelu sklepu (tenant)
     Livewire::test(ListLocations::class)
         ->callTableAction('edit', $location, [
             'name' => 'Główna Poznań',
             'address' => 'Rynek 1',
+            'postal_code' => '61-001',
             'city' => 'Poznań',
             'active' => true,
             'delivery_enabled' => true,
-            'latitude' => '52.406374',
-            'longitude' => '16.925168',
+            'coordinates' => '52.406374, 16.925168',
             'delivery_radius_km' => 20,
             'delivery_fee' => '18.50',
             'delivery_free_from' => '150.00',

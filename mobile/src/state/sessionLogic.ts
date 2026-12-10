@@ -186,6 +186,7 @@ export function resolveNavigationTarget(
   const secondSegment = segments[1];
   const inAuthGroup = firstSegment === '(auth)';
   const inTabsGroup = firstSegment === '(tabs)';
+  const inTankGroup = firstSegment === 'tank';
   const onConsentsScreen = inAuthGroup && secondSegment === 'consents';
 
   if (
@@ -202,11 +203,11 @@ export function resolveNavigationTarget(
   }
 
   if (status === 'authenticated') {
-    return inTabsGroup ? null : '/(tabs)/pulpit';
+    return inTabsGroup || inTankGroup ? null : '/(tabs)/pulpit';
   }
 
   if (status === 'guest') {
-    if (onConsentsScreen) {
+    if (onConsentsScreen || inTankGroup) {
       return '/(tabs)/pulpit';
     }
     if (!inTabsGroup && !inAuthGroup) {

@@ -61,6 +61,7 @@ final readonly class PublicOffer
         public ?int $lowestDeliveryFeeGrosze = null,
         public bool $pickupAvailable = true,
         public ?string $shopReturnPolicy = null,
+        public ?float $distanceKm = null,
     ) {}
 
     public function offersDelivery(): bool

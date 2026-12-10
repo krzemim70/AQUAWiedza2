@@ -14,6 +14,8 @@ enum SettingKey: string
     case FishroomPrice = 'fishroom.price_grosze';
     case HomeNearbyRadius = 'shops.home_nearby_radius_km';
     case HomeNearbyFallbackRadius = 'shops.home_nearby_fallback_radius_km';
+    case LocationRadii = 'shops.location_radii';
+    case CityShopAlertLimit = 'shops.city_alert_limit';
     case FishroomCurrency = 'fishroom.currency';
     case FishroomPeriod = 'fishroom.period';
     case DropFreeSelections = 'drop.free_selections';
@@ -124,6 +126,7 @@ enum SettingKey: string
     case CartUpsell = 'shops.cart.upsell';
     case ShopFeatured = 'shops.featured';
     case MobileApi = 'mobile.api';
+    case AnalyticsRetentionMonths = 'analytics.retention_months';
 
     public function default(): mixed
     {
@@ -178,6 +181,19 @@ enum SettingKey: string
         return match ($this) {
             self::HomeNearbyRadius => [10, ['value' => self::int(1, 20000)], 'Strona główna: promień odbioru (km)', $shops],
             self::HomeNearbyFallbackRadius => [30, ['value' => self::int(1, 20000)], 'Strona główna: dalszy promień odbioru (km)', $shops],
+            self::LocationRadii => [
+                ['options' => [10, 25, 50], 'default' => 25],
+                [
+                    ...self::obj([
+                        'options' => ['required', 'array', 'min:1'],
+                        'default' => self::int(1, 500),
+                    ]),
+                    'value.options.*' => [...self::int(1, 500), 'distinct'],
+                ],
+                'Okolica: dostępne promienie (km) i domyślny promień',
+                $shops,
+            ],
+            self::CityShopAlertLimit => [3, ['value' => self::int(1, 50)], 'Powiadomienia o nowym sklepie w mieście: limit aktywnych próśb na konto', $shops],
             self::FishroomPrice => [1900, ['value' => self::int()], 'Fishroom: cena (grosze)', $access],
             self::FishroomCurrency => ['PLN', ['value' => ['required', 'string', 'size:3']], 'Fishroom: waluta', $access],
             self::FishroomPeriod => [
@@ -891,6 +907,14 @@ TEXT,
                     'max_age_days' => 365,
                     'login_per_ip_per_minute' => 20,
                     'login_per_email_per_minute' => 5,
+                    'login_per_email_global_max' => 30,
+                    'login_per_email_global_window_seconds' => 900,
+                    'delete_account_max_attempts' => 5,
+                    'delete_account_window_seconds' => 900,
+                    'invalid_auth_per_minute' => 20,
+                    'max_payload_bytes' => 65536,
+                    'measurement_max_future_days' => 1,
+                    'measurement_max_past_days' => 365,
                     'requests_per_minute' => 120,
                 ],
                 self::obj([
@@ -901,9 +925,22 @@ TEXT,
                     'max_age_days' => [...self::int(1, 3650), 'gte:value.idle_days'],
                     'login_per_ip_per_minute' => self::int(1, 600),
                     'login_per_email_per_minute' => self::int(1, 100),
+                    'login_per_email_global_max' => ['sometimes', ...self::int(1, 1000)],
+                    'login_per_email_global_window_seconds' => ['sometimes', ...self::int(60, 86400)],
+                    'delete_account_max_attempts' => ['sometimes', ...self::int(1, 100)],
+                    'delete_account_window_seconds' => ['sometimes', ...self::int(60, 86400)],
+                    'invalid_auth_per_minute' => ['sometimes', ...self::int(1, 300)],
+                    'max_payload_bytes' => ['sometimes', ...self::int(1024, 5242880)],
+                    'measurement_max_future_days' => ['sometimes', ...self::int(0, 30)],
+                    'measurement_max_past_days' => ['sometimes', ...self::int(1, 3650)],
                     'requests_per_minute' => self::int(10, 6000),
                 ]),
-                'API mobilne: włączenie, minimalna wersja aplikacji, limit urządzeń, wygasanie tokenów (dni) i limity zapytań', $access,
+                'API mobilne: włączenie, minimalna wersja aplikacji, limit urządzeń, wygasanie tokenów (dni), limity zapytań, rozmiar żądania i zakres dat pomiarów', $access,
+            ],
+            self::AnalyticsRetentionMonths => [
+                13,
+                ['value' => self::int(1, 120)],
+                'Telemetria: okres retencji zdarzeń (miesiące)', $tracking,
             ],
         };
     }

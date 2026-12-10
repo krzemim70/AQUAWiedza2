@@ -302,7 +302,7 @@ it('renders ad-slot component on home and product pages with Reklama label and r
         ->assertOk()
         ->assertDontSee('Zewnętrzna reklama testowa');
 
-    $marketingCookie = json_encode(['v' => '1', 'p' => false, 'm' => true], JSON_THROW_ON_ERROR);
+    $marketingCookie = json_encode(['v' => app(ConsentState::class)->currentVersion(), 'p' => false, 'm' => true, 's' => false], JSON_THROW_ON_ERROR);
     $this->withCookie(ConsentState::COOKIE_NAME, $marketingCookie)
         ->get("/katalog/flora/{$floraId}")
         ->assertOk()
@@ -328,7 +328,7 @@ it('never renders ad slots on /koszyk or other routes listed in config security'
     createBanner($admin, $homeSlot, title: 'Baner publiczny', priority: 10);
 
     $user = aquarist();
-    $marketingCookie = json_encode(['v' => '1', 'p' => true, 'm' => true], JSON_THROW_ON_ERROR);
+    $marketingCookie = json_encode(['v' => app(ConsentState::class)->currentVersion(), 'p' => true, 'm' => true, 's' => false], JSON_THROW_ON_ERROR);
 
     $this->actingAs($user)
         ->withCookie(ConsentState::COOKIE_NAME, $marketingCookie)

@@ -10,6 +10,7 @@
     'summaryText' => null,
     'showSort' => true,
     'showAreaFilter' => true,
+    'showLocationPicker' => true,
     'adArea' => null,
 ])
 
@@ -65,6 +66,15 @@
                     <x-heroicon-o-funnel class="icon" aria-hidden="true" />
                     <span class="tabular-nums">Filtry ({{ $activeCount }})</span>
                 </x-button>
+                @if ($showLocationPicker)
+                    <x-location-picker
+                        :location="$filterState->location"
+                        :cities="$filterState->cities"
+                        :radius-options="$filterState->radiusOptions"
+                        :can-save-as-user-city="$filterState->canSaveAsUserCity"
+                        :dialog-id="$drawerId.'-location'"
+                    />
+                @endif
                 @if ($summaryText !== null)
                     <p class="!mb-0 text-sm text-muted tabular-nums" aria-live="polite">{{ $summaryText }}</p>
                 @endif
@@ -106,6 +116,14 @@
                 </ul>
                 <a href="{{ $filterState->clearUrl }}" class="listing-clear-link">Wyczyść filtry</a>
             </div>
+        @endif
+
+        @if (session('status'))
+            <x-alert type="success" class="mb-6">{{ session('status') }}</x-alert>
+        @endif
+
+        @if ($filterState->unknownCityMessage !== null)
+            <x-alert type="info" class="mb-6">{{ $filterState->unknownCityMessage }}</x-alert>
         @endif
 
         {{ $slot }}

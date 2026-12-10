@@ -1,0 +1,20 @@
+appId: pl.aikwarium.app
+---
+- stopApp
+- clearState
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: 'Zaloguj się'
+          timeout: 60000
+- tapOn: 'Kontynuuj bez konta'
+- assertVisible: 'Pulpit dnia'
+- tapOn: 'Zbiorniki'
+- tapOn: 'Zapasy'
+- tapOn: 'Asystent'
+- tapOn: 'Konto'
+- assertVisible: 'Korzystasz z aplikacji jako gość'
+- tapOn: 'Pulpit'
+- assertVisible: 'Pulpit dnia'

@@ -180,7 +180,7 @@ class SearchCatalog
 
     private function searchByBarcode(string $code, int $minChars, bool $includeOffers, OfferFilter $filter): CatalogSearchResult
     {
-        $eanOffers = $this->publicOffers->forEan($code, $filter->city);
+        $eanOffers = $this->publicOffers->forEan($code, $filter->city, $filter);
         $specs = $this->structuredSpecs->findByEan($code);
 
         /** @var array<string, array{area: Area, id: string, offers: list<PublicOffer>, fromOffer: bool, fromSpec: bool}> $matched */
@@ -304,6 +304,17 @@ class SearchCatalog
                     $a->entry->id,
                 ] <=> [
                     $foldedPhrase !== '' ? Catalog::fold($b->entry->id) !== $foldedPhrase : false,
+                    $nameB,
+                    $b->entry->id,
+                ],
+                OfferSort::Nearest => [
+                    $a->minDistanceKm() === null,
+                    $a->minDistanceKm() ?? 999999.0,
+                    $nameA,
+                    $a->entry->id,
+                ] <=> [
+                    $b->minDistanceKm() === null,
+                    $b->minDistanceKm() ?? 999999.0,
                     $nameB,
                     $b->entry->id,
                 ],

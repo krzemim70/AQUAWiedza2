@@ -40,12 +40,13 @@ function cartUpsellConfigureDelivery(
         phone: $location->phone,
         openingHours: $location->opening_hours,
         active: $location->active,
-        latitude: $enabled ? 52.406374 : null,
-        longitude: $enabled ? 16.925168 : null,
+        latitude: $enabled ? 52.406374 : ($location->latitude ?? 52.406374),
+        longitude: $enabled ? 16.925168 : ($location->longitude ?? 16.925168),
         deliveryEnabled: $enabled,
         deliveryRadiusKm: $enabled ? 15 : null,
         deliveryFeeGrosze: $enabled ? $feeGrosze : 0,
         deliveryFreeFromGrosze: $enabled ? $freeFromGrosze : null,
+        postalCode: $location->postal_code ?? '61-001',
     ), $location);
 }
 
@@ -76,7 +77,7 @@ it('returns JSON payload with missing free delivery amount and filtered suggesti
     $faunaId = faunaIds(1)[0];
     [$shop, $owner, $location] = openShop('5260250274', 'Sklep Dowóz');
     $location = cartUpsellConfigureDelivery($owner, $shop, $location, enabled: true, freeFromGrosze: 10000, feeGrosze: 1500);
-    $otherLocation = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Druga', 'Polna 2', 'Poznań'));
+    $otherLocation = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Druga', 'Polna 2', 'Poznań', latitude: 52.4064, longitude: 16.9252, postalCode: '60-535'));
 
     [$otherShop, $otherOwner, $otherShopLocation] = openShop('7740001454', 'Inny Sklep');
 

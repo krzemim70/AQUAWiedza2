@@ -5,18 +5,25 @@ namespace App\Http\Controllers;
 use App\Domain\Advisor\Actions\FindProduct;
 use App\Domain\Advisor\Actions\RunGuidedAdvisor;
 use App\Domain\Advisor\Engine\Answer;
+use App\Domain\Advisor\Engine\FishBand;
 use App\Domain\Advisor\Engine\InvalidAnswers;
 use App\Domain\Advisor\Engine\Option;
+use App\Domain\Advisor\Engine\PhBand;
 use App\Domain\Advisor\Engine\Question;
 use App\Domain\Advisor\Engine\Result;
+use App\Domain\Advisor\Engine\TankBand;
+use App\Domain\Advisor\Engine\TemperatureBand;
 use App\Domain\Advisor\Engine\Verification;
 use App\Domain\Advisor\GuidedStep;
+use App\Domain\Analytics\Models\FunnelEvent;
+use App\Domain\Aquarium\Models\TankType;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Data\CatalogEntry;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Http\AdvisorReturn;
+use App\Http\Analytics\WebAnalytics;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -38,6 +45,11 @@ class GuidedAdvisorController
         }
 
         $step = $guided->step;
+        if ($answers === [] && $step instanceof Question) {
+            app(WebAnalytics::class)->record(FunnelEvent::AdvisorStart, ['mode' => 'guided'], $request);
+        } elseif ($step instanceof Result || $step instanceof Verification) {
+            app(WebAnalytics::class)->record(FunnelEvent::AdvisorResult, ['mode' => 'guided'], $request);
+        }
         $params = $this->parameters($guided->batch, $carry ?: $guided->answers);
         $query = $request->query('q');
         $phrase = is_string($query) ? trim($query) : '';
@@ -74,6 +86,7 @@ class GuidedAdvisorController
             'catalogBackTo' => AdvisorReturn::results($request->getRequestUri()),
             'backUrl' => $answers === [] ? null : route('advisor.guided', $this->parameters($guided->batch, array_slice($answers, 0, -1))),
             'nextAreaUrl' => route('advisor.guided', count($tank) === 2 ? $this->parameters($guided->batch, $tank) : []),
+            'saveTankUrl' => route('aquarium.index', $this->tankPrefill($guided)).'#add-heading',
             'carryingTank' => $carry !== [],
             'phrase' => $phrase,
             'phraseTooShort' => $phraseTooShort,
@@ -180,6 +193,53 @@ class GuidedAdvisorController
         }
 
         return $entries;
+    }
+
+    /** @return array<string, string> */
+    private function tankPrefill(GuidedStep $guided): array
+    {
+        $prefill = [];
+        foreach ($guided->questions as $i => $question) {
+            if ($question->search) {
+                continue;
+            }
+            $answer = $guided->answers[$i] ?? null;
+            if ($answer === null || $answer->code === 'unknown' || $answer->code === 'fit') {
+                continue;
+            }
+            $label = array_find($question->options, fn (Option $option) => $option->code === $answer->code)?->label;
+            if ($label === null) {
+                continue;
+            }
+
+            if (in_array($question->key, ['volume', 'verify.volume'], true)) {
+                $band = TankBand::fromLabel($label);
+                if ($band !== null) {
+                    $prefill['wielkosc'] = $band->value;
+                }
+            } elseif (in_array($question->key, ['type', 'verify.type'], true)) {
+                if (TankType::tryFrom($label) !== null) {
+                    $prefill['typ'] = $label;
+                }
+            } elseif ($question->key === 'fauna.size') {
+                $band = FishBand::fromLabel($label);
+                if ($band !== null) {
+                    $prefill['ryby'] = $band->value;
+                }
+            } elseif (in_array($question->key, ['fauna.temperature', 'verify.temperature'], true)) {
+                $band = TemperatureBand::fromLabel($label);
+                if ($band !== null) {
+                    $prefill['temperatura'] = $band->value;
+                }
+            } elseif (in_array($question->key, ['fauna.ph', 'verify.ph'], true)) {
+                $band = PhBand::fromLabel($label);
+                if ($band !== null) {
+                    $prefill['ph'] = $band->value;
+                }
+            }
+        }
+
+        return $prefill;
     }
 
     private function restart(): RedirectResponse

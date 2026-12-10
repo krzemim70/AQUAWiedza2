@@ -182,6 +182,7 @@ it('renders /sklepy/{slug} with header, rating, locations, delivery, Omnibus car
         shippingMethods: [
             new ShippingMethodData(name: 'Kurier DPD', feeGrosze: 1990, freeFromGrosze: 20000, active: true),
         ],
+        postalCode: '61-001',
     ), $locA);
 
     [$shopB, $ownerB, $locB] = openShop('7740001454', 'Inny Sklep Bałtyk');

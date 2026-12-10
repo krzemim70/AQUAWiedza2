@@ -146,6 +146,7 @@ function seedListingFixture(): array
         deliveryRadiusKm: 25,
         deliveryFeeGrosze: 1500,
         deliveryFreeFromGrosze: 10000,
+        postalCode: '61-772',
     ), $locPoznan);
 
     [$shopB, $ownerB, $locKrakow] = openShop('5260250280', 'Sklep Kraków');
@@ -154,7 +155,10 @@ function seedListingFixture(): array
         address: 'Floriańska 5',
         city: 'Kraków',
         active: true,
+        latitude: 50.0614,
+        longitude: 19.9366,
         deliveryEnabled: false,
+        postalCode: '31-019',
     ), $locKrakow);
 
     $campaign = Campaign::create([

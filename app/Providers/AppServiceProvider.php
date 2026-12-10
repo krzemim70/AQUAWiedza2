@@ -3,8 +3,11 @@
 namespace App\Providers;
 
 use App\Domain\Advisor\CreatorBundle;
+use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\Aquarium\Actions\SendLowStockNotices;
 use App\Domain\Aquarium\Contracts\LowStockNotifier;
+use App\Domain\Aquarium\Events\MeasurementRecorded;
+use App\Domain\Aquarium\Events\TankCreated;
 use App\Domain\Campaigns\Models\AdBanner;
 use App\Domain\Campaigns\Models\AdSlot;
 use App\Domain\Campaigns\Policies\AdBannerPolicy;
@@ -25,11 +28,16 @@ use App\Domain\Settings\SettingChanged;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Actions\EvaluateShop;
+use App\Domain\Shops\Actions\NotifyCityShopAlerts;
 use App\Domain\Shops\Contracts\MerchantVerification;
 use App\Domain\Shops\Contracts\PaymentGateway;
 use App\Domain\Shops\DatabaseMerchantVerification;
+use App\Domain\Shops\Events\CartItemAdded;
+use App\Domain\Shops\Events\LocationActivated;
+use App\Domain\Shops\Events\OrdersPlaced;
 use App\Domain\Shops\Gateways\DisabledPaymentGateway;
 use App\Domain\Shops\Gateways\FakePaymentGateway;
+use App\Domain\Shops\Models\CityShopAlert;
 use App\Domain\Shops\Models\FeaturedOffer;
 use App\Domain\Shops\Models\ShippingMethod;
 use App\Domain\Shops\Models\Shop;
@@ -37,6 +45,7 @@ use App\Domain\Shops\Models\ShopArchiveExport;
 use App\Domain\Shops\Models\ShopCategory;
 use App\Domain\Shops\Models\ShopState;
 use App\Domain\Shops\OnlinePayments;
+use App\Domain\Shops\Policies\CityShopAlertPolicy;
 use App\Domain\Shops\Policies\FeaturedOfferPolicy;
 use App\Domain\Shops\Policies\ShippingMethodPolicy;
 use App\Domain\Shops\Policies\ShopArchivePolicy;
@@ -50,8 +59,12 @@ use App\Domain\Shops\Services\Policies\ServiceRequestPolicy;
 use App\Domain\Shops\Webhooks\SystemWebhookDnsResolver;
 use App\Domain\Shops\Webhooks\WebhookDnsResolver;
 use App\Filament\Notifications\FilamentPanelAlerts;
+use App\Http\Analytics\WebAnalytics;
 use App\Models\User;
 use App\View\TankResultCards;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Auth\Events\Verified;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
@@ -104,6 +117,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Photo::class, PhotoPolicy::class);
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
         Gate::policy(SimulationFact::class, SimulationFactPolicy::class);
+        Gate::policy(CityShopAlert::class, CityShopAlertPolicy::class);
         Gate::policy(FeaturedOffer::class, FeaturedOfferPolicy::class);
         Gate::policy(ShopArchiveExport::class, ShopArchivePolicy::class);
         Gate::policy(ShopCategory::class, ShopCategoryPolicy::class);
@@ -121,6 +135,10 @@ class AppServiceProvider extends ServiceProvider
             SettingKey::CreatorSimulation->value => SettingKey::CreatorSimulation,
         ];
 
+        Event::listen(LocationActivated::class, static function (LocationActivated $event): void {
+            app(NotifyCityShopAlerts::class)->handle($event);
+        });
+
         // zmiana progu lub limitu uruchamia ponowną ocenę sklepów w przygotowaniu oraz odświeżenie pakietu kreatora
         Event::listen(SettingChanged::class, function (SettingChanged $event) use ($bundleKeys) {
             if ($event->version->key === SettingKey::ShopActivation->value) {
@@ -132,6 +150,53 @@ class AppServiceProvider extends ServiceProvider
                 app(Settings::class)->forget($bundleKeys[$event->version->key]);
                 app(CreatorBundle::class)->rebuild();
             }
+        });
+
+        Event::listen(Registered::class, function (Registered $event): void {
+            if ($event->user instanceof User) {
+                app(WebAnalytics::class)->record(
+                    FunnelEvent::Registration,
+                    ['account_type' => $event->user->type->value],
+                    userId: $event->user->id,
+                );
+            }
+        });
+
+        Event::listen(Verified::class, function (Verified $event): void {
+            if ($event->user instanceof User) {
+                $userId = $event->user->id;
+                DB::afterCommit(static function () use ($userId): void {
+                    app(WebAnalytics::class)->record(FunnelEvent::EmailVerified, userId: $userId);
+                });
+            }
+        });
+
+        Event::listen(TankCreated::class, function (TankCreated $event): void {
+            if ($event->isFirst) {
+                app(WebAnalytics::class)->record(FunnelEvent::FirstTank, userId: $event->userId);
+            }
+        });
+
+        Event::listen(MeasurementRecorded::class, function (MeasurementRecorded $event): void {
+            if ($event->isFirst) {
+                app(WebAnalytics::class)->record(FunnelEvent::FirstMeasurement, userId: $event->userId);
+            }
+        });
+
+        Event::listen(CartItemAdded::class, function (CartItemAdded $event): void {
+            app(WebAnalytics::class)->record(
+                FunnelEvent::CartAdd,
+                ['offer_id' => $event->offerId, 'shop_id' => $event->shopId],
+                userId: $event->userId,
+            );
+        });
+
+        Event::listen(OrdersPlaced::class, function (OrdersPlaced $event): void {
+            app(WebAnalytics::class)->record(
+                FunnelEvent::OrderPlaced,
+                ['orders_count' => $event->ordersCount],
+                userId: $event->userId,
+            );
         });
     }
 }

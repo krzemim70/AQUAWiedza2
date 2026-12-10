@@ -27,6 +27,9 @@ use Illuminate\Validation\Rules\Password;
 
 class AuthController
 {
+    /** Stały skrót bcrypt (koszt 12) dla nieistniejącego adresu e-mail, aby czas odpowiedzi nie zdradzał istnienia konta. */
+    private const DUMMY_PASSWORD_HASH = '$2y$12$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
+
     public function __construct(private Settings $settings) {}
 
     public function login(
@@ -52,33 +55,43 @@ class AuthController
         /** @var array{email: string, password: string, device_name: string} $validated */
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:254'],
-            'password' => ['required', 'string'],
+            'password' => ['required', 'string', 'max:1024'],
             'device_name' => ['required', 'string', 'min:2', 'max:100'],
         ]);
 
         $normalizedEmail = mb_strtolower(trim($validated['email']));
+        $ip = (string) ($request->ip() ?? 'unknown');
         $appKey = (string) config('app.key');
-        $ipKey = 'mobile-api:login:ip:'.hash_hmac('sha256', (string) ($request->ip() ?? 'unknown'), $appKey);
-        $emailKey = 'mobile-api:login:email:'.hash_hmac('sha256', $normalizedEmail, $appKey);
+        $ipKey = 'mobile-api:login:ip:'.hash_hmac('sha256', $ip, $appKey);
+        $emailIpKey = 'mobile-api:login:email-ip:'.hash_hmac('sha256', $normalizedEmail.'|'.$ip, $appKey);
+        $emailGlobalKey = 'mobile-api:login:email:'.hash_hmac('sha256', $normalizedEmail, $appKey);
 
         $ipLimit = max(1, (int) ($config['login_per_ip_per_minute'] ?? 20));
-        $emailLimit = max(1, (int) ($config['login_per_email_per_minute'] ?? 5));
+        $emailIpLimit = max(1, (int) ($config['login_per_email_per_minute'] ?? 5));
+        $emailGlobalLimit = max(1, (int) ($config['login_per_email_global_max'] ?? 30));
+        $emailGlobalWindow = max(1, (int) ($config['login_per_email_global_window_seconds'] ?? 900));
 
         if (RateLimiter::tooManyAttempts($ipKey, $ipLimit)) {
             return $this->rateLimited($request, $ipKey, $ipLimit, $minAppVersion);
         }
 
-        if (RateLimiter::tooManyAttempts($emailKey, $emailLimit)) {
-            return $this->rateLimited($request, $emailKey, $emailLimit, $minAppVersion);
+        if (RateLimiter::tooManyAttempts($emailIpKey, $emailIpLimit)) {
+            return $this->rateLimited($request, $emailIpKey, $emailIpLimit, $minAppVersion);
+        }
+
+        if (RateLimiter::tooManyAttempts($emailGlobalKey, $emailGlobalLimit)) {
+            return $this->rateLimited($request, $emailGlobalKey, $emailGlobalLimit, $minAppVersion);
         }
 
         RateLimiter::hit($ipKey, 60);
-        RateLimiter::hit($emailKey, 60);
+        RateLimiter::hit($emailIpKey, 60);
+        RateLimiter::hit($emailGlobalKey, $emailGlobalWindow);
 
         $user = User::where('email', $normalizedEmail)->first();
         $password = $validated['password'];
+        $passwordValid = Hash::check($password, $user instanceof User ? $user->password : self::DUMMY_PASSWORD_HASH);
 
-        if (! $user instanceof User || ! Hash::check($password, $user->password)) {
+        if (! $user instanceof User || ! $passwordValid) {
             return ApiError::response(
                 $request,
                 401,
@@ -113,7 +126,7 @@ class AuthController
             $user->forceFill(['password' => $password])->save();
         }
 
-        RateLimiter::clear($emailKey);
+        RateLimiter::clear($emailIpKey);
 
         $issued = $issueToken->handle(new IssueMobileTokenData($user, $validated['device_name']));
 
@@ -159,7 +172,7 @@ class AuthController
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:254'],
-            'password' => ['required', 'confirmed', Password::min((int) $this->settings->get(SettingKey::PasswordMinLength))],
+            'password' => ['required', 'string', 'max:1024', 'confirmed', Password::min((int) $this->settings->get(SettingKey::PasswordMinLength))],
             'terms' => ['accepted'],
             'privacy' => ['accepted'],
             'adult' => ['accepted'],

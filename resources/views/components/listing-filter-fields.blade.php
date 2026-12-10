@@ -21,10 +21,29 @@
 
 <div class="listing-filter-group">
     <label for="{{ $idPrefix }}-city">Miasto</label>
-    <select id="{{ $idPrefix }}-city" name="miasto" class="min-h-11">
-        <option value="{{ $allCitiesValue }}" @selected($filterState->selectedCity === null)>Cała Polska</option>
+    <input
+        id="{{ $idPrefix }}-city"
+        type="text"
+        name="miasto"
+        list="{{ $idPrefix }}-cities-list"
+        value="{{ $filterState->selectedCity ?? '' }}"
+        placeholder="Cała Polska"
+        autocomplete="address-level2"
+        class="min-h-11"
+    >
+    <datalist id="{{ $idPrefix }}-cities-list">
         @foreach ($filterState->cities as $city)
-            <option value="{{ $city }}" @selected($citySelected === $city)>{{ $city }}</option>
+            <option value="{{ $city }}"></option>
+        @endforeach
+    </datalist>
+</div>
+
+<div class="listing-filter-group">
+    <label for="{{ $idPrefix }}-radius">Promień</label>
+    <select id="{{ $idPrefix }}-radius" name="promien" class="min-h-11 tabular-nums">
+        <option value="" @selected($filterState->selectedRadius === null)>Domyślny</option>
+        @foreach ($filterState->radiusOptions as $radiusOption)
+            <option value="{{ $radiusOption }}" @selected($filterState->selectedRadius === $radiusOption)>do {{ $radiusOption }}&nbsp;km</option>
         @endforeach
     </select>
 </div>

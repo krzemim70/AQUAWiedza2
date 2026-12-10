@@ -140,6 +140,7 @@ it('serves /oferta/{id}-{slug} with 200, redirects 301 on wrong slug, returns 41
         deliveryRadiusKm: 25,
         deliveryFeeGrosze: 1500,
         deliveryFreeFromGrosze: 15000,
+        postalCode: '61-772',
     ), $location);
 
     app(SaveShippingMethod::class)->handle(
@@ -543,7 +544,14 @@ it('links product offer tiles to /oferta/{id}-{slug} across /sklep, /sklepy/{slu
 
     $owner = User::factory()->shop()->create();
     $shop = app(OpenShop::class)->handle($owner, 'Sklep Linki', '5260250274', profileType: ShopProfile::Both);
-    $location = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Główna', 'Rynek 1', 'Poznań'));
+    $location = app(SaveLocation::class)->handle($owner, $shop, new LocationData(
+        name: 'Główna',
+        address: 'Rynek 1',
+        city: 'Poznań',
+        latitude: 52.4064,
+        longitude: 16.9252,
+        postalCode: '61-772',
+    ));
 
     $offer = spr8PublishOffer($owner, $shop, $location, Area::Fauna, 'FN0001', 1500);
     $name = app(Catalog::class)->labels(Area::Fauna, ['FN0001'])['FN0001'];

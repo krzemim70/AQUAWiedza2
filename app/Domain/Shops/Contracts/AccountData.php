@@ -3,6 +3,7 @@
 namespace App\Domain\Shops\Contracts;
 
 use App\Domain\Shops\Actions\PseudonymizeOrders;
+use App\Domain\Shops\Models\CityShopAlert;
 use App\Domain\Shops\Models\Member;
 use App\Domain\Shops\Models\MemberRole;
 use App\Domain\Shops\Models\Order;
@@ -27,7 +28,7 @@ class AccountData
         private PseudonymizeServiceRequests $pseudonymizeServiceRequests,
     ) {}
 
-    /** @return array{cart: list<\stdClass>, orders: list<array<string, mixed>>, order_messages: list<array<string, mixed>>, service_requests: list<array<string, mixed>>, service_request_messages: list<array<string, mixed>>, record_watches: list<array<string, mixed>>, reviews: list<array<string, mixed>>} */
+    /** @return array{cart: list<\stdClass>, orders: list<array<string, mixed>>, order_messages: list<array<string, mixed>>, service_requests: list<array<string, mixed>>, service_request_messages: list<array<string, mixed>>, record_watches: list<array<string, mixed>>, city_shop_alerts: list<array<string, mixed>>, reviews: list<array<string, mixed>>} */
     public function exportFor(int $userId): array
     {
         $cart = DB::table('shop_cart_items')->where('user_id', $userId)->orderBy('offer_id')
@@ -141,6 +142,9 @@ class AccountData
         $watches = RecordWatch::where('user_id', $userId)->orderBy('id')
             ->get(['area', 'legacy_id', 'created_at', 'notified_at', 'removed_at'])->toArray();
 
+        $cityShopAlerts = CityShopAlert::where('user_id', $userId)->orderBy('id')
+            ->get(['city_key', 'city_label', 'created_at'])->toArray();
+
         $reviews = Review::where('customer_id', $userId)->orderBy('id')
             ->get(['id', 'order_id', 'shop_id', 'rating', 'comment', 'hidden_reason', 'created_at', 'updated_at'])->toArray();
 
@@ -151,6 +155,7 @@ class AccountData
             'service_requests' => $serviceRequests,
             'service_request_messages' => $serviceRequestMessages,
             'record_watches' => $watches,
+            'city_shop_alerts' => $cityShopAlerts,
             'reviews' => $reviews,
         ];
     }

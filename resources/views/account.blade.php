@@ -42,6 +42,33 @@
         <p><x-button type="submit" variant="secondary">Zapisz miasto</x-button></p>
     </form>
 
+    <section class="account-city-alerts" aria-labelledby="city-alerts-heading">
+        <h2 id="city-alerts-heading">Powiadomienia o nowym sklepie w mieście</h2>
+        @if (empty($cityShopAlerts))
+            <p>Brak aktywnych próśb o powiadomienie.</p>
+        @else
+            <p><small>Gdy aktywna placówka sklepu pojawi się w wybranym mieście, wyślemy jedno powiadomienie e-mail i usuniemy prośbę.</small></p>
+            <ul class="mb-4 divide-y divide-line border-y border-line">
+                @foreach ($cityShopAlerts as $alert)
+                    <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div>
+                            <p class="font-medium">{{ $alert->cityLabel }}</p>
+                            <p class="text-sm text-muted">
+                                Dodano:
+                                <time datetime="{{ \Illuminate\Support\Carbon::instance($alert->createdAt)->toIso8601String() }}">{{ \Illuminate\Support\Carbon::instance($alert->createdAt)->timezone(config('app.display_timezone'))->format('d.m.Y, H:i') }}</time>
+                            </p>
+                        </div>
+                        <form method="POST" action="{{ route('city-alerts.destroy', $alert->id) }}">
+                            @csrf
+                            @method('DELETE')
+                            <x-button type="submit" variant="secondary" class="min-h-11" :aria-label="'Usuń powiadomienie dla miasta '.$alert->cityLabel">Usuń</x-button>
+                        </form>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+
     @if ($canPush)
         <section class="account-push" aria-labelledby="push-heading">
             <h2 id="push-heading">Powiadomienia push</h2>

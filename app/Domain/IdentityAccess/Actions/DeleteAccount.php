@@ -2,6 +2,7 @@
 
 namespace App\Domain\IdentityAccess\Actions;
 
+use App\Domain\Analytics\Contracts\AccountData as AnalyticsData;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Notifications\Contracts\AccountData as NotificationData;
 use App\Domain\Shops\Contracts\AccountData as ShopData;
@@ -20,6 +21,7 @@ class DeleteAccount
         private ResolveAccess $access,
         private NotificationData $notifications,
         private ?RevokeAllMobileDevices $revokeDevices = null,
+        private ?AnalyticsData $analytics = null,
     ) {}
 
     public function handle(User $user, #[\SensitiveParameter] string|CarbonInterface $passwordOrCutoff): bool
@@ -44,6 +46,7 @@ class DeleteAccount
 
             $this->shops->eraseFor($account->id);
             $this->notifications->eraseFor($account->id);
+            ($this->analytics ?? app(AnalyticsData::class))->detachFor($account->id);
             ($this->revokeDevices ?? app(RevokeAllMobileDevices::class))->handle($account, reason: 'account_deleted');
             Password::broker()->deleteToken($account);
             if (config('session.driver') === 'database') {

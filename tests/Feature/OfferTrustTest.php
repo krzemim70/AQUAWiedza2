@@ -202,6 +202,7 @@ it('calculates and displays lowest available delivery cost on offer cards and of
         name: 'Salon Główny',
         address: 'Rynek 10',
         city: 'Poznań',
+        postalCode: '61-772',
         latitude: 52.4064,
         longitude: 16.9252,
         deliveryEnabled: true,

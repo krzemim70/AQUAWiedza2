@@ -7,8 +7,10 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type ReactNode,
 } from 'react';
+import { AppState } from 'react-native';
 
 import {
   ApiRequestError,
@@ -20,6 +22,12 @@ import {
   type UserProfile,
 } from '@/lib/api';
 import { getDeviceName } from '@/lib/device';
+import {
+  createOutboxQueue,
+  type OutboxFlushResult,
+  type OutboxQueue,
+} from '@/lib/outbox';
+import { createDefaultOutboxStore } from '@/lib/sqliteOutboxStore';
 import { secureTokenStorage } from '@/lib/tokenStorage';
 import {
   evaluateBootstrap,
@@ -39,6 +47,9 @@ export type SessionContextValue = {
   isAuthenticated: boolean;
   appVersion: string;
   api: ApiClient;
+  outbox: OutboxQueue;
+  outboxRevision: number;
+  flushOutbox: () => Promise<OutboxFlushResult>;
   retryBootstrap: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<RegisterResponse>;
@@ -53,10 +64,38 @@ export type SessionContextValue = {
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
+const EMPTY_FLUSH_RESULT: OutboxFlushResult = {
+  sent: 0,
+  retried: 0,
+  rejected: 0,
+  stoppedEarly: false,
+};
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(sessionReducer, initialSessionState);
+  const [outboxRevision, setOutboxRevision] = useState(0);
   const appVersion = useMemo(() => readAppVersion(), []);
   const signingOutRef = useRef(false);
+  const isAuthenticatedRef = useRef(false);
+  const flushOutboxRef = useRef<() => Promise<OutboxFlushResult>>(async () => EMPTY_FLUSH_RESULT);
+
+  useEffect(() => {
+    isAuthenticatedRef.current = state.status === 'authenticated';
+  }, [state.status]);
+
+  const outbox = useMemo(
+    () =>
+      createOutboxQueue({
+        store: createDefaultOutboxStore(),
+      }),
+    []
+  );
+
+  useEffect(() => {
+    return outbox.subscribe(() => {
+      setOutboxRevision((prev) => prev + 1);
+    });
+  }, [outbox]);
 
   const api = useMemo(
     () =>
@@ -74,9 +113,54 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         onConsentsRequired: (requiredVersion) => {
           dispatch({ type: 'CONSENTS_REQUIRED', requiredVersion });
         },
+        onRequestSuccess: () => {
+          if (isAuthenticatedRef.current) {
+            void flushOutboxRef.current();
+          }
+        },
       }),
     []
   );
+
+  const flushOutbox = useCallback(async (): Promise<OutboxFlushResult> => {
+    if (!isAuthenticatedRef.current) {
+      return EMPTY_FLUSH_RESULT;
+    }
+    return outbox.flush((tankId, payload) =>
+      api.saveMeasurement(tankId, payload, { skipSuccessHandler: true })
+    );
+  }, [api, outbox]);
+
+  useEffect(() => {
+    flushOutboxRef.current = flushOutbox;
+  }, [flushOutbox]);
+
+  // Kolejka offline należy do konkretnego użytkownika; przy zmianie lub utracie sesji wpisy innych znikają.
+  const sessionUserId = state.status === 'authenticated' ? (state.user?.id ?? null) : null;
+  const clearsQueue = state.status === 'unauthenticated' || state.status === 'guest';
+  useEffect(() => {
+    void (async () => {
+      if (sessionUserId !== null) {
+        await outbox.setUser(sessionUserId);
+        void flushOutbox();
+      } else if (clearsQueue) {
+        await outbox.setUser(null);
+      }
+    })();
+  }, [sessionUserId, clearsQueue, outbox, flushOutbox]);
+
+  // Automatyczna synchronizacja kolejki offline po powrocie aplikacji na pierwszy plan.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && isAuthenticatedRef.current) {
+        void flushOutboxRef.current();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
 
   const initialize = useCallback(async () => {
     dispatch({ type: 'BOOTSTRAP_STARTED' });
@@ -202,10 +286,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Token lokalny i tak usuwamy, nawet gdy serwer jest niedostępny lub token wygasł.
     } finally {
       await secureTokenStorage.clearToken();
+      await outbox.clearAll();
       signingOutRef.current = false;
       dispatch({ type: 'SESSION_CLEARED', notice: null });
     }
-  }, [api]);
+  }, [api, outbox]);
 
   const deleteAccount = useCallback(
     async (currentPassword: string) => {
@@ -213,6 +298,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         await api.deleteMe(currentPassword);
         await secureTokenStorage.clearToken();
+        await outbox.clearAll();
         dispatch({
           type: 'SESSION_CLEARED',
           notice: 'Konto zostało usunięte.',
@@ -221,7 +307,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         signingOutRef.current = false;
       }
     },
-    [api]
+    [api, outbox]
   );
 
   const clearNotice = useCallback(() => {
@@ -235,6 +321,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isAuthenticated: state.status === 'authenticated',
       appVersion,
       api,
+      outbox,
+      outboxRevision,
+      flushOutbox,
       retryBootstrap: initialize,
       signIn,
       register,
@@ -250,6 +339,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       state,
       appVersion,
       api,
+      outbox,
+      outboxRevision,
+      flushOutbox,
       initialize,
       signIn,
       register,
