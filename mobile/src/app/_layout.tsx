@@ -152,6 +152,16 @@ function RootNavigator() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="tank" />
       <Stack.Screen name="catalog" />
+      <Stack.Screen name="plans" />
+      <Stack.Screen name="cart" />
+      <Stack.Screen name="orders" />
+      <Stack.Screen
+        name="watches"
+        options={{
+          ...toolHeaderOptions,
+          title: 'Obserwowane',
+        }}
+      />
       <Stack.Screen
         name="scanner"
         options={{

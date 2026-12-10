@@ -1,9 +1,11 @@
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -19,6 +21,10 @@ import {
 } from '@/components/ui';
 import { Colors, FontFamily, Radius, Spacing } from '@/constants/theme';
 import { ApiRequestError, type MobileDevice } from '@/lib/api';
+import {
+  formatPrivacyExportError,
+  serializePrivacyExportJson,
+} from '@/lib/commerce';
 import { displayOrMissing, formatDateTimePl, mapPlanLabel } from '@/lib/plan';
 import { useSession } from '@/state/session';
 
@@ -51,6 +57,7 @@ function GuestAccountView() {
 }
 
 export default function KontoScreen() {
+  const router = useRouter();
   const {
     state,
     isGuest,
@@ -81,6 +88,12 @@ export default function KontoScreen() {
   const [revokingOthers, setRevokingOthers] = useState(false);
 
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const [exportingData, setExportingData] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState<{
+    variant: 'success' | 'error' | 'info' | 'warning';
+    message: string;
+  } | null>(null);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
@@ -217,6 +230,54 @@ export default function KontoScreen() {
     }
   }
 
+  async function handleExportMyData() {
+    setExportFeedback(null);
+    setExportingData(true);
+    try {
+      const payload = await api.exportPrivacyData();
+      const serialized = serializePrivacyExportJson(payload);
+
+      if (Platform.OS === 'web') {
+        setExportFeedback({
+          variant: 'success',
+          message: `Wygenerowano eksport danych konta (aikwarium-moje-dane.json, ${serialized.length} znaków).`,
+        });
+        return;
+      }
+
+      const shareResult = await Share.share({
+        title: 'aikwarium-moje-dane.json',
+        message: serialized,
+      });
+      if (shareResult.action === Share.dismissedAction) {
+        setExportFeedback({
+          variant: 'info',
+          message: 'Dane konta zostały pobrane. Anulowano okno udostępniania.',
+        });
+      } else {
+        setExportFeedback({
+          variant: 'success',
+          message: 'Pobrano i udostępniono eksport danych konta (aikwarium-moje-dane.json).',
+        });
+      }
+    } catch (error) {
+      if (
+        error instanceof ApiRequestError &&
+        (error.status === 401 || error.code === 'consents_required')
+      ) {
+        return;
+      }
+      const variant =
+        error instanceof ApiRequestError && error.status === 429 ? 'warning' : 'error';
+      setExportFeedback({
+        variant,
+        message: formatPrivacyExportError(error),
+      });
+    } finally {
+      setExportingData(false);
+    }
+  }
+
   async function handleDeleteAccount() {
     setDeleteError(null);
     setDeletePasswordError(null);
@@ -267,6 +328,28 @@ export default function KontoScreen() {
       }>
       <View style={styles.container}>
         {loadError ? <Banner variant="error" message={loadError} /> : null}
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Zakupy i obserwacje</Text>
+          <View style={styles.stackActions}>
+            <PrimaryButton
+              label="Koszyk"
+              onPress={() => router.push('/cart' as Href)}
+            />
+            <SecondaryButton
+              label="Moje zamówienia"
+              onPress={() => router.push('/orders' as Href)}
+            />
+            <SecondaryButton
+              label="Obserwowane (Daj znać)"
+              onPress={() => router.push('/watches' as Href)}
+            />
+            <SecondaryButton
+              label="Plany akwarium"
+              onPress={() => router.push('/plans' as Href)}
+            />
+          </View>
+        </View>
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Dane konta</Text>
@@ -416,6 +499,18 @@ export default function KontoScreen() {
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Sesja i prywatność</Text>
+          {exportFeedback ? (
+            <Banner variant={exportFeedback.variant} message={exportFeedback.message} />
+          ) : null}
+
+          <SecondaryButton
+            label="Pobierz moje dane"
+            loading={exportingData}
+            onPress={() => {
+              void handleExportMyData();
+            }}
+          />
+
           <SecondaryButton
             label="Wyloguj"
             loading={loggingOut}

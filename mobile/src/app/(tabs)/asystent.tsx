@@ -345,6 +345,12 @@ export default function AsystentScreen() {
                 label={isGuest ? 'Doradca obsady (wymaga konta)' : 'Doradca obsady'}
                 onPress={() => router.push('/advisor' as Href)}
               />
+              {!isGuest ? (
+                <SecondaryButton
+                  label="Plany akwarium"
+                  onPress={() => router.push('/plans' as Href)}
+                />
+              ) : null}
             </View>
 
             <View style={styles.bundleRow}>

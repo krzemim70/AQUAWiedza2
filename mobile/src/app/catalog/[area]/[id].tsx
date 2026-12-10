@@ -10,12 +10,18 @@ import {
 } from 'react-native';
 
 import { EvidenceDisclosure } from '@/components/aquarium';
-import { Banner, PrimaryButton, SecondaryButton } from '@/components/ui';
+import {
+  Banner,
+  DestructiveButton,
+  PrimaryButton,
+  SecondaryButton,
+} from '@/components/ui';
 import { Colors, FontFamily, Radius, Spacing } from '@/constants/theme';
 import {
   ApiRequestError,
   getOfferWebUrl,
   type CatalogRecordDetail,
+  type WatchesListMeta,
 } from '@/lib/api';
 import {
   findLocalCatalogRecord,
@@ -38,7 +44,7 @@ export default function CatalogRecordDetailScreen() {
   const area = readSingleParam(params.area).toLowerCase();
   const recordId = readSingleParam(params.id).toUpperCase();
 
-  const { api, kbBundle } = useSession();
+  const { api, kbBundle, isAuthenticated, isGuest } = useSession();
 
   const localRecord = useMemo(
     () => findLocalCatalogRecord(kbBundle?.payload ?? null, area, recordId),
@@ -49,6 +55,100 @@ export default function CatalogRecordDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [isWatched, setIsWatched] = useState(false);
+  const [watchMeta, setWatchMeta] = useState<WatchesListMeta | null>(null);
+  const [watchBusy, setWatchBusy] = useState(false);
+  const [watchNotice, setWatchNotice] = useState<{
+    variant: 'success' | 'error' | 'info';
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || !area || !recordId) {
+      setIsWatched(false);
+      setWatchMeta(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await api.getWatches();
+        if (!cancelled) {
+          setWatchMeta(response.meta);
+          const found = response.data.some(
+            (item) =>
+              item.area.toLowerCase() === area &&
+              item.legacy_id.toUpperCase() === recordId &&
+              item.status === 'pending'
+          );
+          setIsWatched(found);
+        }
+      } catch {
+        // Brak dostępu do obserwacji offline nie blokuje podglądu karty.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, isAuthenticated, area, recordId]);
+
+  async function handleToggleWatch() {
+    if (!area || !recordId) {
+      return;
+    }
+    setWatchNotice(null);
+    setWatchBusy(true);
+    try {
+      if (isWatched) {
+        await api.removeWatchByRecord(area, recordId);
+        setIsWatched(false);
+        setWatchMeta((prev) =>
+          prev
+            ? {
+                ...prev,
+                pending_count: Math.max(0, prev.pending_count - 1),
+                can_add: Math.max(0, prev.pending_count - 1) < prev.limit,
+              }
+            : prev
+        );
+        setWatchNotice({
+          variant: 'info',
+          message: 'Usunięto rekord z obserwowanych.',
+        });
+      } else {
+        await api.addWatch(area, recordId);
+        setIsWatched(true);
+        setWatchMeta((prev) =>
+          prev
+            ? {
+                ...prev,
+                pending_count: prev.pending_count + 1,
+                can_add: prev.pending_count + 1 < prev.limit,
+              }
+            : prev
+        );
+        setWatchNotice({
+          variant: 'success',
+          message: 'Dodano do obserwowanych. Damy znać, gdy pojawi się oferta.',
+        });
+      }
+    } catch (error) {
+      if (error instanceof ApiRequestError) {
+        if (error.status !== 401 && error.code !== 'consents_required') {
+          const firstField = Object.values(error.fieldErrors)[0]?.[0];
+          setWatchNotice({
+            variant: 'error',
+            message: firstField ?? error.message,
+          });
+        }
+      } else {
+        setWatchNotice({ variant: 'error', message: 'Brak połączenia' });
+      }
+    } finally {
+      setWatchBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!area || !recordId) {
@@ -204,6 +304,46 @@ export default function CatalogRecordDetailScreen() {
                 <Text style={record.description ? styles.bodyText : styles.mutedText}>
                   {displayOrMissing(record.description)}
                 </Text>
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Dostępność i obserwacja</Text>
+                {watchNotice ? (
+                  <Banner variant={watchNotice.variant} message={watchNotice.message} />
+                ) : null}
+
+                {isGuest ? (
+                  <Text style={styles.mutedText}>
+                    Powiadomienia o dostępności rekordu w sklepach wymagają bezpłatnego konta Free.
+                  </Text>
+                ) : (
+                  <>
+                    {watchMeta ? (
+                      <Text style={styles.metaText}>
+                        Aktywne obserwacje: {watchMeta.pending_count} / {watchMeta.limit}
+                      </Text>
+                    ) : null}
+
+                    {isWatched ? (
+                      <DestructiveButton
+                        label="Usuń z obserwowanych"
+                        variant="outline"
+                        loading={watchBusy}
+                        onPress={() => {
+                          void handleToggleWatch();
+                        }}
+                      />
+                    ) : (
+                      <SecondaryButton
+                        label="Daj znać, gdy będzie dostępne"
+                        loading={watchBusy}
+                        onPress={() => {
+                          void handleToggleWatch();
+                        }}
+                      />
+                    )}
+                  </>
+                )}
               </View>
 
               {canCheckInAdvisor ? (

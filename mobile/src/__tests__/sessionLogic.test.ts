@@ -133,6 +133,13 @@ describe('logika stanu sesji', () => {
     expect(resolveNavigationTarget('authenticated', ['catalog', 'fauna', 'FN0011'])).toBeNull();
     expect(resolveNavigationTarget('authenticated', ['advisor'])).toBeNull();
     expect(resolveNavigationTarget('authenticated', ['calculators'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['plans'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['plans', '5'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['cart'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['cart', 'accept-prices'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['orders'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['orders', '12'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['watches'])).toBeNull();
 
     expect(resolveNavigationTarget('guest', ['(tabs)', 'pulpit'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['scanner'])).toBeNull();
@@ -144,9 +151,17 @@ describe('logika stanu sesji', () => {
     expect(resolveNavigationTarget('guest', ['(auth)', 'login'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['(auth)', 'consents'])).toBe('/(tabs)/pulpit');
     expect(resolveNavigationTarget('guest', ['tank', '12'])).toBe('/(tabs)/pulpit');
+    expect(resolveNavigationTarget('guest', ['plans'])).toBe('/(tabs)/pulpit');
+    expect(resolveNavigationTarget('guest', ['cart'])).toBe('/(tabs)/pulpit');
+    expect(resolveNavigationTarget('guest', ['orders'])).toBe('/(tabs)/pulpit');
+    expect(resolveNavigationTarget('guest', ['watches'])).toBe('/(tabs)/pulpit');
     expect(resolveNavigationTarget('unauthenticated', ['scanner'])).toBe('/(auth)/login');
     expect(resolveNavigationTarget('unauthenticated', ['catalog'])).toBe('/(auth)/login');
     expect(resolveNavigationTarget('unauthenticated', ['advisor'])).toBe('/(auth)/login');
     expect(resolveNavigationTarget('unauthenticated', ['calculators'])).toBe('/(auth)/login');
+    expect(resolveNavigationTarget('unauthenticated', ['plans'])).toBe('/(auth)/login');
+    expect(resolveNavigationTarget('unauthenticated', ['cart'])).toBe('/(auth)/login');
+    expect(resolveNavigationTarget('unauthenticated', ['orders'])).toBe('/(auth)/login');
+    expect(resolveNavigationTarget('unauthenticated', ['watches'])).toBe('/(auth)/login');
   });
 });

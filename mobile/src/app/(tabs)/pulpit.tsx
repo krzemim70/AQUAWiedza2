@@ -176,6 +176,10 @@ export default function PulpitScreen() {
                 label="Dodaj swój zbiornik"
                 onPress={() => router.push('/(tabs)/zbiorniki')}
               />
+              <SecondaryButton
+                label="Zaplanuj nowe akwarium"
+                onPress={() => router.push('/plans' as Href)}
+              />
             </View>
           </EmptyTabState>
         </View>
@@ -300,6 +304,7 @@ const styles = StyleSheet.create({
   },
   emptyAction: {
     marginTop: Spacing.sm,
+    gap: Spacing.sm,
   },
   card: {
     backgroundColor: Colors.surface,
