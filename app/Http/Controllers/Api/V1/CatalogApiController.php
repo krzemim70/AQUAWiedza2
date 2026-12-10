@@ -10,6 +10,7 @@ use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Contracts\StructuredSpecs;
+use App\Domain\KnowledgeBase\Data\StructuredSpec;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
@@ -18,6 +19,7 @@ use App\Domain\Shops\Data\OfferFilter;
 use App\Http\Api\ApiError;
 use App\Http\Api\MobileApiContext;
 use App\Http\Api\MobileAquariumPayload;
+use App\Http\Api\MobileSupplyPayload;
 use App\View\CatalogDetails;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -214,9 +216,47 @@ class CatalogApiController
                 'photo' => $photos[0] ?? null,
                 'photos' => $photos,
                 'structured_spec' => $specPayload,
+                'specs' => self::formatSpecs($areaEnum, $spec, $batchId),
                 'evidence' => $evidence,
                 'offers_count' => count($offers),
             ],
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private static function formatSpecs(Area $area, ?StructuredSpec $spec, ?int $batchId): array
+    {
+        if ($area === Area::Fauna) {
+            return [
+                'verified' => $spec !== null,
+                'litraz_min' => $spec?->minLiters(),
+                'wielkosc_cm' => $spec?->adultSizeCm(),
+                'grupa_min' => $spec?->minGroup(),
+                'dieta' => $spec?->diet(),
+                'dieta_label' => $spec?->dietLabel() ?? 'brak danych',
+                'display' => [
+                    'litraz_min' => CatalogDetails::formatLiters($spec?->minLiters()),
+                    'wielkosc_cm' => CatalogDetails::formatCentimeters($spec?->adultSizeCm()),
+                    'grupa_min' => CatalogDetails::formatGroup($spec?->minGroup()),
+                    'dieta' => $spec?->dietLabel() ?? 'brak danych',
+                ],
+                'ranges' => [
+                    'ph' => $spec?->range('ph'),
+                    'temp_c' => $spec?->range('temp_c'),
+                    'kh' => $spec?->range('kh'),
+                    'gh' => $spec?->range('gh'),
+                    'no3' => $spec?->range('no3'),
+                    'po4' => $spec?->range('po4'),
+                ],
+                'evidence' => $spec !== null ? MobileSupplyPayload::specEvidence($spec, $batchId) : null,
+            ];
+        }
+
+        return [
+            'verified' => $spec !== null,
+            'ean' => $spec?->ean,
+            'attributes' => $spec !== null ? $spec->attributes : [],
+            'evidence' => $spec !== null ? MobileSupplyPayload::specEvidence($spec, $batchId) : null,
+        ];
     }
 }
