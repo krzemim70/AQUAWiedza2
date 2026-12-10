@@ -2,6 +2,7 @@
 
 namespace App\Domain\Notifications\Contracts;
 
+use App\Domain\Notifications\Models\MobilePushDevice;
 use App\Domain\Notifications\Models\NotificationUserSetting;
 use App\Domain\Notifications\Models\PushSubscription;
 use Illuminate\Support\Facades\DB;
@@ -47,9 +48,19 @@ class AccountData
             ->toArray());
     }
 
+    /** @return list<array<string, mixed>> */
+    public function mobilePushDevicesFor(int $userId): array
+    {
+        return array_values(MobilePushDevice::where('user_id', $userId)
+            ->orderBy('id')
+            ->get(['platform', 'device_name', 'last_used_at', 'created_at', 'updated_at'])
+            ->toArray());
+    }
+
     /** Wywołać w transakcji usuwającej konto. */
     public function eraseFor(int $userId): void
     {
+        MobilePushDevice::where('user_id', $userId)->delete();
         PushSubscription::where('user_id', $userId)->delete();
         DB::table('notification_preferences')->where('user_id', $userId)->delete();
         DB::table('notification_user_settings')->where('user_id', $userId)->delete();

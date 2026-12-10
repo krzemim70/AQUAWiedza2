@@ -7,6 +7,7 @@ use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\WebPushNotification;
 use App\Domain\Notifications\Data\PushPayload;
+use App\Domain\Notifications\ExpoPushChannel;
 use App\Domain\Notifications\NotificationLinks;
 use App\Domain\Notifications\Topic;
 use App\Domain\Notifications\WebPushChannel;
@@ -59,7 +60,16 @@ class LowStockNotice extends Notification implements ShouldQueueAfterCommit, Web
         }
 
         if ($preferences->allowsPush($notifiable->id, Topic::LowStock)) {
-            $channels[] = WebPushChannel::class;
+            $settings = app(Settings::class);
+            $webConfig = (array) $settings->get(SettingKey::PushNotifications);
+            if ((bool) ($webConfig['enabled'] ?? false)) {
+                $channels[] = WebPushChannel::class;
+            }
+
+            $mobileConfig = (array) $settings->get(SettingKey::MobilePush);
+            if ((bool) ($mobileConfig['enabled'] ?? false)) {
+                $channels[] = ExpoPushChannel::class;
+            }
         }
 
         return $channels;
@@ -80,17 +90,27 @@ class LowStockNotice extends Notification implements ShouldQueueAfterCommit, Web
             return app(Preferences::class)->allowsEmail($notifiable->id, Topic::LowStock);
         }
 
-        if ($channel !== WebPushChannel::class) {
-            return false;
+        if ($channel === WebPushChannel::class) {
+            $config = (array) app(Settings::class)->get(SettingKey::PushNotifications);
+            if (! (bool) ($config['enabled'] ?? false)) {
+                return false;
+            }
+
+            return $access->handle($notifiable, Feature::PushNotifications)->allowed
+                && app(Preferences::class)->allowsPush($notifiable->id, Topic::LowStock);
         }
 
-        $config = (array) app(Settings::class)->get(SettingKey::PushNotifications);
-        if (! ($config['enabled'] ?? false)) {
-            return false;
+        if ($channel === ExpoPushChannel::class) {
+            $config = (array) app(Settings::class)->get(SettingKey::MobilePush);
+            if (! (bool) ($config['enabled'] ?? false)) {
+                return false;
+            }
+
+            return $access->handle($notifiable, Feature::PushNotifications)->allowed
+                && app(Preferences::class)->allowsPush($notifiable->id, Topic::LowStock);
         }
 
-        return $access->handle($notifiable, Feature::PushNotifications)->allowed
-            && app(Preferences::class)->allowsPush($notifiable->id, Topic::LowStock);
+        return false;
     }
 
     public function toMail(object $notifiable): MailMessage

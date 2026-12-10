@@ -29,13 +29,17 @@ final readonly class ReminderData
         $range = app(Settings::class)->get(SettingKey::ReminderInterval);
         $label = $this->label === null || trim($this->label) === '' ? null : trim($this->label);
         $interval = $this->intervalDays === null || trim($this->intervalDays) === '' ? null : trim($this->intervalDays);
+        $maxDueDate = now()
+            ->timezone((string) config('app.display_timezone', 'Europe/Warsaw'))
+            ->addYear()
+            ->toDateString();
 
         $v = Validation::validate(
             ['type' => $this->type, 'label' => $label, 'due_on' => $this->dueOn, 'interval_days' => $interval],
             [
                 'type' => ['required', Rule::enum(ReminderType::class)],
                 'label' => ['nullable', 'string', 'max:100'],
-                'due_on' => ['required', 'date_format:Y-m-d'],
+                'due_on' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', "before_or_equal:{$maxDueDate}"],
                 'interval_days' => ['nullable', 'integer', "between:{$range['min']},{$range['max']}"],
             ],
             ['type' => 'Rodzaj', 'label' => 'Nazwa', 'due_on' => 'Termin', 'interval_days' => 'Powtarzaj co (dni)'],

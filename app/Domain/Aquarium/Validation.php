@@ -15,6 +15,8 @@ final class Validation
         'decimal' => 'Pole „:attribute” może mieć najwyżej :decimal miejsc po przecinku.',
         'date' => 'Pole „:attribute” musi być poprawną datą.',
         'date_format' => 'Pole „:attribute” ma niepoprawny format.',
+        'after_or_equal' => 'Pole „:attribute” nie może być wcześniejsze niż :date.',
+        'before_or_equal' => 'Pole „:attribute” nie może być późniejsze niż :date.',
         'in' => 'Wybierz poprawną wartość w polu „:attribute”.',
         'enum' => 'Wybierz poprawną wartość w polu „:attribute”.',
         'min' => ['numeric' => 'Pole „:attribute” musi być nie mniejsze niż :min.'],

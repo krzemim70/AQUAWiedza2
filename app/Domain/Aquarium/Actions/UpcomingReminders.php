@@ -16,20 +16,58 @@ class UpcomingReminders
     public function __construct(private Access $access, private Settings $settings) {}
 
     /**
-     * Zaległe i najbliższe wystąpienia w horyzoncie z ustawień (daty z precyzją dnia, doba w strefie wyświetlania).
+     * Zaległe i najbliższe wystąpienia w horyzoncie z ustawień lub w zadanym zakresie dat kalendarza
+     * (daty z precyzją dnia, doba w strefie wyświetlania).
      *
      * @return Collection<int, ReminderOccurrence>
      */
-    public function handle(User $actor, ?int $tankId = null): Collection
-    {
-        $tankId === null ? $this->access->authorize($actor, Feature::Reminders) : $this->access->tank($actor, $tankId, Feature::Reminders);
+    public function handle(
+        User $actor,
+        ?int $tankId = null,
+        ?string $from = null,
+        ?string $to = null,
+        bool $includeCompleted = false,
+    ): Collection {
+        $tankId === null
+            ? $this->access->authorize($actor, Feature::Reminders)
+            : $this->access->tank($actor, $tankId, Feature::Reminders);
 
-        $until = now()->timezone(config('app.display_timezone'))->addDays((int) $this->settings->get(SettingKey::ReminderHorizon))->toDateString();
+        $query = ReminderOccurrence::query()
+            ->whereHas('reminder', function ($reminderQuery) use ($actor, $tankId, $includeCompleted): void {
+                $reminderQuery->whereIn(
+                    'state',
+                    $includeCompleted ? [Reminder::ACTIVE, Reminder::COMPLETED] : [Reminder::ACTIVE],
+                )->whereHas(
+                    'tank',
+                    static fn ($tankQuery) => $tankQuery
+                        ->ownedBy($actor)
+                        ->when($tankId !== null, static fn ($q) => $q->whereKey($tankId)),
+                );
+            });
 
-        return ReminderOccurrence::query()
-            ->where('state', ReminderOccurrence::PENDING)->whereDate('due_on', '<=', $until)
-            ->whereHas('reminder', fn ($r) => $r->where('state', Reminder::ACTIVE)
-                ->whereHas('tank', fn ($t) => $t->ownedBy($actor)->when($tankId, fn ($q) => $q->whereKey($tankId))))
-            ->with('reminder.tank')->orderBy('due_on')->orderBy('id')->get();
+        if (! $includeCompleted) {
+            $query->where('state', ReminderOccurrence::PENDING);
+        }
+
+        if ($from === null && $to === null) {
+            $until = now()
+                ->timezone((string) config('app.display_timezone', 'Europe/Warsaw'))
+                ->addDays((int) $this->settings->get(SettingKey::ReminderHorizon))
+                ->toDateString();
+            $query->whereDate('due_on', '<=', $until);
+        } else {
+            if ($from !== null) {
+                $query->whereDate('due_on', '>=', $from);
+            }
+            if ($to !== null) {
+                $query->whereDate('due_on', '<=', $to);
+            }
+        }
+
+        return $query
+            ->with('reminder.tank')
+            ->orderBy('due_on')
+            ->orderBy('id')
+            ->get();
     }
 }

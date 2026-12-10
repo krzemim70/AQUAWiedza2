@@ -95,6 +95,7 @@ enum SettingKey: string
     case DemandMetrics = 'metrics.demand';
     case Supplies = 'aquarium.supplies';
     case PushNotifications = 'notifications.push';
+    case MobilePush = 'notifications.mobile_push';
     case NotificationPolicy = 'notifications.policy';
     case MeasurementTrends = 'aquarium.measurements.trends';
     case TogetherSpeciesLimits = 'advisor.together.species_limits';
@@ -163,6 +164,7 @@ enum SettingKey: string
             self::ReminderLimit => 'Maksymalna liczba aktywnych przypomnień na koncie (null oznacza brak limitu).',
             self::AssistantDailyLimit => 'Dzienna liczba pytań w Asystencie liczona dla doby w strefie wyświetlania (null oznacza brak limitu).',
             self::Supplies => 'Limit aktywnych pozycji zapasów na zbiornik (null oznacza brak limitu) i liczba dni wyprzedzenia powiadomienia.',
+            self::MobilePush => 'Domyślnie wyłączone. Wysyłka powiadomień push na urządzenia mobilne przez Expo Push API.',
             default => null,
         };
     }
@@ -504,6 +506,20 @@ enum SettingKey: string
                 ['enabled' => true, 'reminder_hour' => 8, 'low_stock_default' => false],
                 self::obj(['enabled' => ['present', 'boolean'], 'reminder_hour' => self::int(0, 23), 'low_stock_default' => ['present', 'boolean']]),
                 'Powiadomienia push: włączone globalnie, godzina dziennej wysyłki przypomnień (czas wyświetlania), domyślna zgoda na kończące się zapasy', $notifications,
+            ],
+            self::MobilePush => [
+                [
+                    'enabled' => false,
+                    'expo_api_url' => 'https://exp.host/--/api/v2/push/send',
+                    'timeout_seconds' => 5,
+                ],
+                self::obj([
+                    'enabled' => ['present', 'boolean'],
+                    'expo_api_url' => ['required', 'string', 'max:500', 'url:https'],
+                    'timeout_seconds' => ['sometimes', ...self::int(1, 30)],
+                ]),
+                'Mobilne powiadomienia push (Expo): włączenie kanału, adres usługi i limit czasu (s)',
+                $notifications,
             ],
             self::NotificationPolicy => [
                 ['quiet_hours_start' => '22:00', 'quiet_hours_end' => '08:00', 'daily_limit' => 3],

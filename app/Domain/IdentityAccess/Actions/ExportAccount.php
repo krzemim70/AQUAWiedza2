@@ -41,6 +41,7 @@ class ExportAccount
                 'notification_settings' => $this->notifications->settingsFor($user->id),
                 'push_preferences' => $this->notifications->pushPreferencesFor($user->id),
                 'push_subscriptions' => $this->notifications->pushSubscriptionsFor($user->id),
+                'mobile_push_devices' => $this->notifications->mobilePushDevicesFor($user->id),
                 'mobile_devices' => ($this->mobileDevices ?? app(ListMobileDevices::class))->exportFor($user),
                 ...$this->shops->exportFor($user->id),
             ];

@@ -14,9 +14,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon $due_on
  * @property string $state
  * @property Carbon|null $completed_at
+ * @property int|null $completed_by
+ * @property string|null $idempotency_key
  * @property Reminder $reminder
  */
-#[Fillable(['reminder_id', 'due_on', 'state', 'completed_at', 'completed_by'])]
+#[Fillable(['reminder_id', 'due_on', 'state', 'completed_at', 'completed_by', 'idempotency_key'])]
 class ReminderOccurrence extends Model
 {
     public const PENDING = 'pending';
