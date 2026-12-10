@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { PrimaryButton } from '@/components/ui';
+import { PrimaryButton, SecondaryButton } from '@/components/ui';
 import { Colors, FontFamily, Spacing } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/state/session';
 import { resolveNavigationTarget } from '@/state/sessionLogic';
@@ -19,12 +19,16 @@ function BlockingScreen({
   detail,
   actionLabel,
   onAction,
+  secondaryActionLabel,
+  onSecondaryAction,
 }: {
   title: string;
   description: string;
   detail?: string;
   actionLabel?: string;
   onAction?: () => void;
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
 }) {
   return (
     <SafeAreaView style={styles.gateContainer}>
@@ -42,13 +46,18 @@ function BlockingScreen({
             <PrimaryButton label={actionLabel} onPress={onAction} />
           </View>
         ) : null}
+        {secondaryActionLabel && onSecondaryAction ? (
+          <View style={styles.gateAction}>
+            <SecondaryButton label={secondaryActionLabel} onPress={onSecondaryAction} />
+          </View>
+        ) : null}
       </View>
     </SafeAreaView>
   );
 }
 
 function RootNavigator() {
-  const { state, appVersion, retryBootstrap } = useSession();
+  const { state, appVersion, kbBundle, retryBootstrap, enterGuestMode } = useSession();
   const router = useRouter();
   const segments = useSegments();
   const rootNavigationState = useRootNavigationState();
@@ -113,9 +122,24 @@ function RootNavigator() {
         onAction={() => {
           void retryBootstrap();
         }}
+        secondaryActionLabel={kbBundle ? 'Przeglądaj katalog offline' : undefined}
+        onSecondaryAction={kbBundle ? enterGuestMode : undefined}
       />
     );
   }
+
+  const toolHeaderOptions = {
+    headerShown: true,
+    headerStyle: { backgroundColor: Colors.surface },
+    headerTitleStyle: {
+      color: Colors.text,
+      fontSize: 18,
+      fontWeight: '600' as const,
+      fontFamily: FontFamily,
+    },
+    headerTintColor: Colors.accent,
+    headerShadowVisible: false,
+  };
 
   return (
     <Stack
@@ -127,20 +151,26 @@ function RootNavigator() {
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="tank" />
+      <Stack.Screen name="catalog" />
       <Stack.Screen
         name="scanner"
         options={{
-          headerShown: true,
+          ...toolHeaderOptions,
           title: 'Skanuj produkt',
-          headerStyle: { backgroundColor: Colors.surface },
-          headerTitleStyle: {
-            color: Colors.text,
-            fontSize: 18,
-            fontWeight: '600',
-            fontFamily: FontFamily,
-          },
-          headerTintColor: Colors.accent,
-          headerShadowVisible: false,
+        }}
+      />
+      <Stack.Screen
+        name="advisor"
+        options={{
+          ...toolHeaderOptions,
+          title: 'Doradca obsady',
+        }}
+      />
+      <Stack.Screen
+        name="calculators"
+        options={{
+          ...toolHeaderOptions,
+          title: 'Kalkulatory',
         }}
       />
     </Stack>

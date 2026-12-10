@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -108,7 +108,6 @@ export default function PulpitScreen() {
     }
   }, [isAuthenticated, outboxRevision, activeTank?.id, refreshPending]);
 
-  // Tryb gościa bez zmian.
   if (isGuest) {
     return (
       <ScrollView contentContainerStyle={styles.content}>
@@ -118,13 +117,23 @@ export default function PulpitScreen() {
             onLogin={() => router.push('/(auth)/login')}
           />
 
-          <EmptyTabState
-            title="Pulpit dnia"
-            description="Dodaj swój zbiornik albo zaplanuj nowe akwarium. Po dodaniu zbiornika zobaczysz tutaj zaległe i dzisiejsze badania, ostatnie pomiary oraz kończące się zapasy.">
-            <Text style={styles.note}>
-              Obsługa zbiorników i pomiarów pojawi się w kolejnym etapie aplikacji.
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Dostępne bez konta</Text>
+            <Text style={styles.mutedText}>
+              Przeglądaj lokalny katalog gatunków, roślin i produktów oraz korzystaj z kalkulatorów
+              objętości, obsady, dawkowania i CO2.
             </Text>
-          </EmptyTabState>
+            <View style={styles.actionsBlock}>
+              <SecondaryButton
+                label="Otwórz katalog wiedzy"
+                onPress={() => router.push('/catalog' as Href)}
+              />
+              <SecondaryButton
+                label="Otwórz kalkulatory"
+                onPress={() => router.push('/calculators' as Href)}
+              />
+            </View>
+          </View>
         </View>
       </ScrollView>
     );
@@ -238,9 +247,10 @@ export default function PulpitScreen() {
           <Text style={styles.sectionTitle}>Ostatni pomiar</Text>
           {tankView.hasLatestMeasurement ? (
             <>
-              <Text style={styles.measurementMeta}>
-                Data: {tankView.latestMeasurementDate} | Metoda: {tankView.latestMethodLabel}
-              </Text>
+              <Text style={styles.measurementMeta}>Data: {tankView.latestMeasurementDate}</Text>
+              {tankView.latestMethod ? (
+                <Text style={styles.measurementMeta}>Metoda: {tankView.latestMethod}</Text>
+              ) : null}
               <MeasurementValuesGrid readings={tankView.latestReadings} />
             </>
           ) : (

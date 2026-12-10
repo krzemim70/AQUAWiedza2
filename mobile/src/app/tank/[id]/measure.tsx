@@ -23,34 +23,71 @@ import {
 } from '@/lib/aquarium';
 import { useSession } from '@/state/session';
 
-function createInitialValues(): Record<MeasurementParamKey, string> {
+function createInitialValues(
+  prefill?: Partial<Record<MeasurementParamKey, string>>
+): Record<MeasurementParamKey, string> {
   return {
-    ph: '',
-    temp_c: '',
-    kh: '',
-    gh: '',
-    no3: '',
-    po4: '',
-    no2: '',
-    nh4: '',
-    ec_us_cm: '',
+    ph: prefill?.ph ?? '',
+    temp_c: prefill?.temp_c ?? '',
+    kh: prefill?.kh ?? '',
+    gh: prefill?.gh ?? '',
+    no3: prefill?.no3 ?? '',
+    po4: prefill?.po4 ?? '',
+    no2: prefill?.no2 ?? '',
+    nh4: prefill?.nh4 ?? '',
+    ec_us_cm: prefill?.ec_us_cm ?? '',
   };
+}
+
+function readSingleParam(value?: string | string[]): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function parsePrefillMethod(raw?: string): MeasurementMethodValue | null {
+  if (raw === 'drop' || raw === 'strip' || raw === 'meter' || raw === 'sensor') {
+    return raw;
+  }
+  return null;
 }
 
 export default function QuickMeasurementScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
-  const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const params = useLocalSearchParams<{
+    id?: string | string[];
+    method?: string | string[];
+    ph?: string | string[];
+    temp_c?: string | string[];
+    kh?: string | string[];
+    gh?: string | string[];
+    no3?: string | string[];
+    po4?: string | string[];
+    no2?: string | string[];
+    nh4?: string | string[];
+    ec_us_cm?: string | string[];
+  }>();
+  const rawId = readSingleParam(params.id);
   const tankId = rawId ? Number.parseInt(rawId, 10) : Number.NaN;
   const isValidId = Number.isInteger(tankId) && tankId > 0;
 
   const { outbox, flushOutbox } = useSession();
 
-  const [valuesText, setValuesText] = useState<Record<MeasurementParamKey, string>>(
-    createInitialValues
+  const [valuesText, setValuesText] = useState<Record<MeasurementParamKey, string>>(() =>
+    createInitialValues({
+      ph: readSingleParam(params.ph),
+      temp_c: readSingleParam(params.temp_c),
+      kh: readSingleParam(params.kh),
+      gh: readSingleParam(params.gh),
+      no3: readSingleParam(params.no3),
+      po4: readSingleParam(params.po4),
+      no2: readSingleParam(params.no2),
+      nh4: readSingleParam(params.nh4),
+      ec_us_cm: readSingleParam(params.ec_us_cm),
+    })
   );
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<MeasurementParamKey, string>>>({});
-  const [method, setMethod] = useState<MeasurementMethodValue | null>(null);
+  const [method, setMethod] = useState<MeasurementMethodValue | null>(() =>
+    parsePrefillMethod(readSingleParam(params.method))
+  );
   const [measuredAtInput, setMeasuredAtInput] = useState<string>(() =>
     formatDateInputLocal(new Date())
   );
