@@ -173,7 +173,7 @@
                                             :name="$hit->entry->name"
                                             variant="offers"
                                             :offers="$hit->offers"
-                                            :thumbnail-url="$thumbnails[$hit->entry->area->value.':'.$hit->entry->id] ?? ''"
+                                            :offer-thumbnails="$offerThumbnails"
                                         />
                                     </div>
                                 @endif

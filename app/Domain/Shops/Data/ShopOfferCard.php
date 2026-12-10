@@ -11,5 +11,6 @@ final readonly class ShopOfferCard
         public ?string $thumbnailUrl = null,
         public bool $thumbnailIsTest = false,
         public ?string $thumbnailShopName = null,
+        public bool $thumbnailIsFallback = false,
     ) {}
 }

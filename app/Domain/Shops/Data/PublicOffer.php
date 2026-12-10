@@ -58,6 +58,9 @@ final readonly class PublicOffer
         public ?int $minShippingFeeGrosze = null,
         public ?int $shippingFreeFromGrosze = null,
         public string $shopSlug = '',
+        public ?int $lowestDeliveryFeeGrosze = null,
+        public bool $pickupAvailable = true,
+        public ?string $shopReturnPolicy = null,
     ) {}
 
     public function offersDelivery(): bool
@@ -72,6 +75,57 @@ final readonly class PublicOffer
     public function offersShipping(): bool
     {
         return $this->shippable && $this->locationOffersShipping;
+    }
+
+    public function hasPickupData(): bool
+    {
+        return $this->pickupAvailable
+            && (trim($this->locationCity) !== '' || trim($this->locationAddress) !== '' || trim($this->locationName) !== '');
+    }
+
+    /**
+     * Najniższy koszt dostawy (w groszach) spośród dostępnych metod wysyłki i dowozu dla 1 szt. oferty,
+     * albo null, gdy oferta nie ma ani wysyłki, ani dowozu.
+     */
+    public function effectiveLowestDeliveryFeeGrosze(): ?int
+    {
+        if ($this->lowestDeliveryFeeGrosze !== null) {
+            return max(0, $this->lowestDeliveryFeeGrosze);
+        }
+
+        $fees = [];
+        if ($this->offersDelivery()) {
+            $fees[] = ($this->deliveryFreeFromGrosze !== null && $this->priceGrosze >= $this->deliveryFreeFromGrosze)
+                ? 0
+                : max(0, $this->deliveryFeeGrosze);
+        }
+        if ($this->offersShipping() && $this->minShippingFeeGrosze !== null) {
+            $fees[] = ($this->shippingFreeFromGrosze !== null && $this->priceGrosze >= $this->shippingFreeFromGrosze)
+                ? 0
+                : max(0, $this->minShippingFeeGrosze);
+        }
+
+        return $fees === [] ? null : min($fees);
+    }
+
+    /**
+     * Krótka etykieta najtańszej dostępnej metody dostawy dla oferty:
+     * „Dostawa od X zł” (wysyłka/dowóz), „Odbiór osobisty bezpłatnie” (tylko odbiór) albo „Dostawa: brak danych”.
+     */
+    public function deliveryFromLabel(): string
+    {
+        $minFee = $this->effectiveLowestDeliveryFeeGrosze();
+        if ($minFee !== null) {
+            $formatted = number_format($minFee / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
+
+            return 'Dostawa od '.$formatted;
+        }
+
+        if ($this->hasPickupData()) {
+            return 'Odbiór osobisty bezpłatnie';
+        }
+
+        return 'Dostawa: brak danych';
     }
 
     public static function slugFor(string $recordName): string

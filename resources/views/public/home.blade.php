@@ -28,7 +28,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-4"><h2 id="{{ $key }}-title">{{ $title }}</h2><a class="inline-flex min-h-11 items-center underline" href="{{ route('shop.index') }}">Zobacz wszystkie</a></div>
                 <ul class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
                     @foreach ($$key as $card)
-                        <x-offer-card :offer="$card->offer" :name="$card->recordName" :thumbnail-url="$card->thumbnailUrl" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
+                        <x-offer-card :offer="$card->offer" :name="$card->recordName" :thumbnail-url="$card->thumbnailUrl" :thumbnail-is-fallback="$card->thumbnailIsFallback" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
                     @endforeach
                 </ul>
             </section>
@@ -51,10 +51,10 @@
         <h3>{{ $nearbyTitle }}</h3>
         <ul class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
             @foreach ($nearbyCards as $card)
-                <x-offer-card :offer="$card['offer']" :name="$card['name']" :thumbnail-url="$card['thumbnail']" :reason="round($card['distance']).' km'" heading-tag="h4" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
+                <x-offer-card :offer="$card['offer']" :name="$card['name']" :thumbnail-url="$card['thumbnail']" :thumbnail-is-fallback="$card['thumbnail_is_fallback'] ?? false" :reason="round($card['distance']).' km'" heading-tag="h4" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
             @endforeach
             @foreach ($shippingOffers as $card)
-                <x-offer-card :offer="$card->offer" :name="$card->recordName" :thumbnail-url="$card->thumbnailUrl" heading-tag="h4" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
+                <x-offer-card :offer="$card->offer" :name="$card->recordName" :thumbnail-url="$card->thumbnailUrl" :thumbnail-is-fallback="$card->thumbnailIsFallback" heading-tag="h4" :can-cart="$canCart" :guest="$guest" :login-url="$loginUrl" />
             @endforeach
         </ul>
         @else

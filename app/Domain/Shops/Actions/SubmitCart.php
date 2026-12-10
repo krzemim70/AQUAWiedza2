@@ -594,6 +594,7 @@ class SubmitCart
                     'address' => $seller->address,
                     'email' => $seller->contactEmail,
                     'phone' => $seller->contactPhone,
+                    'return_policy' => $seller->returnPolicy,
                 ];
 
                 $isInStock = $fulfilmentMode === FulfilmentMode::InStock;

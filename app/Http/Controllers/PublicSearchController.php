@@ -36,22 +36,21 @@ class PublicSearchController
             || $filterState->filter->hasAnyFilter()
             || $filterState->filter->sort !== OfferSort::Relevance;
 
-        /** @var array<string, string> $thumbnails */
-        $thumbnails = [];
+        /** @var array<string, array{url: string, is_fallback: bool, is_test: bool, shop_name: string|null}> $offerThumbnails */
+        $offerThumbnails = [];
         if ($canOffers && $hits !== []) {
-            /** @var array<string, list<string>> $idsByArea */
-            $idsByArea = [];
+            /** @var list<array{area: Area, legacy_id: string, shop_id: int}> $thumbRequests */
+            $thumbRequests = [];
             foreach ($hits as $hit) {
-                if ($hit->offers !== []) {
-                    $idsByArea[$hit->entry->area->value][] = $hit->entry->id;
+                foreach ($hit->offers as $offer) {
+                    $thumbRequests[] = [
+                        'area' => $offer->area,
+                        'legacy_id' => $offer->legacyId,
+                        'shop_id' => $offer->shopId,
+                    ];
                 }
             }
-            foreach ($idsByArea as $areaValue => $ids) {
-                $areaEnum = Area::from($areaValue);
-                foreach ($catalog->thumbnails($areaEnum, array_values(array_unique($ids))) as $legacyId => $url) {
-                    $thumbnails[$areaValue.':'.$legacyId] = $url;
-                }
-            }
+            $offerThumbnails = $catalog->offerThumbnails($thumbRequests);
         }
 
         $breadcrumbs = [
@@ -62,7 +61,7 @@ class PublicSearchController
         return view('public.search', [
             'result' => $result,
             'hits' => $hits,
-            'thumbnails' => $thumbnails,
+            'offerThumbnails' => $offerThumbnails,
             'paginator' => $paginator,
             'totalHits' => count($result->hits),
             'hasSearchActivity' => $hasSearchActivity,

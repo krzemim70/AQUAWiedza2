@@ -187,6 +187,7 @@
                                         :offer="$suggestion->offer"
                                         :name="$suggestion->recordName"
                                         :thumbnail-url="$suggestion->thumbnailUrl"
+                                        :thumbnail-is-fallback="$suggestion->thumbnailIsFallback"
                                         :can-cart="true"
                                         :compact="true"
                                         :intercept-cart="false"

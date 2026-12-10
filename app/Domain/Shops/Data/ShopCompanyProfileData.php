@@ -14,5 +14,7 @@ final readonly class ShopCompanyProfileData
         public bool $acceptShopTerms = false,
         public ?ShopProfile $profileType = null,
         public ?string $slug = null,
+        public ?string $returnPolicy = null,
+        public bool $updateReturnPolicy = false,
     ) {}
 }

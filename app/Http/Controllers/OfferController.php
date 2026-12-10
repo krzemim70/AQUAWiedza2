@@ -76,21 +76,31 @@ class OfferController
             $request->session()->put($sessionKey, true);
         }
 
-        /** @var list<array{id: int, url: string, author: string|null, licence: string|null, is_test: bool, is_shop: bool, shop_name: string|null}> $photos */
-        $photos = [];
+        /** @var list<array{id: int, url: string, author: string|null, licence: string|null, is_test: bool, is_shop: bool, shop_id: int|null, shop_name: string|null}> $ownPhotos */
+        $ownPhotos = [];
+        /** @var list<array{id: int, url: string, author: string|null, licence: string|null, is_test: bool, is_shop: bool, shop_id: int|null, shop_name: string|null}> $fallbackPhotos */
+        $fallbackPhotos = [];
         foreach ($entry->photos as $candidate) {
             if ($candidate['url'] !== null && trim($candidate['url']) !== '') {
-                $photos[] = [
+                $photoItem = [
                     'id' => $candidate['id'],
                     'url' => $candidate['url'],
                     'author' => $candidate['author'],
                     'licence' => $candidate['licence'],
                     'is_test' => $candidate['is_test'],
                     'is_shop' => $candidate['is_shop'],
+                    'shop_id' => $candidate['shop_id'],
                     'shop_name' => $candidate['shop_name'],
                 ];
+                if ($candidate['shop_id'] === $offer->shopId) {
+                    $ownPhotos[] = $photoItem;
+                } else {
+                    $fallbackPhotos[] = $photoItem;
+                }
             }
         }
+        $mainPhotoIsFallback = $ownPhotos === [] && $fallbackPhotos !== [];
+        $photos = [...$ownPhotos, ...$fallbackPhotos];
         $mainPhoto = $photos[0] ?? null;
         $extraPhotos = array_slice($photos, 1);
         $photoDimensions = $mainPhoto !== null ? RecommendationCards::photoDimensions($mainPhoto['url']) : null;
@@ -187,6 +197,7 @@ class OfferController
             'location' => $lookup->location,
             'entry' => $entry,
             'mainPhoto' => $mainPhoto,
+            'mainPhotoIsFallback' => $mainPhotoIsFallback,
             'extraPhotos' => $extraPhotos,
             'photoDimensions' => $photoDimensions,
             'parameters' => CatalogDetails::parameters($entry, false),

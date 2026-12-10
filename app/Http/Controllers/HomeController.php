@@ -67,11 +67,29 @@ class HomeController
             }
         }
         $nearbyCards = [];
-        foreach ($nearby as $item) {
-            $offer = $item['offer'];
-            $name = $catalog->labels($offer->area, [$offer->legacyId])[$offer->legacyId] ?? '';
-            $photo = $catalog->thumbnailPhotos($offer->area, [$offer->legacyId])[$offer->legacyId] ?? null;
-            $nearbyCards[] = ['offer' => $offer, 'name' => $name, 'thumbnail' => $photo['url'] ?? null, 'distance' => $item['distance']];
+        if ($nearby !== []) {
+            $nearbyThumbs = $catalog->offerThumbnails(
+                array_map(
+                    static fn (array $item): array => [
+                        'area' => $item['offer']->area,
+                        'legacy_id' => $item['offer']->legacyId,
+                        'shop_id' => $item['offer']->shopId,
+                    ],
+                    $nearby,
+                ),
+            );
+            foreach ($nearby as $item) {
+                $offer = $item['offer'];
+                $name = $catalog->labels($offer->area, [$offer->legacyId])[$offer->legacyId] ?? '';
+                $photo = $nearbyThumbs[$offer->area->value.':'.$offer->legacyId.':'.$offer->shopId] ?? null;
+                $nearbyCards[] = [
+                    'offer' => $offer,
+                    'name' => $name,
+                    'thumbnail' => $photo['url'] ?? null,
+                    'thumbnail_is_fallback' => $photo['is_fallback'] ?? false,
+                    'distance' => $item['distance'],
+                ];
+            }
         }
 
         return view('public.home', [

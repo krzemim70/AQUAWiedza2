@@ -248,6 +248,14 @@
             }
             li.appendChild(media);
 
+            if (item.thumbnail_url && item.thumbnail_is_fallback && item.photo_fallback_caption) {
+                const caption = document.createElement('p');
+                caption.className = 'offer-card-photo-caption';
+                caption.setAttribute('data-offer-photo-caption', '');
+                caption.textContent = item.photo_fallback_caption;
+                li.appendChild(caption);
+            }
+
             const content = document.createElement('div');
             content.className = 'offer-card-content';
 
@@ -320,6 +328,14 @@
                 deliverySpan.textContent = item.delivery_label;
                 deliveryEl.appendChild(deliverySpan);
                 content.appendChild(deliveryEl);
+            }
+
+            if (item.delivery_from_label) {
+                const deliveryCostEl = document.createElement('p');
+                deliveryCostEl.className = 'offer-card-delivery-cost tabular-nums';
+                deliveryCostEl.setAttribute('data-offer-delivery-cost', '');
+                deliveryCostEl.textContent = item.delivery_from_label;
+                content.appendChild(deliveryCostEl);
             }
 
             const footer = document.createElement('div');

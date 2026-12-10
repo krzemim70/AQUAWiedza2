@@ -656,6 +656,11 @@ document.querySelectorAll('select[data-auto-submit]').forEach((select) => {
         if (placeholder) {
             placeholder.hidden = false;
         }
+        const card = img.closest('[data-offer-card]');
+        const caption = card ? card.querySelector('[data-offer-photo-caption]') : null;
+        if (caption) {
+            caption.hidden = true;
+        }
     };
 
     document.addEventListener('error', (event) => {

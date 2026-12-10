@@ -366,7 +366,12 @@ class CartController
         }
 
         $addedArea = Area::from($addedLine->area);
-        $addedThumbnail = $catalog->thumbnails($addedArea, [$addedLine->legacyId])[$addedLine->legacyId] ?? null;
+        $addedThumb = $catalog->offerThumbnails([[
+            'area' => $addedArea,
+            'legacy_id' => $addedLine->legacyId,
+            'shop_id' => $addedLine->shopId,
+        ]])[$addedLine->area.':'.$addedLine->legacyId.':'.$addedLine->shopId] ?? null;
+        $addedThumbnail = $addedThumb['url'] ?? null;
 
         $upsell = $suggest->handle(new SuggestCartAdditionsData(
             user: $request->user(),
@@ -453,8 +458,11 @@ class CartController
                     'free_qty' => $item->offer->freeQty,
                     'delivery_label' => $this->deliveryLabel($item->offer),
                     'delivery_title' => $this->deliveryTitle($item->offer),
+                    'delivery_from_label' => $item->offer->deliveryFromLabel(),
                     'delivery_uses_truck' => $item->offer->offersShipping() || $item->offer->offersDelivery(),
                     'thumbnail_url' => $item->thumbnailUrl,
+                    'thumbnail_is_fallback' => $item->thumbnailIsFallback,
+                    'photo_fallback_caption' => $item->area->fallbackPhotoCaption(),
                     'catalog_url' => route('catalog.show', [$item->area->value, $item->offer->legacyId]),
                 ],
                 $upsell->suggestions,
