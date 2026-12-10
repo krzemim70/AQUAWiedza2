@@ -6,6 +6,7 @@ use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Calculators\Dosage;
 use App\Domain\Aquarium\Calculators\SupplyForecast;
 use App\Domain\Aquarium\Data\SupplyEventData;
+use App\Domain\Aquarium\Exceptions\SupplyEventIdempotencyConflict;
 use App\Domain\Aquarium\Models\SupplyEventKind;
 use App\Domain\Aquarium\Models\TankSupplyEvent;
 use App\Domain\Aquarium\Validation;
@@ -37,6 +38,12 @@ class RecordSupplyEvent
             'device_sensor_id' => 'identyfikator czujnika',
         ]);
 
+        if ($data->occurredAt !== null) {
+            Validation::validate(['occurred_at' => $data->occurredAt->toDateString()], [
+                'occurred_at' => ['date', 'after:2000-01-01', 'before:'.now()->addDay()->toDateString()],
+            ], ['occurred_at' => 'czas zdarzenia']);
+        }
+
         return DB::transaction(function () use ($actor, $supplyId, $data, $idempotencyKey, $deviceSensorId): TankSupplyEvent {
             $supply = $this->access->supply($actor, $supplyId, forUpdate: true);
 
@@ -48,6 +55,12 @@ class RecordSupplyEvent
                 ->where('idempotency_key', $idempotencyKey)
                 ->first();
             if ($existing !== null) {
+                $sameKind = ((float) $existing->delta_amount <= 0.0) === ($data->kind === SupplyEventKind::Use);
+                $sameTime = $data->occurredAt === null || $data->occurredAt->getTimestamp() === $existing->occurred_at->getTimestamp();
+                if (! $sameKind || ! $sameTime) {
+                    throw new SupplyEventIdempotencyConflict('Ten klucz operacji został już użyty z innymi danymi zdarzenia.');
+                }
+
                 return $existing;
             }
 

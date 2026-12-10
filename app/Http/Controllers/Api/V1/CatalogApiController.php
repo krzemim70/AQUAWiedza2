@@ -33,6 +33,14 @@ class CatalogApiController
         ResolveAccess $access,
         Settings $settings,
     ): JsonResponse {
+        $request->validate([
+            'q' => ['nullable', 'string', 'max:80'],
+            'city' => ['nullable', 'string', 'max:60'],
+        ], [
+            'q.max' => 'Fraza wyszukiwania może mieć najwyżej 80 znaków.',
+            'city.max' => 'Nazwa miasta może mieć najwyżej 60 znaków.',
+        ]);
+
         $rawQuery = $request->query('q');
         $query = is_string($rawQuery) ? trim($rawQuery) : '';
 
@@ -59,7 +67,7 @@ class CatalogApiController
         $user = MobileApiContext::optionalUser($request);
         $canOffers = $access->handle($user, Feature::PublicOffers)->allowed;
         $filter = new OfferFilter(city: $city, area: $area);
-        $result = $searchCatalog->handle($query, includeOffers: $canOffers, filter: $filter);
+        $result = $searchCatalog->handle($query, includeOffers: $canOffers, filter: $filter, candidateLimit: $limit * 4);
 
         /** @var array<string, CatalogSearchHit> $hitsByKey */
         $hitsByKey = [];

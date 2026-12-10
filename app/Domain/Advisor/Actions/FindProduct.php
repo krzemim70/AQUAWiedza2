@@ -22,7 +22,7 @@ class FindProduct
      * @param  list<Area>|null  $areas
      * @return list<CatalogEntry>
      */
-    public function handle(string $phrase, ?int $batch = null, ?array $areas = null, bool $applyLimit = true): array
+    public function handle(string $phrase, ?int $batch = null, ?array $areas = null, bool $applyLimit = true, ?int $limit = null): array
     {
         $trimmed = trim($phrase);
         if (EanNumber::isValidBarcode($trimmed)) {
@@ -31,7 +31,7 @@ class FindProduct
                 $hits = array_values(array_filter($hits, static fn (CatalogEntry $entry): bool => in_array($entry->area, $areas, true)));
             }
         } else {
-            $hits = $this->catalog->search($phrase, $areas ?? [Area::Fauna, Area::Flora, Area::Equipment, Area::Care], $batch, $applyLimit);
+            $hits = $this->catalog->search($phrase, $areas ?? [Area::Fauna, Area::Flora, Area::Equipment, Area::Care], $batch, $applyLimit, $limit);
         }
 
         usort($hits, fn (CatalogEntry $a, CatalogEntry $b) => [Catalog::fold($a->name), $a->id] <=> [Catalog::fold($b->name), $b->id]);

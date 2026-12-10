@@ -151,6 +151,7 @@ class AdvisorApiController
             if ($id === '') {
                 return null;
             }
+            $this->assertIdLength($id, $field);
             $area = str_starts_with($id, 'FL') ? GuideArea::Flora : GuideArea::Fauna;
 
             return new StockLine($area, $id);
@@ -162,16 +163,24 @@ class AdvisorApiController
                 throw ValidationException::withMessages([$field => 'Każda pozycja musi zawierać identyfikator rekordu (`id`).']);
             }
             $id = strtoupper(trim($rawId));
+            $this->assertIdLength($id, $field);
             $rawArea = $item['area'] ?? (str_starts_with($id, 'FL') ? 'flora' : 'fauna');
             if (! is_string($rawArea) || ! in_array($rawArea, ['fauna', 'flora'], true)) {
                 throw ValidationException::withMessages([$field => 'Dozwolone obszary w kontroli zgodności to `fauna` i `flora`.']);
             }
-            $qty = isset($item['quantity']) && is_numeric($item['quantity']) ? max(1, (int) $item['quantity']) : 1;
+            $qty = isset($item['quantity']) && is_numeric($item['quantity']) ? min(1000, max(1, (int) $item['quantity'])) : 1;
 
             return new StockLine(GuideArea::from($rawArea), $id, $qty);
         }
 
         throw ValidationException::withMessages([$field => 'Nieprawidłowy format pozycji obsady.']);
+    }
+
+    private function assertIdLength(string $id, string $field): void
+    {
+        if (strlen($id) > 64) {
+            throw ValidationException::withMessages([$field => 'Identyfikator rekordu może mieć najwyżej 64 znaki.']);
+        }
     }
 
     private function parseLivestockCandidate(mixed $raw): ?LivestockData

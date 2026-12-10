@@ -135,6 +135,7 @@ describe('Settings::get', function () {
             'measurement_max_future_days' => 1,
             'measurement_max_past_days' => 365,
             'requests_per_minute' => 120,
+            'guest_expensive_per_minute' => 30,
         ]],
     ]);
 });

@@ -18,3 +18,10 @@ Route::get('/powiadomienia/wypisz/{user}/{topic}', [NotificationPreferencesContr
     ->middleware(['signed', 'throttle:20,1'])
     ->withoutMiddleware(RequireActiveSession::class)
     ->name('notifications.unsubscribe');
+
+Route::post('/powiadomienia/wypisz/{user}/{topic}', [NotificationPreferencesController::class, 'unsubscribe'])
+    ->whereNumber('user')
+    ->where('topic', '[a-z_]{1,32}')
+    ->middleware(['signed', 'throttle:20,1'])
+    ->withoutMiddleware(RequireActiveSession::class)
+    ->name('notifications.unsubscribe.confirm');

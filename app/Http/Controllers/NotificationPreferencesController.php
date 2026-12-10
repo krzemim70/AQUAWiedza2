@@ -118,14 +118,15 @@ class NotificationPreferencesController
         string $topic,
         UnsubscribeNotificationTopic $unsubscribe,
     ): Response {
-        abort_unless($request->isMethod('GET'), 405, '', ['Allow' => 'GET']);
-
         $resolvedTopic = Topic::tryFrom($topic);
         abort_if($resolvedTopic === null || $resolvedTopic->isTransactional(), 404);
 
-        $updated = $unsubscribe->handle($user, $resolvedTopic, $request->ip());
+        // GET (np. skaner linków w poczcie) tylko pokazuje potwierdzenie; wypisanie wykonuje POST z CSRF.
+        $confirm = $request->isMethod('GET');
+        $updated = $confirm ? false : $unsubscribe->handle($user, $resolvedTopic, $request->ip());
 
         return response()->view('notifications.unsubscribe', [
+            'confirmUrl' => $confirm ? $request->fullUrl() : null,
             'updated' => $updated,
             'topicLabel' => $resolvedTopic->label(),
         ])->header('Cache-Control', 'no-store')
