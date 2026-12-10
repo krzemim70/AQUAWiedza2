@@ -56,7 +56,7 @@ class TankSupplies extends Component
             $projection = SupplyForecast::calculate(
                 remainingAmount: (float) $row->remaining_amount,
                 balanceAt: $row->balance_at,
-                doseAmount: (float) $row->dose_amount,
+                doseAmount: $row->dose_amount !== null ? (float) $row->dose_amount : null,
                 dosePerLiters: $row->dose_per_liters !== null ? (float) $row->dose_per_liters : null,
                 tankVolumeLiters: $tank->volume_liters,
                 intervalDays: $row->interval_days,

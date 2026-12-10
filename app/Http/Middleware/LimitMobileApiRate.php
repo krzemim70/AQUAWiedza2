@@ -25,8 +25,11 @@ class LimitMobileApiRate
         if ($token !== null) {
             $key = 'mobile-api:token:'.(int) $token->getKey();
         } else {
-            $ipHash = hash_hmac('sha256', (string) ($request->ip() ?? 'unknown'), (string) config('app.key'));
-            $key = "mobile-api:guest:{$ipHash}";
+            $rawGuest = $request->input('installation_id');
+            $guestIdentifier = is_string($rawGuest) && trim($rawGuest) !== ''
+                ? trim($rawGuest)
+                : (string) ($request->ip() ?? 'unknown');
+            $key = 'mobile-api:guest:'.hash_hmac('sha256', $guestIdentifier, (string) config('app.key'));
         }
 
         if (RateLimiter::tooManyAttempts($key, $limit)) {

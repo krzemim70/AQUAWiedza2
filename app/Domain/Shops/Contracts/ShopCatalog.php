@@ -169,13 +169,14 @@ class ShopCatalog
         $cards = [];
         foreach ($slice as $row) {
             $offer = $row['offer'];
-            $thumb = $thumbnails[$offer->area->value.':'.$offer->legacyId] ?? null;
+            $thumb = $thumbnails[$offer->area->value.':'.$offer->legacyId.':'.$offer->shopId] ?? null;
             $cards[] = new ShopOfferCard(
                 offer: $offer,
                 recordName: $row['name'],
                 thumbnailUrl: $thumb !== null ? $thumb['url'] : null,
                 thumbnailIsTest: $thumb !== null ? $thumb['is_test'] : false,
                 thumbnailShopName: $thumb !== null ? $thumb['shop_name'] : null,
+                thumbnailIsFallback: $thumb !== null ? $thumb['is_fallback'] : false,
             );
         }
 
@@ -354,13 +355,14 @@ class ShopCatalog
         $cards = [];
         foreach ($selected as $row) {
             $offer = $row['offer'];
-            $thumb = $thumbnails[$offer->area->value.':'.$offer->legacyId] ?? null;
+            $thumb = $thumbnails[$offer->area->value.':'.$offer->legacyId.':'.$offer->shopId] ?? null;
             $cards[] = new ShopOfferCard(
                 offer: $offer,
                 recordName: $row['name'],
                 thumbnailUrl: $thumb !== null ? $thumb['url'] : null,
                 thumbnailIsTest: $thumb !== null ? $thumb['is_test'] : false,
                 thumbnailShopName: $thumb !== null ? $thumb['shop_name'] : null,
+                thumbnailIsFallback: $thumb !== null ? $thumb['is_fallback'] : false,
             );
         }
 
@@ -548,26 +550,19 @@ class ShopCatalog
 
     /**
      * @param  list<array{offer: PublicOffer, name: string}>  $slice
-     * @return array<string, array{url: string, is_test: bool, shop_name: string|null}>
+     * @return array<string, array{url: string, is_fallback: bool, is_test: bool, shop_name: string|null}>
      */
     private function thumbnailsForSlice(array $slice): array
     {
-        /** @var array<string, list<string>> $idsByArea */
-        $idsByArea = [];
-        foreach ($slice as $row) {
-            $offer = $row['offer'];
-            $idsByArea[$offer->area->value][] = $offer->legacyId;
-        }
-
-        $result = [];
-        foreach ($idsByArea as $areaValue => $ids) {
-            $area = Area::from($areaValue);
-            $uniqueIds = array_values(array_unique($ids));
-            foreach ($this->catalog->thumbnailPhotos($area, $uniqueIds) as $legacyId => $photo) {
-                $result[$areaValue.':'.$legacyId] = $photo;
-            }
-        }
-
-        return $result;
+        return $this->catalog->offerThumbnails(
+            array_map(
+                static fn (array $row): array => [
+                    'area' => $row['offer']->area,
+                    'legacy_id' => $row['offer']->legacyId,
+                    'shop_id' => $row['offer']->shopId,
+                ],
+                $slice,
+            ),
+        );
     }
 }

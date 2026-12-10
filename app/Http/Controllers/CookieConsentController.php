@@ -18,19 +18,21 @@ class CookieConsentController
             'action' => ['required', 'string', 'in:accept_all,necessary,custom'],
             'personalization' => ['sometimes', 'boolean'],
             'marketing' => ['sometimes', 'boolean'],
+            'statistics' => ['sometimes', 'boolean'],
         ]);
 
         $action = (string) $validated['action'];
-        [$personalization, $marketing] = match ($action) {
-            'accept_all' => [true, true],
-            'necessary' => [false, false],
+        [$personalization, $marketing, $statistics] = match ($action) {
+            'accept_all' => [true, true, true],
+            'necessary' => [false, false, false],
             default => [
                 $request->boolean('personalization'),
                 $request->boolean('marketing'),
+                $request->boolean('statistics'),
             ],
         };
 
-        $saved = $saveConsent->handle(new SaveCookieConsentData($personalization, $marketing));
+        $saved = $saveConsent->handle(new SaveCookieConsentData($personalization, $marketing, $statistics));
 
         $response = $request->expectsJson()
             ? response()->json([
@@ -38,6 +40,7 @@ class CookieConsentController
                 'version' => $saved->choice->version,
                 'personalization' => $saved->choice->personalization,
                 'marketing' => $saved->choice->marketing,
+                'statistics' => $saved->choice->statistics,
             ])
             : redirect()->to($this->safeBackUrl($request));
 
@@ -48,6 +51,7 @@ class CookieConsentController
         ));
 
         foreach ($saved->cookiesToForget as $cookieName) {
+            Cookie::unqueue($cookieName);
             $response->withCookie(Cookie::forget($cookieName));
         }
 

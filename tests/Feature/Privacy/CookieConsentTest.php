@@ -29,6 +29,7 @@ it('denies optional cookies by default and displays the banner on public pages',
     $state = app(ConsentState::class);
     expect($state->allowsPersonalization())->toBeFalse()
         ->and($state->allowsMarketing())->toBeFalse()
+        ->and($state->allowsStatistics())->toBeFalse()
         ->and($state->needsBanner())->toBeTrue();
 
     expect($response->getContent())
@@ -36,12 +37,12 @@ it('denies optional cookies by default and displays the banner on public pages',
         ->not->toMatch('/<aside[^>]*data-cookie-banner[^>]*\bhidden\b[^>]*>/');
 });
 
-it('saves each of the three consent options via POST and hides the banner afterwards', function (array $payload, bool $expectedP, bool $expectedM) {
+it('saves each of the three consent options via POST and hides the banner afterwards', function (array $payload, bool $expectedP, bool $expectedM, bool $expectedS) {
     $save = $this->from('/prywatnosc')
         ->post('/zgoda-ciasteczka', $payload)
         ->assertRedirect('/prywatnosc');
 
-    $expectedValue = json_encode(['v' => '1', 'p' => $expectedP, 'm' => $expectedM], JSON_THROW_ON_ERROR);
+    $expectedValue = json_encode(['v' => app(ConsentState::class)->currentVersion(), 'p' => $expectedP, 'm' => $expectedM, 's' => $expectedS], JSON_THROW_ON_ERROR);
     $save->assertCookie(ConsentState::COOKIE_NAME, $expectedValue);
 
     $rawCookie = $save->getCookie(ConsentState::COOKIE_NAME, false);
@@ -57,14 +58,27 @@ it('saves each of the three consent options via POST and hides the banner afterw
     $state = app(ConsentState::class);
     expect($state->allowsPersonalization())->toBe($expectedP)
         ->and($state->allowsMarketing())->toBe($expectedM)
+        ->and($state->allowsStatistics())->toBe($expectedS)
         ->and($state->needsBanner())->toBeFalse()
         ->and($next->getContent())->toMatch('/<aside[^>]*data-cookie-banner[^>]*data-needs-banner="0"[^>]*\bhidden\b[^>]*>/');
 })->with([
-    'accept all' => [['action' => 'accept_all'], true, true],
-    'necessary only' => [['action' => 'necessary'], false, false],
-    'custom personalization only' => [['action' => 'custom', 'personalization' => '1'], true, false],
-    'custom marketing only' => [['action' => 'custom', 'marketing' => '1'], false, true],
+    'accept all' => [['action' => 'accept_all'], true, true, true],
+    'necessary only' => [['action' => 'necessary'], false, false, false],
+    'custom personalization only' => [['action' => 'custom', 'personalization' => '1'], true, false, false],
+    'custom marketing only' => [['action' => 'custom', 'marketing' => '1'], false, true, false],
+    'custom statistics only' => [['action' => 'custom', 'statistics' => '1'], false, false, true],
 ]);
+
+it('asks for consent again for the previous cookie format', function () {
+    $oldCookie = json_encode(['v' => '1', 'p' => true, 'm' => true], JSON_THROW_ON_ERROR);
+
+    $this->withCookie(ConsentState::COOKIE_NAME, $oldCookie)
+        ->get('/')
+        ->assertOk()
+        ->assertSee('data-needs-banner="1"', false);
+
+    expect(app(ConsentState::class)->allowsStatistics())->toBeFalse();
+});
 
 it('saves consent without reload when called with JSON Accept header', function () {
     $response = $this->postJson('/zgoda-ciasteczka', [
@@ -74,14 +88,14 @@ it('saves consent without reload when called with JSON Accept header', function 
     ])->assertOk()
         ->assertJson([
             'saved' => true,
-            'version' => '1',
+            'version' => app(ConsentState::class)->currentVersion(),
             'personalization' => true,
             'marketing' => false,
         ]);
 
     $response->assertCookie(
         ConsentState::COOKIE_NAME,
-        json_encode(['v' => '1', 'p' => true, 'm' => false], JSON_THROW_ON_ERROR),
+        json_encode(['v' => app(ConsentState::class)->currentVersion(), 'p' => true, 'm' => false, 's' => false], JSON_THROW_ON_ERROR),
     );
 });
 
@@ -99,7 +113,7 @@ it('forgets personalization cookies when personalization consent is revoked', fu
         ->post('/zgoda-ciasteczka', ['action' => 'necessary'])
         ->assertRedirect('/');
 
-    $response->assertCookie(ConsentState::COOKIE_NAME, json_encode(['v' => '1', 'p' => false, 'm' => false], JSON_THROW_ON_ERROR))
+    $response->assertCookie(ConsentState::COOKIE_NAME, json_encode(['v' => app(ConsentState::class)->currentVersion(), 'p' => false, 'm' => false, 's' => false], JSON_THROW_ON_ERROR))
         ->assertCookieExpired(ConsentState::RECENT_COOKIE)
         ->assertCookieExpired(ConsentState::CITY_COOKIE);
 });
@@ -152,7 +166,7 @@ it('keeps CSP unchanged when external ads are disabled even after marketing cons
         ],
     ]);
 
-    $marketingCookie = json_encode(['v' => '1', 'p' => false, 'm' => true], JSON_THROW_ON_ERROR);
+    $marketingCookie = json_encode(['v' => app(ConsentState::class)->currentVersion(), 'p' => false, 'm' => true, 's' => false], JSON_THROW_ON_ERROR);
     $disabledExternal = cspHeaderValue($this->withCookie(ConsentState::COOKIE_NAME, $marketingCookie)->get('/')->assertOk());
     expect($disabledExternal)
         ->not->toContain('ads.example.com')
@@ -172,7 +186,7 @@ it('appends configured CSP hosts on public pages after marketing consent', funct
         ],
     ]);
 
-    $marketingCookie = json_encode(['v' => '1', 'p' => false, 'm' => true], JSON_THROW_ON_ERROR);
+    $marketingCookie = json_encode(['v' => app(ConsentState::class)->currentVersion(), 'p' => false, 'm' => true, 's' => false], JSON_THROW_ON_ERROR);
     $csp = cspHeaderValue($this->withCookie(ConsentState::COOKIE_NAME, $marketingCookie)->get('/')->assertOk());
 
     expect($csp)
@@ -194,7 +208,7 @@ it('never appends external CSP hosts on cart, orders, auth, private pages or Fil
         ],
     ]);
 
-    $marketingCookie = json_encode(['v' => '1', 'p' => true, 'm' => true], JSON_THROW_ON_ERROR);
+    $marketingCookie = json_encode(['v' => app(ConsentState::class)->currentVersion(), 'p' => true, 'm' => true, 's' => false], JSON_THROW_ON_ERROR);
 
     $loginResponse = $this->withCookie(ConsentState::COOKIE_NAME, $marketingCookie)
         ->get('/logowanie')

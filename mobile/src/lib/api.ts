@@ -290,6 +290,179 @@ export type MeasurementTrendsReport = {
   trends: ParameterTrendItem[];
 };
 
+export type SupplyUnitValue = 'ml' | 'g' | 'szt' | 'krople';
+
+export type SupplyEventKindValue = 'use' | 'restock';
+
+export type SupplyEventSourceValue = 'manual' | 'device';
+
+export type SupplyEvidence = {
+  source_kind: string;
+  source_label: string;
+  source_ref: string | null;
+  quote: string;
+  record_id: string;
+  batch: string | number | null;
+  verified_at: string | null;
+  text: string;
+};
+
+export type SupplyDosage = {
+  verified: boolean;
+  dose_amount: number;
+  unit: string;
+  dose_per_liters: number | null;
+  interval_days: number | null;
+  evidence: SupplyEvidence;
+};
+
+export type BarcodePackageVariant = {
+  ean: string;
+  package_amount: number;
+  unit: string;
+  label: string | null;
+};
+
+export type BarcodeContraindication = {
+  target: string;
+  label: string;
+  quote: string;
+};
+
+export type DeliveryOfferItem = {
+  offer_id: number;
+  shop_id: number;
+  shop_name: string;
+  shop_slug: string;
+  location_city: string | null;
+  variant: string | null;
+  ean: string | null;
+  price_grosze: number;
+  delivery_fee_grosze: number;
+  total_grosze: number;
+  delivery_label: string;
+  in_stock: boolean;
+  offer_url: string;
+};
+
+export type BarcodeRecordInfo = {
+  area: string;
+  catalog_id: string;
+  name: string;
+  producer: string | null;
+  category: string | null;
+  thumbnail_url: string | null;
+};
+
+export type BarcodeLookupData = {
+  code: string;
+  format: 'EAN-13' | 'UPC-A' | string;
+  record: BarcodeRecordInfo;
+  package: BarcodePackageVariant | null;
+  packages: BarcodePackageVariant[];
+  dosage: SupplyDosage | null;
+  dosage_missing_reason: string | null;
+  contraindications: BarcodeContraindication[];
+  contraindication_warning: string | null;
+  offers: DeliveryOfferItem[];
+  can_save_supply: boolean;
+};
+
+export type SupplyForecastData = {
+  has_forecast: boolean;
+  has_schedule: boolean;
+  remaining_amount: number;
+  dose_per_use: number | null;
+  days_remaining: number | null;
+  missing_data_reason: string | null;
+  needs_tank_volume: boolean;
+  low_stock: boolean;
+};
+
+export type SupplyItem = {
+  id: number;
+  tank_id: number;
+  tank_name: string;
+  tank_volume_liters: number | null;
+  catalog_id: string;
+  name: string | null;
+  unit: SupplyUnitValue | string;
+  unit_label: string;
+  package_amount: number;
+  remaining_amount: number;
+  opened_at: string | null;
+  balance_at: string | null;
+  interval_days: number | null;
+  manual_reminder_on: string | null;
+  preferred_shop_id: number | null;
+  dosage: SupplyDosage | null;
+  forecast: SupplyForecastData;
+  reorder_offers: DeliveryOfferItem[];
+  archived_at: string | null;
+};
+
+export type SuppliesListMeta = {
+  limit_per_tank: number;
+  low_stock_lead_days: number;
+};
+
+export type SuppliesListResponse = {
+  data: SupplyItem[];
+  meta: SuppliesListMeta;
+};
+
+export type CreateSupplyPayload = {
+  tank_id: number;
+  catalog_id?: string | null;
+  ean?: string | null;
+  unit?: SupplyUnitValue | string | null;
+  package_amount?: number | null;
+  remaining_amount?: number | null;
+  opened_at?: string | null;
+  interval_days?: number | null;
+  manual_reminder_on?: string | null;
+  preferred_shop_id?: number | null;
+};
+
+export type UpdateSupplyPayload = {
+  package_amount?: number;
+  remaining_amount?: number;
+  opened_at?: string;
+  interval_days?: number | null;
+  manual_reminder_on?: string | null;
+  preferred_shop_id?: number | null;
+};
+
+export type ArchiveSupplyResponse = {
+  id: number;
+  archived: boolean;
+  archived_at: string | null;
+};
+
+export type CreateSupplyEventPayload = {
+  kind: SupplyEventKindValue;
+  idempotency_key: string;
+  occurred_at: string;
+  source?: SupplyEventSourceValue;
+  device_sensor_id?: string | null;
+};
+
+export type SupplyEventRecord = {
+  id: number;
+  supply_id: number;
+  kind: SupplyEventKindValue | string;
+  occurred_at: string | null;
+  delta_amount: number;
+  source: string;
+  device_sensor_id: string | null;
+  idempotency_key: string | null;
+};
+
+export type RecordSupplyEventResponse = {
+  event: SupplyEventRecord;
+  supply: SupplyItem;
+};
+
 export type ResponseLike = {
   ok: boolean;
   status: number;
@@ -368,8 +541,21 @@ export function getApiBaseUrl(): string {
   return DEFAULT_API_URL;
 }
 
+export function isApiUrlAllowed(url: string, isDev: boolean): boolean {
+  return isDev || /^https:\/\//i.test(url.trim());
+}
+
 export function getServicePageUrl(slug: 'regulamin' | 'prywatnosc'): string {
   return `${getApiBaseUrl()}/${slug}`;
+}
+
+export function getOfferWebUrl(offerUrl: string): string {
+  const trimmed = offerUrl.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  const path = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return `${getApiBaseUrl()}${path}`;
 }
 
 export function parseRetryAfterSeconds(raw: string | null): number | null {
@@ -421,6 +607,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
   async function request<T>(path: string, reqOptions: RequestOptions = {}): Promise<T> {
     const baseUrl = (options.baseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+    if (!isApiUrlAllowed(baseUrl, __DEV__)) {
+      throw new ApiRequestError(0, 'insecure_api_url', 'Błąd konfiguracji: adres API musi używać HTTPS.');
+    }
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
     const url = `${baseUrl}${normalizedPath}`;
 
@@ -592,6 +781,58 @@ export function createApiClient(options: ApiClientOptions = {}) {
       const query = typeof days === 'number' ? `?days=${encodeURIComponent(String(days))}` : '';
       return request<MeasurementTrendsReport>(`/api/v1/tanks/${tankId}/trends${query}`);
     },
+    lookupBarcode: (
+      code: string,
+      params?: { tankId?: number | null; city?: string | null }
+    ) => {
+      const queryParts: string[] = [];
+      if (typeof params?.tankId === 'number' && params.tankId > 0) {
+        queryParts.push(`tank_id=${encodeURIComponent(String(params.tankId))}`);
+      }
+      if (typeof params?.city === 'string' && params.city.trim() !== '') {
+        queryParts.push(`city=${encodeURIComponent(params.city.trim())}`);
+      }
+      const query = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
+      return request<BarcodeLookupData>(
+        `/api/v1/barcodes/${encodeURIComponent(code.trim())}${query}`
+      );
+    },
+    getSupplies: (tankId?: number) => {
+      const query =
+        typeof tankId === 'number' && tankId > 0
+          ? `?tank_id=${encodeURIComponent(String(tankId))}`
+          : '';
+      return request<SuppliesListResponse>(`/api/v1/supplies${query}`, {
+        unwrapData: false,
+      });
+    },
+    createSupply: (payload: CreateSupplyPayload) =>
+      request<SupplyItem>('/api/v1/supplies', {
+        method: 'POST',
+        body: payload,
+      }),
+    updateSupply: (supplyId: number, payload: UpdateSupplyPayload) =>
+      request<SupplyItem>(`/api/v1/supplies/${supplyId}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+    archiveSupply: (supplyId: number) =>
+      request<ArchiveSupplyResponse>(`/api/v1/supplies/${supplyId}`, {
+        method: 'DELETE',
+      }),
+    recordSupplyEvent: (
+      supplyId: number,
+      payload: CreateSupplyEventPayload,
+      extra?: { skipSuccessHandler?: boolean }
+    ) =>
+      request<RecordSupplyEventResponse>(`/api/v1/supplies/${supplyId}/events`, {
+        method: 'POST',
+        body: payload,
+        headers: payload.idempotency_key
+          ? { 'Idempotency-Key': payload.idempotency_key }
+          : undefined,
+        skipSuccessHandler: extra?.skipSuccessHandler,
+      }),
   };
 }
 

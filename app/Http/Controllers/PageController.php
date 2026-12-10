@@ -49,9 +49,15 @@ class PageController
                 [ConsentState::COOKIE_NAME, 'Niezbędne', 'Zapamiętuje wybrany zakres zgody na ciasteczka oraz wersję ustawień.', $consentTtl],
                 [ConsentState::RECENT_COOKIE, 'Personalizacja', 'Zapamiętuje ostatnio oglądane pozycje katalogu (bez danych osobowych), aby dopasować wyświetlane oferty. Zapisywane wyłącznie po zgodzie na personalizację.', $consentTtl],
                 [ConsentState::CITY_COOKIE, 'Personalizacja', 'Zapamiętuje wybrane miasto na stronach publicznych (bez danych osobowych), aby pokazywać oferty z okolicy. Zapisywane wyłącznie po zgodzie na personalizację.', $consentTtl],
+                [ConsentState::STATISTICS_COOKIE, 'Statystyki', 'Przechowuje losowy identyfikator sesji (UUID) bez danych osobowych do pomiaru korzystania z serwisu. Zapisywane wyłącznie po zgodzie na statystyki.', $consentTtl],
             ];
         }
 
-        return view('public.page', ['page' => $page, 'title' => self::TITLES[$page], 'cookies' => $cookies]);
+        return view('public.page', [
+            'page' => $page,
+            'title' => self::TITLES[$page],
+            'cookies' => $cookies,
+            'analyticsRetentionMonths' => (int) $settings->get(SettingKey::AnalyticsRetentionMonths),
+        ]);
     }
 }

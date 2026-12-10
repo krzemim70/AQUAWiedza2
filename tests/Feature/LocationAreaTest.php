@@ -343,7 +343,7 @@ it('obsługuje sesję bez zgody, aikwarium_city po zgodzie, zaokrąglone współ
         ->assertDontSee('Neon Krakowski');
 
     // 2. Współrzędne z przeglądarki są zaokrąglane do 2 miejsc i nie tworzą ciasteczka ani wpisu w bazie
-    $consentCookie = (new ConsentChoice('1', true, false))->toCookieValue();
+    $consentCookie = (new ConsentChoice(app(ConsentState::class)->currentVersion(), true, false))->toCookieValue();
     $resCoords = $this->withCredentials()
         ->withCookie(ConsentState::COOKIE_NAME, $consentCookie)
         ->postJson('/okolica', ['lat' => 50.06149, 'lng' => 19.93661, 'radius' => 25])

@@ -24,6 +24,7 @@ class TankIndex extends Component
 
         return view('livewire.aquarium.tank-index', [
             'tanks' => $tanks,
+            'prefill' => request()->query->all(),
             'canPlan' => $access->allows($user, Feature::TankPlan),
             'canQuickMeasure' => $access->allows($user, Feature::QuickMeasurement),
             'canAdd' => $access->allows($user, Feature::TankAdd, $add),

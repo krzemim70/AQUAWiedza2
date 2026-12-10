@@ -7,6 +7,7 @@ use App\Domain\Privacy\Contracts\ConsentState;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Contracts\PublicOffers;
+use App\Http\Analytics\WebAnalytics;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,6 +19,11 @@ class TrackRecentView
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
+        $analyticsSessionId = $request->attributes->get(WebAnalytics::ATTR_NEW_SESSION_COOKIE);
+        if (is_string($analyticsSessionId) && $analyticsSessionId !== '') {
+            $response->headers->setCookie(cookie(ConsentState::STATISTICS_COOKIE, $analyticsSessionId, $this->consent->ttlDays() * 1440));
+        }
+
         if (! $request->isMethod('GET') || ! $response->isSuccessful() || ! $this->consent->allowsPersonalization($request)) {
             return $response;
         }

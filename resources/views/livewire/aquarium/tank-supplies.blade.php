@@ -56,7 +56,9 @@
                                     <span class="text-muted">(opakowanie {{ $formatAmount((float) $row->package_amount) }}&nbsp;{{ $unitLabel }})</span>
                                 </p>
                                 <p class="!mb-0 text-sm text-muted">
-                                    @if ($row->dose_per_liters !== null)
+                                    @if ($row->dose_amount === null)
+                                        Dawkowanie: brak danych dawkowania producenta w bazie
+                                    @elseif ($row->dose_per_liters !== null)
                                         Dawka z etykiety: {{ $formatAmount((float) $row->dose_amount) }}&nbsp;{{ $unitLabel }} na {{ $formatAmount((float) $row->dose_per_liters) }}&nbsp;l
                                         @if ($projection->dosePerUse !== null)
                                             (dla {{ $tank->volume_liters }}&nbsp;l: {{ $formatAmount($projection->dosePerUse) }}&nbsp;{{ $unitLabel }})
@@ -67,6 +69,8 @@
                                     ·
                                     @if ($row->interval_days !== null)
                                         Harmonogram: co {{ $row->interval_days }} {{ $row->interval_days === 1 ? 'dzień' : 'dni' }}
+                                    @elseif ($row->manual_reminder_on !== null)
+                                        Twoje przypomnienie: {{ $row->manual_reminder_on->format('Y-m-d') }}
                                     @else
                                         Odejmowanie tylko po „Zastosowałem”
                                     @endif

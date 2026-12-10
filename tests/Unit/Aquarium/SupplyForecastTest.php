@@ -97,3 +97,23 @@ it('returns remaining state without day forecast when schedule is omitted', func
         ->and($projection->missingDataReason)->toBeNull()
         ->and($projection->hasSchedule)->toBeFalse();
 });
+
+it('reports missing producer dosage without calculating forecast when dose_amount is null', function () {
+    $start = new DateTimeImmutable('2026-12-01 08:00:00', new DateTimeZone('UTC'));
+
+    $projection = SupplyForecast::calculate(
+        remainingAmount: 100.0,
+        balanceAt: $start,
+        doseAmount: null,
+        dosePerLiters: null,
+        tankVolumeLiters: 120,
+        intervalDays: null,
+        now: $start->modify('+14 days'),
+    );
+
+    expect($projection->remainingAmount)->toBe(100.0)
+        ->and($projection->dosePerUse)->toBeNull()
+        ->and($projection->daysRemaining)->toBeNull()
+        ->and($projection->missingDataReason)->toBe('brak danych dawkowania producenta w bazie')
+        ->and($projection->hasSchedule)->toBeFalse();
+});

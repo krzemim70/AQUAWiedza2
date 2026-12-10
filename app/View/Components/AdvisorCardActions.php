@@ -28,7 +28,10 @@ class AdvisorCardActions extends Component
 {
     public Area $area;
 
-    /** @param list<PublicOffer>|null $offers */
+    /**
+     * @param  list<PublicOffer>|null  $offers
+     * @param  array<string, array{url: string, is_fallback: bool, is_test: bool, shop_name: string|null}>|null  $offerThumbnails
+     */
     public function __construct(
         private Request $request,
         private Catalog $catalog,
@@ -47,6 +50,8 @@ class AdvisorCardActions extends Component
         public bool $productPage = false,
         public bool $nearbyOnly = false,
         private ?string $thumbnailUrl = null,
+        private ?array $offerThumbnails = null,
+        public ?string $createTankUrl = null,
     ) {
         $this->area = Area::from($area->value);
     }
@@ -82,19 +87,33 @@ class AdvisorCardActions extends Component
         $entry = $compact || $offersOnly ? null : ($this->entry ?? $this->catalog->find($this->area, $this->id));
         $fullDescription = $this->access->handle($user, Feature::TankHitDescription)->allowed;
         $thumbnailUrl = null;
-        if ($this->thumbnailUrl !== null) {
-            $thumbnailUrl = $this->thumbnailUrl !== '' ? $this->thumbnailUrl : null;
-        } elseif (! $compact && $offers !== []) {
-            if ($entry !== null) {
-                foreach ($entry->photos as $photo) {
-                    if ($photo['url'] !== null && $photo['url'] !== '') {
-                        $thumbnailUrl = $photo['url'];
-                        break;
-                    }
-                }
+        /** @var array<int, array{url: string|null, is_fallback: bool}> $resolvedOfferThumbnails */
+        $resolvedOfferThumbnails = [];
+        if (! $compact && $offers !== []) {
+            $thumbMap = $this->offerThumbnails;
+            if ($thumbMap === null && $this->thumbnailUrl === null) {
+                $thumbMap = $this->catalog->offerThumbnails(
+                    array_map(
+                        static fn (PublicOffer $offer): array => [
+                            'area' => $offer->area,
+                            'legacy_id' => $offer->legacyId,
+                            'shop_id' => $offer->shopId,
+                        ],
+                        $offers,
+                    ),
+                );
             }
-            if ($thumbnailUrl === null) {
-                $thumbnailUrl = $this->catalog->thumbnails($this->area, [$this->id])[$this->id] ?? null;
+
+            if ($thumbMap !== null) {
+                foreach ($offers as $offer) {
+                    $thumb = $thumbMap[$offer->area->value.':'.$offer->legacyId.':'.$offer->shopId] ?? null;
+                    $resolvedOfferThumbnails[$offer->id] = [
+                        'url' => $thumb['url'] ?? null,
+                        'is_fallback' => $thumb['is_fallback'] ?? false,
+                    ];
+                }
+            } elseif ($this->thumbnailUrl !== '') {
+                $thumbnailUrl = $this->thumbnailUrl;
             }
         }
 
@@ -106,6 +125,7 @@ class AdvisorCardActions extends Component
             'offers' => $offers,
             'availableOffer' => $availableOffer,
             'thumbnailUrl' => $thumbnailUrl,
+            'offerThumbnails' => $resolvedOfferThumbnails,
             'canStartWatch' => $canStartWatch,
             'watchPending' => $watchPending,
             'watchEmailEnabled' => $watchPending && $this->preferences->allowsEmail($user->id, Topic::Availability),
@@ -123,6 +143,7 @@ class AdvisorCardActions extends Component
             'maxQuantity' => $equipment ? EquipmentData::MAX_QUANTITY : LivestockData::MAX_QUANTITY,
             'tanks' => collect($canAdd ? $this->ownTanks->names($user) : []),
             'canAdd' => $canAdd,
+            'createTankUrl' => $this->createTankUrl ?? route('aquarium.index'),
             'requestKey' => $canAdd && $living ? (string) Str::uuid() : null,
             'description' => $entry === null ? '' : ($fullDescription ? CatalogDetails::description($entry) : CatalogDetails::preview($entry)),
             'fullDescription' => $fullDescription,

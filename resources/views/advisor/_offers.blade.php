@@ -5,10 +5,12 @@
         @if ($loop->first)
             <ul class="offer-card-grid mt-4">
         @endif
+        @php($offerThumb = $offerThumbnails[$offer->id] ?? null)
         <x-offer-card
             :offer="$offer"
             :name="$name"
-            :thumbnail-url="$thumbnailUrl ?? null"
+            :thumbnail-url="$offerThumb !== null ? $offerThumb['url'] : ($thumbnailUrl ?? null)"
+            :thumbnail-is-fallback="$offerThumb !== null ? $offerThumb['is_fallback'] : false"
             :can-cart="$canCart"
             :guest="$guest"
             :login-url="$loginUrl"

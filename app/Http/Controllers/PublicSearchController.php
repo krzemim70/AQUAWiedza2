@@ -54,23 +54,22 @@ class PublicSearchController
             && $cityShopAlerts->hasForUser($user->id, $cityAlertCity);
         $showCityAlert = $hasSearchActivity && ! $result->tooShort && $hits === [] && $filterState->filter->hasLocation();
 
-        /** @var array<string, string> $thumbnails */
-        $thumbnails = [];
+        /** @var array<string, array{url: string, is_fallback: bool, is_test: bool, shop_name: string|null}> $offerThumbnails */
+        $offerThumbnails = [];
         $hitsForThumbs = $hits !== [] ? $hits : $fallbackHits;
         if ($canOffers && $hitsForThumbs !== []) {
-            /** @var array<string, list<string>> $idsByArea */
-            $idsByArea = [];
+            /** @var list<array{area: Area, legacy_id: string, shop_id: int}> $thumbRequests */
+            $thumbRequests = [];
             foreach ($hitsForThumbs as $hit) {
-                if ($hit->offers !== []) {
-                    $idsByArea[$hit->entry->area->value][] = $hit->entry->id;
+                foreach ($hit->offers as $offer) {
+                    $thumbRequests[] = [
+                        'area' => $offer->area,
+                        'legacy_id' => $offer->legacyId,
+                        'shop_id' => $offer->shopId,
+                    ];
                 }
             }
-            foreach ($idsByArea as $areaValue => $ids) {
-                $areaEnum = Area::from($areaValue);
-                foreach ($catalog->thumbnails($areaEnum, array_values(array_unique($ids))) as $legacyId => $url) {
-                    $thumbnails[$areaValue.':'.$legacyId] = $url;
-                }
-            }
+            $offerThumbnails = $catalog->offerThumbnails($thumbRequests);
         }
 
         $breadcrumbs = [
@@ -81,12 +80,12 @@ class PublicSearchController
         return view('public.search', [
             'result' => $result,
             'hits' => $hits,
+            'offerThumbnails' => $offerThumbnails,
             'shippingFallback' => $shippingFallback,
             'fallbackHits' => $fallbackHits,
             'showCityAlert' => $showCityAlert,
             'cityAlertCity' => $cityAlertCity,
             'cityAlertRequested' => $cityAlertRequested,
-            'thumbnails' => $thumbnails,
             'paginator' => $paginator,
             'totalHits' => count($result->hits),
             'hasSearchActivity' => $hasSearchActivity,

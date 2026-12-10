@@ -55,10 +55,18 @@
                     <p>Miasto możesz w każdej chwili zmienić lub usunąć w sekcji „Moje konto”. Eksport i usunięcie konta obejmują miasto, obserwacje i preferencje powiadomień. E-maile możesz wyłączyć, a obserwacje zakończyć w ustawieniach konta.</p>
                 </x-card>
             </section>
+            <section aria-labelledby="statistics-privacy-title" class="mb-6 max-w-4xl">
+                <x-card>
+                    <h2 id="statistics-privacy-title">Statystyki i pomiar lejka</h2>
+                    <p>Wyłącznie po wyrażeniu dobrowolnej zgody na kategorię „Statystyki” (domyślnie wyłączoną) rejestrujemy podstawowe zdarzenia korzystania z serwisu i aplikacji mobilnej (wejście, użycie Doradcy, rejestracja, pierwszy zbiornik i pomiar, przegląd oferty, koszyk i zamówienie) we własnej bazie Aikwarium, bez przekazywania danych podmiotom zewnętrznym.</p>
+                    <p>Zapisujemy wyłącznie nazwy zdarzeń i podstawowe właściwości z zamkniętej listy, powiązane z losowym identyfikatorem sesji w ciasteczku pierwszej strony lub identyfikatorem instalacji w aplikacji. Nie zapisujemy adresu IP, pełnego nagłówka przeglądarki, adresu e-mail ani treści wpisów. Przy usunięciu konta powiązanie zdarzeń z kontem jest odpinane.</p>
+                    <p class="mb-0">Zdarzenia statystyczne starsze niż {{ $analyticsRetentionMonths ?? 13 }} miesięcy są automatycznie usuwane. Zgodę możesz w każdej chwili cofnąć w linku „Ustawienia ciasteczek” w stopce lub w ustawieniach aplikacji.</p>
+                </x-card>
+            </section>
             <section aria-labelledby="cookies-title" class="max-w-4xl">
                 <x-card>
                     <h2 id="cookies-title">Ciasteczka</h2>
-                    <p>Używamy ciasteczek niezbędnych do działania serwisu oraz, wyłącznie po wyrażeniu zgody, ciasteczek personalizacji i marketingu. Wybór możesz w każdej chwili zmienić przez link „Ustawienia ciasteczek” w stopce; cofnięcie zgody na personalizację usuwa zapisane ciasteczka personalizacji.</p>
+                    <p>Używamy ciasteczek niezbędnych do działania serwisu oraz, wyłącznie po wyrażeniu zgody, ciasteczek personalizacji, statystyk i marketingu. Wybór możesz w każdej chwili zmienić przez link „Ustawienia ciasteczek” w stopce; cofnięcie zgody na personalizację lub statystyki usuwa zapisane ciasteczka tej kategorii.</p>
                     <div class="table-scroll">
                         <table class="w-full text-left text-sm sm:text-base">
                             <thead class="border-b border-line">

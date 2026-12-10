@@ -12,5 +12,6 @@ final readonly class CartSuggestion
         public string $recordName,
         public Area $area,
         public ?string $thumbnailUrl = null,
+        public bool $thumbnailIsFallback = false,
     ) {}
 }

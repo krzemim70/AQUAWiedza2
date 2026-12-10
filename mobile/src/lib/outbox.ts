@@ -1,13 +1,19 @@
 import {
   ApiRequestError,
   type CreateMeasurementPayload,
+  type CreateSupplyEventPayload,
+  type RecordSupplyEventResponse,
   type SaveMeasurementResponse,
+  type SupplyEventKindValue,
 } from '@/lib/api';
 
 export type OutboxStatus = 'pending' | 'rejected';
 
-export type OutboxItem = {
+export type OutboxKind = 'measurement' | 'supply_event';
+
+export type MeasurementOutboxItem = {
   idempotencyKey: string;
+  userId: number | null;
   kind: 'measurement';
   tankId: number;
   measuredAt: string;
@@ -19,6 +25,25 @@ export type OutboxItem = {
   updatedAt: string;
 };
 
+export type SupplyEventOutboxItem = {
+  idempotencyKey: string;
+  userId: number | null;
+  kind: 'supply_event';
+  tankId: number;
+  supplyId: number;
+  supplyName: string | null;
+  occurredAt: string;
+  measuredAt: string;
+  payload: CreateSupplyEventPayload;
+  status: OutboxStatus;
+  attempts: number;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OutboxItem = MeasurementOutboxItem | SupplyEventOutboxItem;
+
 export type OutboxStore = {
   enqueue(item: OutboxItem): Promise<void>;
   listPending(): Promise<OutboxItem[]>;
@@ -29,6 +54,7 @@ export type OutboxStore = {
   markRetry(idempotencyKey: string, errorMessage: string, updatedAt: string): Promise<void>;
   markRejected(idempotencyKey: string, errorMessage: string, updatedAt: string): Promise<void>;
   clearAll(): Promise<void>;
+  clearExceptUser(userId: number): Promise<void>;
 };
 
 export type OutboxFlushResult = {
@@ -43,10 +69,23 @@ export type OutboxMeasurementSender = (
   payload: CreateMeasurementPayload
 ) => Promise<SaveMeasurementResponse>;
 
+export type OutboxSupplyEventSender = (
+  supplyId: number,
+  payload: CreateSupplyEventPayload
+) => Promise<RecordSupplyEventResponse>;
+
+export type OutboxSenders = {
+  sendMeasurement: OutboxMeasurementSender;
+  sendSupplyEvent?: OutboxSupplyEventSender;
+};
+
+export type OutboxFlushTarget = OutboxMeasurementSender | OutboxSenders;
+
 export const CREATE_OUTBOX_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS offline_outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   idempotency_key TEXT NOT NULL UNIQUE,
+  user_id INTEGER,
   kind TEXT NOT NULL,
   tank_id INTEGER NOT NULL,
   measured_at TEXT NOT NULL,
@@ -109,42 +148,39 @@ export function formatOutboxErrorMessage(error: unknown): string {
   return 'Brak połączenia';
 }
 
+function cloneOutboxItem(item: OutboxItem): OutboxItem {
+  if (item.kind === 'supply_event') {
+    return {
+      ...item,
+      payload: { ...item.payload },
+    };
+  }
+  return {
+    ...item,
+    payload: { ...item.payload, values: { ...item.payload.values } },
+  };
+}
+
 export class MemoryOutboxStore implements OutboxStore {
   private items: OutboxItem[] = [];
 
   async enqueue(item: OutboxItem): Promise<void> {
     const exists = this.items.some((entry) => entry.idempotencyKey === item.idempotencyKey);
     if (!exists) {
-      this.items.push({
-        ...item,
-        payload: { ...item.payload, values: { ...item.payload.values } },
-      });
+      this.items.push(cloneOutboxItem(item));
     }
   }
 
   async listPending(): Promise<OutboxItem[]> {
-    return this.items
-      .filter((entry) => entry.status === 'pending')
-      .map((entry) => ({
-        ...entry,
-        payload: { ...entry.payload, values: { ...entry.payload.values } },
-      }));
+    return this.items.filter((entry) => entry.status === 'pending').map(cloneOutboxItem);
   }
 
   async listAll(): Promise<OutboxItem[]> {
-    return this.items.map((entry) => ({
-      ...entry,
-      payload: { ...entry.payload, values: { ...entry.payload.values } },
-    }));
+    return this.items.map(cloneOutboxItem);
   }
 
   async listForTank(tankId: number): Promise<OutboxItem[]> {
-    return this.items
-      .filter((entry) => entry.tankId === tankId)
-      .map((entry) => ({
-        ...entry,
-        payload: { ...entry.payload, values: { ...entry.payload.values } },
-      }));
+    return this.items.filter((entry) => entry.tankId === tankId).map(cloneOutboxItem);
   }
 
   async countPending(tankId?: number): Promise<number> {
@@ -192,6 +228,10 @@ export class MemoryOutboxStore implements OutboxStore {
   async clearAll(): Promise<void> {
     this.items = [];
   }
+
+  async clearExceptUser(userId: number): Promise<void> {
+    this.items = this.items.filter((entry) => entry.userId === userId);
+  }
 }
 
 export type OutboxQueueOptions = {
@@ -206,6 +246,9 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
   const now = options.now ?? (() => new Date());
   const listeners = new Set<() => void>();
   let activeFlush: Promise<OutboxFlushResult> | null = null;
+  let currentUserId: number | null = null;
+  const mine = (items: OutboxItem[]) =>
+    currentUserId === null ? [] : items.filter((entry) => entry.userId === currentUserId);
 
   function emitChange() {
     for (const listener of listeners) {
@@ -231,8 +274,12 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
       values: input.values,
     };
 
-    const item: OutboxItem = {
+    if (currentUserId === null) {
+      throw new Error('Brak zalogowanego użytkownika.');
+    }
+    const item: MeasurementOutboxItem = {
       idempotencyKey,
+      userId: currentUserId,
       kind: 'measurement',
       tankId,
       measuredAt: input.measuredAt,
@@ -249,8 +296,55 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
     return item;
   }
 
-  async function runFlushOnce(sender: OutboxMeasurementSender): Promise<OutboxFlushResult> {
-    const pending = await store.listPending();
+  async function enqueueSupplyEvent(
+    supplyId: number,
+    tankId: number,
+    input: {
+      kind: SupplyEventKindValue;
+      occurredAt?: string;
+      supplyName?: string | null;
+      idempotencyKey?: string;
+    }
+  ): Promise<SupplyEventOutboxItem> {
+    if (currentUserId === null) {
+      throw new Error('Brak zalogowanego użytkownika.');
+    }
+    const idempotencyKey = input.idempotencyKey ?? generateId();
+    const timestamp = now().toISOString();
+    const occurredAt = input.occurredAt ?? timestamp;
+    const payload: CreateSupplyEventPayload = {
+      kind: input.kind,
+      idempotency_key: idempotencyKey,
+      occurred_at: occurredAt,
+      source: 'manual',
+    };
+
+    const item: SupplyEventOutboxItem = {
+      idempotencyKey,
+      userId: currentUserId,
+      kind: 'supply_event',
+      tankId,
+      supplyId,
+      supplyName: input.supplyName ?? null,
+      occurredAt,
+      measuredAt: occurredAt,
+      payload,
+      status: 'pending',
+      attempts: 0,
+      lastError: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+
+    await store.enqueue(item);
+    emitChange();
+    return item;
+  }
+
+  async function runFlushOnce(target: OutboxFlushTarget): Promise<OutboxFlushResult> {
+    const senders: OutboxSenders =
+      typeof target === 'function' ? { sendMeasurement: target } : target;
+    const pending = mine(await store.listPending());
     const result: OutboxFlushResult = {
       sent: 0,
       retried: 0,
@@ -258,9 +352,20 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
       stoppedEarly: false,
     };
 
+    let processed = 0;
+
     for (const item of pending) {
+      if (item.kind === 'supply_event' && !senders.sendSupplyEvent) {
+        continue;
+      }
+
+      processed += 1;
       try {
-        await sender(item.tankId, item.payload);
+        if (item.kind === 'supply_event') {
+          await senders.sendSupplyEvent!(item.supplyId, item.payload);
+        } else {
+          await senders.sendMeasurement(item.tankId, item.payload);
+        }
         await store.remove(item.idempotencyKey);
         result.sent += 1;
       } catch (error) {
@@ -287,18 +392,18 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
       }
     }
 
-    if (pending.length > 0) {
+    if (processed > 0) {
       emitChange();
     }
     return result;
   }
 
-  async function flush(sender: OutboxMeasurementSender): Promise<OutboxFlushResult> {
+  async function flush(target: OutboxFlushTarget): Promise<OutboxFlushResult> {
     if (activeFlush) {
       await activeFlush;
     }
 
-    activeFlush = runFlushOnce(sender);
+    activeFlush = runFlushOnce(target);
 
     try {
       return await activeFlush;
@@ -308,15 +413,35 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
   }
 
   async function getPendingCount(tankId?: number): Promise<number> {
-    return store.countPending(tankId);
+    return mine(await store.listPending()).filter(
+      (entry) => tankId === undefined || entry.tankId === tankId
+    ).length;
   }
 
-  async function getItemsForTank(tankId: number): Promise<OutboxItem[]> {
-    return store.listForTank(tankId);
+  async function getItemsForTank(tankId: number): Promise<MeasurementOutboxItem[]> {
+    return mine(await store.listForTank(tankId)).filter(
+      (entry): entry is MeasurementOutboxItem => entry.kind === 'measurement'
+    );
+  }
+
+  async function getSupplyEventItems(supplyId?: number): Promise<SupplyEventOutboxItem[]> {
+    return mine(await store.listAll()).filter(
+      (entry): entry is SupplyEventOutboxItem =>
+        entry.kind === 'supply_event' &&
+        (supplyId === undefined || entry.supplyId === supplyId)
+    );
+  }
+
+  async function getPendingSupplyEventCount(supplyId?: number): Promise<number> {
+    return mine(await store.listPending()).filter(
+      (entry) =>
+        entry.kind === 'supply_event' &&
+        (supplyId === undefined || entry.supplyId === supplyId)
+    ).length;
   }
 
   async function getAllItems(): Promise<OutboxItem[]> {
-    return store.listAll();
+    return mine(await store.listAll());
   }
 
   async function dismissItem(idempotencyKey: string): Promise<void> {
@@ -329,6 +454,17 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
     emitChange();
   }
 
+  // Ustawia bieżącego użytkownika i usuwa wpisy innych użytkowników (null = brak sesji, czyści wszystko).
+  async function setUser(userId: number | null): Promise<void> {
+    currentUserId = userId;
+    if (userId === null) {
+      await store.clearAll();
+    } else {
+      await store.clearExceptUser(userId);
+    }
+    emitChange();
+  }
+
   function subscribe(listener: () => void): () => void {
     listeners.add(listener);
     return () => {
@@ -338,12 +474,16 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
 
   return {
     enqueueMeasurement,
+    enqueueSupplyEvent,
     flush,
     getPendingCount,
     getItemsForTank,
+    getSupplyEventItems,
+    getPendingSupplyEventCount,
     getAllItems,
     dismissItem,
     clearAll,
+    setUser,
     subscribe,
   };
 }

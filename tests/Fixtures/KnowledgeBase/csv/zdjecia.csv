@@ -1,0 +1,6 @@
+kb_id,typ,nazwa_lac,url_strony_commons,url_pliku,autor,licencja,url_licencji,uwagi
+999,fauna,Trichogaster lalius,https://commons.wikimedia.org/wiki/File:Trichogaster_lalius.jpg,https://upload.wikimedia.org/wikipedia/commons/example/Trichogaster_lalius.jpg,Jan Kowalski,CC BY-SA 4.0,https://creativecommons.org/licenses/by-sa/4.0,"wybor automatyczny, zweryfikuj zdjecie wizualnie"
+238,flora,Anubias barteri,https://commons.wikimedia.org/wiki/File:Anubias_barteri.jpg,https://upload.wikimedia.org/wikipedia/commons/example/Anubias_barteri.jpg,Anna Nowak,CC BY 4.0,https://creativecommons.org/licenses/by/4.0,reczny wybor
+242,flora,Microsorum pteropus,https://commons.wikimedia.org/wiki/File:Microsorum.jpg,https://upload.wikimedia.org/wikipedia/commons/example/Microsorum.jpg,Anna Nowak,,https://creativecommons.org/licenses/by/4.0,brak licencji
+280,flora,Vallisneria spiralis,https://commons.wikimedia.org/wiki/File:Vallisneria.jpg,https://upload.wikimedia.org/wikipedia/commons/example/Vallisneria.jpg,,CC BY 4.0,https://creativecommons.org/licenses/by/4.0,brak autora
+246,flora,Bolbitis heudelotii,https://commons.wikimedia.org/wiki/File:Bolbitis.jpg,https://upload.wikimedia.org/wikipedia/commons/example/Bolbitis.jpg,Autor X,CC BY 4.0,,brak url licencji

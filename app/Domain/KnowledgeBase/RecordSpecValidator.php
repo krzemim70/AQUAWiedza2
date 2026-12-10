@@ -74,7 +74,22 @@ class RecordSpecValidator
         'po4' => [0.0, 50.0],
     ];
 
+    /** Stały początek zastępczego cytatu nadawanego szkicom z importu CSV (blokuje weryfikację do czasu uzupełnienia). */
+    public const PLACEHOLDER_QUOTE = 'Do uzupełnienia cytatem ze źródła przy weryfikacji';
+
     public function __construct(private Settings $settings) {}
+
+    public static function placeholderQuote(?string $sourceRef): string
+    {
+        $ref = trim((string) ($sourceRef ?? ''));
+
+        return $ref === '' ? self::PLACEHOLDER_QUOTE : self::PLACEHOLDER_QUOTE.': '.$ref;
+    }
+
+    public static function isPlaceholderQuote(string $quote): bool
+    {
+        return str_contains(mb_strtolower(trim($quote)), mb_strtolower(self::PLACEHOLDER_QUOTE));
+    }
 
     /**
      * @param  array<string, mixed>  $attributes
@@ -266,6 +281,8 @@ class RecordSpecValidator
             'package_amount',
             'water_type',
             'contraindications',
+            'packages',
+            'interval_days',
         ];
         $errors = self::rejectUnknownKeys($attributes, $allowedKeys);
         $normalized = [];
@@ -330,6 +347,106 @@ class RecordSpecValidator
                 $errors['attributes.water_type'][] = 'Wybierz rodzaj wody z zamkniętej listy (freshwater, marine, both).';
             } else {
                 $normalized['water_type'] = $waterType;
+            }
+        }
+
+        $intervalDays = self::parsePositiveInt(
+            $attributes['interval_days'] ?? null,
+            1,
+            3650,
+            'attributes.interval_days',
+            'Interwał (dni) musi być liczbą całkowitą z zakresu 1-3650.',
+            $errors,
+        );
+        if ($intervalDays !== null) {
+            $normalized['interval_days'] = $intervalDays;
+        }
+
+        if (array_key_exists('packages', $attributes) && $attributes['packages'] !== null) {
+            $rawPackages = $attributes['packages'];
+            if (! is_array($rawPackages)) {
+                $errors['attributes.packages'][] = 'Warianty opakowań muszą być listą pozycji.';
+            } else {
+                $packageItems = array_values($rawPackages);
+                if (count($packageItems) > 20) {
+                    $errors['attributes.packages'][] = 'Można dodać maksymalnie 20 wariantów opakowań.';
+                }
+
+                $packages = [];
+                $seenEans = [];
+                foreach ($packageItems as $index => $item) {
+                    if (! is_array($item)) {
+                        $errors["attributes.packages.{$index}"][] = 'Nieprawidłowy wpis wariantu opakowania.';
+
+                        continue;
+                    }
+
+                    foreach (array_keys($item) as $itemKey) {
+                        if (! in_array($itemKey, ['ean', 'package_amount', 'unit', 'label'], true)) {
+                            $errors["attributes.packages.{$index}"][] = "Nieznane pole wariantu opakowania: {$itemKey}.";
+                        }
+                    }
+
+                    $eanValid = false;
+                    $rawEan = $item['ean'] ?? null;
+                    $pkgEan = is_string($rawEan) ? trim($rawEan) : null;
+                    if ($pkgEan === null || $pkgEan === '' || preg_match('/^[0-9]{8,14}$/', $pkgEan) !== 1) {
+                        $errors["attributes.packages.{$index}.ean"][] = 'Kod EAN wariantu musi składać się z 8 do 14 cyfr.';
+                    } elseif (isset($seenEans[$pkgEan])) {
+                        $errors["attributes.packages.{$index}.ean"][] = 'Ten kod EAN został już dodany w innym wariancie.';
+                    } else {
+                        $seenEans[$pkgEan] = true;
+                        $eanValid = true;
+                    }
+
+                    $rawPkgAmount = $item['package_amount'] ?? null;
+                    $pkgAmount = null;
+                    if ($rawPkgAmount === null || (is_string($rawPkgAmount) && trim($rawPkgAmount) === '')) {
+                        $errors["attributes.packages.{$index}.package_amount"][] = 'Podaj pojemność wariantu opakowania.';
+                    } else {
+                        $pkgAmount = self::parsePositiveFloat(
+                            $rawPkgAmount,
+                            1000000.0,
+                            "attributes.packages.{$index}.package_amount",
+                            'Pojemność wariantu musi być liczbą większą od zera (maks. 1000000).',
+                            $errors,
+                        );
+                    }
+
+                    $unitValid = false;
+                    $pkgUnit = self::cleanString($item['unit'] ?? null);
+                    if ($pkgUnit === null || ! array_key_exists($pkgUnit, self::CARE_UNITS)) {
+                        $errors["attributes.packages.{$index}.unit"][] = 'Wybierz jednostkę wariantu z zamkniętej listy (ml, g, szt, krople).';
+                    } else {
+                        $unitValid = true;
+                    }
+
+                    $labelValid = false;
+                    $pkgLabel = self::cleanString($item['label'] ?? null);
+                    if ($pkgLabel !== null) {
+                        $pkgLabel = self::cleanString(TextNormalizer::normalize($pkgLabel));
+                    }
+                    if ($pkgLabel === null) {
+                        $errors["attributes.packages.{$index}.label"][] = 'Podaj etykietę wariantu opakowania.';
+                    } elseif (mb_strlen($pkgLabel) > 100) {
+                        $errors["attributes.packages.{$index}.label"][] = 'Etykieta wariantu może mieć maksymalnie 100 znaków.';
+                    } else {
+                        $labelValid = true;
+                    }
+
+                    if ($eanValid && $pkgAmount !== null && $unitValid && $labelValid) {
+                        $packages[] = [
+                            'ean' => $pkgEan,
+                            'package_amount' => $pkgAmount,
+                            'unit' => $pkgUnit,
+                            'label' => $pkgLabel,
+                        ];
+                    }
+                }
+
+                if ($packages !== []) {
+                    $normalized['packages'] = $packages;
+                }
             }
         }
 
@@ -576,5 +693,30 @@ class RecordSpecValidator
         }
 
         return $number;
+    }
+
+    /**
+     * @param  array<string, list<string>>  $errors
+     */
+    private static function parsePositiveInt(mixed $value, int $min, int $max, string $key, string $message, array &$errors): ?int
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+
+        $int = null;
+        if (is_int($value)) {
+            $int = $value;
+        } elseif (is_string($value) && preg_match('/^[0-9]+$/', trim($value)) === 1) {
+            $int = (int) trim($value);
+        }
+
+        if ($int === null || $int < $min || $int > $max) {
+            $errors[$key][] = $message;
+
+            return null;
+        }
+
+        return $int;
     }
 }

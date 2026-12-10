@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\Aquarium\Models\Tank;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
@@ -18,6 +19,7 @@ use App\Domain\Shops\Contracts\ShopCatalog;
 use App\Domain\Shops\Data\FeaturedOfferGroups;
 use App\Domain\Shops\Data\OfferFilter;
 use App\Domain\Shops\Data\OfferSort;
+use App\Http\Analytics\WebAnalytics;
 use App\Http\Middleware\TrackRecentView;
 use App\Http\UserLocationResolver;
 use Illuminate\Contracts\View\View;
@@ -94,11 +96,27 @@ class HomeController
                     }
                 }
 
+                $nearbyThumbs = $nearby === [] ? [] : $catalog->offerThumbnails(
+                    array_map(
+                        static fn (array $item): array => [
+                            'area' => $item['offer']->area,
+                            'legacy_id' => $item['offer']->legacyId,
+                            'shop_id' => $item['offer']->shopId,
+                        ],
+                        $nearby,
+                    ),
+                );
                 foreach ($nearby as $item) {
                     $offer = $item['offer'];
                     $name = $catalog->labels($offer->area, [$offer->legacyId])[$offer->legacyId] ?? '';
-                    $photo = $catalog->thumbnailPhotos($offer->area, [$offer->legacyId])[$offer->legacyId] ?? null;
-                    $nearbyCards[] = ['offer' => $offer, 'name' => $name, 'thumbnail' => $photo['url'] ?? null, 'distance' => $item['distance']];
+                    $photo = $nearbyThumbs[$offer->area->value.':'.$offer->legacyId.':'.$offer->shopId] ?? null;
+                    $nearbyCards[] = [
+                        'offer' => $offer,
+                        'name' => $name,
+                        'thumbnail' => $photo['url'] ?? null,
+                        'thumbnail_is_fallback' => $photo['is_fallback'] ?? false,
+                        'distance' => $item['distance'],
+                    ];
                 }
             } elseif ($userLocation->city !== null && ! $userLocation->unknown) {
                 $cityOffers = $shopCatalog->listOffers(null, new OfferFilter(city: $userLocation->city), perPage: 8)->items;
@@ -128,6 +146,8 @@ class HomeController
 
         $cityAlertRequested = $user !== null && $cityAlertCity !== null
             && $cityShopAlerts->hasForUser($user->id, $cityAlertCity);
+
+        app(WebAnalytics::class)->record(FunnelEvent::HomeVisit, request: $request);
 
         return view('public.home', [
             'counts' => $counts,

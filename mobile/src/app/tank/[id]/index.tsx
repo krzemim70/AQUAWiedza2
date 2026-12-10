@@ -39,7 +39,7 @@ const DEFAULT_TREND_WINDOWS = [7, 30, 90] as const;
 
 export default function TankDetailScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; notice?: string }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const tankId = rawId ? Number.parseInt(rawId, 10) : Number.NaN;
   const isValidId = Number.isInteger(tankId) && tankId > 0;
@@ -242,6 +242,7 @@ export default function TankDetailScreen() {
           />
         }>
         <View style={styles.container}>
+          {params.notice ? <Banner variant="success" message={params.notice} /> : null}
           {loadError ? <Banner variant="error" message={loadError} /> : null}
 
           {pendingItems.length > 0 ? (

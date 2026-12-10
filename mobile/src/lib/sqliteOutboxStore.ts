@@ -1,7 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { Platform } from 'react-native';
 
-import type { CreateMeasurementPayload } from '@/lib/api';
+import type { CreateMeasurementPayload, CreateSupplyEventPayload } from '@/lib/api';
 import {
   CREATE_OUTBOX_TABLE_SQL,
   MemoryOutboxStore,
@@ -13,6 +13,7 @@ const DB_NAME = 'aikwarium_offline.db';
 
 type OutboxSqlRow = {
   idempotency_key: string;
+  user_id: number | null;
   kind: string;
   tank_id: number;
   measured_at: string;
@@ -24,15 +25,55 @@ type OutboxSqlRow = {
   updated_at: string;
 };
 
+type StoredSupplyEventEnvelope = {
+  supply_id: number;
+  supply_name: string | null;
+  payload: CreateSupplyEventPayload;
+};
+
+function serializeOutboxPayload(item: OutboxItem): string {
+  if (item.kind === 'supply_event') {
+    const envelope: StoredSupplyEventEnvelope = {
+      supply_id: item.supplyId,
+      supply_name: item.supplyName,
+      payload: item.payload,
+    };
+    return JSON.stringify(envelope);
+  }
+  return JSON.stringify(item.payload);
+}
+
 function rowToOutboxItem(row: OutboxSqlRow): OutboxItem {
+  const status = row.status === 'rejected' ? 'rejected' : 'pending';
+  if (row.kind === 'supply_event') {
+    const envelope = JSON.parse(row.payload_json) as StoredSupplyEventEnvelope;
+    return {
+      idempotencyKey: row.idempotency_key,
+      userId: row.user_id,
+      kind: 'supply_event',
+      tankId: row.tank_id,
+      supplyId: envelope.supply_id,
+      supplyName: envelope.supply_name ?? null,
+      occurredAt: row.measured_at,
+      measuredAt: row.measured_at,
+      payload: envelope.payload,
+      status,
+      attempts: row.attempts,
+      lastError: row.last_error,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
   const payload = JSON.parse(row.payload_json) as CreateMeasurementPayload;
   return {
     idempotencyKey: row.idempotency_key,
+    userId: row.user_id,
     kind: 'measurement',
     tankId: row.tank_id,
     measuredAt: row.measured_at,
     payload,
-    status: row.status === 'rejected' ? 'rejected' : 'pending',
+    status,
     attempts: row.attempts,
     lastError: row.last_error,
     createdAt: row.created_at,
@@ -48,6 +89,12 @@ export class SqliteOutboxStore implements OutboxStore {
       this.dbPromise = (async () => {
         const db = await SQLite.openDatabaseAsync(DB_NAME);
         await db.execAsync(CREATE_OUTBOX_TABLE_SQL);
+        const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(offline_outbox)');
+        if (!columns.some((column) => column.name === 'user_id')) {
+          await db.execAsync('ALTER TABLE offline_outbox ADD COLUMN user_id INTEGER');
+        }
+        // Wpisy sprzed migracji nie mają właściciela, więc nie wolno ich wysłać.
+        await db.execAsync('DELETE FROM offline_outbox WHERE user_id IS NULL');
         return db;
       })();
     }
@@ -59,6 +106,7 @@ export class SqliteOutboxStore implements OutboxStore {
     await db.runAsync(
       `INSERT OR IGNORE INTO offline_outbox (
         idempotency_key,
+        user_id,
         kind,
         tank_id,
         measured_at,
@@ -68,13 +116,14 @@ export class SqliteOutboxStore implements OutboxStore {
         last_error,
         created_at,
         updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         item.idempotencyKey,
+        item.userId,
         item.kind,
         item.tankId,
         item.measuredAt,
-        JSON.stringify(item.payload),
+        serializeOutboxPayload(item),
         item.status,
         item.attempts,
         item.lastError,
@@ -87,7 +136,7 @@ export class SqliteOutboxStore implements OutboxStore {
   async listPending(): Promise<OutboxItem[]> {
     const db = await this.getDb();
     const rows = await db.getAllAsync<OutboxSqlRow>(
-      `SELECT idempotency_key, kind, tank_id, measured_at, payload_json, status, attempts, last_error, created_at, updated_at
+      `SELECT idempotency_key, user_id, kind, tank_id, measured_at, payload_json, status, attempts, last_error, created_at, updated_at
        FROM offline_outbox
        WHERE status = 'pending'
        ORDER BY id ASC`
@@ -98,7 +147,7 @@ export class SqliteOutboxStore implements OutboxStore {
   async listAll(): Promise<OutboxItem[]> {
     const db = await this.getDb();
     const rows = await db.getAllAsync<OutboxSqlRow>(
-      `SELECT idempotency_key, kind, tank_id, measured_at, payload_json, status, attempts, last_error, created_at, updated_at
+      `SELECT idempotency_key, user_id, kind, tank_id, measured_at, payload_json, status, attempts, last_error, created_at, updated_at
        FROM offline_outbox
        ORDER BY id ASC`
     );
@@ -108,7 +157,7 @@ export class SqliteOutboxStore implements OutboxStore {
   async listForTank(tankId: number): Promise<OutboxItem[]> {
     const db = await this.getDb();
     const rows = await db.getAllAsync<OutboxSqlRow>(
-      `SELECT idempotency_key, kind, tank_id, measured_at, payload_json, status, attempts, last_error, created_at, updated_at
+      `SELECT idempotency_key, user_id, kind, tank_id, measured_at, payload_json, status, attempts, last_error, created_at, updated_at
        FROM offline_outbox
        WHERE tank_id = ?
        ORDER BY id ASC`,
@@ -164,6 +213,11 @@ export class SqliteOutboxStore implements OutboxStore {
     const db = await this.getDb();
     await db.runAsync(`DELETE FROM offline_outbox`);
   }
+
+  async clearExceptUser(userId: number): Promise<void> {
+    const db = await this.getDb();
+    await db.runAsync(`DELETE FROM offline_outbox WHERE user_id IS NULL OR user_id != ?`, [userId]);
+  }
 }
 
 export function createDefaultOutboxStore(): OutboxStore {
@@ -214,5 +268,10 @@ export function createDefaultOutboxStore(): OutboxStore {
         () => fallbackStore.markRejected(key, message, updatedAt)
       ),
     clearAll: () => withFallback(() => sqliteStore.clearAll(), () => fallbackStore.clearAll()),
+    clearExceptUser: (userId) =>
+      withFallback(
+        () => sqliteStore.clearExceptUser(userId),
+        () => fallbackStore.clearExceptUser(userId)
+      ),
   };
 }

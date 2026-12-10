@@ -17,5 +17,6 @@ final readonly class FeaturedOfferCard
         public FeaturedSource $source,
         public int $priority,
         public bool $withDelivery,
+        public bool $thumbnailIsFallback = false,
     ) {}
 }

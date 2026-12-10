@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Advisor\Actions\RunTank;
 use App\Domain\Advisor\Engine\TankProfile;
+use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\Aquarium\Actions\AddToLivestock;
 use App\Domain\Aquarium\Actions\CheckLivestockFit;
 use App\Domain\Aquarium\Data\LivestockData;
@@ -14,6 +15,7 @@ use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Shops\Contracts\PublicOffers;
+use App\Http\Analytics\WebAnalytics;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,10 +32,14 @@ class TankAdvisorController
             : $tanks->first();
 
         if ($tank === null || $tank->size_band === null) {
+            app(WebAnalytics::class)->record(FunnelEvent::AdvisorStart, ['mode' => 'tank'], $request);
+
             return view('advisor.tank', ['tanks' => $tanks, 'tank' => $tank]);
         }
 
+        app(WebAnalytics::class)->record(FunnelEvent::AdvisorStart, ['mode' => 'tank'], $request);
         $ranking = $run->handle(new TankProfile($tank->size_band, $tank->fish_size_band, $tank->temp_band, $tank->ph_band, $tank->type->value));
+        app(WebAnalytics::class)->record(FunnelEvent::AdvisorResult, ['mode' => 'tank'], $request);
 
         // Opis ma tylko wyróżniona karta: zwycięzca albo wskazana przez użytkownika karta z grupy równorzędnych.
         $group = array_map(fn ($m) => $m->record->id, $ranking->topGroup());

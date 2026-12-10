@@ -10,6 +10,7 @@ use App\Domain\Shops\Access;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\Data\CartSuggestion;
 use App\Domain\Shops\Data\CartUpsellSuggestions;
+use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Data\SuggestCartAdditionsData;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\OnlinePayments;
@@ -171,23 +172,33 @@ class SuggestCartAdditions
 
         /** @var array<string, array<string, string>> $labelsByArea */
         $labelsByArea = [];
-        /** @var array<string, array<string, string>> $thumbnailsByArea */
-        $thumbnailsByArea = [];
         foreach ($legacyIdsByArea as $areaValue => $ids) {
             $area = Area::from($areaValue);
             $uniqueIds = array_values(array_unique($ids));
             $labelsByArea[$areaValue] = $this->catalog->labels($area, $uniqueIds);
-            $thumbnailsByArea[$areaValue] = $this->catalog->thumbnails($area, $uniqueIds);
         }
+
+        $thumbnails = $this->catalog->offerThumbnails(
+            array_map(
+                static fn (PublicOffer $offer): array => [
+                    'area' => $offer->area,
+                    'legacy_id' => $offer->legacyId,
+                    'shop_id' => $offer->shopId,
+                ],
+                $candidates,
+            ),
+        );
 
         $suggestions = [];
         foreach ($candidates as $offer) {
             $areaValue = $offer->area->value;
+            $thumb = $thumbnails[$areaValue.':'.$offer->legacyId.':'.$offer->shopId] ?? null;
             $suggestions[] = new CartSuggestion(
                 offer: $offer,
                 recordName: $labelsByArea[$areaValue][$offer->legacyId] ?? $offer->legacyId,
                 area: $offer->area,
-                thumbnailUrl: $thumbnailsByArea[$areaValue][$offer->legacyId] ?? null,
+                thumbnailUrl: $thumb['url'] ?? null,
+                thumbnailIsFallback: $thumb['is_fallback'] ?? false,
             );
         }
 

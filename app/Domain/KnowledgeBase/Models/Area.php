@@ -23,6 +23,14 @@ enum Area: string
         };
     }
 
+    public function fallbackPhotoCaption(): string
+    {
+        return match ($this) {
+            self::Fauna, self::Flora => 'Zdjęcie poglądowe gatunku',
+            self::Equipment, self::Care, self::Decorations => 'Zdjęcie poglądowe produktu',
+        };
+    }
+
     public function file(): string
     {
         return match ($this) {

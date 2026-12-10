@@ -19,7 +19,7 @@ final class SupplyForecast
     public static function calculate(
         float $remainingAmount,
         DateTimeInterface $balanceAt,
-        float $doseAmount,
+        ?float $doseAmount,
         ?float $dosePerLiters,
         ?int $tankVolumeLiters,
         ?int $intervalDays,
@@ -28,6 +28,21 @@ final class SupplyForecast
     ): SupplyProjection {
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $pending = self::filterAndSortEvents($events, $balanceAt, $now);
+
+        if ($doseAmount === null || $doseAmount <= 0.0) {
+            $remaining = $remainingAmount;
+            foreach ($pending as $event) {
+                $remaining = max(0.0, $remaining + $event['delta_amount']);
+            }
+
+            return new SupplyProjection(
+                remainingAmount: round($remaining, 2),
+                dosePerUse: null,
+                daysRemaining: null,
+                missingDataReason: 'brak danych dawkowania producenta w bazie',
+                hasSchedule: false,
+            );
+        }
 
         if ($dosePerLiters !== null && ($tankVolumeLiters === null || $tankVolumeLiters <= 0)) {
             $remaining = $remainingAmount;

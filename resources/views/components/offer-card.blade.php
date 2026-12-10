@@ -3,6 +3,7 @@
     'service' => null,
     'name' => null,
     'thumbnailUrl' => null,
+    'thumbnailIsFallback' => false,
     'href' => null,
     'shopUrl' => null,
     'canCart' => false,
@@ -39,6 +40,8 @@
         $deliveryTitle = $service->areaSummary();
         $deliveryUsesTruck = false;
         $serviceUsesOnsite = $service->serviceMode->includesOnsite();
+        $photoFallbackCaption = null;
+        $deliveryFromLabel = null;
         $validToLabel = null;
     } else {
         $available = $offer->freeQty > 0;
@@ -94,6 +97,8 @@
         $deliveryText = implode(', ', $deliveryShortParts);
         $deliveryUsesTruck = $offer->offersShipping() || $offer->offersDelivery();
         $serviceUsesOnsite = false;
+        $photoFallbackCaption = $thumbnailIsFallback ? $offer->area->fallbackPhotoCaption() : null;
+        $deliveryFromLabel = $offer->deliveryFromLabel();
 
         $validToLabel = $showSellerDetails
             ? \Illuminate\Support\Carbon::instance($offer->validTo)
@@ -154,6 +159,10 @@
         @endif
     </div>
 
+    @if ($photoFallbackCaption !== null && $resolvedThumbnailUrl !== null && $resolvedThumbnailUrl !== '')
+        <p class="offer-card-photo-caption" data-offer-photo-caption>{{ $photoFallbackCaption }}</p>
+    @endif
+
     <div class="offer-card-content">
         <{{ $tag }} class="offer-card-title">
             <a href="{{ $resolvedHref }}" class="offer-card-link" aria-label="{{ $linkAriaLabel }}">
@@ -187,6 +196,10 @@
             @endif
             <span class="offer-card-delivery-text tabular-nums">{{ $deliveryText }}</span>
         </p>
+
+        @if (! $isService && $deliveryFromLabel !== null)
+            <p class="offer-card-delivery-cost tabular-nums" data-offer-delivery-cost>{{ $deliveryFromLabel }}</p>
+        @endif
 
         @if (! $isService && $showSellerDetails)
             <p class="offer-card-meta">

@@ -126,6 +126,7 @@ enum SettingKey: string
     case CartUpsell = 'shops.cart.upsell';
     case ShopFeatured = 'shops.featured';
     case MobileApi = 'mobile.api';
+    case AnalyticsRetentionMonths = 'analytics.retention_months';
 
     public function default(): mixed
     {
@@ -935,6 +936,11 @@ TEXT,
                     'requests_per_minute' => self::int(10, 6000),
                 ]),
                 'API mobilne: włączenie, minimalna wersja aplikacji, limit urządzeń, wygasanie tokenów (dni), limity zapytań, rozmiar żądania i zakres dat pomiarów', $access,
+            ],
+            self::AnalyticsRetentionMonths => [
+                13,
+                ['value' => self::int(1, 120)],
+                'Telemetria: okres retencji zdarzeń (miesiące)', $tracking,
             ],
         };
     }

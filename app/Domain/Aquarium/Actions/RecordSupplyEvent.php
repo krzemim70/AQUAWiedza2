@@ -55,6 +55,9 @@ class RecordSupplyEvent
             $tank = $supply->tank()->firstOrFail();
 
             if ($data->kind === SupplyEventKind::Use) {
+                if ($supply->dose_amount === null || (float) $supply->dose_amount <= 0.0) {
+                    throw ValidationException::withMessages(['dose_amount' => 'brak danych dawkowania producenta w bazie']);
+                }
                 if ($supply->dose_per_liters !== null && ($tank->volume_liters === null || $tank->volume_liters <= 0)) {
                     throw ValidationException::withMessages(['volume_liters' => 'brak danych: uzupełnij litraż zbiornika']);
                 }
@@ -69,7 +72,7 @@ class RecordSupplyEvent
                 $current = SupplyForecast::calculate(
                     (float) $supply->remaining_amount,
                     $supply->balance_at,
-                    (float) $supply->dose_amount,
+                    $supply->dose_amount !== null ? (float) $supply->dose_amount : null,
                     $supply->dose_per_liters !== null ? (float) $supply->dose_per_liters : null,
                     $tank->volume_liters,
                     $supply->interval_days,
@@ -79,6 +82,7 @@ class RecordSupplyEvent
                 $delta = round((float) $supply->package_amount, 2);
                 $newRemaining = round($current + $delta, 2);
                 $supply->low_stock_notified_at = null;
+                $supply->opened_at = $at;
             }
 
             $supply->remaining_amount = number_format($newRemaining, 2, '.', '');

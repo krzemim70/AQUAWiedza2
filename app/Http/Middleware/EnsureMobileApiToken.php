@@ -80,6 +80,14 @@ class EnsureMobileApiToken
         }
 
         $bearer = $request->bearerToken();
+        if ($mode === 'optional' && (! is_string($bearer) || trim($bearer) === '')) {
+            $response = $next($request);
+            $response->headers->set('X-Request-Id', $requestId);
+            $response->headers->set('X-Min-App-Version', $minAppVersion);
+
+            return $response;
+        }
+
         $token = is_string($bearer) && trim($bearer) !== '' ? PersonalAccessToken::findToken(trim($bearer)) : null;
         $user = $token instanceof PersonalAccessToken ? $token->tokenable : null;
 
@@ -134,7 +142,7 @@ class EnsureMobileApiToken
             );
         }
 
-        if ($mode !== 'allow_stale_consents' && ! $this->consents->current($user)) {
+        if ($mode === 'require_consents' && ! $this->consents->current($user)) {
             return ApiError::response(
                 $request,
                 403,

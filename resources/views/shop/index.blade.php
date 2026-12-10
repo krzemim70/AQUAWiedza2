@@ -158,6 +158,7 @@
                             :offer="$card->offer"
                             :name="$card->recordName"
                             :thumbnail-url="$card->thumbnailUrl"
+                            :thumbnail-is-fallback="$card->thumbnailIsFallback"
                             :can-cart="$canCart"
                             :guest="$guest"
                             :login-url="$loginUrl"

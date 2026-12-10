@@ -254,6 +254,7 @@ class PublicShops
             prohibitedSpeciesDeclared: $shop->prohibited_species_declared_at !== null,
             shopTermsVersion: $shop->shop_terms_version,
             slug: $shop->slug,
+            returnPolicy: $shop->return_policy,
         );
     }
 

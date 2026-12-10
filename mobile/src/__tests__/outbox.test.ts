@@ -56,6 +56,7 @@ describe('kolejka offline pomiarów (offline_outbox)', () => {
       generateId: () => '11111111-1111-4111-8111-111111111111',
       now: () => new Date('2026-12-09T10:00:00Z'),
     });
+    await queue.setUser(1);
 
     const item = await queue.enqueueMeasurement(12, {
       measuredAt: '2026-12-09T09:55:00Z',
@@ -100,6 +101,7 @@ describe('kolejka offline pomiarów (offline_outbox)', () => {
       },
       now: () => new Date('2026-12-09T10:05:00Z'),
     });
+    await queue.setUser(1);
 
     await queue.enqueueMeasurement(5, {
       measuredAt: '2026-12-09T10:00:00Z',
@@ -147,6 +149,7 @@ describe('kolejka offline pomiarów (offline_outbox)', () => {
       generateId: () => '33333333-3333-4333-8333-333333333333',
       now: () => new Date('2026-12-09T11:00:00Z'),
     });
+    await queue.setUser(1);
 
     await queue.enqueueMeasurement(7, {
       measuredAt: '2026-12-09T10:50:00Z',
@@ -280,4 +283,20 @@ describe('kolejka offline pomiarów (offline_outbox)', () => {
     expect(tanksResult.meta).toEqual({ tank_count: 0, tank_limit: 1, can_add: true });
     expect(onRequestSuccess).toHaveBeenCalledTimes(1);
   });
+
+  it('nie wysyła wpisów użytkownika A po zalogowaniu użytkownika B', async () => {
+    const store = new MemoryOutboxStore();
+    const queue = createOutboxQueue({ store });
+    await queue.setUser(1);
+    await queue.enqueueMeasurement(3, { measuredAt: '2026-12-09T10:00:00Z', values: { ph: 7 } });
+
+    await queue.setUser(2);
+    const sender = jest.fn();
+    const result = await queue.flush(sender);
+
+    expect(sender).not.toHaveBeenCalled();
+    expect(result.sent).toBe(0);
+    expect(await store.listAll()).toHaveLength(0);
+  });
 });
+

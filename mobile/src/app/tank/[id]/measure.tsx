@@ -56,7 +56,6 @@ export default function QuickMeasurementScreen() {
   );
   const [measuredAtError, setMeasuredAtError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [queuedNotice, setQueuedNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   if (!isValidId) {
@@ -79,15 +78,15 @@ export default function QuickMeasurementScreen() {
     if (formError) {
       setFormError(null);
     }
-    if (queuedNotice) {
-      setQueuedNotice(null);
-    }
+  }
+
+  function goBackWithNotice(notice: string) {
+    router.dismissTo({ pathname: '/tank/[id]', params: { id: String(tankId), notice } });
   }
 
   async function handleSave() {
     setFormError(null);
     setMeasuredAtError(null);
-    setQueuedNotice(null);
 
     const parsedDateIso = parseDateInputLocal(measuredAtInput);
     if (!parsedDateIso) {
@@ -141,7 +140,7 @@ export default function QuickMeasurementScreen() {
       );
 
       if (!savedEntry) {
-        router.back();
+        goBackWithNotice('Pomiar zapisany');
         return;
       }
 
@@ -150,11 +149,7 @@ export default function QuickMeasurementScreen() {
         return;
       }
 
-      setValuesText(createInitialValues());
-      setMeasuredAtInput(formatDateInputLocal(new Date()));
-      setQueuedNotice(
-        'Brak połączenia z serwerem. Pomiar zapisano w kolejce offline i zostanie wysłany automatycznie.'
-      );
+      goBackWithNotice('Pomiar czeka na wysłanie');
     } finally {
       setSaving(false);
     }
@@ -169,12 +164,6 @@ export default function QuickMeasurementScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.container}>
             {formError ? <Banner variant="error" message={formError} /> : null}
-            {queuedNotice ? (
-              <View style={styles.queuedBlock}>
-                <Banner variant="info" message={queuedNotice} />
-                <SecondaryButton label="Wróć do zbiornika" onPress={() => router.back()} />
-              </View>
-            ) : null}
 
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Parametry wody</Text>
@@ -274,9 +263,6 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     alignSelf: 'center',
     gap: Spacing.lg,
-  },
-  queuedBlock: {
-    gap: Spacing.sm,
   },
   card: {
     backgroundColor: Colors.surface,
