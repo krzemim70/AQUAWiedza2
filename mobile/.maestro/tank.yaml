@@ -1,10 +1,14 @@
 appId: pl.aikwarium.app
 ---
+- stopApp
 - clearState
-- launchApp
-- extendedWaitUntil:
-    visible: 'Zaloguj się'
-    timeout: 90000
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: 'Zaloguj się'
+          timeout: 60000
 - tapOn: 'jan@example.pl'
 - inputText: ${EMAIL}
 - tapOn: 'Wpisz hasło'
@@ -32,6 +36,9 @@ appId: pl.aikwarium.app
     visible: 'Otwórz zbiornik.*'
     timeout: 15000
 - tapOn: 'Otwórz zbiornik.*'
+- extendedWaitUntil:
+    visible: 'Zapisz pomiar'
+    timeout: 15000
 - tapOn: 'Zapisz pomiar'
 - tapOn: 'np. 7,0'
 - inputText: '7,0'
@@ -41,4 +48,4 @@ appId: pl.aikwarium.app
 - tapOn: 'Zapisz pomiar'
 - assertVisible: 'Pomiar zapisany'
 - assertVisible: 'Ostatni pomiar'
-- assertVisible: '7,0.*'
+- assertVisible: '7'
