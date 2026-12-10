@@ -7,6 +7,7 @@ use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
 use App\Filament\Shop\Resources\Offers\OfferResource;
 use App\Filament\Shop\Support;
+use App\Filament\Shop\Widgets\IncompletePickupLocationsAlert;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -15,6 +16,13 @@ use Illuminate\Database\Eloquent\Builder;
 class ListOffers extends ListRecords
 {
     protected static string $resource = OfferResource::class;
+
+    protected function getHeaderWidgets(): array
+    {
+        return [
+            IncompletePickupLocationsAlert::class,
+        ];
+    }
 
     /** @return array<string, Tab> */
     public function getTabs(): array

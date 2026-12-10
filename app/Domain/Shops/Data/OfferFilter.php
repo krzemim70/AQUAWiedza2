@@ -17,12 +17,42 @@ final readonly class OfferFilter
         public ?int $maxPriceGrosze = null,
         public OfferSort $sort = OfferSort::Relevance,
         public ?int $shopId = null,
+        public ?float $latitude = null,
+        public ?float $longitude = null,
+        public ?int $radiusKm = null,
     ) {}
+
+    public function hasCoordinates(): bool
+    {
+        return $this->latitude !== null && $this->longitude !== null;
+    }
+
+    public function hasLocation(): bool
+    {
+        return $this->city !== null || $this->hasCoordinates();
+    }
+
+    /** Kopia filtra bez ograniczenia okolicy do pokazania zamiennika wysyłkowego z całej Polski. */
+    public function forShippingFallback(): self
+    {
+        return new self(
+            city: null,
+            area: $this->area,
+            inStockOnly: $this->inStockOnly,
+            deliveryOnly: false,
+            shippingOnly: true,
+            minPriceGrosze: $this->minPriceGrosze,
+            maxPriceGrosze: $this->maxPriceGrosze,
+            sort: $this->sort === OfferSort::Nearest ? OfferSort::Relevance : $this->sort,
+            shopId: $this->shopId,
+        );
+    }
 
     /** Czy aktywny jest filtr ograniczający po atrybutach oferty (nie tylko po obszarze katalogu). */
     public function hasOfferFilters(): bool
     {
         return $this->city !== null
+            || $this->hasCoordinates()
             || $this->inStockOnly
             || $this->deliveryOnly
             || $this->shippingOnly

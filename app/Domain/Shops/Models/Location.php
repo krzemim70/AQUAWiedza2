@@ -2,6 +2,7 @@
 
 namespace App\Domain\Shops\Models;
 
+use App\Domain\Shops\LocationAddress;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Collection;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $shop_id
  * @property string $name
  * @property string $address
+ * @property string|null $postal_code
  * @property bool $hide_street_address
  * @property string $city
  * @property string|null $phone
@@ -34,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'name',
     'address',
+    'postal_code',
     'hide_street_address',
     'city',
     'phone',
@@ -66,6 +69,18 @@ class Location extends Model
             'delivery_fee_grosze' => 'integer',
             'delivery_free_from_grosze' => 'integer',
         ];
+    }
+
+    /** Czy placówka ma komplet danych wymaganych dla ofert tylko do odbioru (ulica z numerem, kod NN-NNN, miasto, współrzędne). */
+    public function hasCompletePickupAddress(): bool
+    {
+        return LocationAddress::hasCompletePickupData(
+            $this->address,
+            $this->postal_code,
+            $this->city,
+            $this->latitude,
+            $this->longitude,
+        );
     }
 
     /** Dowóz jest możliwy wyłącznie wtedy, gdy placówka ma współrzędne, włączony dowóz i dodatni promień. */
@@ -166,6 +181,12 @@ class Location extends Model
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);
+    }
+
+    /** @return HasMany<Offer, $this> */
+    public function offers(): HasMany
+    {
+        return $this->hasMany(Offer::class, 'location_id');
     }
 
     /** @return HasMany<ShippingMethod, $this> */

@@ -103,7 +103,34 @@
         <section aria-labelledby="services-list-heading">
             <h2 id="services-list-heading" class="sr-only">Oferty usług: {{ $heading }}</h2>
 
-            @if ($services === [])
+            @if ($services === [] && ! empty($shippingFallback) && ! empty($shippingFallbackCards))
+                <h3 class="mb-4 text-lg font-semibold">W Twojej okolicy brak ofert, oto oferty z wysyłką</h3>
+
+                @if (! empty($showCityAlert))
+                    <div class="mb-6">
+                        <x-city-shop-alert :city="$cityAlertCity ?? null" :already-requested="$cityAlertRequested ?? false" />
+                    </div>
+                @endif
+
+                <ul class="offer-card-grid">
+                    @foreach ($shippingFallbackCards as $card)
+                        <x-offer-card
+                            :offer="$card->offer"
+                            :name="$card->recordName"
+                            :thumbnail-url="$card->thumbnailUrl"
+                            :can-cart="$canCart ?? false"
+                            :guest="$guest ?? true"
+                            :login-url="$loginUrl ?? null"
+                        />
+                    @endforeach
+                </ul>
+            @elseif ($services === [])
+                @if (! empty($showCityAlert))
+                    <div class="mb-6">
+                        <x-city-shop-alert :city="$cityAlertCity ?? null" :already-requested="$cityAlertRequested ?? false" />
+                    </div>
+                @endif
+
                 <div class="empty-state">
                     <x-heroicon-o-wrench-screwdriver aria-hidden="true" />
                     <h3 class="!mb-2">
@@ -117,6 +144,7 @@
                         Pokazujemy wyłącznie aktywne oferty usług zweryfikowanych firm akwarystycznych.
                     </p>
                     <div class="flex flex-wrap gap-3">
+                        <x-button variant="secondary" :href="route('advisor')">Przejdź do Doradcy</x-button>
                         @if ($filterState->hasActiveFilters())
                             <x-button variant="secondary" :href="$filterState->clearUrl">Wyczyść filtry</x-button>
                         @endif

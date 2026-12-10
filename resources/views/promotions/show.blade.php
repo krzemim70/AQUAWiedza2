@@ -70,6 +70,11 @@
         @include('promotions._offers', [
             'heading' => 'Oferty w kampanii',
             'cards' => $cards,
+            'shippingFallback' => $shippingFallback ?? false,
+            'shippingFallbackCards' => $shippingFallbackCards ?? [],
+            'showCityAlert' => $showCityAlert ?? false,
+            'cityAlertCity' => $cityAlertCity ?? null,
+            'cityAlertRequested' => $cityAlertRequested ?? false,
             'paginator' => $paginator,
             'filterState' => $filterState,
             'selectedCity' => $selectedCity,

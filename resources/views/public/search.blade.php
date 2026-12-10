@@ -85,6 +85,8 @@
                         <x-alert type="info">
                             Wpisz co najmniej {{ $result->minChars }} znaki nazwy, identyfikator rekordu albo poprawny kod kreskowy.
                         </x-alert>
+                    @elseif (! empty($shippingFallback) && ! empty($fallbackHits))
+                        <h2 id="search-results-heading">W Twojej okolicy brak ofert, oto oferty z wysyłką</h2>
                     @elseif ($result->isBarcode && $hits === [])
                         <h2 id="search-results-heading" class="sr-only">Brak wyników dla kodu kreskowego</h2>
                         <x-alert type="info">
@@ -118,20 +120,63 @@
                     @endif
                 </div>
 
-                @if (! $result->tooShort && $hits === [])
+                @if (! empty($showCityAlert))
+                    <x-city-shop-alert :city="$cityAlertCity ?? null" :already-requested="$cityAlertRequested ?? false" />
+                @endif
+
+                @if (! $result->tooShort && $hits === [] && ! empty($shippingFallback) && ! empty($fallbackHits))
+                    <ul class="m-0 list-none space-y-6 p-0" aria-label="Oferty z wysyłką">
+                        @foreach ($fallbackHits as $hit)
+                            <li class="card">
+                                <div class="flex flex-wrap items-start justify-between gap-4">
+                                    <div class="min-w-0">
+                                        <p class="!mb-1 text-xs font-medium text-muted">
+                                            {{ $hit->entry->area->label() }} · {{ $hit->entry->id }}
+                                        </p>
+                                        <h3 class="!mb-1">
+                                            <a href="{{ route('catalog.show', [$hit->entry->area->value, $hit->entry->id]) }}" class="inline-flex min-h-11 items-center">
+                                                {{ $hit->entry->name }}
+                                            </a>
+                                        </h3>
+                                        @if ($hit->entry->nameLatin)
+                                            <p class="latin-name !mb-0 text-sm" lang="la">{{ $hit->entry->nameLatin }}</p>
+                                        @endif
+                                    </div>
+                                    <x-button variant="secondary" :href="route('catalog.show', [$hit->entry->area->value, $hit->entry->id])">
+                                        Zobacz w bazie wiedzy
+                                    </x-button>
+                                </div>
+
+                                @if ($canOffers)
+                                    <div class="mt-4 border-t border-line pt-4">
+                                        <x-advisor-card-actions
+                                            :area="$hit->entry->area"
+                                            :id="$hit->entry->id"
+                                            :name="$hit->entry->name"
+                                            variant="offers"
+                                            :offers="$hit->offers"
+                                            :offer-thumbnails="$offerThumbnails"
+                                        />
+                                    </div>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @elseif (! $result->tooShort && $hits === [])
                     <div class="card">
                         @if ($filterState->hasActiveFilters())
                             <h3 class="text-lg font-semibold">Zmień kryteria filtrowania</h3>
-                            <p class="mt-2 text-sm text-text-2">Wyczyść aktywne filtry, aby zobaczyć szerszą listę wyników.</p>
-                            <div class="mt-4">
+                            <p class="mt-2 text-sm text-text-2">Wyczyść aktywne filtry albo skorzystaj z Doradcy akwarystycznego.</p>
+                            <div class="mt-4 flex flex-wrap gap-3">
+                                <x-button variant="secondary" :href="route('advisor')">Przejdź do Doradcy</x-button>
                                 <x-button variant="secondary" :href="$filterState->clearUrl">Wyczyść filtry</x-button>
                             </div>
                         @else
                             <h3 class="text-lg font-semibold">Sprawdź inne narzędzia</h3>
                             <p class="mt-2 text-sm text-text-2">Możesz wyczyścić wyszukiwanie albo przejść bezpośrednio do wybranych sekcji serwisu:</p>
                             <ul class="mt-4 flex list-none flex-wrap gap-3 p-0">
-                                <li><x-button variant="secondary" :href="route('catalog.search')">Wyczyść filtry</x-button></li>
                                 <li><x-button variant="secondary" :href="route('advisor')">Doradca akwarystyczny</x-button></li>
+                                <li><x-button variant="secondary" :href="route('catalog.search')">Wyczyść filtry</x-button></li>
                                 @if ((bool) app(\App\Domain\Settings\Settings::class)->get(\App\Domain\Settings\SettingKey::CreatorEnabled))
                                     <li><x-button variant="secondary" :href="route('creator.show')">Kreator akwarium</x-button></li>
                                 @endif

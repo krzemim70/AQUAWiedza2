@@ -16,6 +16,7 @@ use App\Domain\Shops\Data\PublicShopLocation;
 use App\Domain\Shops\Data\PublicShopShippingMethod;
 use App\Domain\Shops\Data\ShopRating;
 use App\Domain\Shops\EffectivePrice;
+use App\Domain\Shops\GeoDistance;
 use App\Domain\Shops\InStockEligibility;
 use App\Domain\Shops\LocalDelivery;
 use App\Domain\Shops\Models\DeliveryLocality;
@@ -27,6 +28,7 @@ use App\Domain\Shops\OfferAvailability;
 use App\Domain\Shops\PriceHistory;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 
 /**
@@ -46,15 +48,79 @@ class PublicOffers
     /** @return array{lat: float, lng: float, label: string}|null */
     public function cityLocation(string $city): ?array
     {
-        $locations = Location::query()->where('active', true)->where('city', $city)
-            ->whereNotNull('latitude')->whereNotNull('longitude')
-            ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))->get();
+        $cityKey = OfferAvailability::cityKey($city);
+        if ($cityKey === null) {
+            return null;
+        }
 
-        return $locations->isEmpty() ? null : [
-            'lat' => (float) $locations->avg('latitude'),
-            'lng' => (float) $locations->avg('longitude'),
-            'label' => $city,
-        ];
+        $locations = Location::query()
+            ->where('active', true)
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))
+            ->get(['city', 'latitude', 'longitude'])
+            ->filter(static fn (Location $location): bool => OfferAvailability::cityKey($location->city) === $cityKey)
+            ->values();
+
+        if ($locations->isNotEmpty()) {
+            /** @var Location $first */
+            $first = $locations->first();
+
+            return [
+                'lat' => (float) $locations->avg('latitude'),
+                'lng' => (float) $locations->avg('longitude'),
+                'label' => trim($first->city) !== '' ? trim($first->city) : trim($city),
+            ];
+        }
+
+        $localities = OfferAvailability::localitiesForCityKey($cityKey);
+        if ($localities !== []) {
+            $count = count($localities);
+            $latSum = 0.0;
+            $lngSum = 0.0;
+            foreach ($localities as $locality) {
+                $latSum += $locality->latitude;
+                $lngSum += $locality->longitude;
+            }
+
+            return [
+                'lat' => $latSum / $count,
+                'lng' => $lngSum / $count,
+                'label' => trim($localities[0]->name) !== '' ? trim($localities[0]->name) : trim($city),
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Odległości (km) czynnych placówek ze współrzędnymi od punktu (lat, lng) wyliczone przez MySQL ST_Distance_Sphere.
+     *
+     * @return array<int, float> mapa location_id => odległość w km
+     */
+    public function locationDistances(float $lat, float $lng, ?int $radiusKm = null): array
+    {
+        $query = Location::query()
+            ->where('active', true)
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->select('id')
+            ->selectRaw(
+                'ST_Distance_Sphere(POINT(IF(longitude = -180, 180, longitude), latitude), POINT(?, ?)) / 1000 AS distance',
+                [$lng === -180.0 ? 180.0 : $lng, $lat],
+            );
+
+        if ($radiusKm !== null && $radiusKm > 0) {
+            $query->having('distance', '<=', $radiusKm);
+        }
+
+        $rows = $query->orderBy('distance')->get();
+        $result = [];
+        foreach ($rows as $row) {
+            $result[(int) $row->id] = (float) $row->getAttribute('distance');
+        }
+
+        return $result;
     }
 
     /** @return list<array{offer: PublicOffer, distance: float}> */
@@ -64,11 +130,12 @@ class PublicOffers
             return [];
         }
 
-        $locations = Location::query()->where('active', true)->whereNotNull('latitude')->whereNotNull('longitude')
-            ->select('id')->selectRaw('ST_Distance_Sphere(POINT(IF(longitude = -180, 180, longitude), latitude), POINT(?, ?)) / 1000 AS distance', [$lng === -180.0 ? 180.0 : $lng, $lat])
-            ->having('distance', '<=', $radiusKm)->orderBy('distance')->get();
-        $distances = $locations->pluck('distance', 'id');
-        $ids = $this->visible()->whereIn('location_id', $locations->modelKeys())->pluck('id')->all();
+        $distances = $this->locationDistances($lat, $lng, $radiusKm);
+        if ($distances === []) {
+            return [];
+        }
+
+        $ids = $this->visible()->whereIn('location_id', array_keys($distances))->pluck('id')->all();
         $offers = $this->forOffers($ids);
         $result = [];
         foreach ($offers as $offer) {
@@ -96,11 +163,7 @@ class PublicOffers
         $present = $this->catalog->labels($area, $legacyIds);
         $offers = $this->visible()->where('area', $area->value)->whereIn('legacy_id', array_keys($present))->get();
 
-        $cityKey = OfferAvailability::cityKey($filter->city ?? $city);
-        if ($cityKey !== null) {
-            $localities = OfferAvailability::localitiesForCityKey($cityKey);
-            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities))->values();
-        }
+        ['offers' => $offers, 'distances' => $distances] = $this->applyLocationFilter($offers, $filter, $city);
 
         if ($offers->isEmpty()) {
             return [];
@@ -114,7 +177,14 @@ class PublicOffers
 
         $result = [];
         foreach ($offers as $o) {
-            $dto = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns, $inStock[$o->id] ?? false);
+            $dto = $this->dto(
+                $o,
+                $ratings[$o->shop_id],
+                $refs[$o->id] ?? null,
+                $activeCampaigns,
+                $inStock[$o->id] ?? false,
+                $distances[$o->location_id] ?? null,
+            );
             if ($filter !== null && ! $filter->matchesOfferAttributes($dto)) {
                 continue;
             }
@@ -159,11 +229,7 @@ class PublicOffers
 
         $offers = $query->get();
 
-        $cityKey = OfferAvailability::cityKey($filter->city);
-        if ($cityKey !== null) {
-            $localities = OfferAvailability::localitiesForCityKey($cityKey);
-            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities))->values();
-        }
+        ['offers' => $offers, 'distances' => $distances] = $this->applyLocationFilter($offers, $filter);
 
         if ($offers->isEmpty()) {
             return [];
@@ -186,7 +252,14 @@ class PublicOffers
 
         $list = [];
         foreach ($offers as $o) {
-            $dto = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id] ?? null, $activeCampaigns, $inStock[$o->id] ?? false);
+            $dto = $this->dto(
+                $o,
+                $ratings[$o->shop_id],
+                $refs[$o->id] ?? null,
+                $activeCampaigns,
+                $inStock[$o->id] ?? false,
+                $distances[$o->location_id] ?? null,
+            );
             if ($filter->matchesOfferAttributes($dto)) {
                 $list[] = $dto;
             }
@@ -209,10 +282,23 @@ class PublicOffers
 
         $cityKey = OfferAvailability::cityKey($filter->city);
         $localities = $cityKey !== null ? OfferAvailability::localitiesForCityKey($cityKey) : [];
+        $distances = $filter->hasCoordinates()
+            ? $this->locationDistances((float) $filter->latitude, (float) $filter->longitude, $filter->radiusKm)
+            : [];
 
         $filtered = [];
         foreach ($offers as $offer) {
-            if ($cityKey !== null && ! OfferAvailability::matchesOfferCity($offer, $cityKey, $localities)) {
+            if ($filter->hasCoordinates()) {
+                if ($offer->locationLatitude !== null && $offer->locationLongitude !== null) {
+                    $inRadius = isset($distances[$offer->locationId]);
+                    $inDelivery = $cityKey !== null && $offer->offersDelivery() && OfferAvailability::matchesOfferCity($offer, $cityKey, $localities);
+                    if (! $inRadius && ! $inDelivery) {
+                        continue;
+                    }
+                } elseif ($cityKey === null || OfferAvailability::cityKey($offer->locationCity) !== $cityKey) {
+                    continue;
+                }
+            } elseif ($cityKey !== null && ! OfferAvailability::matchesOfferCity($offer, $cityKey, $localities)) {
                 continue;
             }
             if (! $filter->matchesOfferAttributes($offer)) {
@@ -230,7 +316,7 @@ class PublicOffers
      *
      * @return list<PublicOffer>
      */
-    public function forEan(string $ean, ?string $city = null): array
+    public function forEan(string $ean, ?string $city = null, ?OfferFilter $filter = null): array
     {
         $code = trim($ean);
         if ($code === '') {
@@ -239,11 +325,7 @@ class PublicOffers
 
         $offers = $this->visible()->where('ean', $code)->get();
 
-        $cityKey = OfferAvailability::cityKey($city);
-        if ($cityKey !== null) {
-            $localities = OfferAvailability::localitiesForCityKey($cityKey);
-            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities))->values();
-        }
+        ['offers' => $offers, 'distances' => $distances] = $this->applyLocationFilter($offers, $filter, $city);
 
         if ($offers->isEmpty()) {
             return [];
@@ -270,6 +352,7 @@ class PublicOffers
             $refs[$o->id] ?? null,
             $activeCampaigns,
             $inStock[$o->id] ?? false,
+            $distances[$o->location_id] ?? null,
         ))->values()->all();
 
         usort($list, fn (PublicOffer $a, PublicOffer $b): int => [! $a->inStock, $a->priceGrosze, $a->id] <=> [! $b->inStock, $b->priceGrosze, $b->id]);
@@ -322,6 +405,7 @@ class PublicOffers
             && $offer->valid_to > $now
             && $offer->shop->state === ShopState::Active
             && $offer->location->active
+            && $offer->isEligibleForPublicListing()
             && $recordName !== null;
 
         if ($isPubliclyActive) {
@@ -389,6 +473,7 @@ class PublicOffers
             ->where('valid_to', '>', now())
             ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))
             ->whereHas('location', fn ($q) => $q->where('active', true))
+            ->eligibleForPublicListing()
             ->orderBy('id')
             ->get(['id', 'area', 'legacy_id', 'updated_at']);
 
@@ -562,11 +647,7 @@ class PublicOffers
 
         $offers = $query->get();
 
-        $cityKey = OfferAvailability::cityKey($effectiveCity);
-        if ($cityKey !== null) {
-            $localities = OfferAvailability::localitiesForCityKey($cityKey);
-            $offers = $offers->filter(fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities));
-        }
+        ['offers' => $offers, 'distances' => $distances] = $this->applyLocationFilter($offers, $filter, $effectiveCity);
 
         if ($offers->isEmpty()) {
             return [];
@@ -604,7 +685,14 @@ class PublicOffers
 
         $cards = [];
         foreach ($offers as $o) {
-            $dto = $this->dto($o, $ratings[$o->shop_id], $refs[$o->id], $activeCampaigns, $inStock[$o->id] ?? false);
+            $dto = $this->dto(
+                $o,
+                $ratings[$o->shop_id],
+                $refs[$o->id],
+                $activeCampaigns,
+                $inStock[$o->id] ?? false,
+                $distances[$o->location_id] ?? null,
+            );
             if ($filter !== null && ! $filter->matchesOfferAttributes($dto)) {
                 continue;
             }
@@ -797,7 +885,58 @@ class PublicOffers
             ->where('state', OfferState::Published->value)->where('valid_from', '<=', now())->where('valid_to', '>', now())
             ->whereHas('shop', fn ($q) => $q->where('state', ShopState::Active->value))
             ->whereHas('location', fn ($q) => $q->where('active', true))
+            ->eligibleForPublicListing()
             ->orderBy('id');
+    }
+
+    /**
+     * Filtruje oferty według wybranej okolicy (współrzędne + promień przez ST_Distance_Sphere oraz dopasowanie po mieście dla placówek bez współrzędnych).
+     *
+     * @param  EloquentCollection<int, Offer>  $offers
+     * @return array{offers: EloquentCollection<int, Offer>, distances: array<int, float>}
+     */
+    private function applyLocationFilter(EloquentCollection $offers, ?OfferFilter $filter, ?string $fallbackCity = null): array
+    {
+        $cityKey = OfferAvailability::cityKey($filter->city ?? $fallbackCity);
+        $distances = [];
+
+        if ($filter !== null && $filter->hasCoordinates()) {
+            $lat = (float) $filter->latitude;
+            $lng = (float) $filter->longitude;
+            $distances = $this->locationDistances($lat, $lng, $filter->radiusKm);
+            $localities = $cityKey !== null ? OfferAvailability::localitiesForCityKey($cityKey) : [];
+
+            $filtered = $offers->filter(function (Offer $o) use (&$distances, $cityKey, $localities, $lat, $lng): bool {
+                $location = $o->location;
+                if ($location->latitude !== null && $location->longitude !== null) {
+                    if (isset($distances[$o->location_id])) {
+                        return true;
+                    }
+                    if ($cityKey !== null && $location->offersDelivery() && OfferAvailability::matchesLocationCity($location, $cityKey, $localities)) {
+                        $distances[$o->location_id] = GeoDistance::km($lat, $lng, $location->latitude, $location->longitude);
+
+                        return true;
+                    }
+
+                    return false;
+                }
+
+                return $cityKey !== null && OfferAvailability::cityKey($location->city) === $cityKey;
+            })->values();
+
+            return ['offers' => $filtered, 'distances' => $distances];
+        }
+
+        if ($cityKey !== null) {
+            $localities = OfferAvailability::localitiesForCityKey($cityKey);
+            $filtered = $offers->filter(
+                fn (Offer $o): bool => OfferAvailability::matchesLocationCity($o->location, $cityKey, $localities),
+            )->values();
+
+            return ['offers' => $filtered, 'distances' => []];
+        }
+
+        return ['offers' => $offers, 'distances' => []];
     }
 
     /**
@@ -832,7 +971,7 @@ class PublicOffers
      * @param  array{price: int, sinceStart: bool, days: int}|null  $ref
      * @param  array<int, CampaignSummary>  $activeCampaigns
      */
-    private function dto(Offer $o, ShopRating $rating, ?array $ref, array $activeCampaigns = [], bool $inStock = false): PublicOffer
+    private function dto(Offer $o, ShopRating $rating, ?array $ref, array $activeCampaigns = [], bool $inStock = false, ?float $distanceKm = null): PublicOffer
     {
         // bez wyznaczalnej ceny odniesienia promocji nie oznaczamy: pokazujemy tylko cenę
         $labelled = $ref !== null && EffectivePrice::promoActive($o);
@@ -880,6 +1019,7 @@ class PublicOffers
             lowestDeliveryFeeGrosze: $o->location->lowestDeliveryFeeForOffer($canBeShipped, $effectivePrice),
             pickupAvailable: $o->location->offersPickup(),
             shopReturnPolicy: $o->shop->return_policy,
+            distanceKm: $distanceKm,
         );
     }
 
@@ -931,6 +1071,19 @@ class PublicOffers
     {
         return match ($sort) {
             OfferSort::Relevance => [! $a->inStock, $a->priceGrosze, $a->id] <=> [! $b->inStock, $b->priceGrosze, $b->id],
+            OfferSort::Nearest => [
+                $a->distanceKm === null,
+                $a->distanceKm ?? 999999.0,
+                ! $a->inStock,
+                $a->priceGrosze,
+                $a->id,
+            ] <=> [
+                $b->distanceKm === null,
+                $b->distanceKm ?? 999999.0,
+                ! $b->inStock,
+                $b->priceGrosze,
+                $b->id,
+            ],
             OfferSort::PriceAsc => [$a->priceGrosze, ! $a->inStock, $a->id] <=> [$b->priceGrosze, ! $b->inStock, $b->id],
             OfferSort::PriceDesc => [$b->priceGrosze, ! $a->inStock, $a->id] <=> [$a->priceGrosze, ! $b->inStock, $b->id],
             OfferSort::Newest => [($b->createdAt ?? $b->validFrom)->getTimestamp(), $b->id] <=> [($a->createdAt ?? $a->validFrom)->getTimestamp(), $a->id],

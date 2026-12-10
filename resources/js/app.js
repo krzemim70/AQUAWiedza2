@@ -686,3 +686,177 @@ document.querySelectorAll('[data-history-back]').forEach((button) => {
         window.history.back();
     });
 });
+
+// Okno wyboru okolicy (<dialog>): miasto z podpowiedziami, promień i lokalizacja przeglądarki (zaokrąglona do 2 miejsc po przecinku).
+(() => {
+    const stripLocationParams = (rawUrl) => {
+        try {
+            const url = new URL(rawUrl, window.location.origin);
+            url.searchParams.delete('miasto');
+            url.searchParams.delete('promien');
+            url.searchParams.delete('page');
+
+            return url.pathname + (url.search ? url.search : '');
+        } catch {
+            return window.location.pathname;
+        }
+    };
+
+    document.querySelectorAll('[data-location-picker-open]').forEach((trigger) => {
+        const dialogId = trigger.getAttribute('data-location-picker-open') || '';
+        const dialog = dialogId !== '' ? document.getElementById(dialogId) : null;
+        if (!dialog || typeof dialog.showModal !== 'function') {
+            return;
+        }
+
+        const errorEl = dialog.querySelector('[data-location-error]');
+        const form = dialog.querySelector('[data-location-form]');
+        const geoBtn = dialog.querySelector('[data-location-geolocate]');
+        const radiusSelect = dialog.querySelector('[data-location-radius]');
+
+        const showError = (message) => {
+            if (!errorEl) {
+                return;
+            }
+            errorEl.textContent = message;
+            errorEl.hidden = message === '';
+        };
+
+        const closeDialog = () => {
+            if (dialog.open) {
+                dialog.close();
+            }
+        };
+
+        trigger.addEventListener('click', () => {
+            if (dialog.open) {
+                return;
+            }
+            showError('');
+            document.body.classList.add('drawer-open');
+            dialog.showModal();
+        });
+
+        dialog.querySelectorAll('[data-location-dialog-close]').forEach((btn) => {
+            btn.addEventListener('click', closeDialog);
+        });
+
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) {
+                closeDialog();
+            }
+        });
+
+        dialog.addEventListener('close', () => {
+            document.body.classList.remove('drawer-open');
+            trigger.focus();
+        });
+
+        if (form) {
+            form.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                showError('');
+
+                const csrfInput = form.querySelector('input[name="_token"]');
+                const cityInput = form.querySelector('input[name="city"]');
+                const returnToInput = form.querySelector('input[name="return_to"]');
+                const submitBtn = form.querySelector('button[type="submit"]');
+                const returnTo = returnToInput ? returnToInput.value : window.location.href;
+
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.setAttribute('aria-busy', 'true');
+                }
+
+                try {
+                    const response = await fetch(form.getAttribute('action') || '/okolica', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': csrfInput ? csrfInput.value : '',
+                        },
+                        body: JSON.stringify({
+                            city: cityInput ? cityInput.value.trim() : '',
+                            radius: radiusSelect ? Number(radiusSelect.value) : null,
+                            return_to: returnTo,
+                        }),
+                    });
+
+                    const payload = await response.json().catch(() => ({}));
+                    if (!response.ok) {
+                        const msg = payload.message
+                            || (payload.errors && payload.errors.city && payload.errors.city[0])
+                            || 'Nie udało się zapisać okolicy.';
+                        showError(msg);
+
+                        return;
+                    }
+
+                    window.location.assign(stripLocationParams(returnTo));
+                } catch {
+                    showError('Nie udało się zapisać okolicy. Spróbuj ponownie.');
+                } finally {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.removeAttribute('aria-busy');
+                    }
+                }
+            });
+        }
+
+        if (geoBtn) {
+            geoBtn.addEventListener('click', () => {
+                showError('');
+                if (!navigator.geolocation) {
+                    showError('Twoja przeglądarka nie obsługuje lokalizacji.');
+
+                    return;
+                }
+
+                const endpoint = geoBtn.dataset.endpoint || '/okolica';
+                const csrf = geoBtn.dataset.csrf || '';
+                const returnTo = geoBtn.dataset.returnTo || window.location.href;
+
+                geoBtn.disabled = true;
+                geoBtn.setAttribute('aria-busy', 'true');
+
+                navigator.geolocation.getCurrentPosition(
+                    async (position) => {
+                        try {
+                            const response = await fetch(endpoint, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    Accept: 'application/json',
+                                    'X-CSRF-TOKEN': csrf,
+                                },
+                                body: JSON.stringify({
+                                    lat: Number(position.coords.latitude.toFixed(2)),
+                                    lng: Number(position.coords.longitude.toFixed(2)),
+                                    radius: radiusSelect ? Number(radiusSelect.value) : null,
+                                    return_to: returnTo,
+                                }),
+                            });
+
+                            if (!response.ok) {
+                                throw new Error('location_save_failed');
+                            }
+
+                            window.location.assign(stripLocationParams(returnTo));
+                        } catch {
+                            showError('Nie udało się zapisać lokalizacji.');
+                            geoBtn.disabled = false;
+                            geoBtn.removeAttribute('aria-busy');
+                        }
+                    },
+                    () => {
+                        showError('Nie udało się ustalić lokalizacji. Wybierz miasto z listy.');
+                        geoBtn.disabled = false;
+                        geoBtn.removeAttribute('aria-busy');
+                    },
+                );
+            });
+        }
+    });
+})();

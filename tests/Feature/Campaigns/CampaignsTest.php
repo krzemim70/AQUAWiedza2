@@ -83,7 +83,21 @@ function campaignShopOffer(
 ): array {
     $owner = User::factory()->shop()->create();
     $shop = app(OpenShop::class)->handle($owner, $shopName, $nip);
-    $loc = app(SaveLocation::class)->handle($owner, $shop, new LocationData('Główna', 'Rynek 1', $city));
+    [$lat, $lng, $postalCode] = match (mb_strtolower($city)) {
+        'kraków', 'krakow' => [50.0647, 19.9450, '31-019'],
+        'warszawa' => [52.2297, 21.0122, '00-001'],
+        'gdańsk', 'gdansk' => [54.3520, 18.6466, '80-827'],
+        'wrocław', 'wroclaw' => [51.1079, 17.0385, '50-101'],
+        default => [52.4064, 16.9252, '61-001'],
+    };
+    $loc = app(SaveLocation::class)->handle($owner, $shop, new LocationData(
+        name: 'Główna',
+        address: 'Rynek 1',
+        city: $city,
+        latitude: $lat,
+        longitude: $lng,
+        postalCode: $postalCode,
+    ));
     $id = $legacyId ?? app(Catalog::class)->snapshot($area)[0]->id;
 
     $offer = app(SaveOffer::class)->handle(

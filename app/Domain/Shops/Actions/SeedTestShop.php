@@ -169,6 +169,9 @@ class SeedTestShop
                 phone: '+48 220 000 001',
                 openingHours: 'Pn-Pt 10:00-18:00, Sb 10:00-14:00',
                 active: true,
+                latitude: 52.2297,
+                longitude: 21.0122,
+                postalCode: '00-001',
             ),
             deliveryAttributes: [
                 'latitude' => 52.2297,
@@ -190,6 +193,13 @@ class SeedTestShop
                 phone: '+48 120 000 002',
                 openingHours: 'Pn-Pt 10:00-19:00, Sb 10:00-15:00',
                 active: true,
+                latitude: 50.0647,
+                longitude: 19.9450,
+                deliveryEnabled: true,
+                deliveryRadiusKm: 50,
+                deliveryFeeGrosze: 1999,
+                deliveryFreeFromGrosze: 30000,
+                postalCode: '31-001',
             ),
             deliveryAttributes: [
                 'latitude' => 50.0647,

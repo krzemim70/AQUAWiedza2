@@ -101,7 +101,34 @@
         <section aria-labelledby="shop-offers-heading">
             <h2 id="shop-offers-heading" class="sr-only">Oferty w kategorii {{ $heading }}</h2>
 
-            @if ($cards === [])
+            @if ($cards === [] && ! empty($shippingFallback) && ! empty($shippingFallbackCards))
+                <h3 class="mb-4 text-lg font-semibold">W Twojej okolicy brak ofert, oto oferty z wysyłką</h3>
+
+                @if (! empty($showCityAlert))
+                    <div class="mb-6">
+                        <x-city-shop-alert :city="$cityAlertCity ?? null" :already-requested="$cityAlertRequested ?? false" />
+                    </div>
+                @endif
+
+                <ul class="offer-card-grid">
+                    @foreach ($shippingFallbackCards as $card)
+                        <x-offer-card
+                            :offer="$card->offer"
+                            :name="$card->recordName"
+                            :thumbnail-url="$card->thumbnailUrl"
+                            :can-cart="$canCart"
+                            :guest="$guest"
+                            :login-url="$loginUrl"
+                        />
+                    @endforeach
+                </ul>
+            @elseif ($cards === [])
+                @if (! empty($showCityAlert))
+                    <div class="mb-6">
+                        <x-city-shop-alert :city="$cityAlertCity ?? null" :already-requested="$cityAlertRequested ?? false" />
+                    </div>
+                @endif
+
                 <div class="empty-state">
                     <x-heroicon-o-shopping-bag aria-hidden="true" />
                     <h3 class="!mb-2">
@@ -112,9 +139,10 @@
                         @endif
                     </h3>
                     <p class="!mb-4 text-text-2">
-                        Pokazujemy wyłącznie aktywne oferty zweryfikowanych sklepów powiązane z bazą wiedzy Aikwarium.
+                        Sprawdź propozycje dopasowania obsady w Doradcy albo zmień kryteria wyszukiwania.
                     </p>
                     <div class="flex flex-wrap gap-3">
+                        <x-button variant="secondary" :href="route('advisor')">Przejdź do Doradcy</x-button>
                         @if ($filterState->hasActiveFilters())
                             <x-button variant="secondary" :href="$filterState->clearUrl">Wyczyść filtry</x-button>
                         @endif

@@ -9,7 +9,6 @@ use App\Domain\Seo\StructuredData;
 use App\Domain\Shops\Contracts\PublicServices;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Contracts\ShopCatalog;
-use App\Domain\Shops\Data\OfferSort;
 use App\Domain\Shops\Models\ShopState;
 use App\Http\ListingFilters;
 use Illuminate\Http\RedirectResponse;
@@ -133,7 +132,7 @@ class PublicShopController
             'paginator' => $paginator,
             'filterState' => $filterState,
             'areas' => Area::cases(),
-            'sorts' => OfferSort::cases(),
+            'sorts' => $filterState->sorts(),
             'canCart' => $canCart,
             'guest' => $guest,
             'loginUrl' => $loginUrl,

@@ -137,6 +137,9 @@ class ShopCatalog
                 maxPriceGrosze: $filter->maxPriceGrosze,
                 sort: $filter->sort,
                 shopId: $filter->shopId,
+                latitude: $filter->latitude,
+                longitude: $filter->longitude,
+                radiusKm: $filter->radiusKm,
             )
             : $filter;
 
