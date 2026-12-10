@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')
     ->name('api.v1.')
+    ->middleware('mobile.api.payload:mobile')
     ->group(function (): void {
         Route::get('/bootstrap', BootstrapController::class)->name('bootstrap');
 

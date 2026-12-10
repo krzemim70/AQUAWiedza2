@@ -15,6 +15,7 @@ use Closure;
 use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -47,6 +48,27 @@ class EnsureMobileApiToken
             );
         }
 
+        $invalidLimit = max(1, (int) ($config['invalid_auth_per_minute'] ?? 20));
+        $ipHash = hash_hmac('sha256', (string) ($request->ip() ?? 'unknown'), (string) config('app.key'));
+        $authLimiterKey = "mobile-api:invalid-auth:{$ipHash}";
+
+        if (RateLimiter::tooManyAttempts($authLimiterKey, $invalidLimit)) {
+            $retryAfter = max(1, RateLimiter::availableIn($authLimiterKey));
+
+            return ApiError::response(
+                $request,
+                429,
+                'rate_limit_exceeded',
+                'Przekroczono limit nieudanych prób uwierzytelnienia. Spróbuj ponownie później.',
+                headers: [
+                    'Retry-After' => (string) $retryAfter,
+                    'X-RateLimit-Limit' => (string) $invalidLimit,
+                    'X-RateLimit-Remaining' => '0',
+                    'X-Min-App-Version' => $minAppVersion,
+                ],
+            );
+        }
+
         $bearer = $request->bearerToken();
         $token = is_string($bearer) && trim($bearer) !== '' ? PersonalAccessToken::findToken(trim($bearer)) : null;
         $user = $token instanceof PersonalAccessToken ? $token->tokenable : null;
@@ -56,6 +78,8 @@ class EnsureMobileApiToken
             || ! $user instanceof User
             || ! MobileTokenPolicy::isMobileToken($token)
         ) {
+            RateLimiter::hit($authLimiterKey, 60);
+
             return ApiError::response(
                 $request,
                 401,
@@ -68,6 +92,7 @@ class EnsureMobileApiToken
         $now = now();
         if (MobileTokenPolicy::isExpired($token, $config, $now)) {
             $token->delete();
+            RateLimiter::hit($authLimiterKey, 60);
 
             return ApiError::response(
                 $request,

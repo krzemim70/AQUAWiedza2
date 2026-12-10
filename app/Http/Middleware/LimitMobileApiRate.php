@@ -45,8 +45,10 @@ class LimitMobileApiRate
         $remaining = RateLimiter::remaining($key, $limit);
 
         $response = $next($request);
-        $response->headers->set('X-RateLimit-Limit', (string) $limit);
-        $response->headers->set('X-RateLimit-Remaining', (string) $remaining);
+        if (! $response->headers->has('X-RateLimit-Limit')) {
+            $response->headers->set('X-RateLimit-Limit', (string) $limit);
+            $response->headers->set('X-RateLimit-Remaining', (string) $remaining);
+        }
 
         return $response;
     }

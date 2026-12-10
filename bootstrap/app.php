@@ -55,6 +55,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'shop.api.idempotency' => RequireApiIdempotency::class,
             'mobile.api.token' => EnsureMobileApiToken::class,
             'mobile.api.rate' => LimitMobileApiRate::class,
+            'mobile.api.payload' => LimitApiPayloadSize::class,
         ]);
         $middleware->validateCsrfTokens(except: ['webhooki/platnosci/*', 'csp-raport']);
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->homePath() ?? '/');

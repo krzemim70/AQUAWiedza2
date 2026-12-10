@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -53,6 +54,17 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     /** @use HasFactory<UserFactory> */
     use HasFactory, InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery, Notifiable;
+
+    /** Tokeny aplikacji mobilnej konta użytkownika używają prefiksu `akw_app_` zamiast sklepowego `akw_shop_`. */
+    public function generateTokenString(): string
+    {
+        return sprintf(
+            '%s%s%s',
+            'akw_app_',
+            $tokenEntropy = Str::random(40),
+            hash('crc32b', $tokenEntropy),
+        );
+    }
 
     public function sendEmailVerificationNotification(): void
     {

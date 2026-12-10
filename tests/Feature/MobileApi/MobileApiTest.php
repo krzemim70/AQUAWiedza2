@@ -163,20 +163,34 @@ it('enforces login rate limits per email and per IP as well as general rate limi
     shopSetting(SettingKey::MobileApi, [
         ...SettingKey::MobileApi->default(),
         'login_per_email_per_minute' => 2,
+        'login_per_email_global_max' => 4,
         'login_per_ip_per_minute' => 3,
         'requests_per_minute' => 2,
     ]);
 
     $user = aquarist();
 
-    // Limit per e-mail (różne IP)
+    // Limit per e-mail + IP (ta sama para e-mail i IP)
     $this->withServerVariables(['REMOTE_ADDR' => '10.1.0.1'])
         ->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'zle', 'device_name' => 'Tel'])
         ->assertUnauthorized();
+    $this->withServerVariables(['REMOTE_ADDR' => '10.1.0.1'])
+        ->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'zle', 'device_name' => 'Tel'])
+        ->assertUnauthorized();
+    $this->withServerVariables(['REMOTE_ADDR' => '10.1.0.1'])
+        ->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'zle', 'device_name' => 'Tel'])
+        ->assertStatus(429)
+        ->assertHeader('Retry-After')
+        ->assertJsonPath('error.code', 'rate_limit_exceeded');
+
+    // Globalny limit per e-mail (różne IP)
     $this->withServerVariables(['REMOTE_ADDR' => '10.1.0.2'])
         ->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'zle', 'device_name' => 'Tel'])
         ->assertUnauthorized();
     $this->withServerVariables(['REMOTE_ADDR' => '10.1.0.3'])
+        ->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'zle', 'device_name' => 'Tel'])
+        ->assertUnauthorized();
+    $this->withServerVariables(['REMOTE_ADDR' => '10.1.0.4'])
         ->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'zle', 'device_name' => 'Tel'])
         ->assertStatus(429)
         ->assertHeader('Retry-After')
