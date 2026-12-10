@@ -1,0 +1,6 @@
+kb_id,nazwa_pl,nazwa_lac,temp_min,temp_max,ph_min,ph_max,gh_min,gh_max,kh_min,kh_max,litraz_min,wielkosc_cm,grupa_min,dieta,zrodla,uwagi
+999,Gupik Pawie Oczko,Poecilia reticulata,17,28,7.0,8.5,8,30,,,41,6.0,,wszystkozerny,https://www.seriouslyfish.com/species/poecilia-reticulata/,SF: brak liczby grupy
+11,Neon Innesa,Paracheirodon innesi,21,25,4.0,7.5,1,12,,,54,3.0,8,wszystkozerny,https://www.seriouslyfish.com/species/paracheirodon-innesi/,SF: grupa min. 8-10
+97,Kirysek Panda,Corydoras panda,22,25,6.0,7.4,1,12,,,41,5.0,6,wszystkozerny,https://www.seriouslyfish.com/species/corydoras-panda/,SF: grupa min. 6
+38,Danio Pręgowany,Danio rerio,18,25,6.0,15.0,5,20,,,81,5.0,8,wszystkozerny,https://www.seriouslyfish.com/species/danio-rerio/,Bledny zakres pH
+39,Kardynałek Chiński,Tanichthys albonubes,25,14,6.0,8.5,5,20,,,54,4.0,10,mikrodrapieznik,https://www.seriouslyfish.com/species/tanichthys-albonubes/,Odwrocona temperatura

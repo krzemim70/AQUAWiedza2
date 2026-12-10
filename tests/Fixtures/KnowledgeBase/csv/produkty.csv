@@ -1,0 +1,12 @@
+kb_id,marka,produkt,kategoria,wariant,ilosc,jednostka,ean,dawka,na_litry,interwal_dni,zrodla,uwagi
+CH0050,Tetra,AquaSafe,uzdatniacz wody,50 ml,50,ml,,5 ml,10,,https://www.tetra.net/pl-pl/produkty/tetra-aquasafe,EAN nieodczytany
+CH0050,Tetra,AquaSafe,uzdatniacz wody,100 ml,100,ml,4004218736252,5 ml,10,,https://www.tetra.net/pl-pl/produkty/tetra-aquasafe | https://www.zooplus.de/shop/aquaristik/1.md,EAN ze sklepu
+CH0050,Tetra,AquaSafe,uzdatniacz wody,250 ml,250,ml,4004218736269,5 ml,10,,https://www.tetra.net/pl-pl/produkty/tetra-aquasafe,EAN ze sklepu
+CH0038,Tropica,Premium Nutrition,nawoz plynny,300 ml,300,ml,5703249615008,5 ml,50,7,https://www.aquasabi.de/Tropica-Premium-Nutrition-300-ml_1,dawka ze sklepu
+CH0038,Tropica,Premium Nutrition,nawoz plynny,750 ml,750,ml,5703249618009,5 ml,50,7,https://www.aquasabi.de/Tropica-Premium-Nutrition-750-ml_1,dawka ze sklepu
+CH0048,Seachem,Prime,uzdatniacz wody,50 ml,50,ml,000116043403,5 ml (1 nakretka),200,,https://www.aquasabi.de/Seachem-Prime-50-ml_1,kod UPC-A
+CH0048,Seachem,Prime,uzdatniacz wody,100 ml,100,ml,000116043502,5 ml (1 nakretka),200,,https://www.aquasabi.de/Seachem-Prime-100-ml_1,kod UPC-A
+CH0032,Easy-Life,ProFito,nawoz plynny,250 ml,250,ml,8715837000421,10 ml,100,7,https://www.aquasabi.de/Easy-Life-ProFito-250-ml_1,wariant A
+CH0032,Easy-Life,ProFito,nawoz plynny,500 ml,500,ml,8715837000438,20 ml,100,7,https://www.aquasabi.de/Easy-Life-ProFito-500-ml_1,sprzeczna dawka
+,JBL,ProAquaTest Easy 7in1,test paskowy,50 testow,50,szt.,4014162241443,,,,https://www.zooplus.de/shop/aquaristik/2014923.md,brak w KB
+CH0085,JBL,Algol,srodek przeciwglonowy,250 kg,250,kg,4014162230232,,,,https://www.zooplus.de/shop/aquaristik/2119.md,nieznana jednostka

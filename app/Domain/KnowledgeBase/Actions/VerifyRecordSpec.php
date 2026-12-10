@@ -8,6 +8,7 @@ use App\Domain\KnowledgeBase\RecordSpecValidator;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 /** Weryfikuje specyfikację rekordu po ponownym sprawdzeniu reguł źródeł, atrybutów i cytatu. */
 class VerifyRecordSpec
@@ -21,7 +22,7 @@ class VerifyRecordSpec
         return DB::transaction(function () use ($actor, $spec): RecordSpec {
             $spec = RecordSpec::query()->lockForUpdate()->with('record')->findOrFail($spec->id);
 
-            $this->validator->validateAndNormalize(
+            $normalized = $this->validator->validateAndNormalize(
                 $spec->record,
                 $spec->source_kind,
                 $spec->source_ref,
@@ -29,6 +30,12 @@ class VerifyRecordSpec
                 $spec->ean,
                 $spec->attributes,
             );
+
+            if (RecordSpecValidator::isPlaceholderQuote($normalized['evidence_quote'])) {
+                throw ValidationException::withMessages([
+                    'evidence_quote' => ['Uzupełnij cytat ze źródła przed weryfikacją specyfikacji.'],
+                ]);
+            }
 
             $spec->fill([
                 'status' => RecordSpecStatus::Verified,

@@ -64,4 +64,40 @@ final readonly class StructuredSpec
 
         return $result;
     }
+
+    /**
+     * Warianty opakowań preparatu z kodami EAN.
+     *
+     * @return list<array{ean: string, package_amount: float, unit: string, label: string}>
+     */
+    public function packages(): array
+    {
+        if ($this->area !== Area::Care) {
+            return [];
+        }
+        $items = $this->attributes['packages'] ?? null;
+        if (! is_array($items)) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($items as $item) {
+            if (
+                is_array($item)
+                && is_string($item['ean'] ?? null)
+                && (is_int($item['package_amount'] ?? null) || is_float($item['package_amount'] ?? null))
+                && is_string($item['unit'] ?? null)
+                && is_string($item['label'] ?? null)
+            ) {
+                $result[] = [
+                    'ean' => $item['ean'],
+                    'package_amount' => (float) $item['package_amount'],
+                    'unit' => $item['unit'],
+                    'label' => $item['label'],
+                ];
+            }
+        }
+
+        return $result;
+    }
 }

@@ -230,6 +230,41 @@ class RecordSpecResource extends Resource
                                         ->numeric()
                                         ->step('any'),
 
+                                    TextInput::make('attributes.interval_days')
+                                        ->label('Interwał podawania (dni)')
+                                        ->integer()
+                                        ->minValue(1)
+                                        ->maxValue(3650)
+                                        ->helperText('Opcjonalny odstęp w dniach wynikający z etykiety (1-3650).'),
+
+                                    Repeater::make('attributes.packages')
+                                        ->label('Warianty opakowań (EAN)')
+                                        ->addActionLabel('Dodaj wariant opakowania')
+                                        ->defaultItems(0)
+                                        ->maxItems(20)
+                                        ->columns(['default' => 1, 'sm' => 2])
+                                        ->columnSpanFull()
+                                        ->schema([
+                                            TextInput::make('label')
+                                                ->label('Etykieta wariantu')
+                                                ->required()
+                                                ->maxLength(100),
+                                            TextInput::make('ean')
+                                                ->label('Kod EAN')
+                                                ->required()
+                                                ->maxLength(32)
+                                                ->helperText('8-14 cyfr (z zachowaniem wiodących zer).'),
+                                            TextInput::make('package_amount')
+                                                ->label('Pojemność / masa')
+                                                ->required()
+                                                ->numeric()
+                                                ->step('any'),
+                                            Select::make('unit')
+                                                ->label('Jednostka')
+                                                ->required()
+                                                ->options(RecordSpecValidator::CARE_UNITS),
+                                        ]),
+
                                     Repeater::make('attributes.contraindications')
                                         ->label('Przeciwwskazania (każde z cytatem)')
                                         ->addActionLabel('Dodaj przeciwwskazanie')
@@ -659,13 +694,16 @@ class RecordSpecResource extends Resource
     {
         if ($area === Area::Care) {
             $result = [];
-            foreach (['parameter', 'direction', 'dose_amount', 'unit', 'dose_per_liters', 'package_amount', 'water_type'] as $key) {
+            foreach (['parameter', 'direction', 'dose_amount', 'unit', 'dose_per_liters', 'package_amount', 'water_type', 'interval_days'] as $key) {
                 if (array_key_exists($key, $raw) && $raw[$key] !== null && $raw[$key] !== '') {
                     $result[$key] = $raw[$key];
                 }
             }
             if (is_array($raw['contraindications'] ?? null) && $raw['contraindications'] !== []) {
                 $result['contraindications'] = array_values($raw['contraindications']);
+            }
+            if (is_array($raw['packages'] ?? null) && $raw['packages'] !== []) {
+                $result['packages'] = array_values($raw['packages']);
             }
 
             return $result;

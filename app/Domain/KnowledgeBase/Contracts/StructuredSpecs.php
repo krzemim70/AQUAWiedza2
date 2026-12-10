@@ -58,7 +58,8 @@ class StructuredSpecs
     }
 
     /**
-     * Zweryfikowane specyfikacje o dokładnym kodzie EAN.
+     * Zweryfikowane specyfikacje o podanym kodzie EAN (kolumna `ean` lub wariant w `attributes.packages`,
+     * z dopasowaniem par UPC-A 12 cyfr <-> EAN-13 z wiodącym zerem).
      *
      * @return list<StructuredSpec>
      */
@@ -69,15 +70,35 @@ class StructuredSpecs
             return [];
         }
 
+        $candidates = self::eanCandidates($code);
+
         return RecordSpec::query()
             ->verified()
-            ->where('ean', $code)
+            ->where(function ($query) use ($candidates): void {
+                $query->whereIn('ean', $candidates);
+                foreach ($candidates as $candidate) {
+                    $query->orWhereJsonContains('attributes->packages', ['ean' => $candidate]);
+                }
+            })
             ->with('record')
             ->orderBy('id')
             ->get()
             ->map(fn (RecordSpec $spec): StructuredSpec => $this->dto($spec))
             ->values()
             ->all();
+    }
+
+    /** @return list<string> */
+    private static function eanCandidates(string $code): array
+    {
+        $candidates = [$code];
+        if (preg_match('/^[0-9]{12}$/', $code) === 1) {
+            $candidates[] = '0'.$code;
+        } elseif (preg_match('/^0[0-9]{12}$/', $code) === 1) {
+            $candidates[] = substr($code, 1);
+        }
+
+        return $candidates;
     }
 
     private function dto(RecordSpec $spec): StructuredSpec
