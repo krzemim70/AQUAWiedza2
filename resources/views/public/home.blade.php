@@ -94,12 +94,22 @@
     <section class="section" aria-labelledby="plans-title">
         <h2 id="plans-title">Plany</h2>
         <div class="home-plans">
-            <article class="home-plan"><h3>Free</h3><p class="home-plan-price">0&nbsp;zł</p><ul><li>Własne akwarium</li><li>Ranking gatunków</li><li>Pomiary</li><li>Kalkulator Redfielda</li></ul><x-button variant="secondary" :href="route('register')">Załóż konto</x-button></article>
-            <article class="home-plan home-plan-pro"><h3>Pro</h3><p class="home-plan-price">{{ $price ?? 'brak danych' }}</p><ul><li>Wszystkie funkcje Free</li><li>Historia i trendy pomiarów</li><li>Sugestie przypomnień</li><li>Prowadzony dobór</li></ul><x-button :href="route('register')">Wybierz Pro</x-button></article>
+            <article class="home-plan"><h3>Free</h3><p class="home-plan-price">0&nbsp;zł</p><ul><li>{{ $planLimits['tank'] }} własny zbiornik</li><li>Historia pomiarów ({{ $planLimits['history_days'] }} dni)</li><li>{{ $planLimits['reminders'] }} przypomnienia i {{ $planLimits['supplies'] }} zapasów</li><li>Asystent ({{ $planLimits['assistant_daily'] }} pytania dziennie)</li></ul><x-button variant="secondary" :href="route('register')">Załóż konto</x-button></article>
+            <article class="home-plan home-plan-pro"><h3>Pro</h3><p class="home-plan-price">{{ $price ?? 'brak danych' }}</p><ul><li>Nielimitowane zbiorniki, przypomnienia i zapasy</li><li>Pełna historia i trendy pomiarów</li><li>Podpowiedzi przypomnień i dziennik</li><li>{{ $planLimits['trial_days'] }} dni na próbę bez karty</li></ul><x-button :href="route('register')">Wypróbuj Pro</x-button></article>
         </div>
         <div class="overflow-x-auto"><table class="home-plan-table"><thead><tr><th scope="col">Funkcja</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead><tbody>
-            @foreach ([['Własne akwarium', true], ['Ranking gatunków', true], ['Pomiary', true], ['Kalkulator Redfielda', true], ['Historia pomiarów', false], ['Trendy pomiarów', false], ['Sugestie przypomnień', false], ['Prowadzony dobór', $guidedForTank]] as [$label, $free])
-                <tr class="border-b border-line"><th scope="row" class="py-4">{{ $label }}</th><td>@if ($free)<x-heroicon-o-check class="icon text-aqua-700" aria-hidden="true" /><span class="sr-only">tak</span>@else<x-heroicon-o-x-mark class="icon" aria-hidden="true" /><span class="sr-only">nie</span>@endif</td><td><x-heroicon-o-check class="icon text-aqua-700" aria-hidden="true" /><span class="sr-only">tak</span></td></tr>
+            @foreach ([
+                ['Własne zbiorniki', (string) $planLimits['tank'], 'Bez limitu'],
+                ['Historia pomiarów', $planLimits['history_days'].' dni', 'Bez limitu'],
+                ['Trendy pomiarów', false, true],
+                ['Przypomnienia', (string) $planLimits['reminders'], 'Bez limitu'],
+                ['Podpowiedzi przypomnień', false, true],
+                ['Zapasy (na zbiornik)', (string) $planLimits['supplies'], 'Bez limitu'],
+                ['Asystent (pytania dziennie)', (string) $planLimits['assistant_daily'], 'Bez limitu'],
+                ['Dziennik zbiornika', false, true],
+                ['Prowadzony dobór', $guidedForTank, true],
+            ] as [$label, $free, $pro])
+                <tr class="border-b border-line"><th scope="row" class="py-4">{{ $label }}</th><td>@if (is_string($free)){{ $free }}@elseif ($free)<x-heroicon-o-check class="icon text-aqua-700" aria-hidden="true" /><span class="sr-only">tak</span>@else<x-heroicon-o-x-mark class="icon" aria-hidden="true" /><span class="sr-only">nie</span>@endif</td><td>@if (is_string($pro)){{ $pro }}@else<x-heroicon-o-check class="icon text-aqua-700" aria-hidden="true" /><span class="sr-only">tak</span>@endif</td></tr>
             @endforeach
             </tbody></table></div>
     </section>

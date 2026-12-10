@@ -19,7 +19,7 @@ class ChangeLivestock
     public function handle(User $actor, int $tankId, LivestockData $data): void
     {
         DB::transaction(function () use ($actor, $tankId, $data) {
-            $tank = $this->access->tank($actor, $tankId, forUpdate: true);
+            $tank = $this->access->editableTank($actor, $tankId, forUpdate: true);
 
             if ($data->quantity < 0 || $data->quantity > LivestockData::MAX_QUANTITY) {
                 throw ValidationException::withMessages(['quantity' => 'Ilość musi mieścić się w przedziale 0-'.LivestockData::MAX_QUANTITY.'.']);

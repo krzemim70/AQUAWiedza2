@@ -17,6 +17,8 @@ use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\NotificationPreferencesApiController;
 use App\Http\Controllers\Api\V1\PlanApiController;
 use App\Http\Controllers\Api\V1\PrivacyApiController;
+use App\Http\Controllers\Api\V1\ProTrialApiController;
+use App\Http\Controllers\Api\V1\ReminderApiController;
 use App\Http\Controllers\Api\V1\SupplyApiController;
 use App\Http\Controllers\Api\V1\TankApiController;
 use App\Http\Controllers\Api\V1\WatchApiController;
@@ -68,6 +70,8 @@ Route::prefix('v1')
         Route::middleware(['mobile.api.token', 'mobile.api.rate'])->group(function (): void {
             Route::get('/me', [MeController::class, 'show'])->name('me.show');
             Route::patch('/me', [MeController::class, 'update'])->name('me.update');
+            Route::post('/pro/trial', [ProTrialApiController::class, 'start'])->name('pro.trial.start');
+            Route::delete('/pro/trial', [ProTrialApiController::class, 'cancel'])->name('pro.trial.cancel');
             Route::get('/notification-preferences', [NotificationPreferencesApiController::class, 'show'])
                 ->name('notification-preferences.show');
             Route::patch('/notification-preferences', [NotificationPreferencesApiController::class, 'update'])
@@ -94,6 +98,22 @@ Route::prefix('v1')
             Route::get('/tanks/{tank}/trends', [MeasurementApiController::class, 'trends'])
                 ->whereNumber('tank')
                 ->name('tanks.trends');
+
+            Route::get('/tanks/{tank}/reminders', [ReminderApiController::class, 'index'])
+                ->whereNumber('tank')
+                ->name('tanks.reminders.index');
+            Route::post('/tanks/{tank}/reminders', [ReminderApiController::class, 'store'])
+                ->whereNumber('tank')
+                ->name('tanks.reminders.store');
+            Route::patch('/reminders/{reminder}', [ReminderApiController::class, 'update'])
+                ->whereNumber('reminder')
+                ->name('reminders.update');
+            Route::post('/reminders/occurrences/{occurrence}/complete', [ReminderApiController::class, 'complete'])
+                ->whereNumber('occurrence')
+                ->name('reminders.occurrences.complete');
+            Route::delete('/reminders/{reminder}', [ReminderApiController::class, 'destroy'])
+                ->whereNumber('reminder')
+                ->name('reminders.destroy');
 
             Route::get('/supplies', [SupplyApiController::class, 'index'])->name('supplies.index');
             Route::post('/supplies', [SupplyApiController::class, 'store'])->name('supplies.store');

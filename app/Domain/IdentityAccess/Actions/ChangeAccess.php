@@ -43,7 +43,7 @@ class ChangeAccess
                 Kind::Unsuspended => $user->isSuspended()
                     ? $user->forceFill(['suspended_at' => null])
                     : $fail('kind', 'Konto nie jest zawieszone.'),
-                Kind::Activated, Kind::FishroomExpired, Kind::Imported => $fail('kind', 'Wygaśnięcie jest automatyczne.'),
+                Kind::Activated, Kind::FishroomExpired, Kind::FishroomTrialStarted, Kind::FishroomTrialCancelled, Kind::Imported => $fail('kind', 'Ta zmiana nie jest ustawiana ręcznie.'),
             };
             $user->save();
 

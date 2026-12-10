@@ -33,19 +33,24 @@
                     @elseif ($item['entry'] === null)
                         (pozycja wycofana z katalogu)
                     @endif
+                    @if ($readOnly)
+                        , <span class="tabular-nums">{{ $item['row']->quantity }}&nbsp;szt.</span>
+                    @endif
                 </p>
-                <label for="qty-{{ $item['row']->id }}">Ilość</label>
-                <input id="qty-{{ $item['row']->id }}" type="number" min="0" max="9999" wire:model="quantities.{{ $item['row']->id }}" placeholder="{{ $item['row']->quantity }}">
-                <div class="mt-3 flex flex-wrap gap-3">
-                    <x-button type="submit" variant="secondary" wire:loading.attr="disabled" wire:target="changeQuantity({{ $item['row']->id }})">
-                        <span wire:loading.remove wire:target="changeQuantity({{ $item['row']->id }})">Zmień ilość</span>
-                        <span wire:loading.inline wire:target="changeQuantity({{ $item['row']->id }})" aria-busy="true">Zapisywanie…</span>
-                    </x-button>
-                    <x-button type="button" variant="secondary" wire:click="remove({{ $item['row']->id }})" wire:loading.attr="disabled" wire:target="remove({{ $item['row']->id }})">
-                        <span wire:loading.remove wire:target="remove({{ $item['row']->id }})">Usuń z obsady</span>
-                        <span wire:loading.inline wire:target="remove({{ $item['row']->id }})" aria-busy="true">Usuwanie…</span>
-                    </x-button>
-                </div>
+                @unless ($readOnly)
+                    <label for="qty-{{ $item['row']->id }}">Ilość</label>
+                    <input id="qty-{{ $item['row']->id }}" type="number" min="0" max="9999" wire:model="quantities.{{ $item['row']->id }}" placeholder="{{ $item['row']->quantity }}">
+                    <div class="mt-3 flex flex-wrap gap-3">
+                        <x-button type="submit" variant="secondary" wire:loading.attr="disabled" wire:target="changeQuantity({{ $item['row']->id }})">
+                            <span wire:loading.remove wire:target="changeQuantity({{ $item['row']->id }})">Zmień ilość</span>
+                            <span wire:loading.inline wire:target="changeQuantity({{ $item['row']->id }})" aria-busy="true">Zapisywanie…</span>
+                        </x-button>
+                        <x-button type="button" variant="secondary" wire:click="remove({{ $item['row']->id }})" wire:loading.attr="disabled" wire:target="remove({{ $item['row']->id }})">
+                            <span wire:loading.remove wire:target="remove({{ $item['row']->id }})">Usuń z obsady</span>
+                            <span wire:loading.inline wire:target="remove({{ $item['row']->id }})" aria-busy="true">Usuwanie…</span>
+                        </x-button>
+                    </div>
+                @endunless
             </form>
         @empty
             <x-empty-state>
@@ -58,31 +63,35 @@
 
     <div class="border-t border-line pt-6">
         <h3>Dodaj gatunek</h3>
-        <div class="field">
-            <label for="livestock-phrase">Szukaj ryby, bezkręgowca lub rośliny</label>
-            <input id="livestock-phrase" type="search" wire:model.live.debounce.300ms="phrase" autocomplete="off">
-        </div>
-        <div class="field">
-            <label for="livestock-quantity">Ilość</label>
-            <input id="livestock-quantity" type="number" min="1" max="9999" wire:model="quantity">
-            @error('quantity')
-                <p role="alert">{{ $message }}</p>
-            @enderror
-        </div>
-        @if ($phrase !== '')
-            <ul aria-label="Wyniki wyszukiwania">
-                @forelse ($results as $entry)
-                    <li wire:key="result-{{ $entry->area->value }}-{{ $entry->id }}">
-                        <span>{{ $entry->name }} @if ($entry->nameLatin)(<span class="latin-name" lang="la">{{ $entry->nameLatin }}</span>)@endif</span>
-                        <x-button type="button" variant="secondary" wire:click="add('{{ $entry->area->value }}', '{{ $entry->id }}')" wire:loading.attr="disabled" wire:target="add('{{ $entry->area->value }}', '{{ $entry->id }}')" :aria-label="'Dodaj gatunek: '.$entry->name">
-                            <span wire:loading.remove wire:target="add('{{ $entry->area->value }}', '{{ $entry->id }}')">Dodaj gatunek</span>
-                            <span wire:loading.inline wire:target="add('{{ $entry->area->value }}', '{{ $entry->id }}')" aria-busy="true">Zapisywanie…</span>
-                        </x-button>
-                    </li>
-                @empty
-                    <li>Brak wyników (wpisz co najmniej kilka liter nazwy).</li>
-                @endforelse
-            </ul>
+        @if ($readOnly)
+            <x-alert type="info" role="status">{{ $readOnlyMessage }}</x-alert>
+        @else
+            <div class="field">
+                <label for="livestock-phrase">Szukaj ryby, bezkręgowca lub rośliny</label>
+                <input id="livestock-phrase" type="search" wire:model.live.debounce.300ms="phrase" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="livestock-quantity">Ilość</label>
+                <input id="livestock-quantity" type="number" min="1" max="9999" wire:model="quantity">
+                @error('quantity')
+                    <p role="alert">{{ $message }}</p>
+                @enderror
+            </div>
+            @if ($phrase !== '')
+                <ul aria-label="Wyniki wyszukiwania">
+                    @forelse ($results as $entry)
+                        <li wire:key="result-{{ $entry->area->value }}-{{ $entry->id }}">
+                            <span>{{ $entry->name }} @if ($entry->nameLatin)(<span class="latin-name" lang="la">{{ $entry->nameLatin }}</span>)@endif</span>
+                            <x-button type="button" variant="secondary" wire:click="add('{{ $entry->area->value }}', '{{ $entry->id }}')" wire:loading.attr="disabled" wire:target="add('{{ $entry->area->value }}', '{{ $entry->id }}')" :aria-label="'Dodaj gatunek: '.$entry->name">
+                                <span wire:loading.remove wire:target="add('{{ $entry->area->value }}', '{{ $entry->id }}')">Dodaj gatunek</span>
+                                <span wire:loading.inline wire:target="add('{{ $entry->area->value }}', '{{ $entry->id }}')" aria-busy="true">Zapisywanie…</span>
+                            </x-button>
+                        </li>
+                    @empty
+                        <li>Brak wyników (wpisz co najmniej kilka liter nazwy).</li>
+                    @endforelse
+                </ul>
+            @endif
         @endif
     </div>
 </div>

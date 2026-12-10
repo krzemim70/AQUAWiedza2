@@ -281,6 +281,8 @@ final class MobileSupplyPayload
         array $reorderOffers,
         int $lowStockLeadDays,
         DateTimeInterface $now,
+        bool $readOnly = false,
+        ?string $readOnlyMessage = null,
     ): array {
         $dosage = self::dosageFromSpec($spec, $batchId);
         $verifiedDoseAmount = $dosage !== null && $supply->dose_amount !== null && (float) $supply->dose_amount > 0.0
@@ -334,6 +336,8 @@ final class MobileSupplyPayload
                 'low_stock' => $hasForecast && $projection->daysRemaining <= $lowStockLeadDays,
             ],
             'reorder_offers' => $reorderOffers,
+            'read_only' => $readOnly,
+            'read_only_message' => $readOnly ? $readOnlyMessage : null,
             'archived_at' => MobileAquariumPayload::isoUtc($supply->archived_at),
         ];
     }

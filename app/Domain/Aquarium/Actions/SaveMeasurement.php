@@ -26,7 +26,7 @@ class SaveMeasurement
 
     public function handle(User $actor, int $tankId, MeasurementData $data): Measurement
     {
-        $this->access->tank($actor, $tankId, Feature::MeasurementWrite);
+        $this->access->editableTank($actor, $tankId, Feature::MeasurementWrite);
 
         $values = [];
         $rules = [];
@@ -62,7 +62,7 @@ class SaveMeasurement
         );
 
         return DB::transaction(function () use ($actor, $tankId, $data, $values, $idempotencyKey, $deviceSensorId): Measurement {
-            $tank = $this->access->tank($actor, $tankId, Feature::MeasurementWrite, forUpdate: true);
+            $tank = $this->access->editableTank($actor, $tankId, Feature::MeasurementWrite, forUpdate: true);
 
             if ($idempotencyKey !== null) {
                 $existing = Measurement::where('tank_id', $tank->id)

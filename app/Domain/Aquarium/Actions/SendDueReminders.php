@@ -2,6 +2,7 @@
 
 namespace App\Domain\Aquarium\Actions;
 
+use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Contracts\LowStockNotifier;
 use App\Domain\Aquarium\Models\Reminder;
 use App\Domain\Aquarium\Models\ReminderOccurrence;
@@ -33,6 +34,7 @@ class SendDueReminders
         private PushSubscriptions $pushSubscriptions,
         private LowStockNotifier $lowStockNotifier,
         private ?NotificationGate $gate = null,
+        private ?Access $aquariumAccess = null,
     ) {}
 
     public function handle(?CarbonInterface $now = null): int
@@ -69,6 +71,7 @@ class SendDueReminders
         }
 
         $gate = $this->gate ?? app(NotificationGate::class);
+        $aquariumAccess = $this->aquariumAccess ?? app(Access::class);
         $sent = 0;
 
         if ($byUser !== []) {
@@ -84,7 +87,7 @@ class SendDueReminders
                     continue;
                 }
 
-                if (! $this->access->handle($user, Feature::MeasurementHistory)->allowed) {
+                if (! $this->access->handle($user, Feature::Reminders)->allowed) {
                     continue;
                 }
 
@@ -102,10 +105,19 @@ class SendDueReminders
                     continue;
                 }
 
+                $eligibleOccurrences = array_values(array_filter(
+                    $userOccurrences,
+                    static fn (ReminderOccurrence $occurrence): bool => ! $aquariumAccess->isReminderReadOnly($user, $occurrence->reminder),
+                ));
+
+                if ($eligibleOccurrences === []) {
+                    continue;
+                }
+
                 /** @var list<array{tank_id: int, tank_name: string, title: string}> $items */
-                $items = DB::transaction(function () use ($userOccurrences, $sentAt): array {
+                $items = DB::transaction(function () use ($eligibleOccurrences, $sentAt): array {
                     $claimed = [];
-                    foreach ($userOccurrences as $occurrence) {
+                    foreach ($eligibleOccurrences as $occurrence) {
                         $tank = $occurrence->reminder->tank;
                         if ($tank === null) {
                             continue;

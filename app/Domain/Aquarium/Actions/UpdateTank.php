@@ -7,14 +7,14 @@ use App\Domain\Aquarium\Data\TankData;
 use App\Domain\Aquarium\Models\Tank;
 use App\Models\User;
 
-/** Edycja nie sprawdza limitu: zbiorniki ponad limitem pozostają edytowalne. */
+/** Edycja zbiornika; zbiorniki ponad limit planu Free po zakończeniu Pro są tylko do odczytu. */
 class UpdateTank
 {
     public function __construct(private Access $access) {}
 
     public function handle(User $actor, int $tankId, TankData $data): Tank
     {
-        $tank = $this->access->tank($actor, $tankId);
+        $tank = $this->access->editableTank($actor, $tankId);
         $tank->update($data->attributes());
 
         return $tank;

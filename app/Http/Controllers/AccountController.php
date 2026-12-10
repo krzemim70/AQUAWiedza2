@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\IdentityAccess\Actions\ChangePassword;
+use App\Domain\IdentityAccess\Actions\GetProTrialStatus;
 use App\Domain\IdentityAccess\Actions\ListMobileDevices;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Actions\RevokeAllMobileDevices;
@@ -37,6 +38,7 @@ class AccountController
         ListMobileDevices $mobileDevices,
         CityShopAlerts $cityShopAlerts,
         GetNotificationSettings $notificationSettings,
+        GetProTrialStatus $proTrial,
     ): View {
         $user = $request->user();
         $pushSettings = (array) $settings->get(SettingKey::PushNotifications);
@@ -59,6 +61,7 @@ class AccountController
             'cityShopAlerts' => $cityShopAlerts->forUser($user->id),
             'notificationSettings' => $notificationSettings->handle($user),
             'canManageNotifications' => Gate::forUser($user)->allows('update', [NotificationUserSetting::class, $user]),
+            'proTrial' => $proTrial->handle($user),
         ]);
     }
 

@@ -16,7 +16,7 @@ class ChangeEquipment
     public function handle(User $actor, int $tankId, int $equipmentId, int $quantity): void
     {
         DB::transaction(function () use ($actor, $tankId, $equipmentId, $quantity) {
-            $tank = $this->access->tank($actor, $tankId, forUpdate: true);
+            $tank = $this->access->editableTank($actor, $tankId, forUpdate: true);
             $row = $tank->equipment()->findOrFail($equipmentId);
             if ($quantity < 0 || $quantity > EquipmentData::MAX_QUANTITY) {
                 throw ValidationException::withMessages(['quantity' => 'Nieprawidłowa ilość sprzętu.']);

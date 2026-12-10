@@ -176,6 +176,14 @@ class HomeController
             'price' => is_int($price) ? $this->price($price, (string) $currency, (array) $period) : null,
             'guidedForTank' => (bool) $settings->get(SettingKey::GuidedAdvisorForTank),
             'creatorEnabled' => (bool) $settings->get(SettingKey::CreatorEnabled),
+            'planLimits' => [
+                'tank' => $settings->get(SettingKey::TankLimit)['tank'] ?? 1,
+                'history_days' => $settings->get(SettingKey::MeasurementHistoryDays)['tank'] ?? 30,
+                'reminders' => $settings->get(SettingKey::ReminderLimit)['tank'] ?? 3,
+                'supplies' => $settings->get(SettingKey::Supplies)['tank'] ?? 5,
+                'assistant_daily' => $settings->get(SettingKey::AssistantDailyLimit)['tank'] ?? 3,
+                'trial_days' => (int) $settings->get(SettingKey::ProTrialDays),
+            ],
             'advisorUrl' => $user !== null && $access->handle($user, Feature::TankRanking)->allowed && Tank::ownedBy($user)->exists()
                 ? route('advisor.tank') : route('drop.show'),
         ]);

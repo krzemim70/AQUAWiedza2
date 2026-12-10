@@ -360,17 +360,19 @@ it('limits measurement history according to user access and gates trends behind 
     $freeTank = tankFor($freeUser);
     $freeToken = api4MobileToken($freeUser);
 
-    for ($i = 0; $i < 5; $i++) {
+    for ($i = 0; $i < 4; $i++) {
         measure($freeUser, $freeTank->id, ['ph' => (string) (7.0 + $i * 0.1)], now()->subDays(5 - $i));
     }
+    measure($freeUser, $freeTank->id, ['ph' => '6.5'], now()->subDays(45));
 
-    // Konto bezpłatne widzi skrót ostatnich 3 pomiarów, a trendy zwracają 403 w formacie ApiError.
+    // Konto bezpłatne widzi historię z ostatnich 30 dni (starsze pomiary ukryte, ale zachowane), a trendy zwracają 403 w formacie ApiError.
     $this->withToken($freeToken)
         ->getJson("/api/v1/tanks/{$freeTank->id}/measurements")
         ->assertOk()
-        ->assertJsonCount(3, 'data')
+        ->assertJsonCount(4, 'data')
         ->assertJsonPath('meta.full_history', false)
-        ->assertJsonPath('meta.limit', 3);
+        ->assertJsonPath('meta.history_days_limit', 30)
+        ->assertJsonPath('meta.has_older_measurements', true);
 
     $this->withToken($freeToken)
         ->getJson("/api/v1/tanks/{$freeTank->id}/trends?days=30")

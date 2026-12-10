@@ -25,6 +25,12 @@ class BootstrapController
         $planLimit = $this->settings->get(SettingKey::PlanLimit);
         /** @var array<string, mixed> $supplies */
         $supplies = $this->settings->get(SettingKey::Supplies);
+        /** @var array<string, mixed> $historyDays */
+        $historyDays = $this->settings->get(SettingKey::MeasurementHistoryDays);
+        /** @var array<string, mixed> $reminderLimit */
+        $reminderLimit = $this->settings->get(SettingKey::ReminderLimit);
+        /** @var array<string, mixed> $assistantDailyLimit */
+        $assistantDailyLimit = $this->settings->get(SettingKey::AssistantDailyLimit);
 
         return new JsonResponse([
             'data' => [
@@ -41,15 +47,22 @@ class BootstrapController
                         'tier' => Tier::Tank->value,
                         'label' => MobileTokenPolicy::planLabel(Tier::Tank),
                         'tank_limit' => $tankLimit['tank'] ?? 1,
+                        'measurement_history_days' => $historyDays['tank'] ?? 30,
+                        'reminder_limit' => $reminderLimit['tank'] ?? 3,
                         'plan_limit' => $planLimit['tank'] ?? 1,
                         'supplies_limit' => $supplies['tank'] ?? 5,
+                        'assistant_daily_limit' => $assistantDailyLimit['tank'] ?? 3,
                     ],
                     'pro' => [
                         'tier' => Tier::Fishroom->value,
                         'label' => MobileTokenPolicy::planLabel(Tier::Fishroom),
                         'tank_limit' => $tankLimit['fishroom'] ?? null,
+                        'measurement_history_days' => $historyDays['fishroom'] ?? null,
+                        'reminder_limit' => $reminderLimit['fishroom'] ?? null,
                         'plan_limit' => $planLimit['fishroom'] ?? null,
-                        'supplies_limit' => $supplies['fishroom'] ?? 50,
+                        'supplies_limit' => $supplies['fishroom'] ?? null,
+                        'assistant_daily_limit' => $assistantDailyLimit['fishroom'] ?? null,
+                        'trial_days' => (int) $this->settings->get(SettingKey::ProTrialDays),
                         'price_grosze' => (int) $this->settings->get(SettingKey::FishroomPrice),
                         'currency' => (string) $this->settings->get(SettingKey::FishroomCurrency),
                         'period' => $this->settings->get(SettingKey::FishroomPeriod),

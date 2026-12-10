@@ -65,10 +65,14 @@
             </div>
         </details>
 
-        <x-button type="submit" :variant="$primarySubmit ? 'primary' : 'secondary'" wire:loading.attr="disabled" wire:target="save">
-            <span wire:loading.remove wire:target="save">{{ $tankId === null ? 'Dodaj zbiornik' : 'Zapisz zbiornik' }}</span>
-            <span wire:loading.inline wire:target="save" aria-busy="true">Zapisywanie…</span>
-        </x-button>
+        @if ($readOnly)
+            <x-alert type="info" role="status">{{ $readOnlyMessage }}</x-alert>
+        @else
+            <x-button type="submit" :variant="$primarySubmit ? 'primary' : 'secondary'" wire:loading.attr="disabled" wire:target="save">
+                <span wire:loading.remove wire:target="save">{{ $tankId === null ? 'Dodaj zbiornik' : 'Zapisz zbiornik' }}</span>
+                <span wire:loading.inline wire:target="save" aria-busy="true">Zapisywanie…</span>
+            </x-button>
+        @endif
     </form>
 
     @if ($tankId !== null)

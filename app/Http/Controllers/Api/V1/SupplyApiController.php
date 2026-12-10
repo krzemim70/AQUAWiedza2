@@ -23,6 +23,7 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\EanNumber;
+use App\Http\Api\ApiError;
 use App\Http\Api\MobileApiContext;
 use App\Http\Api\MobileAquariumPayload;
 use App\Http\Api\MobileSupplyPayload;
@@ -31,6 +32,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -70,6 +72,10 @@ class SupplyApiController
                     ->get();
             }
         } catch (AuthorizationException $e) {
+            if ($aquariumAccess->allows($user, Feature::TankSupplies)) {
+                return ApiError::response($request, 403, 'tank_read_only', $e->getMessage());
+            }
+
             return MobileAquariumPayload::denyAccess(
                 $request,
                 $resolveAccess,
@@ -94,7 +100,7 @@ class SupplyApiController
         $suppliesConfig = (array) $settings->get(SettingKey::Supplies);
         $defaultConfig = (array) SettingKey::Supplies->default();
         $leadDays = (int) ($suppliesConfig['low_stock_lead_days'] ?? $defaultConfig['low_stock_lead_days'] ?? 14);
-        $limitPerTank = (int) ($suppliesConfig[$user->tier()->value] ?? 0);
+        $limitPerTank = $aquariumAccess->supplyLimit($user);
         $now = now()->utc();
 
         $items = [];
@@ -109,6 +115,7 @@ class SupplyApiController
                 $user->city,
                 $name,
             );
+            $updateResponse = Gate::forUser($user)->inspect('update', $row);
             $items[] = MobileSupplyPayload::supply(
                 supply: $row,
                 tank: $tank,
@@ -118,6 +125,8 @@ class SupplyApiController
                 reorderOffers: $reorderOffers,
                 lowStockLeadDays: $leadDays,
                 now: $now,
+                readOnly: ! $updateResponse->allowed(),
+                readOnlyMessage: $updateResponse->message(),
             );
         }
 
@@ -222,6 +231,10 @@ class SupplyApiController
                 useVerifiedDosage: true,
             ));
         } catch (AuthorizationException $e) {
+            if ($aquariumAccess->allows($user, Feature::TankSupplies)) {
+                return ApiError::response($request, 403, 'tank_read_only', $e->getMessage());
+            }
+
             return MobileAquariumPayload::denyAccess(
                 $request,
                 $resolveAccess,
@@ -284,6 +297,10 @@ class SupplyApiController
                 preferredShopId: isset($validated['preferred_shop_id']) ? (int) $validated['preferred_shop_id'] : null,
             ));
         } catch (AuthorizationException $e) {
+            if ($aquariumAccess->allows($user, Feature::TankSupplies)) {
+                return ApiError::response($request, 403, 'supply_read_only', $e->getMessage());
+            }
+
             return MobileAquariumPayload::denyAccess(
                 $request,
                 $resolveAccess,
@@ -375,6 +392,10 @@ class SupplyApiController
                 occurredAt: $occurredAt,
             ));
         } catch (AuthorizationException $e) {
+            if ($aquariumAccess->allows($user, Feature::TankSupplies)) {
+                return ApiError::response($request, 403, 'supply_read_only', $e->getMessage());
+            }
+
             return MobileAquariumPayload::denyAccess(
                 $request,
                 $resolveAccess,
@@ -422,6 +443,8 @@ class SupplyApiController
         $defaultConfig = (array) SettingKey::Supplies->default();
         $leadDays = (int) ($suppliesConfig['low_stock_lead_days'] ?? $defaultConfig['low_stock_lead_days'] ?? 14);
 
+        $updateResponse = Gate::forUser($user)->inspect('update', $supply);
+
         return MobileSupplyPayload::supply(
             supply: $supply,
             tank: $tank,
@@ -431,6 +454,8 @@ class SupplyApiController
             reorderOffers: $reorderOffers,
             lowStockLeadDays: $leadDays,
             now: now()->utc(),
+            readOnly: ! $updateResponse->allowed(),
+            readOnlyMessage: $updateResponse->message(),
         );
     }
 }

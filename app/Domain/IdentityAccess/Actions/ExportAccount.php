@@ -28,7 +28,8 @@ class ExportAccount
                 'exported_at' => now()->toISOString(),
                 'account' => $user->only([
                     'id', 'name', 'email', 'city', 'type', 'is_admin', 'email_verified_at', 'adult_declared_at',
-                    'fishroom_ends_at', 'suspended_at', 'created_at', 'updated_at',
+                    'fishroom_ends_at', 'pro_trial_started_at', 'pro_trial_ends_at', 'pro_trial_cancelled_at',
+                    'suspended_at', 'created_at', 'updated_at',
                 ]),
                 'shop_application' => $user->shopApplication?->only([
                     'company_name', 'nip', 'address', 'phone', 'status', 'decided_at', 'created_at', 'updated_at',

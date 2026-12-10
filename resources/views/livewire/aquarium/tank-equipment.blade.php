@@ -35,27 +35,31 @@
                             <p class="!mb-0 text-sm text-muted">{{ $name === null ? 'Brak rekordu w katalogu' : $row->catalog_id }}</p>
                         </div>
                         <div class="flex flex-wrap items-end gap-3">
-                            <form method="POST" action="{{ route('aquarium.equipment.update', [$tankId, $row->id]) }}" class="!m-0">
-                                @csrf
-                                @method('PATCH')
-                                <div class="flex flex-wrap items-end gap-3">
-                                    <label class="!m-0 w-24" for="equipment-quantity-{{ $row->id }}">
-                                        Ilość <span class="sr-only">· {{ $name ?? $row->catalog_id }}</span>
-                                        <input id="equipment-quantity-{{ $row->id }}" type="number" name="quantity" min="1" max="{{ $maxQuantity }}" required
-                                            class="min-h-11" value="{{ $rowErrors->has('quantity') && is_scalar(old('quantity')) ? old('quantity') : $row->quantity }}"
-                                            @if ($rowErrors->has('quantity')) aria-invalid="true" aria-describedby="equipment-error-{{ $row->id }}" @endif>
-                                    </label>
-                                    <x-button type="submit" variant="secondary" :aria-label="'Zapisz ilość: '.($name ?? $row->catalog_id)">Zapisz ilość</x-button>
-                                </div>
-                                @if ($rowErrors->has('quantity'))
-                                    <span id="equipment-error-{{ $row->id }}" role="alert" class="field-error">{{ $rowErrors->first('quantity') }}</span>
-                                @endif
-                            </form>
-                            <form method="POST" action="{{ route('aquarium.equipment.destroy', [$tankId, $row->id]) }}" class="!m-0">
-                                @csrf
-                                @method('DELETE')
-                                <x-button type="submit" variant="secondary" :aria-label="'Usuń sprzęt: '.($name ?? $row->catalog_id)">Usuń sprzęt</x-button>
-                            </form>
+                            @if ($readOnly)
+                                <p class="!mb-0 text-sm text-muted tabular-nums">Ilość: {{ $row->quantity }}</p>
+                            @else
+                                <form method="POST" action="{{ route('aquarium.equipment.update', [$tankId, $row->id]) }}" class="!m-0">
+                                    @csrf
+                                    @method('PATCH')
+                                    <div class="flex flex-wrap items-end gap-3">
+                                        <label class="!m-0 w-24" for="equipment-quantity-{{ $row->id }}">
+                                            Ilość <span class="sr-only">· {{ $name ?? $row->catalog_id }}</span>
+                                            <input id="equipment-quantity-{{ $row->id }}" type="number" name="quantity" min="1" max="{{ $maxQuantity }}" required
+                                                class="min-h-11" value="{{ $rowErrors->has('quantity') && is_scalar(old('quantity')) ? old('quantity') : $row->quantity }}"
+                                                @if ($rowErrors->has('quantity')) aria-invalid="true" aria-describedby="equipment-error-{{ $row->id }}" @endif>
+                                        </label>
+                                        <x-button type="submit" variant="secondary" :aria-label="'Zapisz ilość: '.($name ?? $row->catalog_id)">Zapisz ilość</x-button>
+                                    </div>
+                                    @if ($rowErrors->has('quantity'))
+                                        <span id="equipment-error-{{ $row->id }}" role="alert" class="field-error">{{ $rowErrors->first('quantity') }}</span>
+                                    @endif
+                                </form>
+                                <form method="POST" action="{{ route('aquarium.equipment.destroy', [$tankId, $row->id]) }}" class="!m-0">
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-button type="submit" variant="secondary" :aria-label="'Usuń sprzęt: '.($name ?? $row->catalog_id)">Usuń sprzęt</x-button>
+                                </form>
+                            @endif
                         </div>
                     </div>
                 </li>
@@ -65,7 +69,10 @@
 
     <div id="equipment-search" class="mt-8 scroll-mt-24 border-t border-line pt-6">
         <h3>Dodaj sprzęt</h3>
-        <form method="GET" action="{{ route('aquarium.tank', $tankId) }}#equipment-search" role="search" aria-label="Katalog sprzętu" class="flex flex-wrap items-end gap-3 !mt-0">
+        @if ($readOnly)
+            <x-alert type="info" role="status">{{ $readOnlyMessage }}</x-alert>
+        @else
+            <form method="GET" action="{{ route('aquarium.tank', $tankId) }}#equipment-search" role="search" aria-label="Katalog sprzętu" class="flex flex-wrap items-end gap-3 !mt-0">
             <input type="hidden" name="karta" value="wyposazenie">
             <label for="equipment-phrase" class="!m-0 min-w-0 flex-1 basis-48">
                 Nazwa lub ID sprzętu
@@ -118,6 +125,7 @@
                     <span id="equipment-add-quantity-error" role="alert" class="field-error">{{ $message }}</span>
                 @enderror
             </form>
+        @endif
         @endif
     </div>
 </div>

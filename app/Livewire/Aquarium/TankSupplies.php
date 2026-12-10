@@ -5,17 +5,17 @@ namespace App\Livewire\Aquarium;
 use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Calculators\SupplyForecast;
 use App\Domain\Aquarium\Models\SupplyUnit;
+use App\Domain\IdentityAccess\Actions\GetProTrialStatus;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
-use App\Domain\Settings\SettingKey;
-use App\Domain\Settings\Settings;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\Contracts\PublicShops;
 use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\OfferAvailability;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -34,7 +34,6 @@ class TankSupplies extends Component
         Catalog $catalog,
         PublicOffers $offers,
         PublicShops $shops,
-        Settings $settings,
     ): View {
         $user = auth()->user();
         abort_unless($user instanceof User, 403);
@@ -85,18 +84,23 @@ class TankSupplies extends Component
                 $reorderOffer = OfferAvailability::firstIn($recordOffers, $cityKey);
             }
 
+            $rowUpdate = Gate::forUser($user)->inspect('update', $row);
+
             $items[] = [
                 'row' => $row,
                 'name' => $names[$row->catalog_id] ?? null,
                 'projection' => $projection,
                 'reorderOffer' => $reorderOffer,
                 'preferredMissing' => $preferredMissing,
+                'readOnly' => ! $rowUpdate->allowed(),
+                'readOnlyMessage' => $rowUpdate->message() ?? '',
             ];
         }
 
         $query = request()->query('szukaj');
         $phrase = is_string($query) ? mb_substr(trim($query), 0, 100) : '';
-        $limit = (int) ($settings->get(SettingKey::Supplies)[$user->tier()->value] ?? 0);
+        $limit = $access->supplyLimit($user);
+        $tankUpdate = Gate::forUser($user)->inspect('update', $tank);
 
         return view('livewire.aquarium.tank-supplies', [
             'tank' => $tank,
@@ -106,7 +110,10 @@ class TankSupplies extends Component
             'canCart' => $canCart,
             'hasCity' => $cityKey !== null,
             'limit' => $limit,
-            'atLimit' => ! $user->is_admin && $rows->count() >= $limit,
+            'atLimit' => $limit !== null && $rows->count() >= $limit,
+            'tankReadOnly' => ! $tankUpdate->allowed(),
+            'tankReadOnlyMessage' => $tankUpdate->message() ?? '',
+            'proTrial' => app(GetProTrialStatus::class)->handle($user),
             'phrase' => $phrase,
             'results' => $phrase === '' ? [] : $catalog->search($phrase, [Area::Care]),
         ]);

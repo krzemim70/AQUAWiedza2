@@ -149,27 +149,31 @@
     <div class="border-t border-line pt-6">
         <h3 id="add-measurement-heading">Dodaj pomiar</h3>
 
-        <form wire:submit="save" wire:loading.attr="aria-busy" wire:target="save">
-            @error('values')
-                <x-alert type="error" role="alert">{{ $message }}</x-alert>
-            @enderror
+        @if ($readOnly)
+            <x-alert type="info" role="status">{{ $readOnlyMessage }}</x-alert>
+        @else
+            <form wire:submit="save" wire:loading.attr="aria-busy" wire:target="save">
+                @error('values')
+                    <x-alert type="error" role="alert">{{ $message }}</x-alert>
+                @enderror
 
-            <x-field name="measured_at" type="datetime-local" label="Data i godzina pomiaru" required />
-            <x-field name="method" label="Metoda pomiaru (opcjonalnie)" as="select">
-                <option value="">Nie podawaj</option>
-                @foreach ($methods as $item)
-                    <option value="{{ $item->value }}">{{ $item->label() }}</option>
+                <x-field name="measured_at" type="datetime-local" label="Data i godzina pomiaru" required />
+                <x-field name="method" label="Metoda pomiaru (opcjonalnie)" as="select">
+                    <option value="">Nie podawaj</option>
+                    @foreach ($methods as $item)
+                        <option value="{{ $item->value }}">{{ $item->label() }}</option>
+                    @endforeach
+                </x-field>
+                @foreach ($labels as $param => $label)
+                    <x-field :name="$param" :label="$label" type="text" inputmode="decimal" />
                 @endforeach
-            </x-field>
-            @foreach ($labels as $param => $label)
-                <x-field :name="$param" :label="$label" type="text" inputmode="decimal" />
-            @endforeach
-            <p>Wypełnij co najmniej jeden parametr; puste pola oznaczają brak odczytu.</p>
+                <p>Wypełnij co najmniej jeden parametr; puste pola oznaczają brak odczytu.</p>
 
-            <x-button type="submit" wire:loading.attr="disabled" wire:target="save">
-                <span wire:loading.remove wire:target="save">Zapisz pomiar</span>
-                <span wire:loading.inline wire:target="save" aria-busy="true">Zapisywanie…</span>
-            </x-button>
-        </form>
+                <x-button type="submit" wire:loading.attr="disabled" wire:target="save">
+                    <span wire:loading.remove wire:target="save">Zapisz pomiar</span>
+                    <span wire:loading.inline wire:target="save" aria-busy="true">Zapisywanie…</span>
+                </x-button>
+            </form>
+        @endif
     </div>
 </div>

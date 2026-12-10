@@ -195,12 +195,26 @@ it('does not send push notifications when preference, global switch or Fishroom 
     expect(app(SendDueReminders::class)->handle())->toBe(0)
         ->and($transport->sent)->toHaveCount(0);
 
-    // Zakończony Fishroom również blokuje wysyłkę przypomnień.
+    // Po zakończeniu Fishroom przypomnienia ponad limit Free (tylko do odczytu) nie wysyłają powiadomień; zawieszone konto także ma 0.
     Carbon::setTestNow(now()->addMinute());
     shopSetting(SettingKey::PushNotifications, ['enabled' => true, 'reminder_hour' => 8, 'low_stock_default' => false]);
+    app(CreateReminder::class)->handle($user, $tank->id, new ReminderData('water_test', null, '2026-06-10'));
+    app(CreateReminder::class)->handle($user, $tank->id, new ReminderData('filter_cleaning', null, '2026-06-11'));
+    $overLimit = app(CreateReminder::class)->handle($user, $tank->id, new ReminderData('fertilization', 'Ponad limit', '2026-06-05'));
     $user->forceFill(['fishroom_ends_at' => now()->subMinute()])->save();
+    expect(app(SendDueReminders::class)->handle())->toBe(1)
+        ->and($transport->sent)->toHaveCount(1)
+        ->and($overLimit->occurrences()->sole()->notice()->exists())->toBeFalse();
+
+    // Zawieszone konto nie dostaje żadnych powiadomień.
+    $suspended = aquarist();
+    $suspendedTank = tankFor($suspended);
+    app(CreateReminder::class)->handle($suspended, $suspendedTank->id, new ReminderData('other', null, '2026-06-05'));
+    app(SavePushSubscription::class)->handle($suspended, new PushSubscriptionData('https://push.example.test/sub/susp', 'k2', 'a2'));
+    app(SaveNotificationPreference::class)->handle($suspended, Topic::Reminders, push: true);
+    $suspended->forceFill(['suspended_at' => now()])->save();
     expect(app(SendDueReminders::class)->handle())->toBe(0)
-        ->and($transport->sent)->toHaveCount(0);
+        ->and($transport->sent)->toHaveCount(1);
 });
 
 it('calls the low-stock notifier extension point during the daily run', function () {

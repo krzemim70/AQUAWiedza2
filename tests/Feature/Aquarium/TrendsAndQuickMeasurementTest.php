@@ -120,7 +120,8 @@ describe('access and quick measurement', function () {
 
         Livewire::actingAs($tankUser)->test(TankShow::class, ['tank' => $tank->id, 'tab' => 'historia'])
             ->assertSee('dostępna w planie Fishroom')
-            ->assertDontSee('Trendy pomiarów');
+            ->assertSee('ostatnie 30 dni')
+            ->assertDontSee('Historia zmian, nie prognoza.');
 
         $fishUser = aquarist(true);
         $fishTank = tankFor($fishUser, 'Roślinne');

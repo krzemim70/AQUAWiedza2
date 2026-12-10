@@ -20,7 +20,11 @@
 
     <p class="text-sm text-muted tabular-nums">
         Stan i liczba dni to szacunek na podstawie wpisanych przez Ciebie dawek, harmonogramu i zdarzeń.
-        Limit aktywnych pozycji na tym koncie: {{ count($items) }} / {{ $limit }}.
+        @if ($limit === null)
+            Aktywne pozycje w zbiorniku: {{ count($items) }} (bez limitu w planie Pro).
+        @else
+            Limit aktywnych pozycji na tym koncie: {{ count($items) }} / {{ $limit }}.
+        @endif
     </p>
 
     @if ($items === [])
@@ -45,6 +49,8 @@
                     $displayName = $name ?? $row->catalog_id;
                     $useKey = (string) \Illuminate\Support\Str::uuid();
                     $restockKey = (string) \Illuminate\Support\Str::uuid();
+                    $rowReadOnly = $item['readOnly'];
+                    $rowReadOnlyMessage = $item['readOnlyMessage'];
                 @endphp
                 <li id="supply-{{ $row->id }}" class="scroll-mt-24">
                     <div class="space-y-4 py-4">
@@ -55,6 +61,9 @@
                                         <a class="inline-flex min-h-11 items-center" href="{{ route('catalog.show', ['care', $row->catalog_id]) }}">{{ $name }}</a>
                                     @else
                                         {{ $row->catalog_id }}
+                                    @endif
+                                    @if ($rowReadOnly)
+                                        <span class="ml-2 inline-block rounded border border-line bg-tint px-2 py-0.5 text-xs font-medium text-muted">Tylko do odczytu</span>
                                     @endif
                                 </h3>
                                 <p class="!mb-0 text-sm text-muted">
@@ -117,20 +126,26 @@
                             <x-alert type="error" role="alert">{{ $rowErrors->first() }}</x-alert>
                         @endif
 
-                        <div class="flex flex-wrap items-center gap-3">
-                            <form method="POST" action="{{ route('aquarium.supplies.event', [$tankId, $row->id]) }}" class="!m-0">
-                                @csrf
-                                <input type="hidden" name="kind" value="use">
-                                <input type="hidden" name="idempotency_key" value="{{ $useKey }}">
-                                <x-button type="submit" variant="secondary" :aria-label="'Zastosowałem: '.$displayName">Zastosowałem</x-button>
-                            </form>
+                        @if ($rowReadOnly && $rowReadOnlyMessage !== '')
+                            <p class="!mb-0 text-sm text-muted">{{ $rowReadOnlyMessage }}</p>
+                        @endif
 
-                            <form method="POST" action="{{ route('aquarium.supplies.event', [$tankId, $row->id]) }}" class="!m-0">
-                                @csrf
-                                <input type="hidden" name="kind" value="restock">
-                                <input type="hidden" name="idempotency_key" value="{{ $restockKey }}">
-                                <x-button type="submit" variant="secondary" :aria-label="'Otwórz nowe opakowanie: '.$displayName">Otwórz nowe opakowanie</x-button>
-                            </form>
+                        <div class="flex flex-wrap items-center gap-3">
+                            @unless ($rowReadOnly)
+                                <form method="POST" action="{{ route('aquarium.supplies.event', [$tankId, $row->id]) }}" class="!m-0">
+                                    @csrf
+                                    <input type="hidden" name="kind" value="use">
+                                    <input type="hidden" name="idempotency_key" value="{{ $useKey }}">
+                                    <x-button type="submit" variant="secondary" :aria-label="'Zastosowałem: '.$displayName">Zastosowałem</x-button>
+                                </form>
+
+                                <form method="POST" action="{{ route('aquarium.supplies.event', [$tankId, $row->id]) }}" class="!m-0">
+                                    @csrf
+                                    <input type="hidden" name="kind" value="restock">
+                                    <input type="hidden" name="idempotency_key" value="{{ $restockKey }}">
+                                    <x-button type="submit" variant="secondary" :aria-label="'Otwórz nowe opakowanie: '.$displayName">Otwórz nowe opakowanie</x-button>
+                                </form>
+                            @endunless
 
                             @if ($reorderOffer !== null && $canCart)
                                 <form method="POST" action="{{ route('cart.add') }}" class="!m-0 flex flex-wrap items-center gap-2">
@@ -170,9 +185,19 @@
 
     <div id="supply-search" class="mt-8 scroll-mt-24 border-t border-line pt-6">
         <h3>Dodaj preparat lub karmę</h3>
-        @if ($atLimit)
+        @if ($tankReadOnly)
+            <x-alert type="info" role="status">{{ $tankReadOnlyMessage }}</x-alert>
+        @elseif ($atLimit)
             <x-alert type="info" role="status">
-                Osiągnięto limit aktywnych zapasów w tym zbiorniku ({{ $limit }}). Zarchiwizuj zużytą pozycję, aby dodać nową.
+                <p class="!mt-0">Osiągnięto limit aktywnych zapasów w tym zbiorniku ({{ $limit }}). Plan Pro daje zapasy bez limitu dla wszystkich zbiorników. Możesz też zarchiwizować zużytą pozycję, aby dodać nową.</p>
+                @if ($proTrial->canStart)
+                    <form method="POST" action="{{ route('account.pro-trial.start') }}" class="mt-3 !mb-0">
+                        @csrf
+                        <x-button type="submit" class="min-h-11">
+                            Wypróbuj Pro przez {{ $proTrial->trialDays }} dni bez karty
+                        </x-button>
+                    </form>
+                @endif
             </x-alert>
         @else
             <form method="GET" action="{{ route('aquarium.tank', $tankId) }}#supply-search" role="search" aria-label="Katalog pielęgnacji" class="flex flex-wrap items-end gap-3 !mt-0">

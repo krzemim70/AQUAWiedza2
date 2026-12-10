@@ -157,13 +157,13 @@ class SaveSupply
             $manualReminderOn,
             $preferredShopId,
         ): TankSupply {
-            $tank = $this->access->tank($actor, $tankId, Feature::TankSupplies, forUpdate: true);
+            $tank = $this->access->editableTank($actor, $tankId, Feature::TankSupplies, forUpdate: true);
 
-            $tier = $actor->tier();
-            $limit = (int) ($this->settings->get(SettingKey::Supplies)[$tier->value] ?? 0);
-            if (! $actor->is_admin && $tank->supplies()->active()->count() >= $limit) {
+            $rawLimit = $this->settings->get(SettingKey::Supplies)[$actor->tier()->value] ?? null;
+            $limit = is_numeric($rawLimit) ? (int) $rawLimit : null;
+            if (! $actor->is_admin && $limit !== null && $tank->supplies()->active()->count() >= $limit) {
                 throw ValidationException::withMessages([
-                    'supply' => "Limit aktywnych pozycji zapasów w zbiorniku na koncie {$tier->label()} wynosi {$limit}.",
+                    'supply' => "Limit aktywnych pozycji zapasów w zbiorniku na koncie Free wynosi {$limit}. Plan Pro (Fishroom) znosi limit zapasów oraz daje pełną historię i trendy pomiarów, przypomnienia i zbiorniki bez limitu.",
                 ]);
             }
 

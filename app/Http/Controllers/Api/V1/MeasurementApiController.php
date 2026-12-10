@@ -6,7 +6,6 @@ use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Actions\BuildMeasurementTrends;
 use App\Domain\Aquarium\Actions\BuildWaterHints;
 use App\Domain\Aquarium\Actions\ListMeasurements;
-use App\Domain\Aquarium\Actions\RecentMeasurements;
 use App\Domain\Aquarium\Actions\SaveMeasurement;
 use App\Domain\Aquarium\Data\MeasurementData;
 use App\Domain\Aquarium\MeasurementWarnings;
@@ -18,6 +17,7 @@ use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Http\Api\ApiError;
 use App\Http\Api\MobileApiContext;
 use App\Http\Api\MobileAquariumPayload;
 use Closure;
@@ -34,34 +34,33 @@ class MeasurementApiController
         int $tank,
         Access $aquariumAccess,
         ListMeasurements $list,
-        RecentMeasurements $recent,
         MeasurementWarnings $warnings,
         ResolveAccess $resolveAccess,
     ): JsonResponse {
         $user = MobileApiContext::user($request);
 
         try {
-            $aquariumAccess->tank($user, $tank, Feature::TankView);
+            $aquariumAccess->tank($user, $tank, Feature::MeasurementHistory);
         } catch (AuthorizationException $e) {
             return MobileAquariumPayload::denyAccess(
                 $request,
                 $resolveAccess,
                 $user,
-                Feature::TankView,
+                Feature::MeasurementHistory,
                 fallbackMessage: $e->getMessage(),
             );
         }
 
-        $fullHistory = $aquariumAccess->allows($user, Feature::MeasurementHistory);
-        $maxLimit = $fullHistory ? 200 : 3;
+        $historyDaysLimit = $aquariumAccess->measurementHistoryDays($user);
+        $fullHistory = $historyDaysLimit === null;
+        $maxLimit = 200;
         $requestedLimit = $request->query('limit');
         $limit = is_numeric($requestedLimit) && (int) $requestedLimit >= 1
             ? min($maxLimit, (int) $requestedLimit)
             : $maxLimit;
 
-        $measurements = $fullHistory
-            ? $list->handle($user, $tank, $limit)
-            : $recent->handle($user, $tank, $limit);
+        $measurements = $list->handle($user, $tank, $limit);
+        $hasOlderMeasurements = $list->hasOlderMeasurements($user, $tank);
 
         return new JsonResponse([
             'data' => $measurements
@@ -70,7 +69,10 @@ class MeasurementApiController
                 ->all(),
             'meta' => [
                 'full_history' => $fullHistory,
+                'history_days_limit' => $historyDaysLimit,
+                'has_older_measurements' => $hasOlderMeasurements,
                 'limit' => $limit,
+                'pro_message' => $historyDaysLimit !== null ? $aquariumAccess->measurementHistoryProMessage($historyDaysLimit) : null,
             ],
         ]);
     }
@@ -88,8 +90,12 @@ class MeasurementApiController
         $user = MobileApiContext::user($request);
 
         try {
-            $aquariumAccess->tank($user, $tank, Feature::MeasurementWrite);
+            $aquariumAccess->editableTank($user, $tank, Feature::MeasurementWrite);
         } catch (AuthorizationException $e) {
+            if ($aquariumAccess->allows($user, Feature::MeasurementWrite)) {
+                return ApiError::response($request, 403, 'tank_read_only', $e->getMessage());
+            }
+
             return MobileAquariumPayload::denyAccess(
                 $request,
                 $resolveAccess,
