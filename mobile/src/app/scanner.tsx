@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -55,6 +55,10 @@ function normalizeUnitValue(raw?: string | null): SupplyUnitValue {
 
 export default function ScannerScreen() {
   const router = useRouter();
+  const routeParams = useLocalSearchParams<{ code?: string | string[] }>();
+  const initialCode = Array.isArray(routeParams.code)
+    ? (routeParams.code[0] ?? '')
+    : (routeParams.code ?? '');
   const { api, isAuthenticated, isGuest } = useSession();
   const [permission, requestPermission] = useCameraPermissions();
 
@@ -62,7 +66,7 @@ export default function ScannerScreen() {
   const [torchOn, setTorchOn] = useState(false);
   const [scanLocked, setScanLocked] = useState(false);
 
-  const [manualCode, setManualCode] = useState('');
+  const [manualCode, setManualCode] = useState(initialCode);
   const [codeError, setCodeError] = useState<string | null>(null);
 
   const [lookupLoading, setLookupLoading] = useState(false);

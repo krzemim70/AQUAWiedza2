@@ -1,6 +1,7 @@
 import type { TankDetail, TankSummary } from '@/lib/api';
 import {
   formatDateInputLocal,
+  formatMethodLabelOrNull,
   formatNumberPl,
   mapMethodLabel,
   mapSizeBandLabel,
@@ -104,6 +105,7 @@ describe('mapowanie odpowiedzi zbiornika', () => {
     expect(view.volumeLabel).toBe('120 l');
     expect(view.sizeBandLabel).toBe('Średnie (101L - 250L)');
     expect(view.hasLatestMeasurement).toBe(true);
+    expect(view.latestMethod).toBe('Test kropelkowy');
     expect(view.latestMethodLabel).toBe('Test kropelkowy');
     expect(view.latestReadings).toEqual([
       { key: 'ph', label: 'pH', shortLabel: 'pH', value: 7.2, formattedValue: '7,2' },
@@ -173,6 +175,7 @@ describe('mapowanie odpowiedzi zbiornika', () => {
     expect(view.sizeBandLabel).toBe('Nano (< 40 l)');
     expect(view.hasLatestMeasurement).toBe(false);
     expect(view.latestMeasurementDate).toBe('brak danych');
+    expect(view.latestMethod).toBeNull();
     expect(view.latestMethodLabel).toBe('brak danych');
     expect(view.notes).toBeNull();
     expect(view.livestock).toEqual([
@@ -186,5 +189,8 @@ describe('mapowanie odpowiedzi zbiornika', () => {
     expect(mapSizeBandLabel(null, null)).toBe('brak danych');
     expect(mapMethodLabel(null)).toBe('brak danych');
     expect(mapMethodLabel('meter')).toBe('Miernik');
+    expect(formatMethodLabelOrNull(null)).toBeNull();
+    expect(formatMethodLabelOrNull('   ')).toBeNull();
+    expect(formatMethodLabelOrNull('drop')).toBe('Test kropelkowy');
   });
 });

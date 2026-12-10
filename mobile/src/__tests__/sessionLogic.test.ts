@@ -129,13 +129,24 @@ describe('logika stanu sesji', () => {
     expect(resolveNavigationTarget('authenticated', ['tank', '12'])).toBeNull();
     expect(resolveNavigationTarget('authenticated', ['tank', '12', 'measure'])).toBeNull();
     expect(resolveNavigationTarget('authenticated', ['scanner'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['catalog'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['catalog', 'fauna', 'FN0011'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['advisor'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['calculators'])).toBeNull();
 
     expect(resolveNavigationTarget('guest', ['(tabs)', 'pulpit'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['scanner'])).toBeNull();
+    expect(resolveNavigationTarget('guest', ['catalog'])).toBeNull();
+    expect(resolveNavigationTarget('guest', ['catalog', 'fauna', 'FN0011'])).toBeNull();
+    expect(resolveNavigationTarget('guest', ['advisor'])).toBeNull();
+    expect(resolveNavigationTarget('guest', ['calculators'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['(auth)', 'register'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['(auth)', 'login'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['(auth)', 'consents'])).toBe('/(tabs)/pulpit');
     expect(resolveNavigationTarget('guest', ['tank', '12'])).toBe('/(tabs)/pulpit');
     expect(resolveNavigationTarget('unauthenticated', ['scanner'])).toBe('/(auth)/login');
+    expect(resolveNavigationTarget('unauthenticated', ['catalog'])).toBe('/(auth)/login');
+    expect(resolveNavigationTarget('unauthenticated', ['advisor'])).toBe('/(auth)/login');
+    expect(resolveNavigationTarget('unauthenticated', ['calculators'])).toBe('/(auth)/login');
   });
 });

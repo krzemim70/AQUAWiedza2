@@ -1,4 +1,4 @@
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -28,7 +28,7 @@ import {
 } from '@/lib/api';
 import {
   extractMeasurementReadings,
-  mapMethodLabel,
+  formatMethodLabelOrNull,
   mapTankDetailView,
 } from '@/lib/aquarium';
 import type { OutboxItem } from '@/lib/outbox';
@@ -329,8 +329,11 @@ export default function TankDetailScreen() {
                 {view.hasLatestMeasurement ? (
                   <>
                     <Text style={styles.measurementMeta}>
-                      Data: {view.latestMeasurementDate} | Metoda: {view.latestMethodLabel}
+                      Data: {view.latestMeasurementDate}
                     </Text>
+                    {view.latestMethod ? (
+                      <Text style={styles.measurementMeta}>Metoda: {view.latestMethod}</Text>
+                    ) : null}
                     <MeasurementValuesGrid readings={view.latestReadings} />
                     {latestWarnings.map((warning, idx) => (
                       <Banner key={`latest-warn-${idx}`} variant="warning" message={warning} />
@@ -367,6 +370,15 @@ export default function TankDetailScreen() {
                     ))}
                   </View>
                 )}
+                <SecondaryButton
+                  label="Sprawdź zgodność w Doradcy"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/advisor',
+                      params: { tankId: String(tankId) },
+                    } as Href)
+                  }
+                />
               </View>
 
               <View style={styles.card}>
@@ -400,12 +412,15 @@ export default function TankDetailScreen() {
                   <View style={styles.historyList}>
                     {measurements.map((entry) => {
                       const readings = extractMeasurementReadings(entry.values);
+                      const methodLabel = formatMethodLabelOrNull(entry.method);
                       return (
                         <View key={entry.id} style={styles.historyItem}>
                           <Text style={styles.measurementMeta}>
-                            {formatDateTimePl(entry.measured_at)} | Metoda:{' '}
-                            {mapMethodLabel(entry.method)}
+                            Data: {formatDateTimePl(entry.measured_at)}
                           </Text>
+                          {methodLabel ? (
+                            <Text style={styles.measurementMeta}>Metoda: {methodLabel}</Text>
+                          ) : null}
                           <MeasurementValuesGrid readings={readings} />
                           {entry.warnings.map((warning, idx) => (
                             <Text key={`m-${entry.id}-w-${idx}`} style={styles.warningInline}>

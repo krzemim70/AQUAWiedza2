@@ -242,12 +242,16 @@ export function mapSizeBandLabel(
   return 'brak danych';
 }
 
-export function mapMethodLabel(method?: string | null): string {
+export function formatMethodLabelOrNull(method?: string | null): string | null {
   if (typeof method !== 'string' || method.trim() === '') {
-    return 'brak danych';
+    return null;
   }
   const key = method.trim().toLowerCase();
   return METHOD_LABELS[key] ?? method.trim();
+}
+
+export function mapMethodLabel(method?: string | null): string {
+  return formatMethodLabelOrNull(method) ?? 'brak danych';
 }
 
 export function mapVolumeLabel(volumeLiters?: number | null): string {
@@ -298,6 +302,7 @@ export type TankSummaryView = {
   sizeBandLabel: string;
   hasLatestMeasurement: boolean;
   latestMeasurementDate: string;
+  latestMethod: string | null;
   latestMethodLabel: string;
   latestReadings: ReadingEntry[];
 };
@@ -305,6 +310,7 @@ export type TankSummaryView = {
 export function mapTankSummaryView(tank: TankSummary): TankSummaryView {
   const latest = tank.latest_measurement;
   const readings = extractMeasurementReadings(latest?.values);
+  const latestMethod = latest ? formatMethodLabelOrNull(latest.method) : null;
 
   return {
     id: tank.id,
@@ -315,7 +321,8 @@ export function mapTankSummaryView(tank: TankSummary): TankSummaryView {
     sizeBandLabel: mapSizeBandLabel(tank.size_band, tank.size_band_label),
     hasLatestMeasurement: latest !== null,
     latestMeasurementDate: latest ? formatDateTimePl(latest.measured_at) : 'brak danych',
-    latestMethodLabel: latest ? mapMethodLabel(latest.method) : 'brak danych',
+    latestMethod,
+    latestMethodLabel: latestMethod ?? 'brak danych',
     latestReadings: readings,
   };
 }

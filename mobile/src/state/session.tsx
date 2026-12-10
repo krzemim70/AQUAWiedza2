@@ -23,10 +23,16 @@ import {
 } from '@/lib/api';
 import { getDeviceName } from '@/lib/device';
 import {
+  syncKnowledgeBundle,
+  type BundleSyncResult,
+  type StoredKnowledgeBundle,
+} from '@/lib/knowledgeBundle';
+import {
   createOutboxQueue,
   type OutboxFlushResult,
   type OutboxQueue,
 } from '@/lib/outbox';
+import { createDefaultKnowledgeBundleStore } from '@/lib/sqliteKnowledgeStore';
 import { createDefaultOutboxStore } from '@/lib/sqliteOutboxStore';
 import { secureTokenStorage } from '@/lib/tokenStorage';
 import {
@@ -50,6 +56,9 @@ export type SessionContextValue = {
   outbox: OutboxQueue;
   outboxRevision: number;
   flushOutbox: () => Promise<OutboxFlushResult>;
+  kbBundle: StoredKnowledgeBundle | null;
+  kbSyncing: boolean;
+  syncKnowledgeBundle: () => Promise<BundleSyncResult>;
   retryBootstrap: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<RegisterResponse>;
@@ -74,13 +83,22 @@ const EMPTY_FLUSH_RESULT: OutboxFlushResult = {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(sessionReducer, initialSessionState);
   const [outboxRevision, setOutboxRevision] = useState(0);
+  const [kbBundle, setKbBundle] = useState<StoredKnowledgeBundle | null>(null);
+  const [kbSyncing, setKbSyncing] = useState(false);
   const appVersion = useMemo(() => readAppVersion(), []);
   const signingOutRef = useRef(false);
   const isAuthenticatedRef = useRef(false);
+  const canSyncKbRef = useRef(false);
+  const activeKbSyncRef = useRef<Promise<BundleSyncResult> | null>(null);
   const flushOutboxRef = useRef<() => Promise<OutboxFlushResult>>(async () => EMPTY_FLUSH_RESULT);
+  const syncKbRef = useRef<() => Promise<BundleSyncResult>>(async () => ({
+    status: 'unavailable',
+    meta: null,
+  }));
 
   useEffect(() => {
     isAuthenticatedRef.current = state.status === 'authenticated';
+    canSyncKbRef.current = state.status === 'authenticated' || state.status === 'guest';
   }, [state.status]);
 
   const outbox = useMemo(
@@ -90,6 +108,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }),
     []
   );
+
+  const kbStore = useMemo(() => createDefaultKnowledgeBundleStore(), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const cached = await kbStore.loadBundle();
+        if (!cancelled && cached) {
+          setKbBundle(cached);
+        }
+      } catch {
+        // Brak lokalnej paczki nie blokuje uruchomienia aplikacji.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [kbStore]);
 
   useEffect(() => {
     return outbox.subscribe(() => {
@@ -138,8 +175,43 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     flushOutboxRef.current = flushOutbox;
   }, [flushOutbox]);
 
+  const triggerKnowledgeSync = useCallback(async (): Promise<BundleSyncResult> => {
+    if (activeKbSyncRef.current) {
+      return activeKbSyncRef.current;
+    }
+
+    setKbSyncing(true);
+    const task = (async () => {
+      try {
+        const result = await syncKnowledgeBundle({
+          store: kbStore,
+          fetchManifest: (opts) => api.getKnowledgeBundleManifest(opts),
+          downloadBundle: (version, opts) => api.downloadKnowledgeBundle(version, opts),
+        });
+        if (result.status === 'updated' || result.status === 'fallback_basic') {
+          const loaded = await kbStore.loadBundle();
+          if (loaded) {
+            setKbBundle(loaded);
+          }
+        }
+        return result;
+      } finally {
+        setKbSyncing(false);
+        activeKbSyncRef.current = null;
+      }
+    })();
+
+    activeKbSyncRef.current = task;
+    return task;
+  }, [api, kbStore]);
+
+  useEffect(() => {
+    syncKbRef.current = triggerKnowledgeSync;
+  }, [triggerKnowledgeSync]);
+
   // Kolejka offline należy do konkretnego użytkownika; przy zmianie lub utracie sesji wpisy innych znikają.
   const sessionUserId = state.status === 'authenticated' ? (state.user?.id ?? null) : null;
+  const sessionUserTier = state.status === 'authenticated' ? (state.user?.tier ?? null) : null;
   const clearsQueue = state.status === 'unauthenticated' || state.status === 'guest';
   useEffect(() => {
     void (async () => {
@@ -152,11 +224,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     })();
   }, [sessionUserId, clearsQueue, outbox, flushOutbox]);
 
-  // Automatyczna synchronizacja kolejki offline po powrocie aplikacji na pierwszy plan.
+  // Pobranie paczki wiedzy offline przy pierwszym starcie, wejściu w tryb gościa lub zmianie poziomu konta.
+  const canSyncKb = state.status === 'authenticated' || state.status === 'guest';
+  useEffect(() => {
+    if (canSyncKb) {
+      void triggerKnowledgeSync();
+    }
+  }, [canSyncKb, sessionUserId, sessionUserTier, triggerKnowledgeSync]);
+
+  // Automatyczna synchronizacja kolejki offline i paczki wiedzy po powrocie aplikacji na pierwszy plan.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active' && isAuthenticatedRef.current) {
-        void flushOutboxRef.current();
+      if (nextState === 'active') {
+        if (isAuthenticatedRef.current) {
+          void flushOutboxRef.current();
+        }
+        if (canSyncKbRef.current) {
+          void syncKbRef.current();
+        }
       }
     });
 
@@ -290,10 +375,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } finally {
       await secureTokenStorage.clearToken();
       await outbox.clearAll();
+      const meta = await kbStore.getMeta();
+      if (meta?.variant === 'full') {
+        await kbStore.clear();
+        setKbBundle(null);
+      }
       signingOutRef.current = false;
       dispatch({ type: 'SESSION_CLEARED', notice: null });
     }
-  }, [api, outbox]);
+  }, [api, kbStore, outbox]);
 
   const deleteAccount = useCallback(
     async (currentPassword: string) => {
@@ -302,6 +392,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await api.deleteMe(currentPassword);
         await secureTokenStorage.clearToken();
         await outbox.clearAll();
+        const meta = await kbStore.getMeta();
+        if (meta?.variant === 'full') {
+          await kbStore.clear();
+          setKbBundle(null);
+        }
         dispatch({
           type: 'SESSION_CLEARED',
           notice: 'Konto zostało usunięte.',
@@ -310,7 +405,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         signingOutRef.current = false;
       }
     },
-    [api, outbox]
+    [api, kbStore, outbox]
   );
 
   const clearNotice = useCallback(() => {
@@ -327,6 +422,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       outbox,
       outboxRevision,
       flushOutbox,
+      kbBundle,
+      kbSyncing,
+      syncKnowledgeBundle: triggerKnowledgeSync,
       retryBootstrap: initialize,
       signIn,
       register,
@@ -345,6 +443,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       outbox,
       outboxRevision,
       flushOutbox,
+      kbBundle,
+      kbSyncing,
+      triggerKnowledgeSync,
       initialize,
       signIn,
       register,

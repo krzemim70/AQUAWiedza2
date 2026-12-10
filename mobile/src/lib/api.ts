@@ -463,6 +463,315 @@ export type RecordSupplyEventResponse = {
   supply: SupplyItem;
 };
 
+export type KnowledgeBundleVariant = 'basic' | 'full';
+
+export type KnowledgeBundleManifest = {
+  version: string;
+  variant: KnowledgeBundleVariant;
+  batch_id: number | null;
+  size_bytes: number;
+  sha256: string;
+  generated_at: string;
+  url: string;
+};
+
+export type KnowledgeBundleSpec = {
+  ean: string | null;
+  source_kind: string;
+  source_kind_label: string;
+  source_ref: string | null;
+  evidence_quote: string;
+  attributes: Record<string, unknown>;
+  verified_at: string | null;
+};
+
+export type KnowledgeBundleDiscrepancy = {
+  column: string;
+  band_range: string;
+  excerpt: string;
+};
+
+export type KnowledgeBundleFaunaItem = {
+  id: string;
+  name: string;
+  latin: string | null;
+  kind: string | null;
+  size: number | null;
+  temp: number | null;
+  ph: number[];
+  tank_sizes: number[];
+  tank_types: number[];
+  temperament: number | null;
+  zone: number | null;
+  any_size: boolean;
+  any_type: boolean;
+  unknown_ph: boolean;
+  thumb: string | null;
+  spec: KnowledgeBundleSpec | null;
+  discrepancies?: KnowledgeBundleDiscrepancy[];
+  description?: string | null;
+};
+
+export type KnowledgeBundleFloraItem = {
+  id: string;
+  name: string;
+  latin: string | null;
+  co2: number | null;
+  tank_sizes: number[];
+  tank_types: number[];
+  any_size: boolean;
+  any_type: boolean;
+  difficulty: string | null;
+  plant_zone: string | null;
+  plant_size: string | null;
+  thumb: string | null;
+  spec: KnowledgeBundleSpec | null;
+  description?: string | null;
+};
+
+export type KnowledgeBundleEquipmentItem = {
+  id: string;
+  name: string;
+  category: string | null;
+  kind: string | null;
+  producer: string | null;
+  brand: string | null;
+  level: string | null;
+  tank_sizes: number[];
+  tank_types: number[];
+  any_size: boolean;
+  any_type: boolean;
+  thumb: string | null;
+  spec: KnowledgeBundleSpec | null;
+  description?: string | null;
+};
+
+export type KnowledgeBundleCareItem = {
+  id: string;
+  name: string;
+  producer: string | null;
+  brand: string | null;
+  task_category: string | null;
+  task_kind: string | null;
+  domain: string | null;
+  thumb: string | null;
+  spec: KnowledgeBundleSpec | null;
+  description?: string | null;
+};
+
+export type KnowledgeBundleDictBand = {
+  code: string;
+  index: number;
+  label: string;
+  volume?: string;
+  range_label?: string;
+};
+
+export type KnowledgeBundleDicts = {
+  tank_bands: KnowledgeBundleDictBand[];
+  fish_bands: string[];
+  temp_bands: KnowledgeBundleDictBand[];
+  ph_bands: KnowledgeBundleDictBand[];
+  temperaments: string[];
+  zones: string[];
+  co2_needs: string[];
+  tank_types: string[];
+};
+
+export type KnowledgeBundleRules = {
+  fit_thresholds: number[];
+  search_min_chars: number;
+  compat_severity: Record<string, string>;
+  compat_checks: string[];
+};
+
+export type KnowledgeBundleSynonymTarget = {
+  area: string;
+  id: string;
+  name: string;
+};
+
+export type KnowledgeBundlePayload = {
+  version: string;
+  sha256: string;
+  generated_at: string;
+  variant: KnowledgeBundleVariant;
+  batch_id: number | null;
+  dicts: KnowledgeBundleDicts;
+  rules: KnowledgeBundleRules;
+  fauna: KnowledgeBundleFaunaItem[];
+  flora: KnowledgeBundleFloraItem[];
+  equipment: KnowledgeBundleEquipmentItem[];
+  care: KnowledgeBundleCareItem[];
+  synonyms: Record<string, KnowledgeBundleSynonymTarget[]>;
+};
+
+export type KnowledgeBundleDownloadResult =
+  | { status: 'not_modified' }
+  | { status: 'downloaded'; bundle: KnowledgeBundlePayload };
+
+export type CatalogAreaValue = 'fauna' | 'flora' | 'equipment' | 'care' | 'decorations';
+
+export type CatalogSearchHitItem = {
+  area: CatalogAreaValue | string;
+  id: string;
+  name: string;
+  latin_name: string | null;
+  thumbnail_url: string | null;
+  matched_by_offer_ean: boolean;
+  matched_by_spec_ean: boolean;
+  offers_count: number;
+  min_price_grosze: number | null;
+};
+
+export type CatalogSearchMeta = {
+  query: string;
+  is_barcode: boolean;
+  too_short: boolean;
+  min_chars: number;
+  total: number;
+  limit: number;
+};
+
+export type CatalogSearchResponse = {
+  data: CatalogSearchHitItem[];
+  meta: CatalogSearchMeta;
+};
+
+export type CatalogPhotoItem = {
+  id: number | null;
+  url: string;
+  author: string | null;
+  licence: string | null;
+  is_test: boolean;
+  is_shop: boolean;
+  shop_name: string | null;
+};
+
+export type CatalogRecordDetail = {
+  area: CatalogAreaValue | string;
+  id: string;
+  name: string;
+  latin_name: string | null;
+  batch_id: number | null;
+  description: string | null;
+  parameters: Record<string, string>;
+  photo: CatalogPhotoItem | null;
+  photos: CatalogPhotoItem[];
+  structured_spec: KnowledgeBundleSpec | null;
+  evidence: EvidenceItem[];
+  offers_count: number;
+};
+
+export type AdvisorStockLineInput =
+  | string
+  | {
+      area?: 'fauna' | 'flora';
+      id: string;
+      quantity?: number;
+    };
+
+export type AdvisorCheckPayload = {
+  tank_id?: number | null;
+  species?: AdvisorStockLineInput[];
+  items?: AdvisorStockLineInput[];
+  size_band?: TankSizeBand | null;
+  volume_liters?: number | null;
+  tank_type?: string | null;
+  temp_band?: 'cold' | 'temperate' | 'warm' | null;
+  ph_band?: 'acidic' | 'neutral' | 'alkaline' | null;
+  co2_dosing?: boolean;
+  candidate?: {
+    area: 'fauna' | 'flora';
+    id: string;
+    quantity?: number;
+  } | null;
+};
+
+export type AdvisorFindingSeverity = 'conflict' | 'warning' | 'info';
+
+export type AdvisorFindingItem = {
+  key: string;
+  check: string;
+  severity: AdvisorFindingSeverity | string;
+  ids: string[];
+  text: string;
+  evidence: EvidenceItem[];
+};
+
+export type AdvisorCheckRowItem = {
+  check: string;
+  checked: number;
+  no_data: number;
+};
+
+export type AdvisorCheckReport = {
+  assessed: boolean;
+  verdict: string;
+  verdict_label: string;
+  unknown_count: number;
+  counts: {
+    conflict: number;
+    warning: number;
+    info: number;
+  };
+  findings: AdvisorFindingItem[];
+  rows: AdvisorCheckRowItem[];
+};
+
+export type CalculatorName = 'volume' | 'stocking' | 'dosage' | 'co2' | 'redfield';
+
+export type CalculatorResponseData = {
+  calculator: CalculatorName | string;
+  formula_name: string;
+  status: 'ok' | 'brak danych' | string;
+  value: number | null;
+  unit: string;
+  steps: string[];
+  notes: string[];
+  details?: Record<string, unknown>;
+  molar_ratio?: number;
+  mass_ratio?: number;
+  zone?: string;
+  zone_label?: string;
+  signal?: string;
+  message?: string;
+};
+
+export type AssistantIntent =
+  | 'dobor_obsady'
+  | 'sprawdz_zgodnosc'
+  | 'pomiar'
+  | 'zapas'
+  | 'przypomnienie'
+  | 'kalkulator'
+  | 'szukaj_produktu'
+  | 'poza_zakresem'
+  | 'unknown';
+
+export type AssistantMatchedRecord = {
+  area: string;
+  id: string;
+  name: string;
+  mention: string;
+  confidence: number;
+};
+
+export type AssistantAmbiguity = {
+  field: string;
+  code: string;
+  message: string;
+  options?: string[];
+};
+
+export type AssistantParseData = {
+  intent: AssistantIntent | string;
+  query: Record<string, unknown>;
+  matched_records: AssistantMatchedRecord[];
+  ambiguities: AssistantAmbiguity[];
+  notice: string | null;
+};
+
 export type ResponseLike = {
   ok: boolean;
   status: number;
@@ -495,6 +804,7 @@ export type RequestOptions = {
   skipUnauthorizedHandler?: boolean;
   skipSuccessHandler?: boolean;
   unwrapData?: boolean;
+  treat304AsNull?: boolean;
   headers?: Record<string, string>;
 };
 
@@ -638,6 +948,13 @@ export function createApiClient(options: ApiClientOptions = {}) {
       });
     } catch {
       throw new ApiRequestError(0, 'network_error', 'Brak połączenia');
+    }
+
+    if (response.status === 304 && reqOptions.treat304AsNull) {
+      if (!reqOptions.skipSuccessHandler) {
+        options.onRequestSuccess?.();
+      }
+      return null as T;
     }
 
     const rawText = await response.text();
@@ -832,6 +1149,74 @@ export function createApiClient(options: ApiClientOptions = {}) {
           ? { 'Idempotency-Key': payload.idempotency_key }
           : undefined,
         skipSuccessHandler: extra?.skipSuccessHandler,
+      }),
+    getKnowledgeBundleManifest: (extra?: { authenticated?: boolean }) =>
+      request<KnowledgeBundleManifest>('/api/v1/kb/bundle', {
+        authenticated: extra?.authenticated ?? true,
+        skipSuccessHandler: true,
+        skipUnauthorizedHandler: extra?.authenticated === false,
+      }),
+    downloadKnowledgeBundle: async (
+      version: string,
+      extra?: { ifNoneMatch?: string | null; authenticated?: boolean }
+    ): Promise<KnowledgeBundleDownloadResult> => {
+      const headers: Record<string, string> = {};
+      if (extra?.ifNoneMatch && extra.ifNoneMatch.trim() !== '') {
+        const cleanTag = extra.ifNoneMatch.trim().replace(/^"+|"+$/g, '');
+        headers['If-None-Match'] = `"${cleanTag}"`;
+      }
+      const bundle = await request<KnowledgeBundlePayload | null>(
+        `/api/v1/kb/bundle/${encodeURIComponent(version.trim())}`,
+        {
+          authenticated: extra?.authenticated ?? true,
+          unwrapData: false,
+          treat304AsNull: true,
+          skipSuccessHandler: true,
+          skipUnauthorizedHandler: extra?.authenticated === false,
+          headers,
+        }
+      );
+      if (bundle === null) {
+        return { status: 'not_modified' };
+      }
+      return { status: 'downloaded', bundle };
+    },
+    searchCatalog: (
+      query: string,
+      params?: { area?: CatalogAreaValue | null; city?: string | null; limit?: number }
+    ) => {
+      const queryParts: string[] = [`q=${encodeURIComponent(query.trim())}`];
+      if (params?.area) {
+        queryParts.push(`area=${encodeURIComponent(params.area)}`);
+      }
+      if (typeof params?.city === 'string' && params.city.trim() !== '') {
+        queryParts.push(`city=${encodeURIComponent(params.city.trim())}`);
+      }
+      if (typeof params?.limit === 'number' && params.limit > 0) {
+        queryParts.push(`limit=${encodeURIComponent(String(params.limit))}`);
+      }
+      return request<CatalogSearchResponse>(`/api/v1/catalog/search?${queryParts.join('&')}`, {
+        unwrapData: false,
+      });
+    },
+    getCatalogRecord: (area: string, id: string) =>
+      request<CatalogRecordDetail>(
+        `/api/v1/catalog/${encodeURIComponent(area.trim())}/${encodeURIComponent(id.trim())}`
+      ),
+    checkAdvisor: (payload: AdvisorCheckPayload) =>
+      request<AdvisorCheckReport>('/api/v1/advisor/check', {
+        method: 'POST',
+        body: payload,
+      }),
+    calculate: (name: CalculatorName, payload: Record<string, unknown>) =>
+      request<CalculatorResponseData>(`/api/v1/calculators/${encodeURIComponent(name)}`, {
+        method: 'POST',
+        body: payload,
+      }),
+    parseAssistant: (text: string) =>
+      request<AssistantParseData>('/api/v1/assistant/parse', {
+        method: 'POST',
+        body: { text },
       }),
   };
 }
