@@ -32,9 +32,6 @@ class ImportSpecsFromCsv
     private const PRODUCTS_FILE = 'produkty.csv';
 
     /** @var list<string> */
-    private const FAUNA_IGNORED_COLUMNS = ['litraz_min', 'wielkosc_cm', 'grupa_min', 'dieta'];
-
-    /** @var list<string> */
     private const MANUFACTURER_DOMAINS = ['tetra.net', 'sera.de', 'seachem.com'];
 
     public function __construct(
@@ -102,12 +99,6 @@ class ImportSpecsFromCsv
             $rowNumber = $entry['row'];
             $row = $entry['data'];
 
-            foreach (self::FAUNA_IGNORED_COLUMNS as $ignoredColumn) {
-                if (($row[$ignoredColumn] ?? '') !== '') {
-                    $state['skippedColumns'][$ignoredColumn] = ($state['skippedColumns'][$ignoredColumn] ?? 0) + 1;
-                }
-            }
-
             $latin = $row['nazwa_lac'] ?? '';
             if ($latin === '') {
                 $this->skip($state, self::FAUNA_FILE, $rowNumber, 'Brak nazwy łacińskiej (nazwa_lac).');
@@ -140,6 +131,14 @@ class ImportSpecsFromCsv
 
             $attributes = [];
             $decimalCommaError = null;
+            foreach (['litraz_min', 'wielkosc_cm', 'grupa_min', 'dieta'] as $column) {
+                if (($row[$column] ?? '') !== '') {
+                    $attributes[$column] = $row[$column];
+                    if ($column !== 'dieta' && str_contains($row[$column], ',')) {
+                        $decimalCommaError = "Przecinek dziesiętny w kolumnie {$column} (wymagana kropka).";
+                    }
+                }
+            }
             foreach ($rangeMap as $attr => [$minCol, $maxCol]) {
                 $rawMin = $row[$minCol] ?? '';
                 $rawMax = $row[$maxCol] ?? '';

@@ -23,7 +23,7 @@ class RemoveCatalogPhoto
 
     public function handle(User $actor, Photo $photo, string $reason): void
     {
-        Gate::forUser($actor)->authorize('manage-knowledge');
+        Gate::forUser($actor)->authorize('delete', $photo);
 
         $cleanReason = trim($reason);
         Validator::make(

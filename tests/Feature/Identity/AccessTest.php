@@ -54,6 +54,7 @@ const MATRIX = [
     'public_together' => [true, true, true],
     'creator_offers' => [true, true, true],
     'catalog_spec_edit' => [false, false, false],
+    'knowledge_base_edit' => [false, false, false],
 ];
 
 function fishroomUser(): User

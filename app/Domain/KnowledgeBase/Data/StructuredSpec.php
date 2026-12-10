@@ -4,6 +4,7 @@ namespace App\Domain\KnowledgeBase\Data;
 
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\KnowledgeBase\Models\SpecSourceKind;
+use App\Domain\KnowledgeBase\RecordSpecValidator;
 use Carbon\CarbonInterface;
 
 /** Zweryfikowana specyfikacja strukturalna rekordu katalogu dla innych modułów. */
@@ -38,6 +39,53 @@ final readonly class StructuredSpec
         return is_array($range) && isset($range['min'], $range['max'])
             ? ['min' => (float) $range['min'], 'max' => (float) $range['max']]
             : null;
+    }
+
+    public function minLiters(): ?float
+    {
+        if ($this->area !== Area::Fauna) {
+            return null;
+        }
+        $value = $this->attributes['litraz_min'] ?? null;
+
+        return is_int($value) || is_float($value) ? (float) $value : null;
+    }
+
+    public function adultSizeCm(): ?float
+    {
+        if ($this->area !== Area::Fauna) {
+            return null;
+        }
+        $value = $this->attributes['wielkosc_cm'] ?? null;
+
+        return is_int($value) || is_float($value) ? (float) $value : null;
+    }
+
+    public function minGroup(): ?int
+    {
+        if ($this->area !== Area::Fauna) {
+            return null;
+        }
+        $value = $this->attributes['grupa_min'] ?? null;
+
+        return is_int($value) ? $value : null;
+    }
+
+    public function diet(): ?string
+    {
+        if ($this->area !== Area::Fauna) {
+            return null;
+        }
+        $value = $this->attributes['dieta'] ?? null;
+
+        return is_string($value) && array_key_exists($value, RecordSpecValidator::FAUNA_DIETS) ? $value : null;
+    }
+
+    public function dietLabel(): ?string
+    {
+        $diet = $this->diet();
+
+        return $diet === null ? null : (RecordSpecValidator::FAUNA_DIETS[$diet] ?? null);
     }
 
     /**

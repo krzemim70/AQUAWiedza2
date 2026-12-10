@@ -157,25 +157,41 @@ class Photo extends Model
         return $this->shop_id !== null && $this->shop_status === ShopPhotoStatus::Approved;
     }
 
+    public function hasLicence(): bool
+    {
+        return is_string($this->licence) && trim($this->licence) !== '';
+    }
+
     public function isPubliclyVisible(bool $includeTest = true): bool
     {
         if ($this->shop_id !== null && $this->shop_status !== ShopPhotoStatus::Approved && ! $this->verified) {
             return false;
         }
 
-        return $this->verified
-            || $this->isApprovedShopPhoto()
-            || ($includeTest && $this->is_test);
+        if ($this->verified && $this->hasLicence()) {
+            return true;
+        }
+
+        if ($this->isApprovedShopPhoto() && $this->hasLicence()) {
+            return true;
+        }
+
+        return $includeTest && $this->is_test;
     }
 
     /** @param Builder<Photo> $query */
     public function scopePubliclyVisible(Builder $query, bool $includeTest = true): void
     {
         $query->where(function (Builder $q) use ($includeTest): void {
-            $q->where('verified', true)
+            $q->where(fn (Builder $verified) => $verified
+                ->where('verified', true)
+                ->whereNotNull('licence')
+                ->whereRaw('trim(licence) != ?', ['']))
                 ->orWhere(fn (Builder $shop) => $shop
                     ->whereNotNull('shop_id')
-                    ->where('shop_status', ShopPhotoStatus::Approved->value));
+                    ->where('shop_status', ShopPhotoStatus::Approved->value)
+                    ->whereNotNull('licence')
+                    ->whereRaw('trim(licence) != ?', ['']));
 
             if ($includeTest) {
                 $q->orWhere(fn (Builder $test) => $test
@@ -208,7 +224,7 @@ class Photo extends Model
     public static function currentFrom(Collection $photos, bool $includeTest = true): ?self
     {
         $verified = $photos
-            ->where('verified', true)
+            ->filter(fn (self $photo): bool => $photo->verified && $photo->hasLicence())
             ->sort(fn (self $a, self $b): int => [$b->verified_at?->getTimestamp() ?? 0, $b->id] <=> [$a->verified_at?->getTimestamp() ?? 0, $a->id])
             ->first();
 
@@ -217,7 +233,7 @@ class Photo extends Model
         }
 
         $shopPhoto = $photos
-            ->filter(fn (self $photo): bool => $photo->isApprovedShopPhoto() && filled($photo->publicUrl()))
+            ->filter(fn (self $photo): bool => $photo->isApprovedShopPhoto() && $photo->hasLicence() && filled($photo->publicUrl()))
             ->sortByDesc('id')
             ->first();
 

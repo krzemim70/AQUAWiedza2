@@ -127,6 +127,25 @@
                     </dl>
                 </x-card>
             @endif
+
+            @if ($entry->area === \App\Domain\KnowledgeBase\Models\Area::Fauna)
+                <x-card class="min-w-0">
+                    <h2>Dane gatunku ze źródłem</h2>
+                    <dl class="!mb-0">
+                        @foreach (\App\View\CatalogDetails::faunaSpecs($faunaSpec ?? null) as $specLabel => $specValue)
+                            <div>
+                                <dt>{{ $specLabel }}</dt>
+                                <dd class="wrap-break-word">{{ $specValue }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                    @if (($faunaSpec ?? null) !== null)
+                        <p class="mt-3 mb-0 text-xs text-muted">
+                            Źródło danych: {{ $faunaSpec->sourceKind->label() }}@if ($faunaSpec->sourceRef) ({{ $faunaSpec->sourceRef }})@endif
+                        </p>
+                    @endif
+                </x-card>
+            @endif
         </div>
     </div>
 

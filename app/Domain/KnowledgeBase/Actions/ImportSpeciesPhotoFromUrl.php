@@ -30,9 +30,6 @@ class ImportSpeciesPhotoFromUrl
 
     private const DIRECTORY = 'photos/species';
 
-    /** @var list<string> */
-    private const ALLOWED_CONTENT_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-
     public function __construct(
         private UploadSpeciesPhoto $upload,
         private Settings $settings,
@@ -43,7 +40,7 @@ class ImportSpeciesPhotoFromUrl
         if ($data->shopSubmission !== null) {
             Gate::forUser($data->actor)->authorize('submitByShop', [Photo::class, $data->shopSubmission->shopId]);
         } else {
-            Gate::forUser($data->actor)->authorize('manage-knowledge');
+            Gate::forUser($data->actor)->authorize('create', Photo::class);
         }
 
         $imageUrl = trim($data->imageUrl);
@@ -102,21 +99,32 @@ class ImportSpeciesPhotoFromUrl
             ]);
         }
 
+        /** @var list<string> $allowedMimes */
+        $allowedMimes = $this->settings->get(SettingKey::SpeciesPhotoAllowedMimes);
         $contentType = strtolower(trim(explode(';', $response->header('Content-Type'))[0]));
-        if ($contentType !== '' && ! in_array($contentType, self::ALLOWED_CONTENT_TYPES, true)) {
+        $normalizedContentType = $contentType === 'image/jpg' ? 'image/jpeg' : $contentType;
+        if ($normalizedContentType !== '' && ! in_array($normalizedContentType, $allowedMimes, true)) {
             throw ValidationException::withMessages([
                 'image_url' => ['Adres nie wskazuje na obraz JPG/PNG/WebP.'],
             ]);
         }
 
         $imageInfo = @getimagesizefromstring($body);
-        $detectedMime = is_array($imageInfo) ? $imageInfo['mime'] : null;
-        $extension = match ($detectedMime) {
-            'image/jpeg' => 'jpg',
-            'image/png' => 'png',
-            'image/webp' => 'webp',
-            default => null,
-        };
+        $detectedMime = is_array($imageInfo) ? strtolower($imageInfo['mime']) : null;
+        if ($detectedMime === 'image/jpg') {
+            $detectedMime = 'image/jpeg';
+        }
+        $extension = null;
+        if ($detectedMime !== null && in_array($detectedMime, $allowedMimes, true)) {
+            $extension = match ($detectedMime) {
+                'image/jpeg' => 'jpg',
+                'image/png' => 'png',
+                'image/webp' => 'webp',
+                'image/gif' => 'gif',
+                'image/avif' => 'avif',
+                default => null,
+            };
+        }
 
         if ($extension === null) {
             throw ValidationException::withMessages([

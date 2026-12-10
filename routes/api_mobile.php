@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BarcodeApiController;
 use App\Http\Controllers\Api\V1\BootstrapController;
+use App\Http\Controllers\Api\V1\CatalogApiController;
 use App\Http\Controllers\Api\V1\ConsentApiController;
 use App\Http\Controllers\Api\V1\EventApiController;
 use App\Http\Controllers\Api\V1\MeasurementApiController;
@@ -19,6 +20,10 @@ Route::prefix('v1')
         Route::get('/barcodes/{code}', [BarcodeApiController::class, 'show'])
             ->where('code', '[A-Za-z0-9_-]+')
             ->name('barcodes.show');
+        Route::get('/catalog/{area}/{id}', [CatalogApiController::class, 'show'])
+            ->where('area', '[a-z]+')
+            ->where('id', '[A-Za-z0-9_-]+')
+            ->name('catalog.show');
 
         Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
         Route::post('/auth/register', [AuthController::class, 'register'])->name('auth.register');

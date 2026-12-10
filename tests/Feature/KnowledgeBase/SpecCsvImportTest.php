@@ -205,7 +205,7 @@ it('preserves 12-digit Seachem UPC-A leading zeros and matches both UPC-A, EAN-1
         ->and($specs->findByEan('000116032605')[0]->id)->toBe('CH0089');
 });
 
-it('maps fauna ranges without KH, ignores unsupported fauna columns with counters, and matches by nazwa_lac despite kb_id mismatch', function () {
+it('maps fauna ranges and additional fields, and matches by nazwa_lac despite kb_id mismatch', function () {
     $report = app(ImportSpecsFromCsv::class)->handle($this->admin, $this->csvDir);
 
     $guppySpec = csvRecord(Area::Fauna, 'FN0001')->spec()->firstOrFail();
@@ -214,14 +214,13 @@ it('maps fauna ranges without KH, ignores unsupported fauna columns with counter
             'temp_c' => ['min' => 17.0, 'max' => 28.0],
             'ph' => ['min' => 7.0, 'max' => 8.5],
             'gh' => ['min' => 8.0, 'max' => 30.0],
+            'litraz_min' => 41.0,
+            'wielkosc_cm' => 6.0,
+            'dieta' => 'wszystkozerny',
         ])
-        ->and(array_keys($guppySpec->attributes))->toEqualCanonicalizing(['temp_c', 'ph', 'gh']);
+        ->and(array_keys($guppySpec->attributes))->toEqualCanonicalizing(['temp_c', 'ph', 'gh', 'litraz_min', 'wielkosc_cm', 'dieta']);
 
     expect($report->skippedColumns)->toEqual([
-        'litraz_min' => 5,
-        'wielkosc_cm' => 5,
-        'grupa_min' => 4,
-        'dieta' => 5,
         'kategoria' => 11,
     ]);
 

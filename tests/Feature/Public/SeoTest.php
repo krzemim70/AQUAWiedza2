@@ -47,7 +47,11 @@ it('uses a canonical URL without query parameters and Open Graph tags', function
 });
 
 it('uses the verified product photo as og:image', function () {
-    Record::where('legacy_id', 'FN0013')->firstOrFail()->photos()->create(['url' => 'https://img.example/ryba.jpg', 'verified' => true]);
+    Record::where('legacy_id', 'FN0013')->firstOrFail()->photos()->create([
+        'url' => 'https://img.example/ryba.jpg',
+        'licence' => 'CC BY 4.0',
+        'verified' => true,
+    ]);
 
     expect(meta($this->get('/katalog/fauna/FN0013')->getContent(), '#og:image" content="(.*?)"#'))->toBe('https://img.example/ryba.jpg');
 });

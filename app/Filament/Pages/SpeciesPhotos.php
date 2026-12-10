@@ -63,7 +63,7 @@ class SpeciesPhotos extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return Gate::allows('manage-knowledge');
+        return Gate::allows('viewAny', Photo::class);
     }
 
     /** @return array{with_photo: int, total: int} */
@@ -390,10 +390,12 @@ class SpeciesPhotos extends Page implements HasTable
     /** @return list<mixed> */
     private static function uploadSchema(): array
     {
-        $rawMaxMb = app(Settings::class)->get(SettingKey::SpeciesPhotoMaxMb);
+        $settings = app(Settings::class);
+        $rawMaxMb = $settings->get(SettingKey::SpeciesPhotoMaxMb);
         $maxMb = is_numeric($rawMaxMb) ? max(1, (int) $rawMaxMb) : 12;
         $maxKilobytes = $maxMb * 1024;
-        $mimes = ['image/jpeg', 'image/png', 'image/webp'];
+        /** @var list<string> $mimes */
+        $mimes = $settings->get(SettingKey::SpeciesPhotoAllowedMimes);
 
         return [
             Radio::make('source_type')

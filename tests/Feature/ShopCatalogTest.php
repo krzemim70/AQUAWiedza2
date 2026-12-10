@@ -112,6 +112,7 @@ it('renders /sklep, /sklep/{department} and /sklep/{department}/{subcategory} wi
     Photo::query()->create([
         'record_id' => $record->id,
         'url' => '/storage/kb/gupik.jpg',
+        'licence' => 'CC BY 4.0',
         'verified' => true,
         'verified_at' => now(),
     ]);

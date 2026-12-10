@@ -105,6 +105,7 @@ enum SettingKey: string
     case CatalogSpecSources = 'knowledge_base.spec.source_kinds';
     case ShowTestPhotos = 'knowledge_base.photos.show_test';
     case SpeciesPhotoMaxMb = 'knowledge_base.photos.max_mb';
+    case SpeciesPhotoAllowedMimes = 'knowledge_base.photos.allowed_mimes';
     case ShopPhotosRequireApproval = 'knowledge_base.photos.shop_requires_approval';
     case SeoSitemapSections = 'seo.sitemap.sections';
     case ShopOrderDeadlines = 'shops.orders.deadlines';
@@ -499,6 +500,15 @@ enum SettingKey: string
                 12,
                 ['value' => self::int(1, 1024)],
                 'Zdjęcia gatunków: maks. rozmiar (MB)',
+                $knowledgeBase,
+            ],
+            self::SpeciesPhotoAllowedMimes => [
+                ['image/jpeg', 'image/png', 'image/webp'],
+                [
+                    'value' => ['required', 'array', 'min:1'],
+                    'value.*' => ['required', 'string', 'in:image/jpeg,image/png,image/webp,image/gif,image/avif', 'distinct'],
+                ],
+                'Zdjęcia katalogu: dozwolone typy MIME',
                 $knowledgeBase,
             ],
             self::ShopPhotosRequireApproval => [

@@ -3,6 +3,7 @@
 namespace App\View;
 
 use App\Domain\KnowledgeBase\Data\CatalogEntry;
+use App\Domain\KnowledgeBase\Data\StructuredSpec;
 use App\Domain\KnowledgeBase\Models\Area;
 use Illuminate\Support\Str;
 
@@ -58,5 +59,40 @@ final class CatalogDetails
         }
 
         return $parameters;
+    }
+
+    /**
+     * Zweryfikowane pola szczegółowe fauny do prezentacji (brak lub szkic = „brak danych”).
+     *
+     * @return array<string, string>
+     */
+    public static function faunaSpecs(?StructuredSpec $spec): array
+    {
+        return [
+            'Minimalny litraż' => self::formatLiters($spec?->minLiters()),
+            'Wielkość dorosłej ryby' => self::formatCentimeters($spec?->adultSizeCm()),
+            'Minimalna grupa' => self::formatGroup($spec?->minGroup()),
+            'Dieta' => $spec?->dietLabel() ?? 'brak danych',
+        ];
+    }
+
+    public static function formatLiters(?float $value): string
+    {
+        return $value === null ? 'brak danych' : self::formatNumber($value).' l';
+    }
+
+    public static function formatCentimeters(?float $value): string
+    {
+        return $value === null ? 'brak danych' : self::formatNumber($value).' cm';
+    }
+
+    public static function formatGroup(?int $value): string
+    {
+        return $value === null ? 'brak danych' : $value.' szt.';
+    }
+
+    private static function formatNumber(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, ',', ''), '0'), ',');
     }
 }

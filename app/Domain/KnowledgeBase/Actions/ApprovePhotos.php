@@ -23,7 +23,7 @@ class ApprovePhotos
      */
     public function handle(User $actor, array $ids, bool $requireAttribution = false, array $attribution = []): void
     {
-        Gate::forUser($actor)->authorize('manage-knowledge');
+        Gate::forUser($actor)->authorize('manage', Photo::class);
 
         DB::transaction(function () use ($actor, $ids, $requireAttribution, $attribution): void {
             $photos = Photo::query()
@@ -36,6 +36,8 @@ class ApprovePhotos
                 ->get();
 
             foreach ($photos as $photo) {
+                Gate::forUser($actor)->authorize('verify', $photo);
+
                 $author = self::clean($attribution['author'] ?? $photo->author);
                 $licence = self::clean($attribution['licence'] ?? $photo->licence);
                 $sourceUrl = array_key_exists('source_url', $attribution)

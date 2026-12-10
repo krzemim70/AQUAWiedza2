@@ -94,6 +94,7 @@ it('renders shared offer-card with cart button, shop link, Omnibus price and wit
     Photo::query()->create([
         'record_id' => $record->id,
         'url' => '/storage/kb/gupik-kafelek.jpg',
+        'licence' => 'CC BY 4.0',
         'verified' => true,
         'verified_at' => now(),
     ]);
@@ -328,6 +329,7 @@ it('uses relative /storage/ thumbnail URLs on offer cards instead of APP_URL and
         'record_id' => $recordFile->id,
         'file_path' => 'photos/species/gupik-lan.jpg',
         'url' => 'http://localhost:8000/storage/photos/species/gupik-lan.jpg',
+        'licence' => 'CC BY 4.0',
         'verified' => true,
         'verified_at' => now(),
     ]);
@@ -336,6 +338,7 @@ it('uses relative /storage/ thumbnail URLs on offer cards instead of APP_URL and
     $photoWithAppUrl = Photo::query()->create([
         'record_id' => $recordUrlOnly->id,
         'url' => 'http://localhost:8000/storage/kb/pokarm-lan.jpg',
+        'licence' => 'CC BY 4.0',
         'verified' => true,
         'verified_at' => now(),
     ]);

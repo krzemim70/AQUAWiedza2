@@ -74,6 +74,14 @@ class RecordSpecValidator
         'po4' => [0.0, 50.0],
     ];
 
+    /** @var array<string, string> */
+    public const FAUNA_DIETS = [
+        'roslinozerny' => 'Roślinożerna',
+        'wszystkozerny' => 'Wszystkożerna',
+        'miesozerny' => 'Mięsożerna',
+        'mikrodrapieznik' => 'Mikrodrapieżnik',
+    ];
+
     /** Stały początek zastępczego cytatu nadawanego szkicom z importu CSV (blokuje weryfikację do czasu uzupełnienia). */
     public const PLACEHOLDER_QUOTE = 'Do uzupełnienia cytatem ze źródła przy weryfikacji';
 
@@ -518,7 +526,7 @@ class RecordSpecValidator
      */
     private static function validateFaunaAttributes(array $attributes): array
     {
-        $errors = self::rejectUnknownKeys($attributes, array_keys(self::FAUNA_PARAMETERS));
+        $errors = self::rejectUnknownKeys($attributes, [...array_keys(self::FAUNA_PARAMETERS), 'litraz_min', 'wielkosc_cm', 'grupa_min', 'dieta']);
         $normalized = [];
 
         foreach (self::FAUNA_PARAMETERS as $param => $label) {
@@ -576,8 +584,27 @@ class RecordSpecValidator
             $normalized[$param] = ['min' => $min, 'max' => $max];
         }
 
+        foreach (['litraz_min' => 100000.0, 'wielkosc_cm' => 10000.0] as $key => $limit) {
+            $value = self::parsePositiveFloat($attributes[$key] ?? null, $limit, 'attributes.'.$key, 'Podaj liczbę większą od zera, nie większą niż '.$limit.'.', $errors);
+            if ($value !== null) {
+                $normalized[$key] = $value;
+            }
+        }
+        $group = self::parsePositiveInt($attributes['grupa_min'] ?? null, 1, 100000, 'attributes.grupa_min', 'Minimalna grupa musi być liczbą całkowitą od 1 do 100000.', $errors);
+        if ($group !== null) {
+            $normalized['grupa_min'] = $group;
+        }
+        $diet = self::cleanString($attributes['dieta'] ?? null);
+        if ($diet !== null) {
+            if (! array_key_exists($diet, self::FAUNA_DIETS)) {
+                $errors['attributes.dieta'][] = 'Wybierz dietę z listy.';
+            } else {
+                $normalized['dieta'] = $diet;
+            }
+        }
+
         if ($normalized === [] && $errors === []) {
-            $errors['attributes'][] = 'Podaj co najmniej jeden zakres parametrów wody dla gatunku.';
+            $errors['attributes'][] = 'Podaj co najmniej jeden parametr gatunku.';
         }
 
         return ['attributes' => $normalized, 'errors' => $errors];

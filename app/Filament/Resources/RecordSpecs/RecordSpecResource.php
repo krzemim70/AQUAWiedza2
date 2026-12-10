@@ -290,6 +290,16 @@ class RecordSpecResource extends Resource
                                 ->columns(['default' => 1, 'sm' => 2])
                                 ->schema(self::faunaRangeFields()),
 
+                            Section::make('Dane gatunku')
+                                ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveArea($get, $record) === Area::Fauna)
+                                ->columns(2)
+                                ->schema([
+                                    TextInput::make('attributes.litraz_min')->label('Minimalny litraż (l)')->numeric()->step('any'),
+                                    TextInput::make('attributes.wielkosc_cm')->label('Wielkość dorosłej ryby (cm)')->numeric()->step('any'),
+                                    TextInput::make('attributes.grupa_min')->label('Minimalna grupa (szt.)')->integer()->minValue(1),
+                                    Select::make('attributes.dieta')->label('Dieta')->options(RecordSpecValidator::FAUNA_DIETS)->placeholder('Nie określono'),
+                                ]),
+
                             Section::make('Parametry sprzętu')
                                 ->description('Opcjonalne dane techniczne z etykiety lub opisu.')
                                 ->visible(fn (Get $get, ?RecordSpec $record): bool => self::resolveArea($get, $record) === Area::Equipment)
@@ -711,6 +721,11 @@ class RecordSpecResource extends Resource
 
         if ($area === Area::Fauna) {
             $result = [];
+            foreach (['litraz_min', 'wielkosc_cm', 'grupa_min', 'dieta'] as $key) {
+                if (isset($raw[$key]) && $raw[$key] !== '') {
+                    $result[$key] = $raw[$key];
+                }
+            }
             foreach (array_keys(RecordSpecValidator::FAUNA_PARAMETERS) as $param) {
                 $pair = $raw[$param] ?? null;
                 if (! is_array($pair)) {

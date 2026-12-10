@@ -29,7 +29,7 @@ function kbEntry(string $id): Entry
 }
 
 it('lists records of the active batch with search and filters (area, search, photo)', function () {
-    $this->actingAs(User::factory()->admin()->create());
+    $this->actingAs(User::factory()->admin()->create(), 'admin');
     $guppy = kbEntry('FN0001');
     $rotala = kbEntry('FL0001');
 
@@ -43,7 +43,7 @@ it('lists records of the active batch with search and filters (area, search, pho
 });
 
 it('shows a record with attributes and description and edits the description', function () {
-    $this->actingAs($admin = User::factory()->admin()->create());
+    $this->actingAs($admin = User::factory()->admin()->create(), 'admin');
     $entry = kbEntry('FN0001');
 
     Livewire::test(ViewEntry::class, ['record' => $entry->getKey()])
@@ -59,7 +59,7 @@ it('shows a record with attributes and description and edits the description', f
 });
 
 it('adds and verifies photo metadata through the relation manager', function () {
-    $this->actingAs(User::factory()->admin()->create());
+    $this->actingAs(User::factory()->admin()->create(), 'admin');
     $entry = kbEntry('FL0001'); // flora nie ma zdjęć w danych
 
     $page = Livewire::test(PhotosRelationManager::class, ['ownerRecord' => $entry, 'pageClass' => ViewEntry::class])
@@ -73,7 +73,7 @@ it('adds and verifies photo metadata through the relation manager', function () 
 });
 
 it('filters unapproved photos and approves only the selected photos across records', function () {
-    $this->actingAs(User::factory()->admin()->create());
+    $this->actingAs(User::factory()->admin()->create(), 'admin');
     $guppy = kbEntry('FN0001');
     $plant = kbEntry('FL0001');
     $photo = $guppy->photos()->create([
@@ -106,7 +106,7 @@ it('filters unapproved photos and approves only the selected photos across recor
 });
 
 it('lists import batches and restores a previous one', function () {
-    $this->actingAs(User::factory()->admin()->create());
+    $this->actingAs(User::factory()->admin()->create(), 'admin');
     $dir = kbPackage();
     $path = $dir.'/baza_biotop_end2.txt.php';
     file_put_contents($path, str_replace('Ultramax 1000', 'Ultramax 1001', file_get_contents($path)));
@@ -122,7 +122,7 @@ it('lists import batches and restores a previous one', function () {
 });
 
 it('forbids non-admins', function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(), 'admin');
 
     Livewire::test(ListEntries::class)->assertForbidden();
     Livewire::test(ListBatches::class)->assertForbidden();

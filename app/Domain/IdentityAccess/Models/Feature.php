@@ -36,6 +36,7 @@ enum Feature: string
     case PublicTogether = 'public_together';
     case CreatorOffers = 'creator_offers';
     case CatalogSpecEdit = 'catalog_spec_edit';
+    case KnowledgeBaseEdit = 'knowledge_base_edit';
 
     /** Najniższy poziom konta, który daje funkcję (null = obsługiwane osobno). Kreator może być otwarty dla Tank ustawieniem. */
     public function minTier(): ?Tier
@@ -43,7 +44,7 @@ enum Feature: string
         return match ($this) {
             self::Login, self::PublicOffers, self::Calculators, self::PublicTogether => Tier::Drop,
             self::GuidedAdvisor, self::MeasurementHistory, self::ReminderSuggestions, self::MeasurementTrends => Tier::Fishroom,
-            self::DropSelection, self::ShopPanel, self::ShopBackofficeRead, self::ShopBackofficeWrite, self::AdminPanel, self::CatalogSpecEdit => null,
+            self::DropSelection, self::ShopPanel, self::ShopBackofficeRead, self::ShopBackofficeWrite, self::AdminPanel, self::CatalogSpecEdit, self::KnowledgeBaseEdit => null,
             default => Tier::Tank,
         };
     }

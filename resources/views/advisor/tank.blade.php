@@ -69,6 +69,7 @@
                     @if ($ranking->decidedBy)
                         <p>Kilka gatunków ma ten sam wynik. O wyborze decyduje {{ $ranking->decidedBy->label() }}.</p>
                     @endif
+                    @include('advisor._fauna-specs', ['spec' => $cardSpec ?? null])
                     @include('advisor._card-actions', [
                         'area' => \App\Domain\KnowledgeBase\Models\Area::Fauna,
                         'id' => $top->record->id, 'name' => $top->record->name, 'variant' => 'full',
@@ -88,6 +89,7 @@
                     <article class="card" aria-labelledby="card-heading">
                         <h3 id="card-heading">{{ $card->name }}</h3>
                         <p class="latin-name" lang="la">{{ $card->nameLatin }}</p>
+                        @include('advisor._fauna-specs', ['spec' => $cardSpec ?? null])
                         @include('advisor._card-actions', [
                             'area' => $card->area, 'id' => $card->id, 'name' => $card->name, 'variant' => 'full',
                             'cardEntry' => $card, 'cardOffers' => $offersById[$card->id] ?? [], 'preferredTank' => $tank->id,

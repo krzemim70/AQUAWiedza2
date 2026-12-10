@@ -18,6 +18,7 @@ use App\Domain\Advisor\GuidedStep;
 use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\Aquarium\Models\TankType;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
+use App\Domain\KnowledgeBase\Contracts\StructuredSpecs;
 use App\Domain\KnowledgeBase\Data\CatalogEntry;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
@@ -33,7 +34,11 @@ use JsonException;
 
 class GuidedAdvisorController
 {
-    public function __construct(private RunGuidedAdvisor $run, private Catalog $catalog) {}
+    public function __construct(
+        private RunGuidedAdvisor $run,
+        private Catalog $catalog,
+        private StructuredSpecs $structuredSpecs,
+    ) {}
 
     public function show(Request $request, FindProduct $find, Settings $settings): View|RedirectResponse
     {
@@ -57,6 +62,13 @@ class GuidedAdvisorController
         $phraseTooShort = mb_strlen(Catalog::fold($phrase)) < $searchMin;
         $hits = $step instanceof Question && $step->search && ! $phraseTooShort ? $find->handle($phrase, $guided->batch) : [];
         $entries = $this->entries($guided);
+        $faunaIds = [];
+        foreach ($entries as $entry) {
+            if ($entry instanceof CatalogEntry && $entry->area === Area::Fauna) {
+                $faunaIds[] = $entry->id;
+            }
+        }
+        $faunaSpecs = $this->structuredSpecs->forRecords(Area::Fauna, array_values(array_unique($faunaIds)));
         $profile = [];
         foreach ($guided->questions as $i => $question) {
             $code = $guided->answers[$i]->code;
@@ -82,6 +94,7 @@ class GuidedAdvisorController
             'step' => $step,
             'profile' => $profile,
             'entries' => $entries,
+            'faunaSpecs' => $faunaSpecs,
             'params' => $params,
             'catalogBackTo' => AdvisorReturn::results($request->getRequestUri()),
             'backUrl' => $answers === [] ? null : route('advisor.guided', $this->parameters($guided->batch, array_slice($answers, 0, -1))),

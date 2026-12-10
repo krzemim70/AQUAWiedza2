@@ -85,6 +85,9 @@
                 @endforeach
             </dl>
         @endif
+        @if ($full && $entry !== null && $entry->area === Area::Fauna)
+            @include('advisor._fauna-specs', ['spec' => ($faunaSpecs ?? [])[$entry->id] ?? null])
+        @endif
 
         @if ($card->reasons !== [] || $card->warnings !== [])
             @if ($full)

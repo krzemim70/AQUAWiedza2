@@ -5,14 +5,22 @@ namespace App\Filament\Resources\Photos;
 use App\Domain\KnowledgeBase\Actions\ApprovePhotos;
 use App\Domain\KnowledgeBase\Actions\RemoveCatalogPhoto;
 use App\Domain\KnowledgeBase\Actions\SavePhoto;
+use App\Domain\KnowledgeBase\Contracts\Catalog;
+use App\Domain\KnowledgeBase\Models\Area;
+use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\Photo;
+use App\Domain\KnowledgeBase\Models\Record;
 use App\Domain\KnowledgeBase\Models\ShopPhotoStatus;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use App\Filament\Resources\Photos\Pages\ListPhotos;
 use App\Filament\Support;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -21,6 +29,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
@@ -51,7 +60,7 @@ class PhotoResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return Gate::allows('manage-knowledge');
+        return Gate::allows('viewAny', Photo::class);
     }
 
     public static function canCreate(): bool
@@ -104,6 +113,7 @@ class PhotoResource extends Resource
                 TextColumn::make('name')->label('Nazwa')->state(fn (Photo $record): ?string => $record->record->activeEntry?->label())->placeholder('brak danych'),
                 TextColumn::make('status_label')->label('Status')->badge()
                     ->state(fn (Photo $record): string => self::statusLabel($record))
+                    ->description(fn (Photo $record): ?string => $record->verified && ! $record->hasLicence() ? 'Brak licencji (niepubliczne)' : null)
                     ->color(fn (string $state): string => match ($state) {
                         'Zatwierdzone' => 'success',
                         'Od sklepu' => 'info',
@@ -129,6 +139,13 @@ class PhotoResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                SelectFilter::make('area')
+                    ->label('Obszar')
+                    ->options(collect(Area::cases())->mapWithKeys(fn (Area $a): array => [$a->value => $a->label()])->all())
+                    ->query(fn (Builder $query, array $data) => $query->when(
+                        $data['value'] ?? null,
+                        fn ($q, string $area) => $q->whereHas('record', fn ($r) => $r->where('area', $area)),
+                    )),
                 TernaryFilter::make('verified')->label('Status zdjęcia')->placeholder('Wszystkie')
                     ->trueLabel('Zatwierdzone')->falseLabel('Niezatwierdzone'),
                 Filter::make('from_shops')
@@ -145,6 +162,55 @@ class PhotoResource extends Resource
                     ->label('Ze zgłoszeniami')
                     ->toggle()
                     ->query(fn (Builder $query) => $query->has('reports')),
+            ])
+            ->headerActions([
+                Action::make('uploadPhoto')
+                    ->label('Wgraj zdjęcie')
+                    ->icon(Heroicon::OutlinedArrowUpTray)
+                    ->visible(fn (): bool => Gate::allows('create', Photo::class))
+                    ->schema(function (): array {
+                        $settings = app(Settings::class);
+                        $rawMaxMb = $settings->get(SettingKey::SpeciesPhotoMaxMb);
+                        $maxMb = is_numeric($rawMaxMb) ? max(1, (int) $rawMaxMb) : 12;
+                        /** @var list<string> $allowedMimes */
+                        $allowedMimes = $settings->get(SettingKey::SpeciesPhotoAllowedMimes);
+
+                        return [
+                            Select::make('record_id')
+                                ->label('Rekord katalogu')
+                                ->required()
+                                ->searchable()
+                                ->getSearchResultsUsing(fn (string $search): array => self::searchActiveRecords($search))
+                                ->getOptionLabelUsing(fn (mixed $value): ?string => self::recordLabel($value)),
+                            FileUpload::make('file_path')
+                                ->label('Plik zdjęcia')
+                                ->disk('public')
+                                ->directory('photos/species')
+                                ->visibility('public')
+                                ->acceptedFileTypes($allowedMimes)
+                                ->maxSize($maxMb * 1024)
+                                ->required()
+                                ->helperText("Dozwolone formaty wg ustawień, maks. {$maxMb} MB. Wgrane zdjęcie wymaga osobnej weryfikacji."),
+                            TextInput::make('author')->label('Autor')->maxLength(255),
+                            TextInput::make('licence')
+                                ->label('Licencja')
+                                ->maxLength(255)
+                                ->helperText('Zdjęcie bez licencji nie będzie widoczne publicznie.'),
+                            TextInput::make('source_url')->label('Adres źródła')->maxLength(512),
+                        ];
+                    })
+                    ->action(fn (array $data, Action $action) => Support::run($action, function () use ($data): void {
+                        $record = Record::query()->findOrFail((int) ($data['record_id'] ?? 0));
+                        app(SavePhoto::class)->handle(Support::user(), $record, [
+                            'file_path' => is_string($data['file_path'] ?? null) ? $data['file_path'] : null,
+                            'author' => is_string($data['author'] ?? null) ? $data['author'] : null,
+                            'licence' => is_string($data['licence'] ?? null) ? $data['licence'] : null,
+                            'source_url' => is_string($data['source_url'] ?? null) ? $data['source_url'] : null,
+                            'verified' => false,
+                            'is_test' => false,
+                        ]);
+                    }))
+                    ->successNotificationTitle('Wgrano zdjęcie (oczekuje na weryfikację)'),
             ])
             ->recordActions([
                 ActionGroup::make([
@@ -182,17 +248,38 @@ class PhotoResource extends Resource
                         ))
                         ->successNotificationTitle('Zapisano metadane zdjęcia'),
                     Action::make('approve')
-                        ->label('Zatwierdź')
+                        ->label('Zweryfikuj')
                         ->icon(Heroicon::OutlinedCheckCircle)
                         ->color('success')
                         ->authorize('manage-knowledge')
                         ->visible(fn (Photo $record): bool => ! $record->verified && $record->shop_status !== ShopPhotoStatus::Rejected)
                         ->requiresConfirmation()
-                        ->action(fn (Photo $record, Action $action) => Support::run(
+                        ->modalHeading('Zweryfikuj zdjęcie')
+                        ->modalDescription('Do publicznej widoczności zdjęcia wymagane są autor i licencja.')
+                        ->fillForm(fn (Photo $record): array => [
+                            'author' => $record->author,
+                            'licence' => $record->licence,
+                            'source_url' => $record->source_url,
+                        ])
+                        ->schema([
+                            TextInput::make('author')->label('Autor')->required()->maxLength(255),
+                            TextInput::make('licence')->label('Licencja')->required()->maxLength(255),
+                            TextInput::make('source_url')->label('Adres źródła')->maxLength(512),
+                        ])
+                        ->action(fn (Photo $record, array $data, Action $action) => Support::run(
                             $action,
-                            fn () => app(ApprovePhotos::class)->handle(Support::user(), [$record->id]),
+                            fn () => app(ApprovePhotos::class)->handle(
+                                Support::user(),
+                                [$record->id],
+                                requireAttribution: true,
+                                attribution: [
+                                    'author' => is_string($data['author'] ?? null) ? $data['author'] : null,
+                                    'licence' => is_string($data['licence'] ?? null) ? $data['licence'] : null,
+                                    'source_url' => is_string($data['source_url'] ?? null) ? $data['source_url'] : null,
+                                ],
+                            ),
                         ))
-                        ->successNotificationTitle('Zatwierdzono zdjęcie'),
+                        ->successNotificationTitle('Zweryfikowano zdjęcie'),
                     Action::make('remove')
                         ->label('Usuń')
                         ->icon(Heroicon::OutlinedTrash)
@@ -285,5 +372,44 @@ class PhotoResource extends Resource
     public static function getPages(): array
     {
         return ['index' => ListPhotos::route('/')];
+    }
+
+    /** @return array<int, string> */
+    private static function searchActiveRecords(string $search): array
+    {
+        $needle = Catalog::fold($search);
+        if (mb_strlen($needle) < 2) {
+            return [];
+        }
+
+        return Entry::query()
+            ->inActiveBatch()
+            ->with('record')
+            ->where(fn ($q) => $q
+                ->where('search_text', 'like', '%'.addcslashes($needle, '%_\\').'%')
+                ->orWhereHas('record', fn ($r) => $r->whereRaw('lower(legacy_id) like ?', ['%'.addcslashes(trim($needle), '%_\\').'%'])))
+            ->orderBy('id')
+            ->limit(25)
+            ->get()
+            ->mapWithKeys(fn (Entry $entry): array => [
+                $entry->record_id => "{$entry->record->area->label()}: {$entry->record->legacy_id} ({$entry->label()})",
+            ])
+            ->all();
+    }
+
+    private static function recordLabel(mixed $value): ?string
+    {
+        if (! is_numeric($value)) {
+            return null;
+        }
+        $record = Record::query()->with('activeEntry')->find((int) $value);
+        if ($record === null) {
+            return null;
+        }
+        $name = $record->activeEntry?->label();
+
+        return $name !== null
+            ? "{$record->area->label()}: {$record->legacy_id} ({$name})"
+            : "{$record->area->label()}: {$record->legacy_id}";
     }
 }

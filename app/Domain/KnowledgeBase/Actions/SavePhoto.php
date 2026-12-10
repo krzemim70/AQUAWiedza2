@@ -7,15 +7,23 @@ use App\Domain\KnowledgeBase\Data\ShopPhotoSubmissionData;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\Record;
 use App\Domain\KnowledgeBase\Models\ShopPhotoStatus;
+use App\Domain\KnowledgeBase\TextNormalizer;
+use App\Domain\Settings\SettingKey;
+use App\Domain\Settings\Settings;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
-/** Dodanie lub zmiana metadanych zdjęcia rekordu (bez plików). Weryfikacja zapisuje datę. */
+/** Dodanie lub zmiana zdjęcia rekordu i jego metadanych. Weryfikacja zapisuje datę; pliki sprawdza wg ustawień. */
 class SavePhoto
 {
-    public function __construct(private ?CreatorBundle $creatorBundle = null) {}
+    public function __construct(
+        private ?CreatorBundle $creatorBundle = null,
+        private ?Settings $settings = null,
+    ) {}
 
     /** @param array{url?: ?string, file_path?: ?string, source_url?: ?string, author?: ?string, licence?: ?string, verified?: bool, is_test?: bool} $data */
     public function handle(
@@ -27,8 +35,10 @@ class SavePhoto
     ): Photo {
         if ($shopSubmission !== null) {
             Gate::forUser($actor)->authorize('submitByShop', [Photo::class, $shopSubmission->shopId]);
+        } elseif ($photo !== null) {
+            Gate::forUser($actor)->authorize('update', $photo);
         } else {
-            Gate::forUser($actor)->authorize('manage-knowledge');
+            Gate::forUser($actor)->authorize('create', Photo::class);
         }
 
         $data = Validator::make($data, [
@@ -40,6 +50,19 @@ class SavePhoto
             'verified' => ['boolean'],
             'is_test' => ['boolean'],
         ], ['required_without' => 'Podaj adres URL albo ścieżkę pliku.'])->validate();
+
+        if (isset($data['author']) && is_string($data['author'])) {
+            $trimmedAuthor = trim(TextNormalizer::normalize($data['author']));
+            $data['author'] = $trimmedAuthor === '' ? null : $trimmedAuthor;
+        }
+        if (isset($data['licence']) && is_string($data['licence'])) {
+            $trimmedLicence = trim(TextNormalizer::normalize($data['licence']));
+            $data['licence'] = $trimmedLicence === '' ? null : $trimmedLicence;
+        }
+
+        if (filled($data['file_path'] ?? null)) {
+            $this->validateStoredFile((string) $data['file_path']);
+        }
 
         return DB::transaction(function () use ($actor, $record, $data, $photo, $shopSubmission) {
             $photo ??= new Photo(['record_id' => $record->id]);
@@ -85,5 +108,40 @@ class SavePhoto
 
             return $photo;
         });
+    }
+
+    private function validateStoredFile(string $filePath): void
+    {
+        $disk = Storage::disk('public');
+        if (! $disk->exists($filePath)) {
+            return;
+        }
+
+        $settings = $this->settings ?? app(Settings::class);
+        $rawMaxMb = $settings->get(SettingKey::SpeciesPhotoMaxMb);
+        $maxMb = is_numeric($rawMaxMb) ? max(1, (int) $rawMaxMb) : 12;
+        if ($disk->size($filePath) > $maxMb * 1024 * 1024) {
+            throw ValidationException::withMessages([
+                'file_path' => ['Plik jest za duży.'],
+            ]);
+        }
+
+        /** @var list<string> $allowedMimes */
+        $allowedMimes = $settings->get(SettingKey::SpeciesPhotoAllowedMimes);
+        $imageInfo = @getimagesize($disk->path($filePath));
+        $detectedMime = is_array($imageInfo) ? strtolower($imageInfo['mime']) : null;
+        if ($detectedMime === null) {
+            $mimeFromDisk = $disk->mimeType($filePath);
+            $detectedMime = is_string($mimeFromDisk) ? strtolower($mimeFromDisk) : null;
+        }
+        if ($detectedMime === 'image/jpg') {
+            $detectedMime = 'image/jpeg';
+        }
+
+        if ($detectedMime === null || ! in_array($detectedMime, $allowedMimes, true)) {
+            throw ValidationException::withMessages([
+                'file_path' => ['Niedozwolony typ pliku zdjęcia.'],
+            ]);
+        }
     }
 }

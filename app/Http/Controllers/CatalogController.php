@@ -6,6 +6,7 @@ use App\Domain\Advisor\Contracts\ProductRecommendations;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
+use App\Domain\KnowledgeBase\Contracts\StructuredSpecs;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Seo\StructuredData;
 use App\Domain\Shops\Contracts\FeaturedOffers;
@@ -26,6 +27,7 @@ class CatalogController
         Area $area,
         string $id,
         Catalog $catalog,
+        StructuredSpecs $structuredSpecs,
         PublicOffers $publicOffers,
         ShopCatalog $shopCatalog,
         ResolveAccess $access,
@@ -108,8 +110,11 @@ class CatalogController
             ),
         ]);
 
+        $faunaSpec = $area === Area::Fauna ? $structuredSpecs->find(Area::Fauna, $id) : null;
+
         return view('public.catalog-product', [
             'entry' => $entry,
+            'faunaSpec' => $faunaSpec,
             'parameters' => CatalogDetails::parameters($entry, $access->handle($user, Feature::TankHitDescription)->allowed),
             'photo' => $photo,
             'photoDimensions' => $photoDimensions,
