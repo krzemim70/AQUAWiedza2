@@ -368,6 +368,10 @@ export function getApiBaseUrl(): string {
   return DEFAULT_API_URL;
 }
 
+export function isApiUrlAllowed(url: string, isDev: boolean): boolean {
+  return isDev || /^https:\/\//i.test(url.trim());
+}
+
 export function getServicePageUrl(slug: 'regulamin' | 'prywatnosc'): string {
   return `${getApiBaseUrl()}/${slug}`;
 }
@@ -421,6 +425,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
   async function request<T>(path: string, reqOptions: RequestOptions = {}): Promise<T> {
     const baseUrl = (options.baseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+    if (!isApiUrlAllowed(baseUrl, __DEV__)) {
+      throw new ApiRequestError(0, 'insecure_api_url', 'Błąd konfiguracji: adres API musi używać HTTPS.');
+    }
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
     const url = `${baseUrl}${normalizedPath}`;
 

@@ -2,6 +2,7 @@ import {
   ApiRequestError,
   DEFAULT_API_URL,
   createApiClient,
+  isApiUrlAllowed,
   getApiBaseUrl,
   parseRetryAfterSeconds,
   type ApiTokenStore,
@@ -254,4 +255,11 @@ describe('klient API', () => {
     expect(parseRetryAfterSeconds('')).toBeNull();
     expect(parseRetryAfterSeconds(null)).toBeNull();
   });
+
+  it('odrzuca adres API bez https poza trybem deweloperskim', () => {
+    expect(isApiUrlAllowed('http://api.example.pl', false)).toBe(false);
+    expect(isApiUrlAllowed('https://api.example.pl', false)).toBe(true);
+    expect(isApiUrlAllowed('http://localhost:8000', true)).toBe(true);
+  });
 });
+

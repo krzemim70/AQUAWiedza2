@@ -1,0 +1,22 @@
+appId: pl.aikwarium.app
+---
+- clearState
+- launchApp
+- extendedWaitUntil:
+    visible: 'Zaloguj się'
+    timeout: 90000
+- tapOn: 'Adres e-mail'
+- tapOn: 'jan@example.pl'
+- inputText: ${EMAIL}
+- tapOn: 'Wpisz hasło'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: 'Zaloguj się'
+    index: 1
+- extendedWaitUntil:
+    visible: 'Pulpit'
+    timeout: 20000
+- tapOn: 'Konto'
+- assertVisible: 'Dane konta'
+- assertVisible: ${EMAIL}
