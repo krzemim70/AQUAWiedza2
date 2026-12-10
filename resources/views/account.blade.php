@@ -20,6 +20,8 @@
         @endif
     </div>
 
+    @include('account._pro-trial', ['proTrial' => $proTrial, 'tier' => $tier])
+
     <h2>Nazwa</h2>
     <form method="POST" action="{{ route('account.name') }}">
         @csrf

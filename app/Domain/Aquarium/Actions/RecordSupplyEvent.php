@@ -45,7 +45,7 @@ class RecordSupplyEvent
         }
 
         return DB::transaction(function () use ($actor, $supplyId, $data, $idempotencyKey, $deviceSensorId): TankSupplyEvent {
-            $supply = $this->access->supply($actor, $supplyId, forUpdate: true);
+            $supply = $this->access->editableSupply($actor, $supplyId, forUpdate: true);
 
             if ($supply->archived_at !== null) {
                 throw ValidationException::withMessages(['supply' => 'Ta pozycja została zarchiwizowana.']);

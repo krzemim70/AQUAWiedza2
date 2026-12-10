@@ -4,18 +4,31 @@ namespace App\Providers;
 
 use App\Domain\Advisor\CreatorBundle;
 use App\Domain\Advisor\MobileCatalogBundle;
+use App\Domain\Advisor\Models\AssistantDailyUsage;
+use App\Domain\Advisor\Policies\AssistantPolicy;
 use App\Domain\Analytics\Models\FunnelEvent;
 use App\Domain\Aquarium\Actions\SendLowStockNotices;
 use App\Domain\Aquarium\Contracts\LowStockNotifier;
 use App\Domain\Aquarium\Events\MeasurementRecorded;
 use App\Domain\Aquarium\Events\TankCreated;
+use App\Domain\Aquarium\Models\Reminder;
+use App\Domain\Aquarium\Models\Tank;
+use App\Domain\Aquarium\Models\TankPlan;
+use App\Domain\Aquarium\Models\TankSupply;
+use App\Domain\Aquarium\Policies\ReminderPolicy;
+use App\Domain\Aquarium\Policies\TankPlanPolicy;
+use App\Domain\Aquarium\Policies\TankPolicy;
+use App\Domain\Aquarium\Policies\TankSupplyPolicy;
 use App\Domain\Campaigns\Models\AdBanner;
 use App\Domain\Campaigns\Models\AdSlot;
 use App\Domain\Campaigns\Policies\AdBannerPolicy;
 use App\Domain\Campaigns\Policies\AdSlotPolicy;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
+use App\Domain\IdentityAccess\Events\ProTrialStarted;
 use App\Domain\IdentityAccess\LegacyAwareHasher;
+use App\Domain\IdentityAccess\Models\AccessChange;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\IdentityAccess\Policies\ProTrialPolicy;
 use App\Domain\KnowledgeBase\Models\Entry;
 use App\Domain\KnowledgeBase\Models\Photo;
 use App\Domain\KnowledgeBase\Models\RecordSpec;
@@ -117,6 +130,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-settings', $admin);
         Gate::define('manage-users', $admin);
         Gate::define('manage-knowledge', fn (User $user) => app(ResolveAccess::class)->handle($user, Feature::KnowledgeBaseEdit)->allowed);
+        Gate::policy(AccessChange::class, ProTrialPolicy::class);
+        Gate::policy(Tank::class, TankPolicy::class);
+        Gate::policy(Reminder::class, ReminderPolicy::class);
+        Gate::policy(TankSupply::class, TankSupplyPolicy::class);
+        Gate::policy(TankPlan::class, TankPlanPolicy::class);
+        Gate::policy(AssistantDailyUsage::class, AssistantPolicy::class);
         Gate::policy(AdSlot::class, AdSlotPolicy::class);
         Gate::policy(AdBanner::class, AdBannerPolicy::class);
         Gate::policy(Entry::class, EntryPolicy::class);
@@ -203,6 +222,14 @@ class AppServiceProvider extends ServiceProvider
             app(WebAnalytics::class)->record(
                 FunnelEvent::OrderPlaced,
                 ['orders_count' => $event->ordersCount],
+                userId: $event->userId,
+            );
+        });
+
+        Event::listen(ProTrialStarted::class, function (ProTrialStarted $event): void {
+            app(WebAnalytics::class)->record(
+                FunnelEvent::ProTrialStart,
+                ['trial_days' => $event->trialDays],
                 userId: $event->userId,
             );
         });

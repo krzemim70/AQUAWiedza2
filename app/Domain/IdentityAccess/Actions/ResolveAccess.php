@@ -12,7 +12,7 @@ use App\Models\User;
 
 /**
  * Jedyne miejsce decyzji o dostępie i komunikatów odmowy. Odczyt, bez zapisów.
- * Kontekst: `tank_count` (TankAdd), `shop_id` (ShopBackofficeRead, ShopBackofficeWrite).
+ * Kontekst: `tank_count` (TankAdd), `reminder_count` (Reminders), `assistant_daily_count` (AssistantQuery), `shop_id` (ShopBackofficeRead, ShopBackofficeWrite).
  */
 class ResolveAccess
 {
@@ -78,14 +78,40 @@ class ResolveAccess
         }
         if (self::RANK[$tier->value] < self::RANK[$min->value]) {
             return $actor
-                ? $deny('fishroom_required', 'Ta funkcja jest dostępna w planie Fishroom.')
+                ? $deny(
+                    'fishroom_required',
+                    'Ta funkcja jest dostępna w planie Fishroom. Plan Pro (Fishroom) daje nielimitowane zbiorniki, pełną historię i trendy pomiarów, przypomnienia i zapasy bez limitu, dziennik, podpowiedzi oraz nielimitowane pytania Asystenta.',
+                )
                 : $deny('login_required', $login);
         }
 
         if ($feature === Feature::TankAdd) {
             $limit = $this->settings->get(SettingKey::TankLimit)[$tier->value] ?? null;
-            if ($limit !== null && (int) ($context['tank_count'] ?? 0) >= $limit) {
-                return $deny('tank_limit', "Na koncie {$tier->label()} możesz mieć maksymalnie $limit zbiornik(i). Fishroom nie ma limitu.");
+            if ($limit !== null && (int) ($context['tank_count'] ?? 0) >= (int) $limit) {
+                return $deny(
+                    'tank_limit',
+                    "Na koncie {$tier->label()} (Free) możesz mieć maksymalnie {$limit} zbiornik(i). Plan Pro (Fishroom) znosi limit zbiorników oraz daje pełną historię i trendy pomiarów, przypomnienia i zapasy bez limitu oraz nielimitowane pytania Asystenta.",
+                );
+            }
+        }
+
+        if ($feature === Feature::Reminders && array_key_exists('reminder_count', $context)) {
+            $limit = $this->settings->get(SettingKey::ReminderLimit)[$tier->value] ?? null;
+            if ($limit !== null && (int) $context['reminder_count'] >= (int) $limit) {
+                return $deny(
+                    'reminder_limit',
+                    "Na koncie Free możesz mieć maksymalnie {$limit} aktywne przypomnienia. Plan Pro (Fishroom) daje przypomnienia bez limitu oraz podpowiedzi z bazy wiedzy i pomiarów.",
+                );
+            }
+        }
+
+        if ($feature === Feature::AssistantQuery && array_key_exists('assistant_daily_count', $context)) {
+            $limit = $this->settings->get(SettingKey::AssistantDailyLimit)[$tier->value] ?? null;
+            if ($limit !== null && (int) $context['assistant_daily_count'] >= (int) $limit) {
+                return $deny(
+                    'assistant_daily_limit',
+                    "Wykorzystałeś dzienny limit pytań Asystenta na koncie Free ({$limit} dziennie). Plan Pro (Fishroom) daje nielimitowane pytania Asystenta, pełną historię i trendy pomiarów oraz nielimitowane zbiorniki.",
+                );
             }
         }
 

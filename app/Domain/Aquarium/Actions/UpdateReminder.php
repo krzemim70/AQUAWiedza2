@@ -20,7 +20,7 @@ class UpdateReminder
      */
     public function handle(User $actor, int $reminderId, ReminderData $data): Reminder
     {
-        $this->access->reminder($actor, $reminderId);
+        $this->access->editableReminder($actor, $reminderId);
         $a = $data->attributes();
 
         return DB::transaction(function () use ($reminderId, $a, $data) {

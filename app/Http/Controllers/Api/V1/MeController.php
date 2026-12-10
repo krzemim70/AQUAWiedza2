@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Advisor\Actions\ParseAssistantQuery;
+use App\Domain\Aquarium\Access;
 use App\Domain\IdentityAccess\Actions\AcceptConsents;
 use App\Domain\IdentityAccess\Actions\DeleteAccount;
+use App\Domain\IdentityAccess\Actions\GetProTrialStatus;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Actions\UpdateAccountProfile;
 use App\Domain\IdentityAccess\Data\UpdateAccountProfileData;
@@ -108,6 +111,10 @@ class MeController
             Feature::MeasurementHistory,
             Feature::MeasurementTrends,
             Feature::WaterHints,
+            Feature::Reminders,
+            Feature::ReminderSuggestions,
+            Feature::Journal,
+            Feature::AssistantQuery,
             Feature::TankSupplies,
             Feature::TankPlan,
             Feature::GuidedAdvisor,
@@ -123,9 +130,24 @@ class MeController
             $permissions[$feature->value] = $access->handle($user, $feature)->allowed;
         }
 
+        $aquariumAccess = app(Access::class);
+        $assistantQuota = app(ParseAssistantQuery::class)->quotaFor($user);
+        $trialStatus = app(GetProTrialStatus::class)->handle($user);
+
         return [
             ...MobileApiContext::userPayload($user, $consents->current($user)),
             'permissions' => $permissions,
+            'trial' => ProTrialApiController::trialPayload($trialStatus),
+            'limits' => [
+                'tank_limit' => $aquariumAccess->tankLimit($user),
+                'measurement_history_days' => $aquariumAccess->measurementHistoryDays($user),
+                'reminder_limit' => $aquariumAccess->reminderLimit($user),
+                'supplies_limit' => $aquariumAccess->supplyLimit($user),
+                'plan_limit' => $aquariumAccess->planLimit($user),
+                'assistant_daily_limit' => $assistantQuota->limit,
+                'assistant_daily_used' => $assistantQuota->used,
+                'assistant_daily_remaining' => $assistantQuota->remaining,
+            ],
         ];
     }
 }

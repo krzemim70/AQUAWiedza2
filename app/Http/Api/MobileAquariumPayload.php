@@ -80,7 +80,7 @@ final class MobileAquariumPayload
     }
 
     /** @return array<string, mixed> */
-    public static function tankSummary(Tank $tank): array
+    public static function tankSummary(Tank $tank, bool $readOnly = false, ?string $readOnlyMessage = null): array
     {
         $latest = $tank->relationLoaded('latestMeasurement') ? $tank->latestMeasurement : null;
 
@@ -91,12 +91,14 @@ final class MobileAquariumPayload
             'volume_liters' => $tank->volume_liters === null ? null : (int) $tank->volume_liters,
             'size_band' => $tank->size_band?->value,
             'size_band_label' => $tank->size_band?->label(),
+            'read_only' => $readOnly,
+            'read_only_message' => $readOnly ? $readOnlyMessage : null,
             'latest_measurement' => self::measurementSummary($latest),
         ];
     }
 
     /** @return array<string, mixed> */
-    public static function tankDetail(Tank $tank, Catalog $catalog): array
+    public static function tankDetail(Tank $tank, Catalog $catalog, bool $readOnly = false, ?string $readOnlyMessage = null): array
     {
         $livestockRows = $tank->livestock->sortBy('id')->values();
         $equipmentRows = $tank->equipment->sortBy('id')->values();
@@ -150,7 +152,7 @@ final class MobileAquariumPayload
         }
 
         return [
-            ...self::tankSummary($tank),
+            ...self::tankSummary($tank, $readOnly, $readOnlyMessage),
             'fish_size_band' => $tank->fish_size_band?->value,
             'temp_band' => $tank->temp_band?->value,
             'ph_band' => $tank->ph_band?->value,

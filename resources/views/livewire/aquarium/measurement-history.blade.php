@@ -184,10 +184,31 @@
                 </div>
             @endif
         </section>
+    @else
+        <section aria-labelledby="trends-locked-heading" class="!mt-0 min-w-0 space-y-3 rounded-lg border border-line bg-tint p-5">
+            <h3 id="trends-locked-heading" class="!mt-0">Trendy pomiarów (plan Pro)</h3>
+            <p class="!mb-0">{{ $trendsMessage }}</p>
+            @if ($proTrial->canStart)
+                <form method="POST" action="{{ route('account.pro-trial.start') }}" class="!mb-0 pt-2">
+                    @csrf
+                    <x-button type="submit" class="min-h-11">
+                        Wypróbuj Pro przez {{ $proTrial->trialDays }} dni bez karty
+                    </x-button>
+                </form>
+            @endif
+        </section>
     @endif
 
     <div class="min-w-0 border-t border-line pt-6">
-        <h3>Wszystkie pomiary</h3>
+        <h3>{{ $historyDaysLimit !== null ? 'Pomiary z ostatnich '.$historyDaysLimit.' dni' : 'Wszystkie pomiary' }}</h3>
+        @if ($historyProMessage !== null)
+            <x-alert type="info" role="status">
+                <p class="!mt-0">{{ $historyProMessage }}</p>
+                @if ($hasOlderMeasurements)
+                    <p class="!mb-0 mt-2 text-sm">Na tym zbiorniku masz starsze pomiary sprzed ponad {{ $historyDaysLimit }} dni. Są zachowane i widoczne po włączeniu planu Pro.</p>
+                @endif
+            </x-alert>
+        @endif
         @if ($rows->isEmpty())
             <x-empty-state class="mt-4">
                 <h4>Brak zapisanych pomiarów</h4>

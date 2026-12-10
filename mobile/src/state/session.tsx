@@ -21,6 +21,7 @@ import {
   type RegisterResponse,
   type UserProfile,
 } from '@/lib/api';
+import type { LimitNotice } from '@/lib/proLevel';
 import { getDeviceName } from '@/lib/device';
 import {
   syncKnowledgeBundle,
@@ -69,6 +70,10 @@ export type SessionContextValue = {
   signOut: () => Promise<void>;
   deleteAccount: (currentPassword: string) => Promise<void>;
   clearNotice: () => void;
+  limitNotice: LimitNotice | null;
+  dismissLimitNotice: () => void;
+  startProTrial: () => Promise<void>;
+  cancelProTrial: () => Promise<void>;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -134,6 +139,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, [outbox]);
 
+  const [limitNotice, setLimitNotice] = useState<LimitNotice | null>(null);
+
   const api = useMemo(
     () =>
       createApiClient({
@@ -147,6 +154,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             notice: 'Sesja wygasła. Zaloguj się ponownie.',
           });
         },
+        onLimitReached: (notice) => setLimitNotice(notice),
         onConsentsRequired: (requiredVersion) => {
           dispatch({ type: 'CONSENTS_REQUIRED', requiredVersion });
         },
@@ -408,6 +416,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [api, kbStore, outbox]
   );
 
+  const dismissLimitNotice = useCallback(() => setLimitNotice(null), []);
+
+  const startProTrial = useCallback(async () => {
+    await api.startProTrial();
+    dispatch({ type: 'USER_UPDATED', user: await api.getMe() });
+    setLimitNotice(null);
+  }, [api]);
+
+  const cancelProTrial = useCallback(async () => {
+    await api.cancelProTrial();
+    dispatch({ type: 'USER_UPDATED', user: await api.getMe() });
+  }, [api]);
+
   const clearNotice = useCallback(() => {
     dispatch({ type: 'CLEAR_NOTICE' });
   }, []);
@@ -435,6 +456,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       deleteAccount,
       clearNotice,
+      limitNotice,
+      dismissLimitNotice,
+      startProTrial,
+      cancelProTrial,
     }),
     [
       state,
@@ -456,6 +481,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       deleteAccount,
       clearNotice,
+      limitNotice,
+      dismissLimitNotice,
+      startProTrial,
+      cancelProTrial,
     ]
   );
 

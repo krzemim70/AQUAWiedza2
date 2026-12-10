@@ -23,13 +23,13 @@ class CreatePlan
         $attributes = $data->attributes();
 
         return DB::transaction(function () use ($actor, $attributes) {
-            User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
-            $limit = $this->settings->get(SettingKey::PlanLimit)[$actor->tier()->value] ?? null;
-            if ($limit !== null && TankPlan::ownedBy($actor)->where('state', TankPlan::DRAFT)->count() >= $limit) {
-                throw new AuthorizationException("Limit aktywnych planów na koncie {$actor->tier()->label()}: $limit. Usuń plan albo zamień go w zbiornik; Fishroom nie ma limitu.");
+            $locked = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
+            $limit = $this->settings->get(SettingKey::PlanLimit)[$locked->tier()->value] ?? null;
+            if ($limit !== null && TankPlan::ownedBy($locked)->where('state', TankPlan::DRAFT)->count() >= $limit) {
+                throw new AuthorizationException("Limit aktywnych planów na koncie Free: {$limit}. Usuń plan albo zamień go w zbiornik. Plan Pro (Fishroom) znosi limit planów i zbiorników.");
             }
 
-            return TankPlan::create($attributes + ['user_id' => $actor->id, 'state' => TankPlan::DRAFT]);
+            return TankPlan::create($attributes + ['user_id' => $locked->id, 'state' => TankPlan::DRAFT]);
         });
     }
 }

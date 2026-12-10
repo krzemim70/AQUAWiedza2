@@ -19,7 +19,7 @@ class CompleteReminder
      */
     public function handle(User $actor, int $occurrenceId): ReminderOccurrence
     {
-        $reminderId = $this->access->occurrence($actor, $occurrenceId)->reminder_id;
+        $reminderId = $this->access->editableOccurrence($actor, $occurrenceId)->reminder_id;
 
         return DB::transaction(function () use ($actor, $reminderId, $occurrenceId) {
             $reminder = Reminder::lockForUpdate()->findOrFail($reminderId);

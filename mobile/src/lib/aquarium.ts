@@ -294,6 +294,8 @@ export function extractMeasurementReadings(
 }
 
 export type TankSummaryView = {
+  readOnly: boolean;
+  readOnlyMessage: string | null;
   id: number;
   name: string;
   typeLabel: string;
@@ -314,6 +316,8 @@ export function mapTankSummaryView(tank: TankSummary): TankSummaryView {
 
   return {
     id: tank.id,
+    readOnly: tank.read_only === true,
+    readOnlyMessage: tank.read_only ? (tank.read_only_message ?? null) : null,
     name: displayOrMissing(tank.name),
     typeLabel: displayOrMissing(tank.type),
     volumeLiters: tank.volume_liters,

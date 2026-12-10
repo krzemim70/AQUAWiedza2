@@ -26,7 +26,7 @@ class AddToLivestock
     public function handle(User $actor, int $tankId, LivestockData $data, ?string $requestKey = null, bool $acknowledge = false): void
     {
         DB::transaction(function () use ($actor, $tankId, $data, $requestKey, $acknowledge) {
-            $tank = $this->access->tank($actor, $tankId, forUpdate: true);
+            $tank = $this->access->editableTank($actor, $tankId, forUpdate: true);
 
             if ($requestKey !== null && DB::table('tank_livestock_additions')->insertOrIgnore([
                 'user_id' => $actor->id,

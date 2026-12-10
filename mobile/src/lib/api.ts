@@ -1,3 +1,6 @@
+import type { LimitNotice, ProTrialState } from '@/lib/proLevel';
+import { mapLimitError } from '@/lib/proLevel';
+
 export const DEFAULT_API_URL = 'http://localhost:8000';
 
 export type BootstrapData = {
@@ -49,6 +52,12 @@ export type UserProfile = {
   email_verified_at: string | null;
   consents_current: boolean;
   permissions?: Record<string, boolean>;
+  trial?: ProTrialState;
+};
+
+export type ProTrialResponse = {
+  user: UserProfile;
+  trial: ProTrialState;
 };
 
 export type LoginPayload = {
@@ -153,6 +162,8 @@ export type TankSummary = {
   volume_liters: number | null;
   size_band: TankSizeBand | string | null;
   size_band_label: string | null;
+  read_only?: boolean;
+  read_only_message?: string | null;
   latest_measurement: MeasurementSummary | null;
 };
 
@@ -380,6 +391,8 @@ export type SupplyForecastData = {
 };
 
 export type SupplyItem = {
+  read_only?: boolean;
+  read_only_message?: string | null;
   id: number;
   tank_id: number;
   tank_name: string;
@@ -772,6 +785,464 @@ export type AssistantParseData = {
   notice: string | null;
 };
 
+export type PlanStateValue = 'draft' | 'converted';
+
+export type PlanTempBand = 'cold' | 'temperate' | 'warm';
+
+export type PlanPhBand = 'acidic' | 'neutral' | 'alkaline';
+
+export type PlanSummary = {
+  id: number;
+  name: string;
+  type: TankTypeValue | string;
+  size_band: TankSizeBand | string;
+  size_band_label: string;
+  liters: number | null;
+  temp_band: PlanTempBand | string | null;
+  ph_band: PlanPhBand | string | null;
+  state: PlanStateValue | string;
+  converted_tank_id: number | null;
+  items_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type PlansListMeta = {
+  draft_count: number;
+  plan_limit: number | null;
+  can_create: boolean;
+};
+
+export type PlansListResponse = {
+  data: PlanSummary[];
+  meta: PlansListMeta;
+};
+
+export type PlanItemLine = {
+  area: 'fauna' | 'flora' | string;
+  catalog_id: string;
+  name: string | null;
+  quantity: number;
+};
+
+export type PlanEquipmentItem = {
+  area: string;
+  catalog_id: string;
+  name: string;
+  category: string | null;
+};
+
+export type PlanDetail = PlanSummary & {
+  revision: string;
+  items: PlanItemLine[];
+  compatibility: AdvisorCheckReport;
+  equipment_categories: string[];
+  selected_category: string | null;
+  equipment: PlanEquipmentItem[];
+};
+
+export type CreatePlanPayload = {
+  name: string;
+  type: TankTypeValue | string;
+  liters?: number | null;
+  size_band?: TankSizeBand | string | null;
+  temp_band?: PlanTempBand | null;
+  ph_band?: PlanPhBand | null;
+};
+
+export type UpdatePlanPayload = Partial<CreatePlanPayload> & {
+  revision?: string;
+};
+
+export type PlanItemChangePayload = {
+  area: 'fauna' | 'flora';
+  catalog_id: string;
+  quantity: number;
+};
+
+export type SimulatePlanPayload = {
+  changes?: PlanItemChangePayload[];
+  items?: PlanItemChangePayload[];
+  type?: TankTypeValue | string | null;
+  size_band?: TankSizeBand | null;
+  liters?: number | null;
+  temp_band?: PlanTempBand | null;
+  ph_band?: PlanPhBand | null;
+  co2_dosing?: boolean | null;
+};
+
+export type PlanSimulationContext = {
+  type: string;
+  size_band: string;
+  size_band_label: string;
+  liters: number | null;
+  temp_band: string | null;
+  ph_band: string | null;
+  co2_dosing: boolean;
+};
+
+export type PlanSimulationReport = {
+  plan_id: number;
+  persisted: boolean;
+  context: PlanSimulationContext;
+  simulated_items: PlanItemLine[];
+  baseline: AdvisorCheckReport;
+  simulated: AdvisorCheckReport;
+  diff: {
+    added_findings: AdvisorFindingItem[];
+    resolved_findings: AdvisorFindingItem[];
+  };
+};
+
+export type PlanShoppingLine = {
+  area: string;
+  catalog_id: string;
+  name: string;
+  wanted_qty: number;
+  offer_id: number;
+  shop_id: number;
+  location_id: number;
+  variant: string;
+  free_qty: number;
+  price_grosze: number;
+  in_stock: boolean;
+  delivery_from_label: string | null;
+};
+
+export type PlanShoppingGroup = {
+  shop_name: string;
+  location_name: string;
+  location_address: string;
+  location_city: string;
+  lines: PlanShoppingLine[];
+};
+
+export type PlanShoppingMissingItem = {
+  area: string;
+  catalog_id: string;
+  name: string;
+  wanted_qty: number;
+};
+
+export type PlanShoppingListData = {
+  city: string | null;
+  groups: PlanShoppingGroup[];
+  missing: PlanShoppingMissingItem[];
+};
+
+export type ConvertPlanResponse = {
+  plan_id: number;
+  tank: TankDetail;
+};
+
+export type CartLineItem = {
+  offer_id: number;
+  shop_id: number;
+  shop_name: string;
+  location_id: number;
+  location_name: string;
+  location_address: string;
+  area: string;
+  legacy_id: string;
+  name: string;
+  variant: string;
+  qty: number;
+  price_grosze: number;
+  price_seen_grosze: number;
+  price_changed: boolean;
+  regular_price_grosze: number | null;
+  line_total_grosze: number;
+  free_qty: number;
+  in_stock: boolean;
+  shippable: boolean;
+  issue: string | null;
+};
+
+export type SellerProfileItem = {
+  shop_id: number;
+  name: string;
+  slug: string;
+  nip: string;
+  address: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  return_policy: string | null;
+  is_business: boolean;
+};
+
+export type CartShippingOption = {
+  id: number;
+  name: string;
+  fee_grosze: number;
+  free_from_grosze: number | null;
+  effective_fee_grosze: number;
+};
+
+export type CartDeliveryThreshold = {
+  offers_delivery: boolean;
+  subtotal_grosze: number;
+  free_from_grosze: number | null;
+  missing_grosze: number | null;
+  free_reached: boolean;
+  progress_percent: number | null;
+  threshold_source: string | null;
+  threshold_label: string | null;
+};
+
+export type CartUpsellSuggestion = {
+  offer_id: number;
+  shop_id: number;
+  shop_name: string;
+  area: string;
+  legacy_id: string;
+  name: string;
+  variant: string;
+  price_grosze: number;
+  regular_price_grosze: number | null;
+  free_qty: number;
+  in_stock: boolean;
+  delivery_from_label: string | null;
+  thumbnail_url: string | null;
+};
+
+export type CartShopGroup = {
+  shop_id: number;
+  shop_name: string;
+  location_id: number;
+  location_name: string;
+  location_address: string;
+  location_city: string;
+  seller: SellerProfileItem | null;
+  mode: 'in_stock' | 'to_confirm' | 'mixed' | string;
+  in_stock: boolean;
+  mixed: boolean;
+  can_online: boolean;
+  can_at_pickup: boolean;
+  default_payment_mode: 'online' | 'at_pickup' | string;
+  items_subtotal_grosze: number;
+  delivery: {
+    offers_delivery: boolean;
+    radius_km: number | null;
+    fee_grosze: number;
+    free_from_grosze: number | null;
+    effective_fee_grosze: number;
+  };
+  shipping: {
+    offers_shipping: boolean;
+    location_has_shipping: boolean;
+    all_shippable: boolean;
+    non_shippable_items: string[];
+    options: CartShippingOption[];
+  };
+  free_delivery_threshold: CartDeliveryThreshold | null;
+  upsell: {
+    enabled: boolean;
+    suggestions: CartUpsellSuggestion[];
+  };
+  items: CartLineItem[];
+};
+
+export type CartData = {
+  items_count: number;
+  total_grosze: number;
+  blocked: boolean;
+  price_changed: boolean;
+  price_change_message: string | null;
+  needs_living_notice: boolean;
+  withdrawal_notice: {
+    version: string;
+    text: string;
+    areas: string[];
+  };
+  groups: CartShopGroup[];
+};
+
+export type CartShippingAddressInput = {
+  recipient_name: string;
+  street: string;
+  postal_code: string;
+  city: string;
+  phone: string;
+};
+
+export type SubmitCartPayload = {
+  phone: string;
+  living_notice?: boolean;
+  invoice_requested?: boolean;
+  buyer_nip?: string | null;
+  company_name?: string | null;
+  company_address?: string | null;
+  payment_modes?: Record<string, 'online' | 'at_pickup'>;
+  fulfilment_methods?: Record<string, string>;
+  shipping_method_ids?: Record<string, number>;
+  shipping_addresses?: Record<string, CartShippingAddressInput>;
+};
+
+export type OrderSummary = {
+  id: number;
+  public_id: string;
+  shop_id: number;
+  shop_name: string;
+  location_id: number;
+  location_name: string | null;
+  location_city: string | null;
+  state: string;
+  state_label: string;
+  payment_mode: string;
+  payment_mode_label: string;
+  fulfilment_mode: string;
+  fulfilment_mode_label: string;
+  fulfilment_method: string;
+  fulfilment_method_label: string;
+  total_grosze: number;
+  delivery_fee_grosze: number;
+  shipping_fee_grosze: number;
+  paid_grosze: number;
+  refunded_grosze: number;
+  ean13: string | null;
+  pickup_code: string | null;
+  can_close: boolean;
+  created_at: string | null;
+  decided_at: string | null;
+  pickup_due_at: string | null;
+  finished_at: string | null;
+};
+
+export type SubmitCartPayment = {
+  intent_id: number;
+  status: string;
+  amount_grosze: number;
+  redirect_url: string | null;
+};
+
+export type SubmitCartResponse = {
+  idempotent_replay: boolean;
+  orders: OrderSummary[];
+  payment: SubmitCartPayment | null;
+};
+
+export type OrderItemRow = {
+  id: number;
+  offer_id: number;
+  area: string;
+  legacy_id: string;
+  name: string;
+  variant: string;
+  price_grosze: number;
+  regular_price_grosze: number | null;
+  qty: number;
+  qty_confirmed: number | null;
+  refunded_qty: number;
+  line_total_grosze: number;
+};
+
+export type OrderEventRow = {
+  from_state: string | null;
+  to_state: string;
+  to_state_label: string;
+  occurred_at: string | null;
+};
+
+export type OrderReviewItem = {
+  id: number;
+  shop_id: number;
+  order_id: number | null;
+  rating: number;
+  comment: string | null;
+  created_at: string | null;
+};
+
+export type OrderDetail = OrderSummary & {
+  note: string | null;
+  rejection_code: string | null;
+  rejection_label: string | null;
+  adjustment_reason: string | null;
+  decision_due_at: string | null;
+  customer_due_at: string | null;
+  payment_due_at: string | null;
+  shipping_method_name: string | null;
+  shipping_carrier: string | null;
+  tracking_number: string | null;
+  shipped_at: string | null;
+  pickup: {
+    ean13: string | null;
+    pickup_code: string | null;
+    pickup_due_at: string | null;
+    requires_pickup_code: boolean;
+  };
+  seller: {
+    name: string;
+    nip: string;
+    address: string | null;
+    contact_email: string | null;
+    contact_phone: string | null;
+    return_policy: string | null;
+  };
+  location: {
+    id: number;
+    name: string;
+    address: string;
+    city: string;
+    opening_hours: string | null;
+  } | null;
+  delivery_address: {
+    formatted: string;
+    distance_km: number | null;
+  } | null;
+  shipping_address: {
+    recipient_name: string | null;
+    formatted: string;
+    phone: string | null;
+  } | null;
+  invoice: {
+    buyer_nip: string;
+    company_name: string;
+    address: string;
+  } | null;
+  items: OrderItemRow[];
+  events: OrderEventRow[];
+  can_accept_adjustment: boolean;
+  can_reorder: boolean;
+  can_review: boolean;
+  review_block_reason: string | null;
+  review: OrderReviewItem | null;
+};
+
+export type ReorderOrderResult = {
+  added_count: number;
+  added: unknown[];
+  price_changes: unknown[];
+  unavailable: unknown[];
+  issues: string[];
+};
+
+export type WatchItem = {
+  id: number;
+  area: CatalogAreaValue | string;
+  legacy_id: string;
+  name: string | null;
+  status: 'pending' | 'notified' | string;
+  created_at: string | null;
+  notified_at: string | null;
+};
+
+export type WatchesListMeta = {
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+  pending_count: number;
+  limit: number;
+  can_add: boolean;
+};
+
+export type WatchesListResponse = {
+  data: WatchItem[];
+  meta: WatchesListMeta;
+};
+
+export type PrivacyExportData = Record<string, unknown>;
+
 export type ResponseLike = {
   ok: boolean;
   status: number;
@@ -794,6 +1265,7 @@ export type ApiClientOptions = {
   tokenStore?: ApiTokenStore;
   onUnauthorized?: () => void;
   onConsentsRequired?: (requiredVersion: string | null) => void;
+  onLimitReached?: (notice: LimitNotice) => void;
   onRequestSuccess?: () => void;
 };
 
@@ -1022,6 +1494,11 @@ export function createApiClient(options: ApiClientOptions = {}) {
       );
     }
 
+    const limitNotice = mapLimitError(response.status, code, serverMessage ?? '');
+    if (limitNotice) {
+      options.onLimitReached?.(limitNotice);
+    }
+
     const fieldErrors = response.status === 422 ? extractFieldErrors(details) : {};
     throw new ApiRequestError(
       response.status,
@@ -1049,6 +1526,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
       }),
     logout: () => request<{ logged_out: boolean }>('/api/v1/auth/logout', { method: 'POST' }),
     getMe: () => request<UserProfile>('/api/v1/me'),
+    startProTrial: () => request<ProTrialResponse>('/api/v1/pro/trial', { method: 'POST' }),
+    cancelProTrial: () => request<ProTrialResponse>('/api/v1/pro/trial', { method: 'DELETE' }),
     updateMe: (payload: { name?: string; city?: string | null }) =>
       request<UserProfile>('/api/v1/me', { method: 'PATCH', body: payload }),
     deleteMe: (currentPassword: string) =>
@@ -1217,6 +1696,119 @@ export function createApiClient(options: ApiClientOptions = {}) {
       request<AssistantParseData>('/api/v1/assistant/parse', {
         method: 'POST',
         body: { text },
+      }),
+    getPlans: () =>
+      request<PlansListResponse>('/api/v1/plans', {
+        unwrapData: false,
+      }),
+    createPlan: (payload: CreatePlanPayload) =>
+      request<PlanDetail>('/api/v1/plans', {
+        method: 'POST',
+        body: payload,
+      }),
+    getPlan: (planId: number, category?: string | null) => {
+      const query =
+        typeof category === 'string' && category.trim() !== ''
+          ? `?category=${encodeURIComponent(category.trim())}`
+          : '';
+      return request<PlanDetail>(`/api/v1/plans/${planId}${query}`);
+    },
+    updatePlan: (planId: number, payload: UpdatePlanPayload) =>
+      request<PlanDetail>(`/api/v1/plans/${planId}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+    deletePlan: (planId: number) =>
+      request<{ deleted: boolean }>(`/api/v1/plans/${planId}`, {
+        method: 'DELETE',
+      }),
+    changePlanItem: (planId: number, payload: PlanItemChangePayload) =>
+      request<PlanDetail>(`/api/v1/plans/${planId}/items`, {
+        method: 'POST',
+        body: payload,
+      }),
+    simulatePlan: (planId: number, payload: SimulatePlanPayload) =>
+      request<PlanSimulationReport>(`/api/v1/plans/${planId}/simulate`, {
+        method: 'POST',
+        body: payload,
+      }),
+    getPlanShoppingList: (planId: number) =>
+      request<PlanShoppingListData>(`/api/v1/plans/${planId}/shopping-list`),
+    convertPlan: (planId: number) =>
+      request<ConvertPlanResponse>(`/api/v1/plans/${planId}/convert`, {
+        method: 'POST',
+      }),
+    getCart: () => request<CartData>('/api/v1/cart'),
+    addCartItem: (offerId: number, qty: number) =>
+      request<CartData>('/api/v1/cart/items', {
+        method: 'POST',
+        body: { offer_id: offerId, qty },
+      }),
+    updateCartItem: (offerId: number, qty: number) =>
+      request<CartData>(`/api/v1/cart/items/${offerId}`, {
+        method: 'PATCH',
+        body: { qty },
+      }),
+    removeCartItem: (offerId: number) =>
+      request<CartData>(`/api/v1/cart/items/${offerId}`, {
+        method: 'DELETE',
+      }),
+    acceptCartPrices: () =>
+      request<CartData>('/api/v1/cart/accept-prices', {
+        method: 'POST',
+      }),
+    submitCart: (payload: SubmitCartPayload, idempotencyKey: string) =>
+      request<SubmitCartResponse>('/api/v1/cart/submit', {
+        method: 'POST',
+        body: payload,
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
+    getOrders: () => request<OrderSummary[]>('/api/v1/orders'),
+    getOrder: (orderId: number) => request<OrderDetail>(`/api/v1/orders/${orderId}`),
+    closeOrder: (orderId: number, reason?: string | null) =>
+      request<OrderDetail>(`/api/v1/orders/${orderId}/close`, {
+        method: 'POST',
+        body: reason && reason.trim() !== '' ? { reason: reason.trim() } : {},
+      }),
+    acceptOrderAdjustment: (orderId: number) =>
+      request<OrderDetail>(`/api/v1/orders/${orderId}/accept-adjustment`, {
+        method: 'POST',
+      }),
+    reorderOrder: (orderId: number) =>
+      request<ReorderOrderResult>(`/api/v1/orders/${orderId}/reorder`, {
+        method: 'POST',
+      }),
+    reviewOrder: (orderId: number, payload: { rating: number; comment?: string | null }) =>
+      request<OrderReviewItem>(`/api/v1/orders/${orderId}/review`, {
+        method: 'POST',
+        body: payload,
+      }),
+    getWatches: (page?: number) => {
+      const query =
+        typeof page === 'number' && page > 1 ? `?page=${encodeURIComponent(String(page))}` : '';
+      return request<WatchesListResponse>(`/api/v1/watches${query}`, {
+        unwrapData: false,
+      });
+    },
+    addWatch: (area: string, legacyId: string) =>
+      request<WatchItem>('/api/v1/watches', {
+        method: 'POST',
+        body: { area, legacy_id: legacyId },
+      }),
+    removeWatch: (watchId: number) =>
+      request<{ deleted: boolean }>(`/api/v1/watches/${watchId}`, {
+        method: 'DELETE',
+      }),
+    removeWatchByRecord: (area: string, id: string) =>
+      request<{ deleted: boolean }>(
+        `/api/v1/watches/${encodeURIComponent(area.trim())}/${encodeURIComponent(id.trim())}`,
+        {
+          method: 'DELETE',
+        }
+      ),
+    exportPrivacyData: () =>
+      request<PrivacyExportData>('/api/v1/privacy/export', {
+        method: 'POST',
       }),
   };
 }

@@ -7,7 +7,6 @@ use App\Domain\Aquarium\Models\Measurement;
 use App\Livewire\Aquarium\MeasurementHistory;
 use App\Livewire\Aquarium\TankMeasurements;
 use App\Livewire\Aquarium\TankShow;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -87,27 +86,34 @@ describe('latest and history', function () {
         expect(app(LatestMeasurement::class)->handle($user, $tank->id)->id)->toBe($b->id)->and($b->id)->toBeGreaterThan($a->id);
     });
 
-    it('lets Tank read the latest and add, but refuses the history', function () {
+    it('lets Tank read the latest, add, and see 30-day history while keeping older readings hidden', function () {
         $user = aquarist();
         $tank = tankFor($user);
-        measure($user, $tank->id, ['ph' => '7.1']);
+        measure($user, $tank->id, ['ph' => '6.5'], now()->subDays(45));
+        measure($user, $tank->id, ['ph' => '7.1'], now()->subDays(5));
 
         expect(app(LatestMeasurement::class)->handle($user, $tank->id)->ph)->toBe('7.10')
-            ->and(fn () => app(ListMeasurements::class)->handle($user, $tank->id))->toThrow(AuthorizationException::class);
-        Livewire::actingAs($user)->test(MeasurementHistory::class, ['tankId' => $tank->id])->assertForbidden();
+            ->and(app(ListMeasurements::class)->handle($user, $tank->id)->pluck('ph')->all())->toBe(['7.10'])
+            ->and(app(ListMeasurements::class)->hasOlderMeasurements($user, $tank->id))->toBeTrue();
+        Livewire::actingAs($user)->test(MeasurementHistory::class, ['tankId' => $tank->id])
+            ->assertOk()
+            ->assertSee('7.10')
+            ->assertDontSee('6.50')
+            ->assertSee('ostatnie 30 dni');
     });
 
-    it('gives Fishroom the history from the newest', function () {
+    it('gives Fishroom the full history from the newest', function () {
         $user = aquarist(true);
         $tank = tankFor($user);
+        measure($user, $tank->id, ['ph' => '6.5'], now()->subDays(45));
         measure($user, $tank->id, ['ph' => '7.0'], now()->subDays(2));
         measure($user, $tank->id, ['ph' => '7.3'], now()->subDay());
 
-        expect(app(ListMeasurements::class)->handle($user, $tank->id)->pluck('ph')->all())->toBe(['7.30', '7.00']);
-        Livewire::actingAs($user)->test(MeasurementHistory::class, ['tankId' => $tank->id])->assertSee('7.30')->assertSee('7.00');
+        expect(app(ListMeasurements::class)->handle($user, $tank->id)->pluck('ph')->all())->toBe(['7.30', '7.00', '6.50']);
+        Livewire::actingAs($user)->test(MeasurementHistory::class, ['tankId' => $tank->id])->assertSee('7.30')->assertSee('7.00')->assertSee('6.50');
     });
 
-    it('shows locked tabs to Tank as an invitation without their content', function () {
+    it('shows locked Pro tabs to Tank as an invitation without their content', function () {
         $user = aquarist();
         $tank = tankFor($user);
         measure($user, $tank->id, ['ph' => '7.77']);
@@ -115,9 +121,11 @@ describe('latest and history', function () {
         $page = Livewire::actingAs($user)->test(TankShow::class, ['tank' => $tank->id])
             ->assertSee('Historia parametrów')->assertSee('Dziennik')->assertSee('Przypomnienia')->assertSee('Fishroom');
 
-        foreach (['historia', 'dziennik', 'przypomnienia'] as $tab) {
-            $page->set('tab', $tab)->assertSee('dostępna w planie Fishroom')->assertDontSee('7.77')->assertDontSee('Dodaj wpis')->assertDontSee('Dodaj przypomnienie');
+        foreach (['dziennik', 'podpowiedzi'] as $tab) {
+            $page->set('tab', $tab)->assertSee('dostępna w planie Fishroom')->assertDontSee('Dodaj wpis');
         }
+        $page->set('tab', 'historia')->assertSee('7.77')->assertSee('ostatnie 30 dni');
+        $page->set('tab', 'przypomnienia')->assertSee('Dodaj przypomnienie');
         $page->set('tab', 'pomiary')->assertSee('7.77');
     });
 

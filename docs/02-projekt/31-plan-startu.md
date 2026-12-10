@@ -4,7 +4,7 @@ Ustalenia właściciela z 09.12.2026. Każdy punkt to osobny pakiet pracy; kolej
 
 ## 1. Ustalenia
 
-1. **Poziomy dostępu: Gość, Free, Pro.** Gość widzi wartość od razu, ale bez zapisu i historii. Pro musi dawać wyraźnie więcej niż Free (propozycja w sekcji 2).
+1. **Poziomy dostępu: Gość, Free, Pro.** Gość widzi wartość od razu, ale bez zapisu i historii. Pro musi dawać wyraźnie więcej niż Free (przyjęta tabela w sekcji 2).
 2. **Żadnych pustych list.** Gdy w okolicy nie ma ofert, pokazujemy oferty z wysyłką. Gdy nie ma żadnych, przycisk „Powiadom mnie, gdy pojawi się sklep w moim mieście” (zapis miasta i zgody na powiadomienie, wysyłka po aktywacji pierwszego sklepu w promieniu 30 km).
 3. **Szybki pierwszy krok.** Dodanie akwarium w 3 polach (litry, typ, nazwa), reszta później. Pierwsza korzyść w mniej niż minutę: dobór obsady albo pierwsze przypomnienie.
 4. **Powiadomienia z umiarem.** Prośba o zgodę dopiero przy ustawianiu przypomnienia. Cisza nocna (domyślnie 22:00 do 8:00) i dzienny limit, oba w ustawieniach admina i użytkownika.
@@ -16,7 +16,7 @@ Ustalenia właściciela z 09.12.2026. Każdy punkt to osobny pakiet pracy; kolej
 10. **Pokrycie bazy wiedzy.** Audyt kompletności danych dla popularnych gatunków i produktów, potem uzupełnianie od największych braków.
 11. **Akwarystyka morska.** Do decyzji po sprawdzeniu wielkości rynku (sekcja 4).
 
-## 2. Propozycja poziomów dostępu
+## 2. Poziomy dostępu (przyjęte 10.12.2026)
 
 | Funkcja | Gość (bez konta) | Free | Pro |
 |---|---|---|---|
@@ -29,7 +29,7 @@ Ustalenia właściciela z 09.12.2026. Każdy punkt to osobny pakiet pracy; kolej
 | Asystent (pytania tekstem i głosem) | nie | 3 pytania dziennie | bez limitu |
 | Eksport i kopia danych | nie | tak | tak |
 
-Limity Free to ustawienia admina, nie stałe w kodzie. Liczby do potwierdzenia przez właściciela.
+Wszystkie limity Free oraz długość jednorazowego okresu próbnego Pro bez karty (domyślnie 14 dni) są wersjonowanymi ustawieniami admina (`SettingKey`), a nie stałymi w kodzie. Po zakończeniu lub rezygnacji z okresu próbnego dane użytkownika zostają zachowane, a pozycje przekraczające limit Free przechodzą w tryb tylko do odczytu (z możliwością podglądu, eksportu, usunięcia, anulowania lub archiwizacji).
 
 ## 3. Kolejność pakietów
 

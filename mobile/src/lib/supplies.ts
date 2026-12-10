@@ -245,6 +245,8 @@ export function mapDeliveryOfferView(offer: DeliveryOfferItem): DeliveryOfferVie
 }
 
 export type SupplyView = {
+  readOnly: boolean;
+  readOnlyMessage: string | null;
   id: number;
   tankId: number;
   tankName: string;
@@ -292,6 +294,8 @@ export function mapSupplyView(supply: SupplyItem): SupplyView {
     Number.isFinite(supply.forecast.days_remaining);
 
   return {
+    readOnly: supply.read_only === true,
+    readOnlyMessage: supply.read_only ? (supply.read_only_message ?? null) : null,
     id: supply.id,
     tankId: supply.tank_id,
     tankName: displayOrMissing(supply.tank_name),

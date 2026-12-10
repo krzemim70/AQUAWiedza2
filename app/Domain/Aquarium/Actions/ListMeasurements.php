@@ -8,7 +8,7 @@ use App\Domain\IdentityAccess\Models\Feature;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
-/** Historia pomiarów (Fishroom), od najnowszego. */
+/** Historia pomiarów od najnowszego; dla planu Free (Tank) ograniczona liczbą dni z ustawień. */
 class ListMeasurements
 {
     public function __construct(private Access $access) {}
@@ -16,7 +16,27 @@ class ListMeasurements
     /** @return Collection<int, Measurement> */
     public function handle(User $actor, int $tankId, int $limit = 200): Collection
     {
-        return $this->access->tank($actor, $tankId, Feature::MeasurementHistory)
-            ->measurements()->orderByDesc('measured_at')->orderByDesc('id')->limit($limit)->get();
+        $tank = $this->access->tank($actor, $tankId, Feature::MeasurementHistory);
+        $days = $this->access->measurementHistoryDays($actor);
+
+        return $tank->measurements()
+            ->when($days !== null, fn ($query) => $query->where('measured_at', '>=', now()->utc()->subDays($days)))
+            ->orderByDesc('measured_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function hasOlderMeasurements(User $actor, int $tankId): bool
+    {
+        $tank = $this->access->tank($actor, $tankId, Feature::MeasurementHistory);
+        $days = $this->access->measurementHistoryDays($actor);
+        if ($days === null) {
+            return false;
+        }
+
+        return $tank->measurements()
+            ->where('measured_at', '<', now()->utc()->subDays($days))
+            ->exists();
     }
 }

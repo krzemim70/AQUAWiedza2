@@ -8,6 +8,8 @@ enum AccessChangeKind: string
     case FishroomGranted = 'fishroom_granted';
     case FishroomRevoked = 'fishroom_revoked';
     case FishroomExpired = 'fishroom_expired';
+    case FishroomTrialStarted = 'fishroom_trial_started';
+    case FishroomTrialCancelled = 'fishroom_trial_cancelled';
     case Suspended = 'suspended';
     case Unsuspended = 'unsuspended';
     case Imported = 'imported';
@@ -19,6 +21,8 @@ enum AccessChangeKind: string
             self::FishroomGranted => 'Nadano Fishroom',
             self::FishroomRevoked => 'Przywrócono Tank',
             self::FishroomExpired => 'Fishroom wygasł (Tank)',
+            self::FishroomTrialStarted => 'Rozpoczęto okres próbny Pro',
+            self::FishroomTrialCancelled => 'Zrezygnowano z okresu próbnego Pro',
             self::Suspended => 'Zawieszono konto',
             self::Unsuspended => 'Odwieszono konto',
             self::Imported => 'Import z WordPressa',

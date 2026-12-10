@@ -187,6 +187,11 @@ export function resolveNavigationTarget(
   const inAuthGroup = firstSegment === '(auth)';
   const inTabsGroup = firstSegment === '(tabs)';
   const inTankGroup = firstSegment === 'tank';
+  const inAccountFeatureGroup =
+    firstSegment === 'plans' ||
+    firstSegment === 'cart' ||
+    firstSegment === 'orders' ||
+    firstSegment === 'watches';
   const inSharedToolRoute =
     firstSegment === 'scanner' ||
     firstSegment === 'catalog' ||
@@ -208,11 +213,13 @@ export function resolveNavigationTarget(
   }
 
   if (status === 'authenticated') {
-    return inTabsGroup || inTankGroup || inSharedToolRoute ? null : '/(tabs)/pulpit';
+    return inTabsGroup || inTankGroup || inAccountFeatureGroup || inSharedToolRoute
+      ? null
+      : '/(tabs)/pulpit';
   }
 
   if (status === 'guest') {
-    if (onConsentsScreen || inTankGroup) {
+    if (onConsentsScreen || inTankGroup || inAccountFeatureGroup) {
       return '/(tabs)/pulpit';
     }
     if (!inTabsGroup && !inAuthGroup && !inSharedToolRoute) {

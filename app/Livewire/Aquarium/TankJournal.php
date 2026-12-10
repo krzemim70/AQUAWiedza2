@@ -22,7 +22,7 @@ class TankJournal extends Component
     public function mount(int $tankId): void
     {
         $this->tankId = $tankId;
-        app(Access::class)->tank(auth()->user(), $tankId, Feature::MeasurementHistory);
+        app(Access::class)->tank(auth()->user(), $tankId, Feature::Journal);
         $this->entry_date = now()->timezone(config('app.display_timezone'))->toDateString();
     }
 
@@ -34,7 +34,7 @@ class TankJournal extends Component
 
     public function render(): View
     {
-        $entries = app(Access::class)->tank(auth()->user(), $this->tankId, Feature::MeasurementHistory)
+        $entries = app(Access::class)->tank(auth()->user(), $this->tankId, Feature::Journal)
             ->journalEntries()->orderByDesc('entry_date')->orderByDesc('id')->limit(100)->get();
 
         return view('livewire.aquarium.tank-journal', ['entries' => $entries]);

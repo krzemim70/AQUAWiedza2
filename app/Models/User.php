@@ -44,6 +44,9 @@ use Laravel\Sanctum\PersonalAccessToken;
  * @property bool|null $is_admin
  * @property Carbon|null $email_verified_at
  * @property Carbon|null $fishroom_ends_at
+ * @property Carbon|null $pro_trial_started_at
+ * @property Carbon|null $pro_trial_ends_at
+ * @property Carbon|null $pro_trial_cancelled_at
  * @property Carbon|null $suspended_at
  * @property string|null $city
  */
@@ -94,6 +97,19 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     public function tier(): Tier
     {
         return $this->fishroom_ends_at?->isFuture() ? Tier::Fishroom : Tier::Tank;
+    }
+
+    public function hasUsedProTrial(): bool
+    {
+        return $this->pro_trial_started_at !== null;
+    }
+
+    public function isOnProTrial(): bool
+    {
+        return $this->pro_trial_started_at !== null
+            && $this->pro_trial_cancelled_at === null
+            && $this->pro_trial_ends_at?->isFuture() === true
+            && $this->fishroom_ends_at?->isFuture() === true;
     }
 
     public function isSuspended(): bool
@@ -161,6 +177,9 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'type' => AccountType::class,
             'is_admin' => 'boolean',
             'fishroom_ends_at' => 'datetime',
+            'pro_trial_started_at' => 'datetime',
+            'pro_trial_ends_at' => 'datetime',
+            'pro_trial_cancelled_at' => 'datetime',
             'suspended_at' => 'datetime',
         ];
     }
