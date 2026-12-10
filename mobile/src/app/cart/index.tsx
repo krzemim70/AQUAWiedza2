@@ -27,13 +27,28 @@ import {
   type CartData,
   type CartLineItem,
   type CartShopGroup,
-  type SubmitCartPayload,
   type SubmitCartResponse,
 } from '@/lib/api';
 import {
+  buildSubmitCartPayload,
+  computeCartTotalsWithFulfilment,
   createCartSubmitSession,
+  createEmptyDeliveryAddress,
+  createEmptyShippingAddress,
+  filterDeliveryLocalities,
+  formatDistanceKmPl,
   formatGroupDeliveryFromLabel,
+  isDeliveryAddressEmpty,
   isRetryableCartSubmitError,
+  isShippingAddressEmpty,
+  mapApi422CartErrors,
+  mapGroupFulfilmentOptions,
+  resolveValidFulfilmentSelections,
+  validateCartSubmitInput,
+  type CartFulfilmentSelectionKey,
+  type CartSubmitFieldErrors,
+  type DeliveryAddressDraft,
+  type ShippingAddressDraft,
 } from '@/lib/commerce';
 import { displayOrMissing } from '@/lib/plan';
 import { formatPriceGroszePl } from '@/lib/supplies';
@@ -46,7 +61,13 @@ const PAYMENT_MODE_OPTIONS: readonly { value: 'online' | 'at_pickup'; label: str
 
 export default function CartScreen() {
   const router = useRouter();
-  const { api, isAuthenticated } = useSession();
+  const {
+    api,
+    isAuthenticated,
+    cartAddressMemory,
+    rememberDeliveryAddress,
+    rememberShippingAddress,
+  } = useSession();
 
   const submitSessionRef = useRef(createCartSubmitSession());
 
@@ -62,16 +83,41 @@ export default function CartScreen() {
   const [busyOfferId, setBusyOfferId] = useState<number | null>(null);
   const [openSellerShopId, setOpenSellerShopId] = useState<number | null>(null);
   const [paymentModes, setPaymentModes] = useState<Record<string, 'online' | 'at_pickup'>>({});
+  const [selectedFulfilments, setSelectedFulfilments] = useState<
+    Record<string, CartFulfilmentSelectionKey>
+  >({});
+  const [deliveryAddresses, setDeliveryAddresses] = useState<Record<string, DeliveryAddressDraft>>(
+    {}
+  );
+  const [shippingAddresses, setShippingAddresses] = useState<Record<string, ShippingAddressDraft>>(
+    {}
+  );
+  const [localityQueries, setLocalityQueries] = useState<Record<string, string>>({});
 
   const [phoneInput, setPhoneInput] = useState('');
-  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [livingNoticeChecked, setLivingNoticeChecked] = useState(false);
-  const [livingNoticeError, setLivingNoticeError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<CartSubmitFieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [hasPendingSubmitKey, setHasPendingSubmitKey] = useState(false);
   const [submitResult, setSubmitResult] = useState<SubmitCartResponse | null>(null);
 
-  const syncDefaultPaymentModes = useCallback((nextCart: CartData) => {
+  const invalidateSubmitKey = useCallback(() => {
+    submitSessionRef.current.reset();
+    setHasPendingSubmitKey(false);
+  }, []);
+
+  const clearFieldError = useCallback((key: string) => {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
+  const syncCartSelections = useCallback((nextCart: CartData) => {
     setPaymentModes((prev) => {
       const next: Record<string, 'online' | 'at_pickup'> = {};
       for (const group of nextCart.groups) {
@@ -84,12 +130,13 @@ export default function CartScreen() {
         ) {
           next[key] = existing;
         } else {
-          next[key] =
-            group.default_payment_mode === 'online' ? 'online' : 'at_pickup';
+          next[key] = group.default_payment_mode === 'online' ? 'online' : 'at_pickup';
         }
       }
       return next;
     });
+
+    setSelectedFulfilments((prev) => resolveValidFulfilmentSelections(nextCart, prev));
   }, []);
 
   const loadCart = useCallback(
@@ -107,7 +154,7 @@ export default function CartScreen() {
       try {
         const fetched = await api.getCart();
         setCart(fetched);
-        syncDefaultPaymentModes(fetched);
+        syncCartSelections(fetched);
       } catch (error) {
         if (error instanceof ApiRequestError) {
           if (error.status !== 401 && error.code !== 'consents_required') {
@@ -121,7 +168,7 @@ export default function CartScreen() {
         setRefreshing(false);
       }
     },
-    [api, isAuthenticated, syncDefaultPaymentModes]
+    [api, isAuthenticated, syncCartSelections]
   );
 
   useFocusEffect(
@@ -132,6 +179,97 @@ export default function CartScreen() {
     }, [isAuthenticated, loadCart])
   );
 
+  function handleSelectFulfilment(group: CartShopGroup, nextKey: CartFulfilmentSelectionKey) {
+    const shopKey = String(group.shop_id);
+    if ((selectedFulfilments[shopKey] ?? 'pickup') === nextKey) {
+      return;
+    }
+
+    invalidateSubmitKey();
+    setSelectedFulfilments((prev) => ({
+      ...prev,
+      [shopKey]: nextKey,
+    }));
+    clearFieldError(`fulfilment_methods.${shopKey}`);
+    clearFieldError(`shipping_method_ids.${shopKey}`);
+
+    if (nextKey === 'delivery') {
+      setDeliveryAddresses((prev) => {
+        if (!isDeliveryAddressEmpty(prev[shopKey])) {
+          return prev;
+        }
+        const remembered = cartAddressMemory.delivery;
+        if (!remembered) {
+          return prev;
+        }
+        const availableLocalities = group.delivery.localities ?? [];
+        const matchingLocality =
+          remembered.locality_id !== null &&
+          availableLocalities.some((loc) => loc.id === remembered.locality_id)
+            ? remembered.locality_id
+            : null;
+        return {
+          ...prev,
+          [shopKey]: {
+            locality_id: matchingLocality,
+            street: remembered.street,
+            postal_code: remembered.postal_code,
+          },
+        };
+      });
+    } else if (nextKey.startsWith('shipping:')) {
+      setShippingAddresses((prev) => {
+        if (!isShippingAddressEmpty(prev[shopKey])) {
+          return prev;
+        }
+        const remembered = cartAddressMemory.shipping;
+        if (!remembered) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [shopKey]: { ...remembered },
+        };
+      });
+    }
+  }
+
+  function handleUpdateDeliveryAddress(
+    shopKey: string,
+    patch: Partial<DeliveryAddressDraft>,
+    errorField: keyof DeliveryAddressDraft
+  ) {
+    invalidateSubmitKey();
+    clearFieldError(`delivery_addresses.${shopKey}.${errorField}`);
+    const nextAddress: DeliveryAddressDraft = {
+      ...(deliveryAddresses[shopKey] ?? createEmptyDeliveryAddress()),
+      ...patch,
+    };
+    setDeliveryAddresses((prev) => ({
+      ...prev,
+      [shopKey]: nextAddress,
+    }));
+    rememberDeliveryAddress(nextAddress);
+  }
+
+  function handleUpdateShippingAddress(
+    shopKey: string,
+    patch: Partial<ShippingAddressDraft>,
+    errorField: keyof ShippingAddressDraft
+  ) {
+    invalidateSubmitKey();
+    clearFieldError(`shipping_addresses.${shopKey}.${errorField}`);
+    const nextAddress: ShippingAddressDraft = {
+      ...(shippingAddresses[shopKey] ?? createEmptyShippingAddress()),
+      ...patch,
+    };
+    setShippingAddresses((prev) => ({
+      ...prev,
+      [shopKey]: nextAddress,
+    }));
+    rememberShippingAddress(nextAddress);
+  }
+
   async function handleUpdateQty(line: CartLineItem, nextQty: number) {
     setActionNotice(null);
     setBusyOfferId(line.offer_id);
@@ -140,10 +278,9 @@ export default function CartScreen() {
         nextQty <= 0
           ? await api.removeCartItem(line.offer_id)
           : await api.updateCartItem(line.offer_id, nextQty);
-      submitSessionRef.current.reset();
-      setHasPendingSubmitKey(false);
+      invalidateSubmitKey();
       setCart(updated);
-      syncDefaultPaymentModes(updated);
+      syncCartSelections(updated);
     } catch (error) {
       const message =
         error instanceof ApiRequestError
@@ -160,10 +297,9 @@ export default function CartScreen() {
     setBusyOfferId(offerId);
     try {
       const updated = await api.addCartItem(offerId, 1);
-      submitSessionRef.current.reset();
-      setHasPendingSubmitKey(false);
+      invalidateSubmitKey();
       setCart(updated);
-      syncDefaultPaymentModes(updated);
+      syncCartSelections(updated);
       setActionNotice({
         variant: 'success',
         message: `Dodano do koszyka: ${displayOrMissing(name)}.`,
@@ -189,31 +325,46 @@ export default function CartScreen() {
       return;
     }
 
-    setPhoneError(null);
-    setLivingNoticeError(null);
+    setFieldErrors({});
     setActionNotice(null);
 
-    const trimmedPhone = phoneInput.trim();
-    let hasError = false;
-    if (trimmedPhone === '') {
-      setPhoneError('Podaj numer telefonu do kontaktu ze sklepem.');
-      hasError = true;
-    }
-    if (cart.needs_living_notice && !livingNoticeChecked) {
-      setLivingNoticeError(
-        'Potwierdź zapoznanie się z informacją o braku prawa odstąpienia dla żywych zwierząt.'
-      );
-      hasError = true;
-    }
-    if (hasError) {
+    const validationErrors = validateCartSubmitInput({
+      cart,
+      phone: phoneInput,
+      livingNoticeChecked,
+      selectedFulfilments,
+      deliveryAddresses,
+      shippingAddresses,
+    });
+
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      setActionNotice({
+        variant: 'error',
+        message: 'Popraw zaznaczone pola przed wysłaniem zamówienia.',
+      });
       return;
     }
 
-    const payload: SubmitCartPayload = {
-      phone: trimmedPhone,
-      living_notice: cart.needs_living_notice ? livingNoticeChecked : false,
-      payment_modes: paymentModes,
-    };
+    const payload = buildSubmitCartPayload({
+      cart,
+      phone: phoneInput,
+      livingNoticeChecked,
+      paymentModes,
+      selectedFulfilments,
+      deliveryAddresses,
+      shippingAddresses,
+    });
+
+    for (const group of cart.groups) {
+      const shopKey = String(group.shop_id);
+      const selection = selectedFulfilments[shopKey] ?? 'pickup';
+      if (selection === 'delivery' && deliveryAddresses[shopKey]) {
+        rememberDeliveryAddress(deliveryAddresses[shopKey]);
+      } else if (selection.startsWith('shipping:') && shippingAddresses[shopKey]) {
+        rememberShippingAddress(shippingAddresses[shopKey]);
+      }
+    }
 
     setSubmitting(true);
     try {
@@ -239,16 +390,16 @@ export default function CartScreen() {
         });
       } else if (error instanceof ApiRequestError) {
         if (error.status === 422) {
-          if (error.fieldErrors.phone?.[0]) {
-            setPhoneError(error.fieldErrors.phone[0]);
-          }
-          if (error.fieldErrors.living_notice?.[0]) {
-            setLivingNoticeError(error.fieldErrors.living_notice[0]);
-          }
-          const cartIssue = error.fieldErrors.cart?.[0] ?? error.fieldErrors.payment_modes?.[0];
-          if (cartIssue) {
-            setActionNotice({ variant: 'error', message: cartIssue });
-          } else if (!error.fieldErrors.phone && !error.fieldErrors.living_notice) {
+          const mapped = mapApi422CartErrors(error.fieldErrors);
+          setFieldErrors(mapped.fields);
+          if (mapped.bannerMessage) {
+            setActionNotice({ variant: 'error', message: mapped.bannerMessage });
+          } else if (Object.keys(mapped.fields).length > 0) {
+            setActionNotice({
+              variant: 'error',
+              message: 'Popraw zaznaczone pola i spróbuj ponownie.',
+            });
+          } else {
             setActionNotice({ variant: 'error', message: error.message });
           }
           void loadCart(true);
@@ -304,6 +455,265 @@ export default function CartScreen() {
     );
   }
 
+  function renderFulfilmentSection(group: CartShopGroup) {
+    const shopKey = String(group.shop_id);
+    const options = mapGroupFulfilmentOptions(group);
+    const selectedKey = selectedFulfilments[shopKey] ?? 'pickup';
+    const selectedOption = options.find((opt) => opt.key === selectedKey) ?? options[0];
+    const fulfilmentError =
+      fieldErrors[`fulfilment_methods.${shopKey}`] ??
+      fieldErrors[`shipping_method_ids.${shopKey}`] ??
+      null;
+
+    const deliveryAddr = deliveryAddresses[shopKey] ?? createEmptyDeliveryAddress();
+    const shippingAddr = shippingAddresses[shopKey] ?? createEmptyShippingAddress();
+    const localities = group.delivery.localities ?? [];
+    const localityQuery = localityQueries[shopKey] ?? '';
+    const filteredLocalities = filterDeliveryLocalities(
+      localities,
+      localityQuery,
+      deliveryAddr.locality_id
+    );
+    const localityError = fieldErrors[`delivery_addresses.${shopKey}.locality_id`] ?? null;
+
+    return (
+      <View style={styles.fulfilmentSection}>
+        <Text style={styles.fieldLabel}>Sposób dostawy w tym sklepie</Text>
+
+        <View style={styles.fulfilmentOptionsList}>
+          {options.map((option) => {
+            const isSelected = selectedOption?.key === option.key;
+            return (
+              <Pressable
+                key={option.key}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isSelected }}
+                onPress={() => handleSelectFulfilment(group, option.key)}
+                style={({ pressed }) => [
+                  styles.fulfilmentOptionCard,
+                  isSelected && styles.fulfilmentOptionCardSelected,
+                  pressed && styles.pressed,
+                ]}>
+                <View style={styles.fulfilmentOptionRow}>
+                  <View
+                    style={[
+                      styles.radioOuter,
+                      isSelected && styles.radioOuterSelected,
+                    ]}>
+                    {isSelected ? <View style={styles.radioInner} /> : null}
+                  </View>
+                  <View style={styles.fulfilmentOptionBody}>
+                    <View style={styles.fulfilmentOptionHeader}>
+                      <Text
+                        style={[
+                          styles.fulfilmentOptionTitle,
+                          isSelected && styles.fulfilmentOptionTitleSelected,
+                        ]}>
+                        {option.title}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.fulfilmentOptionCost,
+                          isSelected && styles.fulfilmentOptionTitleSelected,
+                        ]}>
+                        {option.costLabel}
+                      </Text>
+                    </View>
+                    <Text style={styles.fulfilmentOptionMeta}>{option.subtitle}</Text>
+                    {option.kind === 'delivery' || option.kind === 'shipping' ? (
+                      <Text style={styles.fulfilmentOptionMeta}>
+                        {option.freeReached
+                          ? `Próg darmowej dostawy (${option.freeFromLabel}) osiągnięty.`
+                          : `Próg darmowej dostawy: ${option.freeFromLabel}.`}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {group.shipping.location_has_shipping && !group.shipping.all_shippable ? (
+          <Banner
+            variant="info"
+            message={`Wysyłka kurierska niedostępna dla tego sklepu. Pozycje blokujące wysyłkę: ${
+              group.shipping.non_shippable_items.length > 0
+                ? group.shipping.non_shippable_items.join(', ')
+                : 'brak danych'
+            }.`}
+          />
+        ) : null}
+
+        {fulfilmentError ? (
+          <Text accessibilityRole="alert" style={styles.inlineErrorText}>
+            {fulfilmentError}
+          </Text>
+        ) : null}
+
+        {selectedOption?.kind === 'delivery' ? (
+          <View style={styles.addressBox}>
+            <Text style={styles.addressTitle}>Adres dowozu lokalnego</Text>
+
+            <View style={styles.fieldBlock}>
+              <Text style={styles.fieldLabel}>Miejscowość dostawy</Text>
+              {localities.length === 0 ? (
+                <Banner
+                  variant="warning"
+                  message="Brak miejscowości w zasięgu dowozu lokalnego tej placówki (brak danych)."
+                />
+              ) : (
+                <>
+                  <TextField
+                    label="Wyszukaj miejscowość"
+                    value={localityQuery}
+                    onChangeText={(value) =>
+                      setLocalityQueries((prev) => ({
+                        ...prev,
+                        [shopKey]: value,
+                      }))
+                    }
+                    placeholder="Wpisz nazwę miejscowości"
+                  />
+                  {filteredLocalities.length === 0 ? (
+                    <Text style={styles.mutedText}>
+                      Brak pasujących miejscowości w zasięgu dowozu.
+                    </Text>
+                  ) : (
+                    <View style={styles.localityList}>
+                      {filteredLocalities.map((loc) => {
+                        const locSelected = deliveryAddr.locality_id === loc.id;
+                        return (
+                          <Pressable
+                            key={loc.id}
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: locSelected }}
+                            onPress={() =>
+                              handleUpdateDeliveryAddress(
+                                shopKey,
+                                { locality_id: loc.id },
+                                'locality_id'
+                              )
+                            }
+                            style={({ pressed }) => [
+                              styles.localityRow,
+                              locSelected && styles.localityRowSelected,
+                              pressed && styles.pressed,
+                            ]}>
+                            <Text
+                              style={[
+                                styles.localityLabel,
+                                locSelected && styles.localityLabelSelected,
+                              ]}>
+                              {displayOrMissing(loc.label || loc.name)}
+                            </Text>
+                            <Text style={styles.localityDistance}>
+                              {formatDistanceKmPl(loc.distance_km)}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  )}
+                </>
+              )}
+              {localityError ? (
+                <Text accessibilityRole="alert" style={styles.inlineErrorText}>
+                  {localityError}
+                </Text>
+              ) : null}
+            </View>
+
+            <TextField
+              label="Ulica i numer budynku/mieszkania"
+              value={deliveryAddr.street}
+              onChangeText={(value) =>
+                handleUpdateDeliveryAddress(shopKey, { street: value }, 'street')
+              }
+              placeholder="np. ul. Wodna 12/4"
+              autoComplete="street-address"
+              error={fieldErrors[`delivery_addresses.${shopKey}.street`] ?? null}
+            />
+
+            <TextField
+              label="Kod pocztowy"
+              value={deliveryAddr.postal_code}
+              onChangeText={(value) =>
+                handleUpdateDeliveryAddress(shopKey, { postal_code: value }, 'postal_code')
+              }
+              placeholder="00-000"
+              autoComplete="postal-code"
+              error={fieldErrors[`delivery_addresses.${shopKey}.postal_code`] ?? null}
+            />
+          </View>
+        ) : null}
+
+        {selectedOption?.kind === 'shipping' ? (
+          <View style={styles.addressBox}>
+            <Text style={styles.addressTitle}>Adres do wysyłki kurierskiej</Text>
+
+            <TextField
+              label="Imię i nazwisko odbiorcy"
+              value={shippingAddr.recipient_name}
+              onChangeText={(value) =>
+                handleUpdateShippingAddress(shopKey, { recipient_name: value }, 'recipient_name')
+              }
+              placeholder="np. Jan Kowalski"
+              autoComplete="name"
+              error={fieldErrors[`shipping_addresses.${shopKey}.recipient_name`] ?? null}
+            />
+
+            <TextField
+              label="Ulica i numer budynku/mieszkania"
+              value={shippingAddr.street}
+              onChangeText={(value) =>
+                handleUpdateShippingAddress(shopKey, { street: value }, 'street')
+              }
+              placeholder="np. ul. Morska 5/2"
+              autoComplete="street-address"
+              error={fieldErrors[`shipping_addresses.${shopKey}.street`] ?? null}
+            />
+
+            <TextField
+              label="Kod pocztowy"
+              value={shippingAddr.postal_code}
+              onChangeText={(value) =>
+                handleUpdateShippingAddress(shopKey, { postal_code: value }, 'postal_code')
+              }
+              placeholder="00-000"
+              autoComplete="postal-code"
+              error={fieldErrors[`shipping_addresses.${shopKey}.postal_code`] ?? null}
+            />
+
+            <TextField
+              label="Miasto"
+              value={shippingAddr.city}
+              onChangeText={(value) =>
+                handleUpdateShippingAddress(shopKey, { city: value }, 'city')
+              }
+              placeholder="np. Gdańsk"
+              error={fieldErrors[`shipping_addresses.${shopKey}.city`] ?? null}
+            />
+
+            <TextField
+              label="Telefon dla kuriera"
+              value={shippingAddr.phone}
+              onChangeText={(value) =>
+                handleUpdateShippingAddress(shopKey, { phone: value }, 'phone')
+              }
+              placeholder="np. +48 500 600 700"
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              error={fieldErrors[`shipping_addresses.${shopKey}.phone`] ?? null}
+            />
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
+  const cartTotals = cart ? computeCartTotalsWithFulfilment(cart, selectedFulfilments) : null;
+
   return (
     <ScrollView
       contentContainerStyle={styles.content}
@@ -332,7 +742,8 @@ export default function CartScreen() {
                   {displayOrMissing(ord.shop_name)} ({displayOrMissing(ord.public_id)})
                 </Text>
                 <Text style={styles.mutedText}>
-                  Status: {displayOrMissing(ord.state_label)} | Kwota:{' '}
+                  Status: {displayOrMissing(ord.state_label)} | Dostawa:{' '}
+                  {displayOrMissing(ord.fulfilment_method_label)} | Kwota:{' '}
                   {formatPriceGroszePl(ord.total_grosze)}
                 </Text>
                 <SecondaryButton
@@ -363,7 +774,7 @@ export default function CartScreen() {
         {loading && !cart ? (
           <View style={styles.loadingCard}>
             <ActivityIndicator size="small" color={Colors.accent} />
-            <Text style={styles.mutedText}>Wczytywanie koszyka…</Text>
+            <Text style={styles.mutedText}>Wczytywanie koszyka...</Text>
           </View>
         ) : null}
 
@@ -403,8 +814,11 @@ export default function CartScreen() {
             ) : null}
 
             {cart.groups.map((group) => {
+              const shopKey = String(group.shop_id);
               const threshold = group.free_delivery_threshold;
               const deliveryFromText = formatGroupDeliveryFromLabel(group);
+              const selectedFulfilment = selectedFulfilments[shopKey] ?? 'pickup';
+              const requiresOnlineForFulfilment = selectedFulfilment !== 'pickup';
               const modeLabel = group.mixed
                 ? 'Mieszany (rozdziel zamówienia)'
                 : group.in_stock
@@ -531,18 +945,23 @@ export default function CartScreen() {
                     })}
                   </View>
 
-                  {group.can_online && group.can_at_pickup ? (
+                  {!group.mixed ? renderFulfilmentSection(group) : null}
+
+                  {requiresOnlineForFulfilment ? (
+                    <Text style={styles.mutedText}>
+                      Płatność w tym sklepie: online (wymagana dla wybranego sposobu dostawy).
+                    </Text>
+                  ) : group.can_online && group.can_at_pickup ? (
                     <View style={styles.fieldBlock}>
                       <Text style={styles.fieldLabel}>Sposób płatności w tym sklepie</Text>
                       <ChoiceChipGroup
                         options={PAYMENT_MODE_OPTIONS}
-                        selected={paymentModes[String(group.shop_id)] ?? 'at_pickup'}
+                        selected={paymentModes[shopKey] ?? 'at_pickup'}
                         onSelect={(mode) => {
-                          submitSessionRef.current.reset();
-                          setHasPendingSubmitKey(false);
+                          invalidateSubmitKey();
                           setPaymentModes((prev) => ({
                             ...prev,
-                            [String(group.shop_id)]: mode,
+                            [shopKey]: mode,
                           }));
                         }}
                       />
@@ -584,10 +1003,22 @@ export default function CartScreen() {
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Podsumowanie i wysyłka</Text>
 
-              <View style={styles.summaryRow}>
-                <Text style={styles.mutedText}>Pozycji w koszyku: {cart.items_count}</Text>
-                <Text style={styles.grandTotal}>{formatPriceGroszePl(cart.total_grosze)}</Text>
-              </View>
+              {cartTotals ? (
+                <View style={styles.totalsBlock}>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.mutedText}>Pozycji w koszyku: {cart.items_count}</Text>
+                    <Text style={styles.subtotalText}>{cartTotals.itemsTotalLabel}</Text>
+                  </View>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.mutedText}>Wybrana dostawa</Text>
+                    <Text style={styles.subtotalText}>{cartTotals.deliveryFeesTotalLabel}</Text>
+                  </View>
+                  <View style={styles.summaryTotalRow}>
+                    <Text style={styles.fieldLabel}>Łącznie z dostawą</Text>
+                    <Text style={styles.grandTotal}>{cartTotals.grandTotalLabel}</Text>
+                  </View>
+                </View>
+              ) : null}
 
               {cart.blocked ? (
                 <Banner
@@ -600,31 +1031,30 @@ export default function CartScreen() {
                 label="Numer telefonu do kontaktu"
                 value={phoneInput}
                 onChangeText={(value) => {
+                  invalidateSubmitKey();
                   setPhoneInput(value);
-                  if (phoneError) {
-                    setPhoneError(null);
-                  }
+                  clearFieldError('phone');
                 }}
                 placeholder="np. +48 500 600 700"
                 keyboardType="phone-pad"
-                error={phoneError}
+                autoComplete="tel"
+                error={fieldErrors.phone ?? null}
               />
 
               {cart.needs_living_notice ? (
                 <CheckboxField
                   checked={livingNoticeChecked}
                   onToggle={() => {
+                    invalidateSubmitKey();
                     setLivingNoticeChecked((prev) => !prev);
-                    if (livingNoticeError) {
-                      setLivingNoticeError(null);
-                    }
+                    clearFieldError('living_notice');
                   }}
                   label={
                     cart.withdrawal_notice.text.trim() !== ''
                       ? cart.withdrawal_notice.text
                       : 'Potwierdzam zapoznanie się z informacją o braku prawa odstąpienia dla żywych zwierząt.'
                   }
-                  error={livingNoticeError}
+                  error={fieldErrors.living_notice ?? null}
                 />
               ) : null}
 
@@ -636,9 +1066,7 @@ export default function CartScreen() {
               ) : (
                 <PrimaryButton
                   label={
-                    hasPendingSubmitKey
-                      ? 'Ponów wysyłkę zamówienia'
-                      : 'Wyślij zamówienie'
+                    hasPendingSubmitKey ? 'Ponów wysyłkę zamówienia' : 'Wyślij zamówienie'
                   }
                   loading={submitting}
                   onPress={() => {
@@ -896,6 +1324,144 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     fontFamily: FontFamily,
   },
+  fulfilmentSection: {
+    gap: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  fulfilmentOptionsList: {
+    gap: Spacing.sm,
+  },
+  fulfilmentOptionCard: {
+    minHeight: TouchTarget.min,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    borderRadius: Radius.control,
+    backgroundColor: Colors.surface,
+    padding: Spacing.md,
+    justifyContent: 'center',
+  },
+  fulfilmentOptionCardSelected: {
+    borderColor: Colors.accent,
+    backgroundColor: Colors.accentSoftBg,
+  },
+  fulfilmentOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+  },
+  radioOuter: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: Colors.inputBorder,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  radioOuterSelected: {
+    borderColor: Colors.accent,
+  },
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Colors.accent,
+  },
+  fulfilmentOptionBody: {
+    flex: 1,
+    gap: 2,
+  },
+  fulfilmentOptionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: Spacing.xs,
+  },
+  fulfilmentOptionTitle: {
+    color: Colors.text,
+    fontSize: 15,
+    fontWeight: '600',
+    fontFamily: FontFamily,
+  },
+  fulfilmentOptionTitleSelected: {
+    color: Colors.accent,
+  },
+  fulfilmentOptionCost: {
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+    fontFamily: FontFamily,
+  },
+  fulfilmentOptionMeta: {
+    color: Colors.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontVariant: ['tabular-nums'],
+    fontFamily: FontFamily,
+  },
+  addressBox: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.control,
+    backgroundColor: Colors.surfaceSubtle,
+    padding: Spacing.md,
+    gap: Spacing.md,
+  },
+  addressTitle: {
+    color: Colors.text,
+    fontSize: 15,
+    fontWeight: '600',
+    fontFamily: FontFamily,
+  },
+  localityList: {
+    gap: Spacing.xs,
+  },
+  localityRow: {
+    minHeight: TouchTarget.min,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    borderRadius: Radius.control,
+    backgroundColor: Colors.surface,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  localityRowSelected: {
+    borderColor: Colors.accent,
+    backgroundColor: Colors.accentSoftBg,
+  },
+  localityLabel: {
+    flex: 1,
+    color: Colors.text,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: FontFamily,
+  },
+  localityLabelSelected: {
+    color: Colors.accent,
+    fontWeight: '600',
+  },
+  localityDistance: {
+    color: Colors.textMuted,
+    fontSize: 13,
+    fontVariant: ['tabular-nums'],
+    fontFamily: FontFamily,
+  },
+  inlineErrorText: {
+    color: Colors.danger,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: FontFamily,
+  },
   fieldBlock: {
     gap: Spacing.xs,
   },
@@ -945,11 +1511,23 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: FontFamily,
   },
+  totalsBlock: {
+    gap: Spacing.xs,
+  },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
     gap: Spacing.sm,
+  },
+  summaryTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: Spacing.sm,
+    paddingTop: Spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
   grandTotal: {
     color: Colors.text,

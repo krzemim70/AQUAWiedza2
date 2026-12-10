@@ -21,6 +21,11 @@ import {
   type RegisterResponse,
   type UserProfile,
 } from '@/lib/api';
+import type {
+  DeliveryAddressDraft,
+  SessionCartAddressMemory,
+  ShippingAddressDraft,
+} from '@/lib/commerce';
 import type { LimitNotice } from '@/lib/proLevel';
 import { getDeviceName } from '@/lib/device';
 import {
@@ -74,6 +79,9 @@ export type SessionContextValue = {
   dismissLimitNotice: () => void;
   startProTrial: () => Promise<void>;
   cancelProTrial: () => Promise<void>;
+  cartAddressMemory: SessionCartAddressMemory;
+  rememberDeliveryAddress: (address: DeliveryAddressDraft) => void;
+  rememberShippingAddress: (address: ShippingAddressDraft) => void;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -140,6 +148,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [outbox]);
 
   const [limitNotice, setLimitNotice] = useState<LimitNotice | null>(null);
+  const [cartAddressMemory, setCartAddressMemory] = useState<SessionCartAddressMemory>({
+    delivery: null,
+    shipping: null,
+  });
 
   const api = useMemo(
     () =>
@@ -231,6 +243,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, [sessionUserId, clearsQueue, outbox, flushOutbox]);
+
+  useEffect(() => {
+    setCartAddressMemory({ delivery: null, shipping: null });
+  }, [sessionUserId]);
 
   // Pobranie paczki wiedzy offline przy pierwszym starcie, wejściu w tryb gościa lub zmianie poziomu konta.
   const canSyncKb = state.status === 'authenticated' || state.status === 'guest';
@@ -429,6 +445,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'USER_UPDATED', user: await api.getMe() });
   }, [api]);
 
+  const rememberDeliveryAddress = useCallback((address: DeliveryAddressDraft) => {
+    setCartAddressMemory((prev) => ({
+      ...prev,
+      delivery: {
+        locality_id: address.locality_id,
+        street: address.street.trim(),
+        postal_code: address.postal_code.trim(),
+      },
+    }));
+  }, []);
+
+  const rememberShippingAddress = useCallback((address: ShippingAddressDraft) => {
+    setCartAddressMemory((prev) => ({
+      ...prev,
+      shipping: {
+        recipient_name: address.recipient_name.trim(),
+        street: address.street.trim(),
+        postal_code: address.postal_code.trim(),
+        city: address.city.trim(),
+        phone: address.phone.trim(),
+      },
+    }));
+  }, []);
+
   const clearNotice = useCallback(() => {
     dispatch({ type: 'CLEAR_NOTICE' });
   }, []);
@@ -460,6 +500,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       dismissLimitNotice,
       startProTrial,
       cancelProTrial,
+      cartAddressMemory,
+      rememberDeliveryAddress,
+      rememberShippingAddress,
     }),
     [
       state,
@@ -485,6 +528,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       dismissLimitNotice,
       startProTrial,
       cancelProTrial,
+      cartAddressMemory,
+      rememberDeliveryAddress,
+      rememberShippingAddress,
     ]
   );
 

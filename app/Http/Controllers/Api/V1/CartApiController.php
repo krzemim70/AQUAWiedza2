@@ -19,6 +19,8 @@ use App\Domain\Shops\Data\DeliveryAddressData;
 use App\Domain\Shops\Data\OrderInvoiceData;
 use App\Domain\Shops\Data\ShippingAddressData;
 use App\Domain\Shops\Data\SuggestCartAdditionsData;
+use App\Domain\Shops\LocalDelivery;
+use App\Domain\Shops\Models\DeliveryLocality;
 use App\Domain\Shops\Models\FulfilmentMethod;
 use App\Domain\Shops\Models\Location;
 use App\Domain\Shops\Models\Order;
@@ -512,6 +514,7 @@ class CartApiController
                     'fee_grosze' => $offersDelivery ? (int) $location->delivery_fee_grosze : 0,
                     'free_from_grosze' => $offersDelivery ? $location->delivery_free_from_grosze : null,
                     'effective_fee_grosze' => $offersDelivery ? $location->deliveryFeeFor($itemsSubtotalGrosze) : 0,
+                    'localities' => $offersDelivery ? $this->deliveryLocalitiesFor($location) : [],
                 ],
                 'shipping' => [
                     'offers_shipping' => $offersShipping,
@@ -563,5 +566,55 @@ class CartApiController
             ],
             'groups' => $groupsPayload,
         ];
+    }
+
+    /**
+     * @return list<array{id: int, name: string, label: string, distance_km: float}>
+     */
+    private function deliveryLocalitiesFor(Location $location): array
+    {
+        if (
+            ! $location->offersDelivery()
+            || $location->latitude === null
+            || $location->longitude === null
+            || $location->delivery_radius_km === null
+        ) {
+            return [];
+        }
+
+        $radiusKm = (float) $location->delivery_radius_km;
+        $latDelta = ($radiusKm / 111.0) + 0.05;
+        $cosLat = max(0.1, cos(deg2rad($location->latitude)));
+        $lonDelta = ($radiusKm / (111.0 * $cosLat)) + 0.05;
+
+        $candidates = DeliveryLocality::query()
+            ->whereBetween('latitude', [$location->latitude - $latDelta, $location->latitude + $latDelta])
+            ->whereBetween('longitude', [$location->longitude - $lonDelta, $location->longitude + $lonDelta])
+            ->orderBy('name')
+            ->orderBy('voivodeship')
+            ->get();
+
+        /** @var list<array{id: int, name: string, label: string, distance_km: float}> $items */
+        $items = [];
+        foreach ($candidates as $locality) {
+            $distanceKm = LocalDelivery::distanceKm($location, $locality);
+            if ($distanceKm === null || $distanceKm > $radiusKm) {
+                continue;
+            }
+
+            $items[] = [
+                'id' => (int) $locality->id,
+                'name' => $locality->name,
+                'label' => $locality->displayLabel(),
+                'distance_km' => $distanceKm,
+            ];
+        }
+
+        usort(
+            $items,
+            static fn ($a, $b): int => [$a['distance_km'], $a['name']] <=> [$b['distance_km'], $b['name']],
+        );
+
+        return array_slice($items, 0, 200);
     }
 }
