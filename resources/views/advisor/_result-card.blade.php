@@ -113,7 +113,7 @@
         @endif
 
         <div class="advisor-card-actions relative z-10 mt-auto w-full">
-            @includeIf('advisor._card-actions', ['area' => $card->area, 'id' => $card->id, 'name' => $card->name, 'variant' => $full ? 'full' : 'compact'])
+            @includeIf('advisor._card-actions', ['area' => $card->area, 'id' => $card->id, 'name' => $card->name, 'variant' => $full ? 'full' : 'compact', 'createTankUrl' => $saveTankUrl ?? null])
         </div>
     </div>
 </article>

@@ -47,6 +47,7 @@ class AdvisorCardActions extends Component
         public bool $productPage = false,
         public bool $nearbyOnly = false,
         private ?string $thumbnailUrl = null,
+        public ?string $createTankUrl = null,
     ) {
         $this->area = Area::from($area->value);
     }
@@ -123,6 +124,7 @@ class AdvisorCardActions extends Component
             'maxQuantity' => $equipment ? EquipmentData::MAX_QUANTITY : LivestockData::MAX_QUANTITY,
             'tanks' => collect($canAdd ? $this->ownTanks->names($user) : []),
             'canAdd' => $canAdd,
+            'createTankUrl' => $this->createTankUrl ?? route('aquarium.index'),
             'requestKey' => $canAdd && $living ? (string) Str::uuid() : null,
             'description' => $entry === null ? '' : ($fullDescription ? CatalogDetails::description($entry) : CatalogDetails::preview($entry)),
             'fullDescription' => $fullDescription,

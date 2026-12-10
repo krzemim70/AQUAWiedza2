@@ -8,6 +8,7 @@ use App\Domain\IdentityAccess\Models\Feature;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -37,6 +38,9 @@ class TankShow extends Component
     #[Locked]
     public int $tankId;
 
+    #[Locked]
+    public bool $justCreated = false;
+
     #[Url(as: 'karta')]
     public string $tab = 'zbiornik';
 
@@ -44,7 +48,11 @@ class TankShow extends Component
     {
         $this->tankId = $tank;
         app(Access::class)->tank(auth()->user(), $tank);
+        $this->justCreated = (bool) session()->pull('tank_created', false);
     }
+
+    #[On('tank-updated')]
+    public function refreshTank(): void {}
 
     public function render(): View
     {
@@ -57,8 +65,15 @@ class TankShow extends Component
             $tabs[$key] = ['label' => $label, 'allowed' => $access->allows($user, $feature), 'message' => $access->message($user, $feature), 'component' => $component];
         }
 
+        $tank = Tank::ownedBy($user)->findOrFail($this->tankId);
+        $isFreshTank = ! $tank->livestock()->exists() && ! $tank->measurements()->exists();
+
         return view('livewire.aquarium.tank-show', [
-            'tank' => Tank::ownedBy($user)->findOrFail($this->tankId), 'tabs' => $tabs, 'current' => $tab,
+            'tank' => $tank,
+            'tabs' => $tabs,
+            'current' => $tab,
+            'justCreated' => $this->justCreated,
+            'isFreshTank' => $isFreshTank,
         ]);
     }
 }

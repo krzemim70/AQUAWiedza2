@@ -10,6 +10,7 @@ use App\Domain\Advisor\Engine\TankBand;
 use App\Domain\Advisor\Engine\TankProfile;
 use App\Domain\Advisor\Engine\TemperatureBand;
 use App\Domain\Analytics\Models\FunnelEvent;
+use App\Domain\Aquarium\Models\TankType;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\Settings\SettingKey;
@@ -83,7 +84,19 @@ class DropController
         }
 
         $ranking = $drop->handle($profile);
-        $data = ['ranking' => $ranking, 'values' => $values, 'requestKey' => $requestKey];
+        $saveTankParams = array_filter([
+            'typ' => TankType::General->value,
+            'wielkosc' => $profile->size->value,
+            'ryby' => $profile->fish?->value,
+            'temperatura' => $profile->temperature?->value,
+            'ph' => $profile->ph?->value,
+        ], static fn (?string $value): bool => $value !== null);
+        $data = [
+            'ranking' => $ranking,
+            'values' => $values,
+            'requestKey' => $requestKey,
+            'saveTankUrl' => route('aquarium.index', $saveTankParams).'#add-heading',
+        ];
         if ($ranking->top() === null) {
             return $this->page($data + ['state' => 'none']);
         }

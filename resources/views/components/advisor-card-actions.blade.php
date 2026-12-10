@@ -63,7 +63,7 @@
                 @if ($guest)
                     <x-button variant="secondary" :href="route('register')" :aria-label="'Załóż konto, aby zapisać w swoim akwarium: '.$name">Załóż konto, aby zapisać w swoim akwarium</x-button>
                 @elseif ($tanks->isEmpty())
-                    <x-button variant="secondary" :href="route('aquarium.index')" :aria-label="'Załóż zbiornik w Moim akwarium, aby dodać: '.$name">Załóż zbiornik w Moim akwarium</x-button>
+                    <x-button variant="secondary" :href="$createTankUrl" :aria-label="'Załóż zbiornik w Moim akwarium, aby dodać: '.$name">Załóż zbiornik w Moim akwarium</x-button>
                 @else
                     @php($showErrors = $equipment ? old('catalog_id') === $id : old('area') === $area->value && old('species') === $id)
                     @php($cardErrors = $errors->getBag($equipment ? 'equipment' : 'livestock'))
