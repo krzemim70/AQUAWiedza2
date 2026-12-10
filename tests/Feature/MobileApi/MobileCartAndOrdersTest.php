@@ -11,10 +11,13 @@ use App\Domain\Shops\Actions\ApproveOrder;
 use App\Domain\Shops\Actions\PublishOffer;
 use App\Domain\Shops\Actions\SaveOffer;
 use App\Domain\Shops\Data\OfferData;
+use App\Domain\Shops\Models\DeliveryLocality;
+use App\Domain\Shops\Models\FulfilmentMethod;
 use App\Domain\Shops\Models\Order;
 use App\Domain\Shops\Models\OrderState;
 use App\Domain\Shops\Models\PaymentMode;
 use App\Domain\Shops\Models\Review;
+use App\Domain\Shops\Models\ShippingMethod;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
@@ -334,4 +337,143 @@ it('shows customer orders with ean13 and pickup code, enforces cancel and post-p
         ->postJson("/api/v1/orders/{$orderId}/reorder")
         ->assertOk()
         ->assertJsonPath('data.added_count', 1);
+});
+
+it('returns delivery localities within radius and supports submitting cart with local delivery or courier shipping', function (): void {
+    app(ImportPackage::class)->handle(kbPackage());
+    shopSetting(SettingKey::ShopActivation, ['threshold' => 1, 'offer_limit' => 150]);
+
+    [$shop, $owner, $location] = openShop('5260250274', 'Sklep Dostawy');
+    $location->update([
+        'delivery_enabled' => true,
+        'delivery_radius_km' => 15,
+        'delivery_fee_grosze' => 1900,
+        'delivery_free_from_grosze' => 10000,
+    ]);
+
+    $nearLocality = DeliveryLocality::create([
+        'name' => 'Testowo Bliskie',
+        'commune' => 'Testowo Bliskie',
+        'voivodeship' => 'wielkopolskie',
+        'latitude' => 52.4064,
+        'longitude' => 16.9252,
+    ]);
+    $farLocality = DeliveryLocality::create([
+        'name' => 'Testowo Dalekie',
+        'commune' => 'Testowo Dalekie',
+        'voivodeship' => 'pomorskie',
+        'latitude' => 54.3520,
+        'longitude' => 18.6466,
+    ]);
+
+    $shippingMethod = ShippingMethod::forceCreate([
+        'shop_id' => $shop->id,
+        'location_id' => $location->id,
+        'name' => 'Kurier DPD',
+        'fee_grosze' => 1500,
+        'free_from_grosze' => 12000,
+        'active' => true,
+        'sort_order' => 1,
+    ]);
+
+    $careEntry = app(Catalog::class)->snapshot(Area::Care)[0];
+    $careOffer = app(PublishOffer::class)->handle(
+        $owner,
+        app(SaveOffer::class)->handle(
+            $owner,
+            $shop,
+            new OfferData($location->id, Area::Care, $careEntry->id, '250 ml', 2500, now()->subHour(), now()->addDays(30), 10),
+        ),
+    );
+
+    $customer = aquarist();
+    $token = api7CartToken($customer);
+
+    // Koszyk zwraca miejscowości w zasięgu dowozu (bez miejscowości poza promieniem 15 km) oraz aktywną wysyłkę kurierską.
+    $cartResponse = $this->withToken($token)
+        ->postJson('/api/v1/cart/items', ['offer_id' => $careOffer->id, 'qty' => 2])
+        ->assertCreated()
+        ->assertJsonPath('data.groups.0.delivery.offers_delivery', true)
+        ->assertJsonPath('data.groups.0.shipping.offers_shipping', true)
+        ->assertJsonPath('data.groups.0.shipping.options.0.id', $shippingMethod->id)
+        ->assertJsonPath('data.groups.0.shipping.options.0.fee_grosze', 1500)
+        ->assertJsonPath('data.groups.0.shipping.options.0.free_from_grosze', 12000);
+
+    $localities = (array) $cartResponse->json('data.groups.0.delivery.localities');
+    $localityIds = array_column($localities, 'id');
+    expect($localityIds)->toContain($nearLocality->id)
+        ->and($localityIds)->not->toContain($farLocality->id);
+
+    // Błędny adres dowozu zwraca 422 z błędami przypisanymi do pól.
+    $this->withToken($token)
+        ->withHeader('Idempotency-Key', 'mob-delivery-err-001')
+        ->postJson('/api/v1/cart/submit', [
+            'phone' => '+48 500 600 700',
+            'payment_modes' => [(string) $shop->id => PaymentMode::Online->value],
+            'fulfilment_methods' => [(string) $shop->id => FulfilmentMethod::Delivery->value],
+            'delivery_addresses' => [
+                (string) $shop->id => [
+                    'locality_id' => $nearLocality->id,
+                    'street' => 'A',
+                    'postal_code' => 'zly',
+                ],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath('error.code', 'validation_failed')
+        ->assertJsonStructure([
+            'error' => [
+                'details' => [
+                    "delivery_addresses.{$shop->id}.street",
+                    "delivery_addresses.{$shop->id}.postal_code",
+                ],
+            ],
+        ]);
+
+    // Poprawna wysyłka z dowozem lokalnym dolicza opłatę za dowóz z API.
+    $this->withToken($token)
+        ->withHeader('Idempotency-Key', 'mob-delivery-ok-0001')
+        ->postJson('/api/v1/cart/submit', [
+            'phone' => '+48 500 600 700',
+            'payment_modes' => [(string) $shop->id => PaymentMode::Online->value],
+            'fulfilment_methods' => [(string) $shop->id => FulfilmentMethod::Delivery->value],
+            'delivery_addresses' => [
+                (string) $shop->id => [
+                    'locality_id' => $nearLocality->id,
+                    'street' => 'ul. Wodna 12',
+                    'postal_code' => '61-772',
+                ],
+            ],
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.orders.0.fulfilment_method', FulfilmentMethod::Delivery->value)
+        ->assertJsonPath('data.orders.0.delivery_fee_grosze', 1900)
+        ->assertJsonPath('data.orders.0.total_grosze', 6900);
+
+    // Ponowne dodanie do koszyka i zamówienie z wysyłką kurierską.
+    $this->withToken($token)
+        ->postJson('/api/v1/cart/items', ['offer_id' => $careOffer->id, 'qty' => 1])
+        ->assertCreated();
+
+    $this->withToken($token)
+        ->withHeader('Idempotency-Key', 'mob-shipping-ok-0001')
+        ->postJson('/api/v1/cart/submit', [
+            'phone' => '+48 500 600 700',
+            'payment_modes' => [(string) $shop->id => PaymentMode::Online->value],
+            'fulfilment_methods' => [(string) $shop->id => FulfilmentMethod::Shipping->value],
+            'shipping_method_ids' => [(string) $shop->id => $shippingMethod->id],
+            'shipping_addresses' => [
+                (string) $shop->id => [
+                    'recipient_name' => 'Jan Kowalski',
+                    'street' => 'ul. Morska 5',
+                    'postal_code' => '80-001',
+                    'city' => 'Gdańsk',
+                    'phone' => '+48 500 600 700',
+                ],
+            ],
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.orders.0.fulfilment_method', FulfilmentMethod::Shipping->value)
+        ->assertJsonPath('data.orders.0.shipping_fee_grosze', 1500)
+        ->assertJsonPath('data.orders.0.total_grosze', 4000);
 });

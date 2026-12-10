@@ -978,6 +978,13 @@ export type CartShippingOption = {
   effective_fee_grosze: number;
 };
 
+export type CartDeliveryLocality = {
+  id: number;
+  name: string;
+  label: string;
+  distance_km: number | null;
+};
+
 export type CartDeliveryThreshold = {
   offers_delivery: boolean;
   subtotal_grosze: number;
@@ -1026,6 +1033,7 @@ export type CartShopGroup = {
     fee_grosze: number;
     free_from_grosze: number | null;
     effective_fee_grosze: number;
+    localities?: CartDeliveryLocality[];
   };
   shipping: {
     offers_shipping: boolean;
@@ -1057,6 +1065,12 @@ export type CartData = {
   groups: CartShopGroup[];
 };
 
+export type CartDeliveryAddressInput = {
+  locality_id: number;
+  street: string;
+  postal_code: string;
+};
+
 export type CartShippingAddressInput = {
   recipient_name: string;
   street: string;
@@ -1075,6 +1089,7 @@ export type SubmitCartPayload = {
   payment_modes?: Record<string, 'online' | 'at_pickup'>;
   fulfilment_methods?: Record<string, string>;
   shipping_method_ids?: Record<string, number>;
+  delivery_addresses?: Record<string, CartDeliveryAddressInput>;
   shipping_addresses?: Record<string, CartShippingAddressInput>;
 };
 

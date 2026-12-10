@@ -10,15 +10,22 @@ import {
   type SubmitCartResponse,
 } from '@/lib/api';
 import {
+  buildSubmitCartPayload,
+  computeCartTotalsWithFulfilment,
   createCartSubmitSession,
   extractChangedPriceLines,
+  filterDeliveryLocalities,
+  formatDistanceKmPl,
   formatGroupDeliveryFromLabel,
   formatPickupCodeDisplay,
   formatPrivacyExportError,
+  mapApi422CartErrors,
+  mapGroupFulfilmentOptions,
   mapOrderDetailView,
   mapOrderSummaryView,
   mapPlanSummaryView,
   mapWatchStatusLabel,
+  validateCartSubmitInput,
 } from '@/lib/commerce';
 import { encodeEan13Barcode, formatEan13Digits } from '@/lib/ean13';
 import { isValidEan13 } from '@/lib/supplies';
@@ -536,5 +543,370 @@ describe('pomocnicze mapowania koszyka, planów, obserwacji i eksportu danych', 
       retryAfterSeconds: 45,
     });
     expect(formatPrivacyExportError(rateLimitSeconds)).toContain('45 s');
+  });
+});
+
+describe('mapowanie sposobów dostawy, kosztów i adresów w koszyku', () => {
+  it('mapuje odbiór, dowóz lokalny i wysyłkę dokładnie z API oraz zwraca „brak danych” przy brakach', () => {
+    const baseGroup = makeSampleCart().groups[0]!;
+    const groupWithAll = {
+      ...baseGroup,
+      delivery: {
+        offers_delivery: true,
+        radius_km: 15,
+        fee_grosze: 1900,
+        free_from_grosze: 10000,
+        effective_fee_grosze: 1900,
+        localities: [
+          {
+            id: 10,
+            name: 'Poznań',
+            label: 'Poznań (woj. wielkopolskie)',
+            distance_km: 0,
+          },
+          {
+            id: 11,
+            name: 'Luboń',
+            label: 'Luboń (woj. wielkopolskie)',
+            distance_km: 6.4,
+          },
+        ],
+      },
+      shipping: {
+        offers_shipping: true,
+        location_has_shipping: true,
+        all_shippable: true,
+        non_shippable_items: [],
+        options: [
+          {
+            id: 21,
+            name: 'Kurier DPD',
+            fee_grosze: 1500,
+            free_from_grosze: 12000,
+            effective_fee_grosze: 1500,
+          },
+          {
+            id: 22,
+            name: 'Paczkomat',
+            fee_grosze: 1200,
+            free_from_grosze: 3000,
+            effective_fee_grosze: 0,
+          },
+          {
+            id: 23,
+            name: '',
+            fee_grosze: 1700,
+            free_from_grosze: null,
+            effective_fee_grosze: 1700,
+          },
+        ],
+      },
+    };
+
+    const options = mapGroupFulfilmentOptions(groupWithAll);
+    expect(options).toHaveLength(5);
+
+    expect(options[0]).toMatchObject({
+      key: 'pickup',
+      kind: 'pickup',
+      costLabel: '0,00\u00A0zł',
+      effectiveFeeGrosze: 0,
+      requiresAddress: false,
+    });
+
+    expect(options[1]).toMatchObject({
+      key: 'delivery',
+      kind: 'delivery',
+      costLabel: '19,00\u00A0zł',
+      freeFromLabel: '100,00\u00A0zł',
+      freeReached: false,
+      requiresOnlinePayment: true,
+      requiresAddress: true,
+    });
+
+    expect(options[2]).toMatchObject({
+      key: 'shipping:21',
+      kind: 'shipping',
+      shippingMethodId: 21,
+      title: 'Wysyłka: Kurier DPD',
+      costLabel: '15,00\u00A0zł',
+      freeFromLabel: '120,00\u00A0zł',
+      freeReached: false,
+    });
+
+    expect(options[3]).toMatchObject({
+      key: 'shipping:22',
+      kind: 'shipping',
+      shippingMethodId: 22,
+      costLabel: 'darmowa (0,00\u00A0zł)',
+      freeFromLabel: '30,00\u00A0zł',
+      freeReached: true,
+    });
+
+    // Brak nazwy i brak progu darmowej dostawy -> „brak danych”.
+    expect(options[4]).toMatchObject({
+      key: 'shipping:23',
+      title: 'Wysyłka: brak danych',
+      costLabel: '17,00\u00A0zł',
+      freeFromLabel: 'brak danych',
+      freeReached: false,
+    });
+
+    const cartWithAll = makeSampleCart({ total_grosze: 3000, groups: [groupWithAll] });
+    expect(computeCartTotalsWithFulfilment(cartWithAll, { '5': 'pickup' })).toMatchObject({
+      deliveryFeesTotalGrosze: 0,
+      deliveryFeesTotalLabel: '0,00\u00A0zł',
+      grandTotalGrosze: 3000,
+      grandTotalLabel: '30,00\u00A0zł',
+    });
+    expect(computeCartTotalsWithFulfilment(cartWithAll, { '5': 'delivery' })).toMatchObject({
+      deliveryFeesTotalGrosze: 1900,
+      deliveryFeesTotalLabel: '19,00\u00A0zł',
+      grandTotalGrosze: 4900,
+      grandTotalLabel: '49,00\u00A0zł',
+    });
+    expect(computeCartTotalsWithFulfilment(cartWithAll, { '5': 'shipping:21' })).toMatchObject({
+      deliveryFeesTotalGrosze: 1500,
+      deliveryFeesTotalLabel: '15,00\u00A0zł',
+      grandTotalGrosze: 4500,
+      grandTotalLabel: '45,00\u00A0zł',
+    });
+    expect(computeCartTotalsWithFulfilment(cartWithAll, { '5': 'shipping:22' })).toMatchObject({
+      deliveryFeesTotalGrosze: 0,
+      grandTotalGrosze: 3000,
+    });
+
+    expect(filterDeliveryLocalities(groupWithAll.delivery.localities, 'poznan')).toHaveLength(1);
+    expect(filterDeliveryLocalities(groupWithAll.delivery.localities, 'lubon')[0]?.id).toBe(11);
+    expect(formatDistanceKmPl(6.4)).toBe('6,4\u00A0km');
+    expect(formatDistanceKmPl(null)).toBe('brak danych');
+  });
+
+  it('zwraca „brak danych” gdy API nie zwróci kosztu lub progu dowozu', () => {
+    const baseGroup = makeSampleCart().groups[0]!;
+    const incompleteGroup = {
+      ...baseGroup,
+      location_city: '',
+      delivery: {
+        offers_delivery: true,
+        radius_km: null,
+        fee_grosze: Number.NaN,
+        free_from_grosze: null,
+        effective_fee_grosze: Number.NaN,
+      },
+    };
+
+    const options = mapGroupFulfilmentOptions(incompleteGroup);
+    expect(options[1]).toMatchObject({
+      key: 'delivery',
+      subtitle: 'Zasięg: brak danych',
+      costLabel: 'brak danych',
+      baseFeeLabel: 'brak danych',
+      freeFromLabel: 'brak danych',
+      effectiveFeeGrosze: null,
+    });
+
+    const totals = computeCartTotalsWithFulfilment(
+      makeSampleCart({ total_grosze: 3000, groups: [incompleteGroup] }),
+      { '5': 'delivery' }
+    );
+    expect(totals.deliveryFeesTotalGrosze).toBeNull();
+    expect(totals.deliveryFeesTotalLabel).toBe('brak danych');
+    expect(totals.grandTotalGrosze).toBeNull();
+    expect(totals.grandTotalLabel).toBe('brak danych');
+  });
+
+  it('waliduje adresy dostawy zgodnie z API, buduje payload i mapuje błędy 422 do pól', () => {
+    const baseGroup = makeSampleCart().groups[0]!;
+    const shippableGroup = {
+      ...baseGroup,
+      shipping: {
+        offers_shipping: true,
+        location_has_shipping: true,
+        all_shippable: true,
+        non_shippable_items: [],
+        options: [
+          {
+            id: 30,
+            name: 'Kurier InPost',
+            fee_grosze: 1400,
+            free_from_grosze: null,
+            effective_fee_grosze: 1400,
+          },
+        ],
+      },
+    };
+    const cart = makeSampleCart({ needs_living_notice: false, groups: [shippableGroup] });
+
+    const deliveryValidationErrors = validateCartSubmitInput({
+      cart,
+      phone: '+48 500 600 700',
+      livingNoticeChecked: false,
+      selectedFulfilments: { '5': 'delivery' },
+      deliveryAddresses: {
+        '5': { locality_id: null, street: 'A', postal_code: '6100' },
+      },
+      shippingAddresses: {},
+    });
+    expect(deliveryValidationErrors['delivery_addresses.5.locality_id']).toBeDefined();
+    expect(deliveryValidationErrors['delivery_addresses.5.street']).toBeDefined();
+    expect(deliveryValidationErrors['delivery_addresses.5.postal_code']).toBeDefined();
+
+    const shippingValidationErrors = validateCartSubmitInput({
+      cart,
+      phone: '+48 500 600 700',
+      livingNoticeChecked: false,
+      selectedFulfilments: { '5': 'shipping:30' },
+      deliveryAddresses: {},
+      shippingAddresses: {
+        '5': {
+          recipient_name: 'J',
+          street: '',
+          postal_code: 'bad',
+          city: 'G',
+          phone: '12',
+        },
+      },
+    });
+    expect(shippingValidationErrors['shipping_addresses.5.recipient_name']).toBeDefined();
+    expect(shippingValidationErrors['shipping_addresses.5.street']).toBeDefined();
+    expect(shippingValidationErrors['shipping_addresses.5.postal_code']).toBeDefined();
+    expect(shippingValidationErrors['shipping_addresses.5.city']).toBeDefined();
+    expect(shippingValidationErrors['shipping_addresses.5.phone']).toBeDefined();
+
+    const builtShippingPayload = buildSubmitCartPayload({
+      cart,
+      phone: ' +48 500 600 700 ',
+      livingNoticeChecked: false,
+      paymentModes: { '5': 'at_pickup' },
+      selectedFulfilments: { '5': 'shipping:30' },
+      deliveryAddresses: {},
+      shippingAddresses: {
+        '5': {
+          recipient_name: ' Jan Kowalski ',
+          street: ' ul. Morska 5 ',
+          postal_code: '80001',
+          city: ' Gdańsk ',
+          phone: ' +48 500 600 700 ',
+        },
+      },
+    });
+    expect(builtShippingPayload.fulfilment_methods).toEqual({ '5': 'shipping' });
+    expect(builtShippingPayload.shipping_method_ids).toEqual({ '5': 30 });
+    expect(builtShippingPayload.payment_modes).toEqual({ '5': 'online' });
+    expect(builtShippingPayload.shipping_addresses?.['5']).toEqual({
+      recipient_name: 'Jan Kowalski',
+      street: 'ul. Morska 5',
+      postal_code: '80-001',
+      city: 'Gdańsk',
+      phone: '+48 500 600 700',
+    });
+
+    const mapped422 = mapApi422CartErrors({
+      'delivery_addresses.5.street': ['Podaj ulicę.'],
+      'shipping_addresses.5.postal_code': ['Podaj kod 00-000.'],
+      'fulfilment_methods.5': ['Niedostępny sposób dostawy.'],
+      cart: ['Koszyk wymaga odświeżenia.'],
+    });
+    expect(mapped422.fields['delivery_addresses.5.street']).toBe('Podaj ulicę.');
+    expect(mapped422.fields['shipping_addresses.5.postal_code']).toBe('Podaj kod 00-000.');
+    expect(mapped422.fields['fulfilment_methods.5']).toBe('Niedostępny sposób dostawy.');
+    expect(mapped422.bannerMessage).toBe('Koszyk wymaga odświeżenia.');
+  });
+
+  it('generuje nowy klucz Idempotency-Key po zmianie sposobu dostawy lub adresu, a zachowuje ten sam przy ponowieniu bez zmian', async () => {
+    let seq = 0;
+    const session = createCartSubmitSession({
+      generateId: () => {
+        seq += 1;
+        return `mob-delivery-key-000${seq}`;
+      },
+    });
+
+    const cart = makeSampleCart();
+    const seenKeys: string[] = [];
+    const retryableFailure = async (_body: SubmitCartPayload, key: string): Promise<SubmitCartResponse> => {
+      seenKeys.push(key);
+      throw new ApiRequestError(503, 'server_error', 'Błąd serwera');
+    };
+
+    const pickupPayload: SubmitCartPayload = {
+      phone: '+48 500 600 700',
+      living_notice: true,
+      payment_modes: { '5': 'at_pickup' },
+      fulfilment_methods: { '5': 'pickup' },
+    };
+
+    // 1. Pierwsza próba (odbiór) -> klucz 1; ponowienie bez zmian -> ten sam klucz 1.
+    await expect(session.submit(cart, pickupPayload, retryableFailure)).rejects.toMatchObject({ status: 503 });
+    await expect(session.submit(cart, pickupPayload, retryableFailure)).rejects.toMatchObject({ status: 503 });
+    expect(seenKeys).toEqual(['mob-delivery-key-0001', 'mob-delivery-key-0001']);
+
+    // 2. Zmiana sposobu z odbioru na dowóz lokalny -> nowy klucz 2.
+    const deliveryPayloadA: SubmitCartPayload = {
+      phone: '+48 500 600 700',
+      living_notice: true,
+      payment_modes: { '5': 'online' },
+      fulfilment_methods: { '5': 'delivery' },
+      delivery_addresses: {
+        '5': { locality_id: 10, street: 'ul. Wodna 12', postal_code: '61-772' },
+      },
+    };
+    await expect(session.submit(cart, deliveryPayloadA, retryableFailure)).rejects.toMatchObject({ status: 503 });
+    expect(seenKeys[2]).toBe('mob-delivery-key-0002');
+
+    // 3. Zmiana adresu dowozu (ulica) -> nowy klucz 3.
+    const deliveryPayloadB: SubmitCartPayload = {
+      ...deliveryPayloadA,
+      delivery_addresses: {
+        '5': { locality_id: 10, street: 'ul. Wodna 99', postal_code: '61-772' },
+      },
+    };
+    await expect(session.submit(cart, deliveryPayloadB, retryableFailure)).rejects.toMatchObject({ status: 503 });
+    expect(seenKeys[3]).toBe('mob-delivery-key-0003');
+
+    // 4. Zmiana na wysyłkę kurierską (metoda 21) -> nowy klucz 4.
+    const shippingPayloadA: SubmitCartPayload = {
+      phone: '+48 500 600 700',
+      living_notice: true,
+      payment_modes: { '5': 'online' },
+      fulfilment_methods: { '5': 'shipping' },
+      shipping_method_ids: { '5': 21 },
+      shipping_addresses: {
+        '5': {
+          recipient_name: 'Jan Kowalski',
+          street: 'ul. Morska 5',
+          postal_code: '80-001',
+          city: 'Gdańsk',
+          phone: '+48 500 600 700',
+        },
+      },
+    };
+    await expect(session.submit(cart, shippingPayloadA, retryableFailure)).rejects.toMatchObject({ status: 503 });
+    expect(seenKeys[4]).toBe('mob-delivery-key-0004');
+
+    // 5. Zmiana metody wysyłki z 21 na 22 -> nowy klucz 5.
+    const shippingPayloadB: SubmitCartPayload = {
+      ...shippingPayloadA,
+      shipping_method_ids: { '5': 22 },
+    };
+    await expect(session.submit(cart, shippingPayloadB, retryableFailure)).rejects.toMatchObject({ status: 503 });
+    expect(seenKeys[5]).toBe('mob-delivery-key-0005');
+
+    // 6. Zmiana adresu wysyłki (miasto) -> nowy klucz 6.
+    const shippingPayloadC: SubmitCartPayload = {
+      ...shippingPayloadB,
+      shipping_addresses: {
+        '5': {
+          recipient_name: 'Jan Kowalski',
+          street: 'ul. Morska 5',
+          postal_code: '81-001',
+          city: 'Gdynia',
+          phone: '+48 500 600 700',
+        },
+      },
+    };
+    await expect(session.submit(cart, shippingPayloadC, retryableFailure)).rejects.toMatchObject({ status: 503 });
+    expect(seenKeys[6]).toBe('mob-delivery-key-0006');
   });
 });
