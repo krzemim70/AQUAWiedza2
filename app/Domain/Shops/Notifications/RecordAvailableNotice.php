@@ -4,6 +4,7 @@ namespace App\Domain\Shops\Notifications;
 
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\Notifications\NotificationLinks;
 use App\Domain\Notifications\PreferenceMail;
 use App\Domain\Notifications\Topic;
 use App\Domain\Shops\Contracts\RecordWatches;
@@ -43,7 +44,7 @@ class RecordAvailableNotice extends PreferenceMail
         $offer = $this->offer;
         $price = number_format($offer->priceGrosze / 100, 2, ',', ' ');
 
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->subject('Dostępność: '.$this->label)
             ->greeting($this->label)
             ->line('Dane oferty w chwili wykrycia')
@@ -51,7 +52,10 @@ class RecordAvailableNotice extends PreferenceMail
             ->line('Miasto: '.(trim($offer->locationCity) !== '' ? $offer->locationCity : 'brak danych'))
             ->line("Cena: {$price} zł")
             ->line("Dostępna ilość: {$offer->freeQty}")
-            ->action('Zobacz stronę produktu', route('catalog.show', [$offer->area->value, $offer->legacyId]))
-            ->markdown('notifications::email', ['unsubscribeUrl' => $this->unsubscribeUrl()]);
+            ->action('Zobacz stronę produktu', route('catalog.show', [$offer->area->value, $offer->legacyId]));
+
+        return NotificationLinks::applyFooter($mail, $notifiable, Topic::Availability, [
+            'unsubscribeUrl' => $this->unsubscribeUrl(),
+        ]);
     }
 }

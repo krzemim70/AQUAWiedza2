@@ -7,7 +7,16 @@
         @if (session('supply_status'))
             <x-alert type="success">{{ session('supply_status') }}</x-alert>
         @endif
+        @if (session('notification_consent_status'))
+            <x-alert type="success" class="mt-3">{{ session('notification_consent_status') }}</x-alert>
+        @endif
     </div>
+
+    @if (session('ask_notification_consent') === 'low_stock')
+        <div class="my-4">
+            <x-notification-consent-card topic="low_stock" />
+        </div>
+    @endif
 
     <p class="text-sm text-muted tabular-nums">
         Stan i liczba dni to szacunek na podstawie wpisanych przez Ciebie dawek, harmonogramu i zdarzeń.

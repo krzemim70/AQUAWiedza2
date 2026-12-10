@@ -3,6 +3,7 @@
 return [
     'reason' => 'Otrzymujesz tę wiadomość w związku z działaniem na Twoim koncie lub w sklepie, do którego należysz.',
     'settings' => 'Ustawienia konta',
+    'manage_notifications' => 'Zarządzaj powiadomieniami',
 
     'verify' => [
         'subject' => 'Potwierdź adres e-mail',

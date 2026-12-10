@@ -24,6 +24,8 @@ use App\Domain\KnowledgeBase\Policies\RecordSpecPolicy;
 use App\Domain\KnowledgeBase\Policies\SimulationFactPolicy;
 use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Notifications\Contracts\PushTransport;
+use App\Domain\Notifications\Models\NotificationUserSetting;
+use App\Domain\Notifications\Policies\NotificationPreferencePolicy;
 use App\Domain\Notifications\WebPushTransport;
 use App\Domain\Settings\SettingChanged;
 use App\Domain\Settings\SettingKey;
@@ -118,6 +120,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Photo::class, PhotoPolicy::class);
         Gate::policy(RecordSpec::class, RecordSpecPolicy::class);
         Gate::policy(SimulationFact::class, SimulationFactPolicy::class);
+        Gate::policy(NotificationUserSetting::class, NotificationPreferencePolicy::class);
         Gate::policy(CityShopAlert::class, CityShopAlertPolicy::class);
         Gate::policy(FeaturedOffer::class, FeaturedOfferPolicy::class);
         Gate::policy(ShopArchiveExport::class, ShopArchivePolicy::class);

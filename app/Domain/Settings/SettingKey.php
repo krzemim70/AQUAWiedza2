@@ -91,6 +91,7 @@ enum SettingKey: string
     case DemandMetrics = 'metrics.demand';
     case Supplies = 'aquarium.supplies';
     case PushNotifications = 'notifications.push';
+    case NotificationPolicy = 'notifications.policy';
     case MeasurementTrends = 'aquarium.measurements.trends';
     case TogetherSpeciesLimits = 'advisor.together.species_limits';
     case CreatorEnabled = 'advisor.creator.enabled';
@@ -461,6 +462,15 @@ enum SettingKey: string
                 ['enabled' => true, 'reminder_hour' => 8, 'low_stock_default' => false],
                 self::obj(['enabled' => ['present', 'boolean'], 'reminder_hour' => self::int(0, 23), 'low_stock_default' => ['present', 'boolean']]),
                 'Powiadomienia push: włączone globalnie, godzina dziennej wysyłki przypomnień (czas wyświetlania), domyślna zgoda na kończące się zapasy', $notifications,
+            ],
+            self::NotificationPolicy => [
+                ['quiet_hours_start' => '22:00', 'quiet_hours_end' => '08:00', 'daily_limit' => 3],
+                self::obj([
+                    'quiet_hours_start' => ['required', 'date_format:H:i'],
+                    'quiet_hours_end' => ['required', 'date_format:H:i'],
+                    'daily_limit' => self::int(1, 50),
+                ]),
+                'Powiadomienia: domyślna cisza nocna (od, do w strefie wyświetlania) i dzienny limit powiadomień nietransakcyjnych', $notifications,
             ],
             self::MeasurementTrends => [
                 ['min_points' => 3, 'windows_days' => [7, 30, 90]],

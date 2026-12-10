@@ -2,6 +2,8 @@
 
 namespace App\Domain\Shops;
 
+use App\Domain\Notifications\NotificationGate;
+use App\Domain\Notifications\Topic;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Backoffice\FefoAllocator;
@@ -23,7 +25,6 @@ use App\Domain\Shops\Webhooks\EnqueueShopWebhook;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -296,10 +297,15 @@ class Orders
         DB::afterCommit(function () use ($order, $kind) {
             $order->refresh();
             $notice = new OrderNotice($order, $kind);
+            /** @var list<User> $recipients */
             $recipients = $notice->isForShop()
-                ? User::whereIn('id', Member::where('shop_id', $order->shop_id)->pluck('user_id'))->get()
-                : ($order->contactVisible() ? collect([$order->customer])->filter() : collect());
-            Notification::send($recipients, $notice);
+                ? User::whereIn('id', Member::where('shop_id', $order->shop_id)->pluck('user_id'))->get()->all()
+                : ($order->contactVisible() && $order->customer instanceof User ? [$order->customer] : []);
+
+            $gate = app(NotificationGate::class);
+            foreach ($recipients as $recipient) {
+                $gate->send($recipient, $notice, Topic::Orders, urgent: $notice->isUrgent());
+            }
         });
     }
 }

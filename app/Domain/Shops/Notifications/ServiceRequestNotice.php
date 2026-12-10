@@ -8,6 +8,8 @@ use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\PushSubscriptions;
 use App\Domain\Notifications\Contracts\WebPushNotification;
 use App\Domain\Notifications\Data\PushPayload;
+use App\Domain\Notifications\NotificationGate;
+use App\Domain\Notifications\NotificationLinks;
 use App\Domain\Notifications\Topic;
 use App\Domain\Notifications\WebPushChannel;
 use App\Domain\Settings\SettingKey;
@@ -40,6 +42,19 @@ class ServiceRequestNotice extends Notification implements ShouldQueueAfterCommi
         public string $kind,
         public string $recipientSide,
     ) {}
+
+    public function dispatchTo(User $recipient, bool $countsTowardsDailyLimit = true): bool
+    {
+        return app(NotificationGate::class)
+            ->send(
+                $recipient,
+                $this,
+                Topic::ServiceRequests,
+                allowPushOnly: true,
+                countsTowardsDailyLimit: $countsTowardsDailyLimit,
+            )
+            ->isDispatched();
+    }
 
     /** @return list<int> */
     public function backoff(): array
@@ -130,7 +145,7 @@ class ServiceRequestNotice extends Notification implements ShouldQueueAfterCommi
         if ($this->recipientSide === 'shop') {
             $url = $this->shopRequestUrl();
 
-            return match ($this->kind) {
+            $mail = match ($this->kind) {
                 'submitted' => $mail
                     ->subject("Nowe zgłoszenie usługi {$r->public_id}")
                     ->line("W firmie {$r->shop->name} pojawiło się nowe zgłoszenie usługi: {$r->service_title} ({$r->public_id}).")
@@ -147,6 +162,8 @@ class ServiceRequestNotice extends Notification implements ShouldQueueAfterCommi
                     ->action('Otwórz zgłoszenie w panelu sklepu', $url),
                 default => throw new InvalidArgumentException('Nieznany rodzaj powiadomienia usługi dla firmy.'),
             };
+
+            return NotificationLinks::applyFooter($mail, $notifiable, Topic::ServiceRequests);
         }
 
         $isCustomer = $this->recipientSide === 'customer';
@@ -187,7 +204,7 @@ class ServiceRequestNotice extends Notification implements ShouldQueueAfterCommi
             $mail->action('Zobacz zgłoszenie', $customerUrl);
         }
 
-        return $mail;
+        return NotificationLinks::applyFooter($mail, $notifiable, Topic::ServiceRequests);
     }
 
     public function toWebPush(User $notifiable): ?PushPayload

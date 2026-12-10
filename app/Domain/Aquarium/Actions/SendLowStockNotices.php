@@ -13,6 +13,7 @@ use App\Domain\KnowledgeBase\Contracts\Catalog;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\PushSubscriptions;
+use App\Domain\Notifications\NotificationGate;
 use App\Domain\Notifications\Topic;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
@@ -23,8 +24,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Dzienna wysyłka powiadomień push o kończących się zapasach (idempotentnie per epizod uzupełnienia
- * przez `tank_supply_low_stock_notices`). Zapasy bez harmonogramu lub danych do prognozy są pomijane.
+ * Dzienna wysyłka powiadomień (e-mail i push) o kończących się zapasach przez bramę NotificationGate
+ * (idempotentnie per epizod uzupełnienia przez `tank_supply_low_stock_notices`).
+ * Zapasy bez harmonogramu lub danych do prognozy są pomijane.
  */
 class SendLowStockNotices implements LowStockNotifier
 {
@@ -36,14 +38,13 @@ class SendLowStockNotices implements LowStockNotifier
         private PushSubscriptions $pushSubscriptions,
         private Catalog $catalog,
         private PublicOffers $offers,
+        private ?NotificationGate $gate = null,
     ) {}
 
     public function handle(CarbonInterface $localNow): int
     {
         $pushConfig = (array) $this->settings->get(SettingKey::PushNotifications);
-        if (! ($pushConfig['enabled'] ?? false)) {
-            return 0;
-        }
+        $pushGlobalEnabled = (bool) ($pushConfig['enabled'] ?? false);
 
         $suppliesConfig = (array) $this->settings->get(SettingKey::Supplies);
         $defaultSupplies = (array) SettingKey::Supplies->default();
@@ -121,12 +122,9 @@ class SendLowStockNotices implements LowStockNotifier
         }
 
         $userIds = array_keys($byUser);
-        $subscribedUserIds = $this->pushSubscriptions->userIdsWithSubscriptions($userIds);
-        if ($subscribedUserIds === []) {
-            return 0;
-        }
-
-        $subscribedIds = array_flip($subscribedUserIds);
+        $subscribedIds = $pushGlobalEnabled
+            ? array_flip($this->pushSubscriptions->userIdsWithSubscriptions($userIds))
+            : [];
         $users = $this->accounts->forIds($userIds);
 
         /** @var list<string> $catalogIds */
@@ -138,18 +136,30 @@ class SendLowStockNotices implements LowStockNotifier
 
         /** @var array<string, list<PublicOffer>>|null $offersByRecord */
         $offersByRecord = null;
+        $gate = $this->gate ?? app(NotificationGate::class);
         $sent = 0;
 
         foreach ($byUser as $userId => $userEntries) {
-            if (! isset($subscribedIds[$userId])) {
+            $user = $users->get($userId);
+            if ($user === null || $user->isSuspended()) {
                 continue;
             }
 
-            $user = $users->get($userId);
-            if ($user === null
-                || ! $this->access->handle($user, Feature::PushNotifications)->allowed
-                || ! $this->access->handle($user, Feature::TankSupplies)->allowed
-                || ! $this->preferences->allowsPush($user->id, Topic::LowStock)) {
+            if (! $this->access->handle($user, Feature::TankSupplies)->allowed) {
+                continue;
+            }
+
+            $canEmail = $this->preferences->allowsEmail($user->id, Topic::LowStock);
+            $canPush = $pushGlobalEnabled
+                && isset($subscribedIds[$userId])
+                && $this->access->handle($user, Feature::PushNotifications)->allowed
+                && $this->preferences->allowsPush($user->id, Topic::LowStock);
+
+            if (! $canEmail && ! $canPush) {
+                continue;
+            }
+
+            if (! $gate->hasDailyQuota($user->id, $utcNow)) {
                 continue;
             }
 
@@ -194,8 +204,16 @@ class SendLowStockNotices implements LowStockNotifier
             });
 
             if ($items !== []) {
-                $user->notify(new LowStockNotice($items));
-                $sent += count($items);
+                $result = $gate->send(
+                    $user,
+                    new LowStockNotice($items),
+                    Topic::LowStock,
+                    now: $utcNow,
+                    allowPushOnly: $canPush,
+                );
+                if ($result->isDispatched()) {
+                    $sent += count($items);
+                }
             }
         }
 

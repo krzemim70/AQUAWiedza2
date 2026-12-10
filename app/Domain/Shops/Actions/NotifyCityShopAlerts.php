@@ -3,6 +3,8 @@
 namespace App\Domain\Shops\Actions;
 
 use App\Domain\IdentityAccess\Contracts\Accounts;
+use App\Domain\Notifications\NotificationGate;
+use App\Domain\Notifications\Topic;
 use App\Domain\Shops\Events\LocationActivated;
 use App\Domain\Shops\Models\CityShopAlert;
 use App\Domain\Shops\Notifications\CityShopOpenedNotice;
@@ -13,6 +15,7 @@ class NotifyCityShopAlerts
 {
     public function __construct(
         private Accounts $accounts,
+        private ?NotificationGate $gate = null,
     ) {}
 
     public function handle(LocationActivated $event): void
@@ -41,6 +44,7 @@ class NotifyCityShopAlerts
             return;
         }
 
+        $gate = $this->gate ?? app(NotificationGate::class);
         $users = $this->accounts->forIds($userIds);
         foreach ($userIds as $userId) {
             $user = $users->get($userId);
@@ -48,7 +52,11 @@ class NotifyCityShopAlerts
                 continue;
             }
 
-            $user->notify(new CityShopOpenedNotice($event->shopName, $event->shopSlug, $event->city));
+            $gate->send(
+                $user,
+                new CityShopOpenedNotice($event->shopName, $event->shopSlug, $event->city),
+                Topic::CityShops,
+            );
         }
     }
 }

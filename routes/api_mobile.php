@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\KnowledgeBundleController;
 use App\Http\Controllers\Api\V1\MeasurementApiController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\SupplyApiController;
+use App\Http\Controllers\Api\V1\NotificationPreferencesApiController;
 use App\Http\Controllers\Api\V1\TankApiController;
 use Illuminate\Support\Facades\Route;
 
@@ -61,6 +62,10 @@ Route::prefix('v1')
         Route::middleware(['mobile.api.token', 'mobile.api.rate'])->group(function (): void {
             Route::get('/me', [MeController::class, 'show'])->name('me.show');
             Route::patch('/me', [MeController::class, 'update'])->name('me.update');
+            Route::get('/notification-preferences', [NotificationPreferencesApiController::class, 'show'])
+                ->name('notification-preferences.show');
+            Route::patch('/notification-preferences', [NotificationPreferencesApiController::class, 'update'])
+                ->name('notification-preferences.update');
 
             Route::post('/advisor/check', [AdvisorApiController::class, 'check'])->name('advisor.check');
             Route::post('/assistant/parse', [AssistantParseController::class, 'parse'])->name('assistant.parse');

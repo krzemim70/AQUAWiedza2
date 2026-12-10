@@ -26,6 +26,20 @@ class OrderNotice extends Notification implements ShouldQueueAfterCommit
         return in_array($this->kind, ['submitted', 'adjustment_accepted', 'paid_in_stock'], true);
     }
 
+    /** Pilne powiadomienia o zamówieniu omijają ciszę nocną; niepilne są opóźniane do jej końca. */
+    public function isUrgent(): bool
+    {
+        return in_array($this->kind, [
+            'submitted',
+            'paid',
+            'paid_in_stock',
+            'confirmed',
+            'adjusted',
+            'cancelled_by_shop',
+            'late_payment_refunded',
+        ], true);
+    }
+
     public function shouldSend(User $notifiable, string $channel): bool
     {
         if ($this->isForShop()) {

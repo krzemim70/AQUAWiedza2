@@ -93,7 +93,10 @@ class ServiceRequests
                     ->get();
 
                 if ($shopRecipients->isNotEmpty()) {
-                    Notification::send($shopRecipients, new ServiceRequestNotice($current, $kind, 'shop'));
+                    $notice = new ServiceRequestNotice($current, $kind, 'shop');
+                    foreach ($shopRecipients as $recipient) {
+                        $notice->dispatchTo($recipient, countsTowardsDailyLimit: false);
+                    }
                 }
             }
 
@@ -110,7 +113,8 @@ class ServiceRequests
             if ($current->user_id !== null) {
                 $customer = $current->customer;
                 if ($customer !== null && ! $customer->isSuspended()) {
-                    Notification::send($customer, new ServiceRequestNotice($current, $customerKind, 'customer'));
+                    (new ServiceRequestNotice($current, $customerKind, 'customer'))
+                        ->dispatchTo($customer, countsTowardsDailyLimit: false);
                 }
 
                 return;

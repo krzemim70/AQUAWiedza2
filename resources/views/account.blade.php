@@ -12,6 +12,7 @@
         <p>Sklepy: {{ $shops->pluck('name')->join(', ') }}</p>
     @endif
     <div class="flex flex-wrap gap-2">
+        <x-button variant="secondary" :href="route('account.notifications')">Powiadomienia</x-button>
         <x-button variant="secondary" :href="route('account.privacy')">Prywatność</x-button>
         <x-button variant="secondary" :href="route('account.service-requests.index')">Moje zgłoszenia usług</x-button>
         @if ($canWatch)
@@ -41,6 +42,12 @@
         </div>
         <p><x-button type="submit" variant="secondary">Zapisz miasto</x-button></p>
     </form>
+
+    @include('account._notifications', [
+        'settings' => $notificationSettings,
+        'canManageNotifications' => $canManageNotifications,
+        'redirectTo' => 'account',
+    ])
 
     <section class="account-city-alerts" aria-labelledby="city-alerts-heading">
         <h2 id="city-alerts-heading">Powiadomienia o nowym sklepie w mieście</h2>

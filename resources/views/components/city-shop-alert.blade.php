@@ -14,6 +14,16 @@
         <x-alert type="success" class="mb-3">{{ $statusMessage }}</x-alert>
     @endif
 
+    @if (session('notification_consent_status'))
+        <x-alert type="success" class="mb-3">{{ session('notification_consent_status') }}</x-alert>
+    @endif
+
+    @if (session('ask_notification_consent') === 'city_shops')
+        <div class="mb-3">
+            <x-notification-consent-card topic="city_shops" />
+        </div>
+    @endif
+
     @if ($errorMessage !== '')
         <x-alert type="error" class="mb-3">{{ $errorMessage }}</x-alert>
     @endif

@@ -10,8 +10,10 @@ use App\Domain\IdentityAccess\Actions\RevokeMobileDevice;
 use App\Domain\IdentityAccess\Actions\UpdateAccountProfile;
 use App\Domain\IdentityAccess\Data\UpdateAccountProfileData;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\Notifications\Actions\GetNotificationSettings;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\PushSubscriptions;
+use App\Domain\Notifications\Models\NotificationUserSetting;
 use App\Domain\Notifications\Topic;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
@@ -19,6 +21,7 @@ use App\Domain\Shops\Contracts\CityShopAlerts;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
@@ -33,6 +36,7 @@ class AccountController
         PushSubscriptions $pushSubscriptions,
         ListMobileDevices $mobileDevices,
         CityShopAlerts $cityShopAlerts,
+        GetNotificationSettings $notificationSettings,
     ): View {
         $user = $request->user();
         $pushSettings = (array) $settings->get(SettingKey::PushNotifications);
@@ -53,6 +57,8 @@ class AccountController
             'serviceRequestsPushEnabled' => $preferences->allowsPush($user->id, Topic::ServiceRequests),
             'mobileDevices' => $mobileDevices->handle($user),
             'cityShopAlerts' => $cityShopAlerts->forUser($user->id),
+            'notificationSettings' => $notificationSettings->handle($user),
+            'canManageNotifications' => Gate::forUser($user)->allows('update', [NotificationUserSetting::class, $user]),
         ]);
     }
 

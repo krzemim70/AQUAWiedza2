@@ -12,6 +12,11 @@ use App\Domain\Aquarium\Data\ReminderData;
 use App\Domain\Aquarium\Models\ReminderOccurrence;
 use App\Domain\Aquarium\Models\ReminderType;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\Notifications\Actions\UpdateNotificationSettings;
+use App\Domain\Notifications\Contracts\Preferences;
+use App\Domain\Notifications\Data\NotificationSettingsData;
+use App\Domain\Notifications\Topic;
+use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -36,6 +41,10 @@ class TankReminders extends Component
 
     public string $interval_days = '';
 
+    public bool $askEmailConsent = false;
+
+    public ?string $consentStatus = null;
+
     public function mount(int $tankId): void
     {
         $this->tankId = $tankId;
@@ -48,15 +57,38 @@ class TankReminders extends Component
         }
     }
 
-    public function save(CreateReminder $create, UpdateReminder $update): void
+    public function save(CreateReminder $create, UpdateReminder $update, Preferences $preferences): void
     {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+        $creating = $this->editingId === null;
         $data = new ReminderData($this->type, $this->label, $this->due_on, $this->interval_days, $this->version);
-        if ($this->editingId === null) {
-            $create->handle(auth()->user(), $this->tankId, $data);
+        if ($creating) {
+            $create->handle($user, $this->tankId, $data);
+            if (! $preferences->hasEmailDecision($user->id, Topic::Reminders)) {
+                $this->askEmailConsent = true;
+                $this->consentStatus = null;
+            }
         } else {
-            $update->handle(auth()->user(), $this->editingId, $data);
+            $update->handle($user, $this->editingId, $data);
         }
         $this->cancelEdit();
+    }
+
+    public function respondEmailConsent(bool $allow, UpdateNotificationSettings $update): void
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+
+        $update->handle($user, new NotificationSettingsData(
+            categories: [Topic::Reminders->value => ['email' => $allow]],
+            ip: request()->ip(),
+        ));
+
+        $this->askEmailConsent = false;
+        $this->consentStatus = $allow
+            ? 'Zapisano: włączono powiadomienia e-mail o przypomnieniach.'
+            : 'Zapisano: wyłączono powiadomienia e-mail o przypomnieniach. Możesz to zmienić w Moim koncie.';
     }
 
     public function edit(int $reminderId): void
