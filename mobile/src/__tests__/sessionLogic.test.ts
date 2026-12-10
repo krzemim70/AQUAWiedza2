@@ -128,11 +128,14 @@ describe('logika stanu sesji', () => {
     expect(resolveNavigationTarget('authenticated', ['(tabs)', 'konto'])).toBeNull();
     expect(resolveNavigationTarget('authenticated', ['tank', '12'])).toBeNull();
     expect(resolveNavigationTarget('authenticated', ['tank', '12', 'measure'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['scanner'])).toBeNull();
 
     expect(resolveNavigationTarget('guest', ['(tabs)', 'pulpit'])).toBeNull();
+    expect(resolveNavigationTarget('guest', ['scanner'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['(auth)', 'register'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['(auth)', 'login'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['(auth)', 'consents'])).toBe('/(tabs)/pulpit');
     expect(resolveNavigationTarget('guest', ['tank', '12'])).toBe('/(tabs)/pulpit');
+    expect(resolveNavigationTarget('unauthenticated', ['scanner'])).toBe('/(auth)/login');
   });
 });

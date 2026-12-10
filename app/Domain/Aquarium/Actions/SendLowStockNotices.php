@@ -53,6 +53,7 @@ class SendLowStockNotices implements LowStockNotifier
 
         $supplies = TankSupply::query()
             ->active()
+            ->whereNotNull('dose_amount')
             ->whereNotNull('interval_days')
             ->where('interval_days', '>=', 1)
             ->with('tank')
@@ -74,7 +75,7 @@ class SendLowStockNotices implements LowStockNotifier
             $projection = SupplyForecast::calculate(
                 remainingAmount: (float) $supply->remaining_amount,
                 balanceAt: $supply->balance_at,
-                doseAmount: (float) $supply->dose_amount,
+                doseAmount: $supply->dose_amount !== null ? (float) $supply->dose_amount : null,
                 dosePerLiters: $supply->dose_per_liters !== null ? (float) $supply->dose_per_liters : null,
                 tankVolumeLiters: $tank->volume_liters,
                 intervalDays: $supply->interval_days,
