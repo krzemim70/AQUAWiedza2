@@ -1,7 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { Platform } from 'react-native';
 
-import type { CreateMeasurementPayload } from '@/lib/api';
+import type { CreateMeasurementPayload, CreateSupplyEventPayload } from '@/lib/api';
 import {
   CREATE_OUTBOX_TABLE_SQL,
   MemoryOutboxStore,
@@ -25,7 +25,46 @@ type OutboxSqlRow = {
   updated_at: string;
 };
 
+type StoredSupplyEventEnvelope = {
+  supply_id: number;
+  supply_name: string | null;
+  payload: CreateSupplyEventPayload;
+};
+
+function serializeOutboxPayload(item: OutboxItem): string {
+  if (item.kind === 'supply_event') {
+    const envelope: StoredSupplyEventEnvelope = {
+      supply_id: item.supplyId,
+      supply_name: item.supplyName,
+      payload: item.payload,
+    };
+    return JSON.stringify(envelope);
+  }
+  return JSON.stringify(item.payload);
+}
+
 function rowToOutboxItem(row: OutboxSqlRow): OutboxItem {
+  const status = row.status === 'rejected' ? 'rejected' : 'pending';
+  if (row.kind === 'supply_event') {
+    const envelope = JSON.parse(row.payload_json) as StoredSupplyEventEnvelope;
+    return {
+      idempotencyKey: row.idempotency_key,
+      userId: row.user_id,
+      kind: 'supply_event',
+      tankId: row.tank_id,
+      supplyId: envelope.supply_id,
+      supplyName: envelope.supply_name ?? null,
+      occurredAt: row.measured_at,
+      measuredAt: row.measured_at,
+      payload: envelope.payload,
+      status,
+      attempts: row.attempts,
+      lastError: row.last_error,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
   const payload = JSON.parse(row.payload_json) as CreateMeasurementPayload;
   return {
     idempotencyKey: row.idempotency_key,
@@ -34,7 +73,7 @@ function rowToOutboxItem(row: OutboxSqlRow): OutboxItem {
     tankId: row.tank_id,
     measuredAt: row.measured_at,
     payload,
-    status: row.status === 'rejected' ? 'rejected' : 'pending',
+    status,
     attempts: row.attempts,
     lastError: row.last_error,
     createdAt: row.created_at,
@@ -84,7 +123,7 @@ export class SqliteOutboxStore implements OutboxStore {
         item.kind,
         item.tankId,
         item.measuredAt,
-        JSON.stringify(item.payload),
+        serializeOutboxPayload(item),
         item.status,
         item.attempts,
         item.lastError,

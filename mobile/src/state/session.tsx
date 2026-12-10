@@ -126,9 +126,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!isAuthenticatedRef.current) {
       return EMPTY_FLUSH_RESULT;
     }
-    return outbox.flush((tankId, payload) =>
-      api.saveMeasurement(tankId, payload, { skipSuccessHandler: true })
-    );
+    return outbox.flush({
+      sendMeasurement: (tankId, payload) =>
+        api.saveMeasurement(tankId, payload, { skipSuccessHandler: true }),
+      sendSupplyEvent: (supplyId, payload) =>
+        api.recordSupplyEvent(supplyId, payload, { skipSuccessHandler: true }),
+    });
   }, [api, outbox]);
 
   useEffect(() => {

@@ -127,6 +127,22 @@ function RootNavigator() {
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="tank" />
+      <Stack.Screen
+        name="scanner"
+        options={{
+          headerShown: true,
+          title: 'Skanuj produkt',
+          headerStyle: { backgroundColor: Colors.surface },
+          headerTitleStyle: {
+            color: Colors.text,
+            fontSize: 18,
+            fontWeight: '600',
+            fontFamily: FontFamily,
+          },
+          headerTintColor: Colors.accent,
+          headerShadowVisible: false,
+        }}
+      />
     </Stack>
   );
 }
