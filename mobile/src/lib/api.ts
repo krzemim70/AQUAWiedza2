@@ -1518,7 +1518,7 @@ export function getApiBaseUrl(): string {
 }
 
 export function isApiUrlAllowed(url: string, isDev: boolean): boolean {
-  return isDev || /^https:\/\//i.test(url.trim());
+  return isDev || process.env.EXPO_PUBLIC_TEST_HTTP === '1' || /^https:\/\//i.test(url.trim());
 }
 
 export function getServicePageUrl(slug: 'regulamin' | 'prywatnosc'): string {
