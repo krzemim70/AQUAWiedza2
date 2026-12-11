@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Actions\ArchiveSupply;
+use App\Domain\Aquarium\Actions\ConfirmRestockProposal;
+use App\Domain\Aquarium\Actions\DismissRestockProposal;
 use App\Domain\Aquarium\Actions\RecordSupplyEvent;
 use App\Domain\Aquarium\Actions\SaveSupply;
+use App\Domain\Aquarium\Data\ConfirmRestockProposalData;
 use App\Domain\Aquarium\Data\SupplyData;
 use App\Domain\Aquarium\Data\SupplyEventData;
 use App\Domain\Aquarium\Models\SupplyEventKind;
@@ -103,6 +106,61 @@ class TankSupplyController
         $archive->handle($request->user(), $supply);
 
         return redirect()->to($this->tabUrl($tank))->with('supply_status', 'Zarchiwizowano pozycję zapasów.');
+    }
+
+    public function confirmProposal(
+        Request $request,
+        int $proposal,
+        ConfirmRestockProposal $confirm,
+    ): RedirectResponse {
+        $returnTank = filter_var($request->input('return_tank'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $fallbackUrl = $returnTank !== false ? $this->tabUrl($returnTank).'#proposal-'.$proposal : route('aquarium.index');
+
+        try {
+            $data = $request->validate([
+                'tank_id' => ['nullable', 'integer', 'min:1'],
+                'catalog_id' => ['nullable', 'string', 'max:64'],
+                'unit' => ['nullable', 'string', 'max:16'],
+                'package_amount' => ['nullable', 'string', 'max:20'],
+                'purchased_qty' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            ], attributes: [
+                'tank_id' => 'zbiornik',
+                'catalog_id' => 'preparat lub karma',
+                'unit' => 'jednostka',
+                'package_amount' => 'wielkość opakowania',
+                'purchased_qty' => 'kupiona liczba opakowań',
+            ]);
+
+            $result = $confirm->handle($request->user(), $proposal, new ConfirmRestockProposalData(
+                tankId: isset($data['tank_id']) ? (int) $data['tank_id'] : null,
+                catalogId: isset($data['catalog_id']) ? (string) $data['catalog_id'] : null,
+                unit: isset($data['unit']) ? (string) $data['unit'] : null,
+                packageAmount: isset($data['package_amount']) ? (string) $data['package_amount'] : null,
+                purchasedQty: isset($data['purchased_qty']) ? (int) $data['purchased_qty'] : null,
+            ));
+        } catch (ValidationException $exception) {
+            throw $exception->errorBag('proposal-'.$proposal)->redirectTo($fallbackUrl);
+        }
+
+        return redirect()->to($this->tabUrl($result->supply->tank_id))
+            ->with('supply_status', 'Uzupełniono zapas na podstawie odebranego zamówienia.');
+    }
+
+    public function dismissProposal(
+        Request $request,
+        int $proposal,
+        DismissRestockProposal $dismiss,
+    ): RedirectResponse {
+        $returnTank = filter_var($request->input('return_tank'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $targetUrl = $returnTank !== false ? $this->tabUrl($returnTank) : route('aquarium.index');
+
+        try {
+            $dismiss->handle($request->user(), $proposal);
+        } catch (ValidationException $exception) {
+            throw $exception->errorBag('proposal-'.$proposal)->redirectTo($targetUrl.'#proposal-'.$proposal);
+        }
+
+        return redirect()->to($targetUrl)->with('supply_status', 'Odrzucono propozycję uzupełnienia zapasu.');
     }
 
     private function tabUrl(int $tank, ?string $phrase = null): string

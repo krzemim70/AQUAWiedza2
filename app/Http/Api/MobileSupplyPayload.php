@@ -8,10 +8,12 @@ use App\Domain\Aquarium\Models\SupplyEventKind;
 use App\Domain\Aquarium\Models\Tank;
 use App\Domain\Aquarium\Models\TankSupply;
 use App\Domain\Aquarium\Models\TankSupplyEvent;
+use App\Domain\Aquarium\Models\TankSupplyRestockProposal;
 use App\Domain\KnowledgeBase\Data\CatalogEntry;
 use App\Domain\KnowledgeBase\Data\StructuredSpec;
 use App\Domain\KnowledgeBase\Models\SpecSourceKind;
 use App\Domain\KnowledgeBase\RecordSpecValidator;
+use App\Domain\Shops\Data\LastPurchase;
 use App\Domain\Shops\Data\PublicOffer;
 use App\Domain\Shops\Models\DeliveryLocality;
 use App\Domain\Shops\OfferAvailability;
@@ -144,6 +146,7 @@ final class MobileSupplyPayload
         ?string $city = null,
         ?string $recordName = null,
         int $limit = 5,
+        ?LastPurchase $lastPurchase = null,
     ): array {
         if ($offers === [] || $limit <= 0) {
             return [];
@@ -207,7 +210,7 @@ final class MobileSupplyPayload
                 ? $offer->deliveryFromLabel()
                 : self::formatDeliveryFromLabel($deliveryFee);
 
-            $result[] = [
+            $itemPayload = [
                 'offer_id' => $offer->id,
                 'shop_id' => $offer->shopId,
                 'shop_name' => $offer->shopName,
@@ -222,6 +225,13 @@ final class MobileSupplyPayload
                 'in_stock' => $offer->inStock,
                 'offer_url' => '/oferta/'.$offer->id.'-'.PublicOffer::slugFor($recordName ?? $offer->legacyId),
             ];
+            if ($lastPurchase !== null) {
+                $isLast = $offer->id === $lastPurchase->offerId;
+                $itemPayload['is_last_purchased'] = $isLast;
+                $itemPayload['last_purchase_price_grosze'] = $isLast ? $lastPurchase->priceGrosze : null;
+                $itemPayload['price_changed'] = $isLast && $offer->priceGrosze !== $lastPurchase->priceGrosze;
+            }
+            $result[] = $itemPayload;
         }
 
         return $result;
@@ -270,6 +280,7 @@ final class MobileSupplyPayload
 
     /**
      * @param  list<array<string, mixed>>  $reorderOffers
+     * @param  list<PublicOffer>  $recordOffers
      * @return array<string, mixed>
      */
     public static function supply(
@@ -283,12 +294,21 @@ final class MobileSupplyPayload
         DateTimeInterface $now,
         bool $readOnly = false,
         ?string $readOnlyMessage = null,
+        ?LastPurchase $lastPurchase = null,
+        array $recordOffers = [],
     ): array {
         $dosage = self::dosageFromSpec($spec, $batchId);
         $verifiedDoseAmount = $dosage !== null && $supply->dose_amount !== null && (float) $supply->dose_amount > 0.0
             ? (float) $supply->dose_amount
             : null;
         $hasVerifiedDosage = $verifiedDoseAmount !== null;
+
+        $events = $supply->relationLoaded('events')
+            ? $supply->events->map(static fn (TankSupplyEvent $e): array => [
+                'occurred_at' => $e->occurred_at,
+                'delta_amount' => (float) $e->delta_amount,
+            ])->all()
+            : [];
 
         $projection = SupplyForecast::calculate(
             remainingAmount: (float) $supply->remaining_amount,
@@ -297,6 +317,7 @@ final class MobileSupplyPayload
             dosePerLiters: $verifiedDoseAmount !== null && $supply->dose_per_liters !== null ? (float) $supply->dose_per_liters : null,
             tankVolumeLiters: $tank->volume_liters,
             intervalDays: $verifiedDoseAmount !== null ? $supply->interval_days : null,
+            events: $events,
             now: $now,
         );
 
@@ -307,6 +328,33 @@ final class MobileSupplyPayload
             && $projection->hasSchedule
             && $projection->missingDataReason === null
             && $projection->daysRemaining !== null;
+
+        $lastPurchasedPayload = null;
+        if ($lastPurchase !== null) {
+            $currentOffer = null;
+            foreach ($recordOffers as $candidate) {
+                if ($candidate->id === $lastPurchase->offerId) {
+                    $currentOffer = $candidate;
+                    break;
+                }
+            }
+            $isAvailable = $currentOffer !== null && $currentOffer->freeQty > 0;
+            $lastPurchasedPayload = [
+                'order_id' => $lastPurchase->orderId,
+                'offer_id' => $lastPurchase->offerId,
+                'shop_id' => $lastPurchase->shopId,
+                'shop_name' => $lastPurchase->shopName,
+                'variant' => $lastPurchase->variant,
+                'price_grosze' => $lastPurchase->priceGrosze,
+                'purchased_at' => MobileAquariumPayload::isoUtc($lastPurchase->purchasedAt),
+                'available' => $isAvailable,
+                'current_price_grosze' => $isAvailable ? $currentOffer->priceGrosze : null,
+                'price_changed' => $isAvailable && $currentOffer->priceGrosze !== $lastPurchase->priceGrosze,
+                'offer_url' => $isAvailable
+                    ? '/oferta/'.$currentOffer->id.'-'.PublicOffer::slugFor($name ?? $lastPurchase->catalogId)
+                    : null,
+            ];
+        }
 
         return [
             'id' => (int) $supply->id,
@@ -335,10 +383,46 @@ final class MobileSupplyPayload
                 'needs_tank_volume' => $needsTankVolume,
                 'low_stock' => $hasForecast && $projection->daysRemaining <= $lowStockLeadDays,
             ],
+            'last_purchased' => $lastPurchasedPayload,
             'reorder_offers' => $reorderOffers,
             'read_only' => $readOnly,
             'read_only_message' => $readOnly ? $readOnlyMessage : null,
             'archived_at' => MobileAquariumPayload::isoUtc($supply->archived_at),
+        ];
+    }
+
+    /**
+     * @param  array<int, string>  $tankNames
+     * @return array<string, mixed>
+     */
+    public static function restockProposal(TankSupplyRestockProposal $proposal, array $tankNames = []): array
+    {
+        $tankName = $proposal->tank_id !== null ? ($tankNames[$proposal->tank_id] ?? null) : null;
+
+        return [
+            'id' => (int) $proposal->id,
+            'order_id' => (int) $proposal->order_id,
+            'order_item_id' => (int) $proposal->order_item_id,
+            'offer_id' => (int) $proposal->offer_id,
+            'shop_id' => (int) $proposal->shop_id,
+            'shop_name' => $proposal->shop_name,
+            'catalog_id' => $proposal->catalog_id,
+            'catalog_label' => $proposal->catalog_id ?? 'brak danych',
+            'product_name' => $proposal->product_name,
+            'variant' => $proposal->variant,
+            'purchased_qty' => (int) $proposal->purchased_qty,
+            'unit' => $proposal->unit?->value,
+            'unit_label' => $proposal->unit?->label() ?? 'brak danych',
+            'package_amount' => $proposal->package_amount !== null ? (float) $proposal->package_amount : null,
+            'package_amount_label' => $proposal->package_amount !== null ? (string) ((float) $proposal->package_amount) : 'brak danych',
+            'tank_id' => $proposal->tank_id !== null ? (int) $proposal->tank_id : null,
+            'tank_name' => $tankName,
+            'tank_label' => $tankName ?? 'brak danych',
+            'supply_id' => $proposal->supply_id !== null ? (int) $proposal->supply_id : null,
+            'status' => $proposal->status->value,
+            'missing_fields' => $proposal->missing_fields ?? [],
+            'purchased_at' => MobileAquariumPayload::isoUtc($proposal->purchased_at),
+            'resolved_at' => MobileAquariumPayload::isoUtc($proposal->resolved_at),
         ];
     }
 

@@ -73,7 +73,7 @@ describe('admin settings for Free/Pro limits and trial', function () {
             ->and($settings->get(SettingKey::MeasurementHistoryDays))->toBe(['tank' => 30, 'fishroom' => null])
             ->and($settings->get(SettingKey::ReminderLimit))->toBe(['tank' => 3, 'fishroom' => null])
             ->and($settings->get(SettingKey::AssistantDailyLimit))->toBe(['tank' => 3, 'fishroom' => null])
-            ->and($settings->get(SettingKey::Supplies))->toBe(['tank' => 5, 'fishroom' => null, 'low_stock_lead_days' => 14]);
+            ->and($settings->get(SettingKey::Supplies))->toBe(['tank' => 5, 'fishroom' => null, 'low_stock_lead_days' => 7]);
 
         $this->getJson('/api/v1/bootstrap')
             ->assertOk()

@@ -62,6 +62,7 @@ class AccountData
     {
         MobilePushDevice::where('user_id', $userId)->delete();
         PushSubscription::where('user_id', $userId)->delete();
+        DB::table('notification_dispatches')->where('user_id', $userId)->delete();
         DB::table('notification_preferences')->where('user_id', $userId)->delete();
         DB::table('notification_user_settings')->where('user_id', $userId)->delete();
         DB::table('notification_daily_counts')->where('user_id', $userId)->delete();

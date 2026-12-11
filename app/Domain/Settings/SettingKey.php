@@ -495,7 +495,7 @@ enum SettingKey: string
                 'Statystyki popytu: próg k, retencja liczników (dni), poziom regionu', $tracking,
             ],
             self::Supplies => [
-                ['tank' => 5, 'fishroom' => null, 'low_stock_lead_days' => 14],
+                ['tank' => 5, 'fishroom' => null, 'low_stock_lead_days' => 7],
                 self::obj([
                     'tank' => ['present', 'nullable', 'integer', 'min:0'],
                     'fishroom' => ['present', 'nullable', 'integer', 'min:0'],

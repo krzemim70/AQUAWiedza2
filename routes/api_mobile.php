@@ -154,6 +154,12 @@ Route::prefix('v1')
 
             Route::get('/supplies', [SupplyApiController::class, 'index'])->name('supplies.index');
             Route::post('/supplies', [SupplyApiController::class, 'store'])->name('supplies.store');
+            Route::post('/supplies/proposals/{proposal}/confirm', [SupplyApiController::class, 'confirmProposal'])
+                ->whereNumber('proposal')
+                ->name('supplies.proposals.confirm');
+            Route::post('/supplies/proposals/{proposal}/dismiss', [SupplyApiController::class, 'dismissProposal'])
+                ->whereNumber('proposal')
+                ->name('supplies.proposals.dismiss');
             Route::patch('/supplies/{supply}', [SupplyApiController::class, 'update'])
                 ->whereNumber('supply')
                 ->name('supplies.update');

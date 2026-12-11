@@ -51,6 +51,10 @@ class Preferences
 
     public function allowsPush(int $userId, Topic $topic): bool
     {
+        if ($topic->requiresMarketingConsent() && ! $this->marketing()->isGranted($userId)) {
+            return false;
+        }
+
         $push = DB::table('notification_preferences')
             ->where('user_id', $userId)
             ->where('topic', $topic->value)
