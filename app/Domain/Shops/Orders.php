@@ -8,7 +8,9 @@ use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
 use App\Domain\Shops\Backoffice\FefoAllocator;
 use App\Domain\Shops\Data\FefoBatch;
+use App\Domain\Shops\Data\PickedUpOrderItem;
 use App\Domain\Shops\Data\ShopApiActor;
+use App\Domain\Shops\Events\OrderPickedUp;
 use App\Domain\Shops\Models\Member;
 use App\Domain\Shops\Models\Offer;
 use App\Domain\Shops\Models\OfferState;
@@ -23,6 +25,7 @@ use App\Domain\Shops\Models\StockMovement;
 use App\Domain\Shops\Notifications\OrderNotice;
 use App\Domain\Shops\Webhooks\EnqueueShopWebhook;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -90,6 +93,10 @@ class Orders
 
         if (! $skipUnpaidInStockWebhook) {
             ($this->webhooks ?? app(EnqueueShopWebhook::class))->forOrderStateChanged($order, $from);
+        }
+
+        if ($to === OrderState::PickedUp && $from !== OrderState::PickedUp && $order->user_id !== null) {
+            $this->dispatchPickedUpEvent($order);
         }
     }
 
@@ -307,5 +314,59 @@ class Orders
                 $gate->send($recipient, $notice, Topic::Orders, urgent: $notice->isUrgent());
             }
         });
+    }
+
+    private function dispatchPickedUpEvent(Order $order): void
+    {
+        if ($order->user_id === null) {
+            return;
+        }
+
+        $order->loadMissing(['shop', 'items']);
+        if ($order->items->isEmpty()) {
+            return;
+        }
+
+        $offerIds = $order->items->pluck('offer_id')->unique()->values()->all();
+        /** @var array<int, string|null> $eanByOffer */
+        $eanByOffer = $offerIds === []
+            ? []
+            : Offer::whereIn('id', $offerIds)->pluck('ean', 'id')->all();
+
+        /** @var list<PickedUpOrderItem> $items */
+        $items = [];
+        foreach ($order->items as $item) {
+            $effectiveQty = max(0, ($item->qty_confirmed ?? $item->qty) - $item->refunded_qty);
+            if ($effectiveQty <= 0) {
+                continue;
+            }
+
+            $rawEan = $eanByOffer[$item->offer_id] ?? null;
+            $items[] = new PickedUpOrderItem(
+                orderItemId: (int) $item->id,
+                offerId: (int) $item->offer_id,
+                area: $item->area,
+                legacyId: (string) $item->legacy_id,
+                name: (string) $item->name,
+                variant: (string) $item->variant,
+                ean: is_string($rawEan) && trim($rawEan) !== '' ? trim($rawEan) : null,
+                qty: $effectiveQty,
+                priceGrosze: (int) $item->price_grosze,
+            );
+        }
+
+        if ($items === []) {
+            return;
+        }
+
+        $pickedUpAt = CarbonImmutable::instance($order->finished_at ?? now())->utc();
+        OrderPickedUp::dispatch(
+            orderId: (int) $order->id,
+            userId: (int) $order->user_id,
+            shopId: (int) $order->shop_id,
+            shopName: (string) ($order->shop->name ?? ''),
+            pickedUpAt: $pickedUpAt,
+            items: $items,
+        );
     }
 }

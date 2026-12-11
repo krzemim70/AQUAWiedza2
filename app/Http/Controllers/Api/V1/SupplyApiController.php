@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Aquarium\Access;
 use App\Domain\Aquarium\Actions\ArchiveSupply;
+use App\Domain\Aquarium\Actions\ConfirmRestockProposal;
+use App\Domain\Aquarium\Actions\DismissRestockProposal;
 use App\Domain\Aquarium\Actions\RecordSupplyEvent;
 use App\Domain\Aquarium\Actions\SaveSupply;
 use App\Domain\Aquarium\Actions\UpdateSupply;
+use App\Domain\Aquarium\Data\ConfirmRestockProposalData;
 use App\Domain\Aquarium\Data\SupplyData;
 use App\Domain\Aquarium\Data\SupplyEventData;
 use App\Domain\Aquarium\Data\UpdateSupplyData;
@@ -15,6 +18,7 @@ use App\Domain\Aquarium\Models\SupplyEventKind;
 use App\Domain\Aquarium\Models\SupplyEventSource;
 use App\Domain\Aquarium\Models\Tank;
 use App\Domain\Aquarium\Models\TankSupply;
+use App\Domain\Aquarium\Models\TankSupplyRestockProposal;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Models\Feature;
 use App\Domain\KnowledgeBase\Contracts\Catalog;
@@ -22,6 +26,7 @@ use App\Domain\KnowledgeBase\Contracts\StructuredSpecs;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Settings\SettingKey;
 use App\Domain\Settings\Settings;
+use App\Domain\Shops\Contracts\CustomerPurchases;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\EanNumber;
 use App\Http\Api\ApiError;
@@ -46,10 +51,12 @@ class SupplyApiController
         Catalog $catalog,
         StructuredSpecs $structuredSpecs,
         PublicOffers $publicOffers,
+        CustomerPurchases $customerPurchases,
         Settings $settings,
     ): JsonResponse {
         $user = MobileApiContext::user($request);
         $tankIdParam = $request->query('tank_id');
+        $filterTankId = null;
 
         try {
             if ($tankIdParam !== null && $tankIdParam !== '') {
@@ -61,13 +68,14 @@ class SupplyApiController
                     'tank_id.min' => 'Parametr „tank_id” musi być liczbą dodatnią.',
                 ]);
                 $tank = $aquariumAccess->tank($user, (int) $validated['tank_id'], Feature::TankSupplies);
-                $supplies = $tank->supplies()->active()->with('tank')->orderBy('id')->get();
+                $filterTankId = $tank->id;
+                $supplies = $tank->supplies()->active()->with(['tank', 'events'])->orderBy('id')->get();
             } else {
                 $aquariumAccess->authorize($user, Feature::TankSupplies);
                 $supplies = TankSupply::query()
                     ->active()
                     ->whereHas('tank', static fn ($query) => $query->ownedBy($user))
-                    ->with('tank')
+                    ->with(['tank', 'events'])
                     ->orderBy('tank_id')
                     ->orderBy('id')
                     ->get();
@@ -98,9 +106,10 @@ class SupplyApiController
         $batchId = $catalog->activeBatchId();
         $canOffers = $aquariumAccess->allows($user, Feature::PublicOffers);
         $offersByRecord = $canOffers ? $publicOffers->forRecords(Area::Care, $catalogIds) : [];
+        $lastPurchases = $customerPurchases->lastPurchasedForUser($user->id, Area::Care, $catalogIds);
         $suppliesConfig = (array) $settings->get(SettingKey::Supplies);
         $defaultConfig = (array) SettingKey::Supplies->default();
-        $leadDays = (int) ($suppliesConfig['low_stock_lead_days'] ?? $defaultConfig['low_stock_lead_days'] ?? 14);
+        $leadDays = (int) ($suppliesConfig['low_stock_lead_days'] ?? $defaultConfig['low_stock_lead_days'] ?? 7);
         $limitPerTank = $aquariumAccess->supplyLimit($user);
         $now = now()->utc();
 
@@ -111,10 +120,13 @@ class SupplyApiController
                 continue;
             }
             $name = $names[$row->catalog_id] ?? null;
+            $rawRecordOffers = $offersByRecord[$row->catalog_id] ?? [];
+            $lastPurchase = $lastPurchases[$row->catalog_id] ?? null;
             $reorderOffers = MobileSupplyPayload::deliveryOffers(
-                $offersByRecord[$row->catalog_id] ?? [],
+                $rawRecordOffers,
                 $user->city,
                 $name,
+                lastPurchase: $lastPurchase,
             );
             $updateResponse = Gate::forUser($user)->inspect('update', $row);
             $items[] = MobileSupplyPayload::supply(
@@ -128,14 +140,36 @@ class SupplyApiController
                 now: $now,
                 readOnly: ! $updateResponse->allowed(),
                 readOnlyMessage: $updateResponse->message(),
+                lastPurchase: $lastPurchase,
+                recordOffers: $rawRecordOffers,
             );
         }
 
+        $proposalsQuery = TankSupplyRestockProposal::ownedBy($user)->pending()->orderBy('id');
+        if ($filterTankId !== null) {
+            $proposalsQuery->where(static function ($query) use ($filterTankId): void {
+                $query->whereNull('tank_id')->orWhere('tank_id', $filterTankId);
+            });
+        }
+        $proposals = $proposalsQuery->get();
+
+        /** @var array<int, string> $tankNames */
+        $tankNames = $proposals->isEmpty()
+            ? []
+            : Tank::ownedBy($user)->pluck('name', 'id')->all();
+
+        $formattedProposals = $proposals
+            ->map(static fn (TankSupplyRestockProposal $proposal): array => MobileSupplyPayload::restockProposal($proposal, $tankNames))
+            ->values()
+            ->all();
+
         return new JsonResponse([
             'data' => $items,
+            'restock_proposals' => $formattedProposals,
             'meta' => [
                 'limit_per_tank' => $limitPerTank,
                 'low_stock_lead_days' => $leadDays,
+                'pending_proposals_count' => count($formattedProposals),
             ],
         ]);
     }
@@ -148,6 +182,7 @@ class SupplyApiController
         Catalog $catalog,
         StructuredSpecs $structuredSpecs,
         PublicOffers $publicOffers,
+        CustomerPurchases $customerPurchases,
         Settings $settings,
     ): JsonResponse {
         $user = MobileApiContext::user($request);
@@ -246,7 +281,7 @@ class SupplyApiController
         }
 
         return new JsonResponse([
-            'data' => $this->formatSingleSupply($user, $supply, $aquariumAccess, $catalog, $structuredSpecs, $publicOffers, $settings),
+            'data' => $this->formatSingleSupply($user, $supply, $aquariumAccess, $catalog, $structuredSpecs, $publicOffers, $customerPurchases, $settings),
         ], 201);
     }
 
@@ -259,6 +294,7 @@ class SupplyApiController
         Catalog $catalog,
         StructuredSpecs $structuredSpecs,
         PublicOffers $publicOffers,
+        CustomerPurchases $customerPurchases,
         Settings $settings,
     ): JsonResponse {
         $user = MobileApiContext::user($request);
@@ -312,7 +348,7 @@ class SupplyApiController
         }
 
         return new JsonResponse([
-            'data' => $this->formatSingleSupply($user, $updated, $aquariumAccess, $catalog, $structuredSpecs, $publicOffers, $settings),
+            'data' => $this->formatSingleSupply($user, $updated, $aquariumAccess, $catalog, $structuredSpecs, $publicOffers, $customerPurchases, $settings),
         ]);
     }
 
@@ -354,6 +390,7 @@ class SupplyApiController
         Catalog $catalog,
         StructuredSpecs $structuredSpecs,
         PublicOffers $publicOffers,
+        CustomerPurchases $customerPurchases,
         Settings $settings,
     ): JsonResponse {
         $user = MobileApiContext::user($request);
@@ -363,13 +400,13 @@ class SupplyApiController
             'kind' => ['required', Rule::enum(SupplyEventKind::class)],
             'idempotency_key' => ['nullable', 'string', 'max:64'],
             'occurred_at' => ['nullable', 'date', 'after:2000-01-01', 'before:'.now()->addDay()->toDateString()],
-            'source' => ['nullable', Rule::enum(SupplyEventSource::class)],
+            'source' => ['nullable', Rule::in([SupplyEventSource::Manual->value, SupplyEventSource::Device->value])],
             'device_sensor_id' => ['nullable', 'string', 'max:64'],
         ], [
             'kind.required' => 'Wybierz rodzaj zdarzenia (use lub restock).',
             'kind.enum' => 'Wybierz poprawny rodzaj zdarzenia (use lub restock).',
             'occurred_at.date' => 'Pole „Czas zdarzenia” musi być poprawną datą.',
-            'source.enum' => 'Wybierz poprawne źródło zdarzenia.',
+            'source.in' => 'Wybierz poprawne źródło zdarzenia.',
         ]);
 
         $headerKey = $request->header('Idempotency-Key');
@@ -410,14 +447,105 @@ class SupplyApiController
 
         $status = $event->wasRecentlyCreated ? 201 : 200;
         /** @var TankSupply $supplyModel */
-        $supplyModel = $event->supply()->with('tank')->firstOrFail();
+        $supplyModel = $event->supply()->with(['tank', 'events'])->firstOrFail();
 
         return new JsonResponse([
             'data' => [
                 'event' => MobileSupplyPayload::supplyEvent($event),
-                'supply' => $this->formatSingleSupply($user, $supplyModel, $aquariumAccess, $catalog, $structuredSpecs, $publicOffers, $settings),
+                'supply' => $this->formatSingleSupply($user, $supplyModel, $aquariumAccess, $catalog, $structuredSpecs, $publicOffers, $customerPurchases, $settings),
             ],
         ], $status);
+    }
+
+    public function confirmProposal(
+        Request $request,
+        int $proposal,
+        ConfirmRestockProposal $confirm,
+        Access $aquariumAccess,
+        ResolveAccess $resolveAccess,
+        Catalog $catalog,
+        StructuredSpecs $structuredSpecs,
+        PublicOffers $publicOffers,
+        CustomerPurchases $customerPurchases,
+        Settings $settings,
+    ): JsonResponse {
+        $user = MobileApiContext::user($request);
+
+        /** @var array{tank_id?: int|string|null, catalog_id?: string|null, unit?: string|null, package_amount?: int|float|string|null, purchased_qty?: int|string|null} $validated */
+        $validated = $request->validate([
+            'tank_id' => ['nullable', 'integer', 'min:1'],
+            'catalog_id' => ['nullable', 'string', 'max:64'],
+            'unit' => ['nullable', 'string', 'max:16'],
+            'package_amount' => ['nullable', 'numeric', 'gt:0', 'max:999999'],
+            'purchased_qty' => ['nullable', 'integer', 'min:1', 'max:1000'],
+        ], [
+            'tank_id.integer' => 'Identyfikator zbiornika musi być liczbą całkowitą.',
+            'package_amount.numeric' => 'Wielkość opakowania musi być liczbą.',
+            'package_amount.gt' => 'Wielkość opakowania musi być większa od zera.',
+        ]);
+
+        try {
+            $result = $confirm->handle($user, $proposal, new ConfirmRestockProposalData(
+                tankId: isset($validated['tank_id']) ? (int) $validated['tank_id'] : null,
+                catalogId: isset($validated['catalog_id']) ? (string) $validated['catalog_id'] : null,
+                unit: isset($validated['unit']) ? (string) $validated['unit'] : null,
+                packageAmount: isset($validated['package_amount']) ? (string) $validated['package_amount'] : null,
+                purchasedQty: isset($validated['purchased_qty']) ? (int) $validated['purchased_qty'] : null,
+            ));
+        } catch (AuthorizationException $e) {
+            if ($aquariumAccess->allows($user, Feature::TankSupplies)) {
+                return ApiError::response($request, 403, 'supply_read_only', $e->getMessage());
+            }
+
+            return MobileAquariumPayload::denyAccess(
+                $request,
+                $resolveAccess,
+                $user,
+                Feature::TankSupplies,
+                fallbackMessage: $e->getMessage(),
+            );
+        }
+
+        /** @var array<int, string> $tankNames */
+        $tankNames = Tank::ownedBy($user)->pluck('name', 'id')->all();
+
+        return new JsonResponse([
+            'data' => [
+                'proposal' => MobileSupplyPayload::restockProposal($result->proposal, $tankNames),
+                'event' => MobileSupplyPayload::supplyEvent($result->event),
+                'supply' => $this->formatSingleSupply($user, $result->supply, $aquariumAccess, $catalog, $structuredSpecs, $publicOffers, $customerPurchases, $settings),
+            ],
+        ], $result->wasAlreadyConfirmed ? 200 : 201);
+    }
+
+    public function dismissProposal(
+        Request $request,
+        int $proposal,
+        DismissRestockProposal $dismiss,
+        ResolveAccess $resolveAccess,
+    ): JsonResponse {
+        $user = MobileApiContext::user($request);
+
+        try {
+            $dismissed = $dismiss->handle($user, $proposal);
+        } catch (AuthorizationException $e) {
+            return MobileAquariumPayload::denyAccess(
+                $request,
+                $resolveAccess,
+                $user,
+                Feature::TankSupplies,
+                fallbackMessage: $e->getMessage(),
+            );
+        }
+
+        /** @var array<int, string> $tankNames */
+        $tankNames = Tank::ownedBy($user)->pluck('name', 'id')->all();
+
+        return new JsonResponse([
+            'data' => [
+                'proposal' => MobileSupplyPayload::restockProposal($dismissed, $tankNames),
+            ],
+        ]);
     }
 
     /** @return array<string, mixed> */
@@ -428,9 +556,10 @@ class SupplyApiController
         Catalog $catalog,
         StructuredSpecs $structuredSpecs,
         PublicOffers $publicOffers,
+        CustomerPurchases $customerPurchases,
         Settings $settings,
     ): array {
-        $supply->loadMissing('tank');
+        $supply->loadMissing(['tank', 'events']);
         /** @var Tank $tank */
         $tank = $supply->tank;
 
@@ -441,10 +570,11 @@ class SupplyApiController
         $rawOffers = $aquariumAccess->allows($user, Feature::PublicOffers)
             ? ($publicOffers->forRecords(Area::Care, [$supply->catalog_id])[$supply->catalog_id] ?? [])
             : [];
-        $reorderOffers = MobileSupplyPayload::deliveryOffers($rawOffers, $user->city, $name);
+        $lastPurchase = $customerPurchases->lastPurchasedForUser($user->id, Area::Care, [$supply->catalog_id])[$supply->catalog_id] ?? null;
+        $reorderOffers = MobileSupplyPayload::deliveryOffers($rawOffers, $user->city, $name, lastPurchase: $lastPurchase);
         $suppliesConfig = (array) $settings->get(SettingKey::Supplies);
         $defaultConfig = (array) SettingKey::Supplies->default();
-        $leadDays = (int) ($suppliesConfig['low_stock_lead_days'] ?? $defaultConfig['low_stock_lead_days'] ?? 14);
+        $leadDays = (int) ($suppliesConfig['low_stock_lead_days'] ?? $defaultConfig['low_stock_lead_days'] ?? 7);
 
         $updateResponse = Gate::forUser($user)->inspect('update', $supply);
 
@@ -459,6 +589,8 @@ class SupplyApiController
             now: now()->utc(),
             readOnly: ! $updateResponse->allowed(),
             readOnlyMessage: $updateResponse->message(),
+            lastPurchase: $lastPurchase,
+            recordOffers: $rawOffers,
         );
     }
 }

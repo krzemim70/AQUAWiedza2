@@ -27,6 +27,104 @@
         @endif
     </p>
 
+    @if (($proposals ?? collect())->isNotEmpty())
+        <section aria-labelledby="restock-proposals-heading" class="my-6 rounded-lg border border-line bg-tint p-4 space-y-4">
+            <div>
+                <h3 id="restock-proposals-heading" class="!mb-1">Propozycje uzupełnienia z odebranych zamówień</h3>
+                <p class="!mb-0 text-sm text-muted">
+                    Uzupełnij brakujące dane lub wybierz zbiornik, aby dodać kupione opakowanie do historii zapasów.
+                </p>
+            </div>
+
+            <ul class="m-0 list-none space-y-4 p-0">
+                @foreach ($proposals as $proposal)
+                    @php
+                        $proposalErrors = $errors->getBag('proposal-'.$proposal->id);
+                        $proposalPurchasedLabel = $proposal->purchased_at
+                            ->timezone((string) config('app.display_timezone', 'Europe/Warsaw'))
+                            ->format('d.m.Y');
+                        $selectedTankId = old('tank_id', $proposal->tank_id ?? (count($ownTanks) === 1 ? array_key_first($ownTanks) : ''));
+                        $selectedUnit = old('unit', $proposal->unit?->value ?? '');
+                        $selectedPackageAmount = old('package_amount', $proposal->package_amount !== null ? (string) ((float) $proposal->package_amount) : '');
+                    @endphp
+                    <li id="proposal-{{ $proposal->id }}" class="scroll-mt-24 rounded-md border border-line bg-white p-4 space-y-3">
+                        <div class="space-y-1">
+                            <h4 class="!mb-0 font-semibold">{{ $proposal->product_name }}</h4>
+                            <p class="!mb-0 text-sm text-muted">
+                                Sklep: {{ $proposal->shop_name }} · Odebrano: {{ $proposalPurchasedLabel }} · Kupiona liczba opakowań: {{ $proposal->purchased_qty }}
+                                @if ($proposal->variant !== '')
+                                    · Wariant: {{ $proposal->variant }}
+                                @endif
+                            </p>
+                            <p class="!mb-0 text-sm">
+                                Produkt w katalogu: <strong>{{ $proposal->catalog_id ?? 'brak danych' }}</strong> ·
+                                Jednostka: <strong>{{ $proposal->unit?->label() ?? 'brak danych' }}</strong> ·
+                                Wielkość opakowania: <strong>{{ $proposal->package_amount !== null ? $formatAmount((float) $proposal->package_amount) : 'brak danych' }}</strong> ·
+                                Zbiornik: <strong>{{ $proposal->tank_id !== null ? ($ownTanks[$proposal->tank_id] ?? 'brak danych') : 'brak danych' }}</strong>
+                            </p>
+                            @if (in_array('unit_mismatch', $proposal->missing_fields ?? [], true))
+                                <p class="!mb-0 text-sm text-danger">Jednostka z oferty różni się od jednostki istniejącego zapasu. Sprawdź i wybierz właściwą jednostkę.</p>
+                            @endif
+                            @if (in_array('supply_limit', $proposal->missing_fields ?? [], true))
+                                <p class="!mb-0 text-sm text-danger">Osiągnięto limit aktywnych zapasów w zbiorniku. Zarchiwizuj starszą pozycję albo włącz plan Pro przed potwierdzeniem.</p>
+                            @endif
+                        </div>
+
+                        @if ($proposalErrors->any())
+                            <x-alert type="error" role="alert">{{ $proposalErrors->first() }}</x-alert>
+                        @endif
+
+                        <form method="POST" action="{{ route('aquarium.supplies.proposals.confirm', $proposal->id) }}" class="space-y-3">
+                            @csrf
+                            <input type="hidden" name="return_tank" value="{{ $tankId }}">
+                            @if ($proposal->catalog_id !== null)
+                                <input type="hidden" name="catalog_id" value="{{ $proposal->catalog_id }}">
+                            @endif
+
+                            <div class="grid gap-3 sm:grid-cols-3">
+                                <label for="proposal-tank-{{ $proposal->id }}" class="!m-0">
+                                    Zbiornik
+                                    <select id="proposal-tank-{{ $proposal->id }}" name="tank_id" class="min-h-11" required>
+                                        <option value="">Wybierz zbiornik</option>
+                                        @foreach ($ownTanks as $ownTankId => $ownTankName)
+                                            <option value="{{ $ownTankId }}" @selected((string) $selectedTankId === (string) $ownTankId)>{{ $ownTankName }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+
+                                <label for="proposal-unit-{{ $proposal->id }}" class="!m-0">
+                                    Jednostka
+                                    <select id="proposal-unit-{{ $proposal->id }}" name="unit" class="min-h-11" required>
+                                        <option value="">Wybierz jednostkę</option>
+                                        @foreach ($units as $unit)
+                                            <option value="{{ $unit->value }}" @selected((string) $selectedUnit === $unit->value)>{{ $unit->label() }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+
+                                <label for="proposal-amount-{{ $proposal->id }}" class="!m-0">
+                                    Wielkość 1 opakowania
+                                    <input id="proposal-amount-{{ $proposal->id }}" type="number" name="package_amount" step="0.01" min="0.01" max="999999" required
+                                        class="min-h-11" value="{{ is_scalar($selectedPackageAmount) ? $selectedPackageAmount : '' }}" placeholder="brak danych">
+                                </label>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-3">
+                                <x-button type="submit">Potwierdź uzupełnienie</x-button>
+                            </div>
+                        </form>
+
+                        <form method="POST" action="{{ route('aquarium.supplies.proposals.dismiss', $proposal->id) }}" class="!m-0">
+                            @csrf
+                            <input type="hidden" name="return_tank" value="{{ $tankId }}">
+                            <x-button type="submit" variant="ghost">Odrzuć propozycję</x-button>
+                        </form>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     @if ($items === [])
         <x-empty-state>
             <h3>Brak zapisanych zapasów</h3>
@@ -43,6 +141,8 @@
                     $name = $item['name'];
                     $projection = $item['projection'];
                     $reorderOffer = $item['reorderOffer'];
+                    $lastPurchase = $item['lastPurchase'] ?? null;
+                    $lastPurchaseOffer = $item['lastPurchaseOffer'] ?? null;
                     $preferredMissing = $item['preferredMissing'];
                     $unitLabel = $row->unit->label();
                     $rowErrors = $errors->getBag('supply-'.$row->id);
@@ -96,6 +196,24 @@
                                 @if ($row->preferred_shop_id !== null)
                                     <p class="!mb-0 text-sm text-muted">
                                         Preferowany sklep: {{ $shopNames[$row->preferred_shop_id] ?? 'sklep nr '.$row->preferred_shop_id }}
+                                    </p>
+                                @endif
+                                @if ($lastPurchase !== null)
+                                    @php
+                                        $lastPurchasedDate = $lastPurchase->purchasedAt
+                                            ->setTimezone((string) config('app.display_timezone', 'Europe/Warsaw'))
+                                            ->format('d.m.Y');
+                                        $oldPriceFmt = number_format($lastPurchase->priceGrosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
+                                    @endphp
+                                    <p class="!mb-0 text-sm text-muted">
+                                        Ostatnio kupione: {{ $lastPurchase->shopName }} ({{ $lastPurchasedDate }})
+                                        @if ($lastPurchaseOffer !== null)
+                                            @if ($lastPurchaseOffer->priceGrosze !== $lastPurchase->priceGrosze)
+                                                · zmiana ceny (poprzednio {{ $oldPriceFmt }}, obecnie {{ number_format($lastPurchaseOffer->priceGrosze / 100, 2, ',', "\u{00A0}") }}&nbsp;zł)
+                                            @endif
+                                        @else
+                                            · poprzednia oferta jest obecnie niedostępna
+                                        @endif
                                     </p>
                                 @endif
                             </div>

@@ -14,6 +14,8 @@
     'interceptCart' => true,
     'showSellerDetails' => false,
     'featured' => false,
+    'lastPurchased' => false,
+    'lastPurchaseNote' => null,
     'reason' => null,
     'evidence' => [],
 ])
@@ -144,8 +146,11 @@
             </div>
         @endif
 
-        @if ($featured || (! $isService && ($isPromo || ! $available)))
+        @if ($featured || $lastPurchased || (! $isService && ($isPromo || ! $available)))
             <div class="offer-card-badges">
+                @if ($lastPurchased)
+                    <span class="offer-card-badge offer-card-badge-featured" data-offer-last-purchased>Ostatnio kupione</span>
+                @endif
                 @if ($featured)
                     <span class="offer-card-badge offer-card-badge-featured">Promowane</span>
                 @endif
@@ -306,6 +311,10 @@
                     <x-seller-omnibus-card :offer="$offer" />
                 </div>
             @endif
+        @endif
+
+        @if ($lastPurchaseNote !== null && $lastPurchaseNote !== '')
+            <p class="offer-card-reason">{{ $lastPurchaseNote }}</p>
         @endif
 
         @if ($reason !== null && $reason !== '')

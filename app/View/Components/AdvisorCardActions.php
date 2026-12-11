@@ -13,6 +13,7 @@ use App\Domain\KnowledgeBase\Data\CatalogEntry;
 use App\Domain\KnowledgeBase\Models\Area;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Topic;
+use App\Domain\Shops\Contracts\CustomerPurchases;
 use App\Domain\Shops\Contracts\PublicOffers;
 use App\Domain\Shops\Contracts\RecordWatches;
 use App\Domain\Shops\Data\PublicOffer;
@@ -77,6 +78,41 @@ class AdvisorCardActions extends Component
         $watchPending = $canWatch && $canStartWatch
             && $this->recordWatches->isPending($user->id, $this->area, $this->id);
         $shopCount = collect($offers)->unique('shopId')->count();
+        $lastPurchasedOfferId = null;
+        $lastPurchaseNote = null;
+        $lastPurchaseUnavailable = null;
+        if ($this->productPage && $user !== null) {
+            $lastPurchase = app(CustomerPurchases::class)->lastPurchasedForUser($user->id, $this->area, [$this->id])[$this->id] ?? null;
+            if ($lastPurchase !== null) {
+                $purchasedDateLabel = $lastPurchase->purchasedAt
+                    ->setTimezone((string) config('app.display_timezone', 'Europe/Warsaw'))
+                    ->format('d.m.Y');
+                $matchedIndex = null;
+                foreach ($offers as $idx => $candidateOffer) {
+                    if ($candidateOffer->id === $lastPurchase->offerId && $candidateOffer->freeQty > 0) {
+                        $matchedIndex = $idx;
+                        break;
+                    }
+                }
+
+                if ($matchedIndex !== null) {
+                    $matchedOffer = $offers[$matchedIndex];
+                    unset($offers[$matchedIndex]);
+                    $offers = [$matchedOffer, ...array_values($offers)];
+                    $lastPurchasedOfferId = $matchedOffer->id;
+
+                    $note = 'Ostatnio kupiono '.$purchasedDateLabel;
+                    if ($matchedOffer->priceGrosze !== $lastPurchase->priceGrosze) {
+                        $oldPrice = number_format($lastPurchase->priceGrosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
+                        $newPrice = number_format($matchedOffer->priceGrosze / 100, 2, ',', "\u{00A0}")."\u{00A0}zł";
+                        $note .= " (zmiana ceny: poprzednio {$oldPrice}, obecnie {$newPrice})";
+                    }
+                    $lastPurchaseNote = $note;
+                } else {
+                    $lastPurchaseUnavailable = "Ostatnio kupiona przez Ciebie oferta w sklepie {$lastPurchase->shopName} ({$purchasedDateLabel}) nie jest obecnie dostępna.";
+                }
+            }
+        }
         $returnTo = AdvisorReturn::card($this->request->getRequestUri())
             ?? route('catalog.show', [$this->area->value, $this->id], absolute: false);
         $living = ! $compact && ! $offersOnly && in_array($this->area, [Area::Fauna, Area::Flora], true);
@@ -123,6 +159,9 @@ class AdvisorCardActions extends Component
             'hasCity' => $cityKey !== null,
             'guest' => $user === null,
             'offers' => $offers,
+            'lastPurchasedOfferId' => $lastPurchasedOfferId,
+            'lastPurchaseNote' => $lastPurchaseNote,
+            'lastPurchaseUnavailable' => $lastPurchaseUnavailable,
             'availableOffer' => $availableOffer,
             'thumbnailUrl' => $thumbnailUrl,
             'offerThumbnails' => $resolvedOfferThumbnails,

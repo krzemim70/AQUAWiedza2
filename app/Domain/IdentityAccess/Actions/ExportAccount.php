@@ -37,6 +37,7 @@ class ExportAccount
                 'consents' => Consent::forUser($user)->orderBy('id')->get(['document', 'document_version', 'granted', 'ip', 'created_at'])->toArray(),
                 'tanks' => $this->aquarium->tanksFor($user),
                 'tank_plans' => $this->aquarium->plansFor($user),
+                'supply_restock_proposals' => $this->aquarium->restockProposalsFor($user),
                 'notification_preferences' => $this->notifications->exportFor($user->id),
                 'notification_settings' => $this->notifications->settingsFor($user->id),
                 'push_preferences' => $this->notifications->pushPreferencesFor($user->id),

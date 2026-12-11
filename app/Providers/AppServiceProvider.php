@@ -7,6 +7,7 @@ use App\Domain\Advisor\MobileCatalogBundle;
 use App\Domain\Advisor\Models\AssistantDailyUsage;
 use App\Domain\Advisor\Policies\AssistantPolicy;
 use App\Domain\Analytics\Models\FunnelEvent;
+use App\Domain\Aquarium\Actions\ProcessPickedUpOrderSupplies;
 use App\Domain\Aquarium\Actions\SendLowStockNotices;
 use App\Domain\Aquarium\Contracts\LowStockNotifier;
 use App\Domain\Aquarium\Events\MeasurementRecorded;
@@ -16,11 +17,13 @@ use App\Domain\Aquarium\Models\Reminder;
 use App\Domain\Aquarium\Models\Tank;
 use App\Domain\Aquarium\Models\TankPlan;
 use App\Domain\Aquarium\Models\TankSupply;
+use App\Domain\Aquarium\Models\TankSupplyRestockProposal;
 use App\Domain\Aquarium\Policies\JournalEntryPolicy;
 use App\Domain\Aquarium\Policies\ReminderPolicy;
 use App\Domain\Aquarium\Policies\TankPlanPolicy;
 use App\Domain\Aquarium\Policies\TankPolicy;
 use App\Domain\Aquarium\Policies\TankSupplyPolicy;
+use App\Domain\Aquarium\Policies\TankSupplyRestockProposalPolicy;
 use App\Domain\Campaigns\Models\AdBanner;
 use App\Domain\Campaigns\Models\AdSlot;
 use App\Domain\Campaigns\Policies\AdBannerPolicy;
@@ -44,6 +47,7 @@ use App\Domain\Notifications\Contracts\PanelAlerts;
 use App\Domain\Notifications\Contracts\PushTransport;
 use App\Domain\Notifications\Models\MobilePushDevice;
 use App\Domain\Notifications\Models\NotificationUserSetting;
+use App\Domain\Notifications\NotificationGate;
 use App\Domain\Notifications\Policies\MobilePushDevicePolicy;
 use App\Domain\Notifications\Policies\NotificationPreferencePolicy;
 use App\Domain\Notifications\WebPushTransport;
@@ -57,6 +61,7 @@ use App\Domain\Shops\Contracts\PaymentGateway;
 use App\Domain\Shops\DatabaseMerchantVerification;
 use App\Domain\Shops\Events\CartItemAdded;
 use App\Domain\Shops\Events\LocationActivated;
+use App\Domain\Shops\Events\OrderPickedUp;
 use App\Domain\Shops\Events\OrdersPlaced;
 use App\Domain\Shops\Gateways\DisabledPaymentGateway;
 use App\Domain\Shops\Gateways\FakePaymentGateway;
@@ -87,6 +92,10 @@ use App\Models\User;
 use App\View\TankResultCards;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Notifications\Events\NotificationFailed;
+use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Notifications\Events\NotificationSkipped;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -141,6 +150,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Reminder::class, ReminderPolicy::class);
         Gate::policy(JournalEntry::class, JournalEntryPolicy::class);
         Gate::policy(TankSupply::class, TankSupplyPolicy::class);
+        Gate::policy(TankSupplyRestockProposal::class, TankSupplyRestockProposalPolicy::class);
         Gate::policy(TankPlan::class, TankPlanPolicy::class);
         Gate::policy(AssistantDailyUsage::class, AssistantPolicy::class);
         Gate::policy(AdSlot::class, AdSlotPolicy::class);
@@ -171,6 +181,21 @@ class AppServiceProvider extends ServiceProvider
 
         Event::listen(LocationActivated::class, static function (LocationActivated $event): void {
             app(NotifyCityShopAlerts::class)->handle($event);
+        });
+
+        Event::listen(OrderPickedUp::class, static function (OrderPickedUp $event): void {
+            app(ProcessPickedUpOrderSupplies::class)->handle($event);
+        });
+
+        Event::listen(NotificationSending::class, static fn (NotificationSending $event): ?bool => app(NotificationGate::class)->beforeDeliver($event));
+        Event::listen(NotificationSent::class, static function (NotificationSent $event): void {
+            app(NotificationGate::class)->afterDelivered($event);
+        });
+        Event::listen(NotificationSkipped::class, static function (NotificationSkipped $event): void {
+            app(NotificationGate::class)->afterSkipped($event);
+        });
+        Event::listen(NotificationFailed::class, static function (NotificationFailed $event): void {
+            app(NotificationGate::class)->afterFailed($event);
         });
 
         PersonalAccessToken::deleting(static function (PersonalAccessToken $token): void {
