@@ -31,11 +31,31 @@ type StoredSupplyEventEnvelope = {
   payload: CreateSupplyEventPayload;
 };
 
+type StoredReminderCompleteEnvelope = {
+  reminder_id: number;
+  occurrence_id: number;
+  reminder_title: string | null;
+  due_on: string;
+  payload: {
+    idempotency_key: string;
+  };
+};
+
 function serializeOutboxPayload(item: OutboxItem): string {
   if (item.kind === 'supply_event') {
     const envelope: StoredSupplyEventEnvelope = {
       supply_id: item.supplyId,
       supply_name: item.supplyName,
+      payload: item.payload,
+    };
+    return JSON.stringify(envelope);
+  }
+  if (item.kind === 'reminder_complete') {
+    const envelope: StoredReminderCompleteEnvelope = {
+      reminder_id: item.reminderId,
+      occurrence_id: item.occurrenceId,
+      reminder_title: item.reminderTitle,
+      due_on: item.dueOn,
       payload: item.payload,
     };
     return JSON.stringify(envelope);
@@ -54,6 +74,27 @@ function rowToOutboxItem(row: OutboxSqlRow): OutboxItem {
       tankId: row.tank_id,
       supplyId: envelope.supply_id,
       supplyName: envelope.supply_name ?? null,
+      occurredAt: row.measured_at,
+      measuredAt: row.measured_at,
+      payload: envelope.payload,
+      status,
+      attempts: row.attempts,
+      lastError: row.last_error,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+  if (row.kind === 'reminder_complete') {
+    const envelope = JSON.parse(row.payload_json) as StoredReminderCompleteEnvelope;
+    return {
+      idempotencyKey: row.idempotency_key,
+      userId: row.user_id,
+      kind: 'reminder_complete',
+      tankId: row.tank_id,
+      reminderId: envelope.reminder_id,
+      occurrenceId: envelope.occurrence_id,
+      reminderTitle: envelope.reminder_title ?? null,
+      dueOn: envelope.due_on,
       occurredAt: row.measured_at,
       measuredAt: row.measured_at,
       payload: envelope.payload,

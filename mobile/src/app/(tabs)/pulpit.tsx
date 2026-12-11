@@ -20,10 +20,13 @@ import {
 import { Colors, FontFamily, Radius, Spacing } from '@/constants/theme';
 import {
   ApiRequestError,
+  type ReminderOccurrenceItem,
   type TankSummary,
   type WaterHintsReport,
 } from '@/lib/api';
 import { mapTankSummaryView } from '@/lib/aquarium';
+import { mapReminderOccurrenceView } from '@/lib/calendar';
+import { formatDateOnlyIso } from '@/lib/supplies';
 import { useSession } from '@/state/session';
 
 export default function PulpitScreen() {
@@ -32,6 +35,7 @@ export default function PulpitScreen() {
 
   const [activeTank, setActiveTank] = useState<TankSummary | null>(null);
   const [waterHints, setWaterHints] = useState<WaterHintsReport | null>(null);
+  const [upcomingReminders, setUpcomingReminders] = useState<ReminderOccurrenceItem[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -64,18 +68,30 @@ export default function PulpitScreen() {
 
         if (firstTank) {
           await refreshPending(firstTank.id);
-          try {
-            const hints = await api.getWaterHints(firstTank.id);
-            setWaterHints(hints);
-          } catch (hintError) {
-            if (hintError instanceof ApiRequestError && hintError.status === 403) {
-              setWaterHints(null);
-            } else {
-              throw hintError;
-            }
+          const [hintsResult, remindersResult] = await Promise.allSettled([
+            api.getWaterHints(firstTank.id),
+            api.getReminders({ tankId: firstTank.id }),
+          ]);
+
+          if (hintsResult.status === 'fulfilled') {
+            setWaterHints(hintsResult.value);
+          } else if (
+            hintsResult.reason instanceof ApiRequestError &&
+            hintsResult.reason.status === 403
+          ) {
+            setWaterHints(null);
+          } else {
+            throw hintsResult.reason;
+          }
+
+          if (remindersResult.status === 'fulfilled') {
+            setUpcomingReminders(remindersResult.value.data.slice(0, 3));
+          } else {
+            setUpcomingReminders([]);
           }
         } else {
           setWaterHints(null);
+          setUpcomingReminders([]);
           await refreshPending(undefined);
         }
       } catch (error) {
@@ -188,6 +204,10 @@ export default function PulpitScreen() {
   }
 
   const tankView = mapTankSummaryView(activeTank);
+  const todayIso = formatDateOnlyIso(new Date());
+  const mappedReminders = upcomingReminders.map((occ) =>
+    mapReminderOccurrenceView(occ, { tankName: activeTank.name, todayIso })
+  );
 
   return (
     <ScrollView
@@ -267,6 +287,37 @@ export default function PulpitScreen() {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Podpowiedzi wody</Text>
           <WaterHintsSection report={waterHints} compact />
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Najbliższe przypomnienia</Text>
+          {mappedReminders.length === 0 ? (
+            <Text style={styles.mutedText}>
+              Brak zaplanowanych przypomnień w najbliższym czasie.
+            </Text>
+          ) : (
+            <View style={styles.remindersList}>
+              {mappedReminders.map((item) => (
+                <View key={item.id} style={styles.reminderRow}>
+                  <View style={styles.reminderMain}>
+                    <Text style={styles.reminderTitle}>{item.title}</Text>
+                    <Text style={styles.measurementMeta}>
+                      {item.dueOnLabel} | {item.statusLabel}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+          <SecondaryButton
+            label="Otwórz kalendarz"
+            onPress={() =>
+              router.push({
+                pathname: '/calendar',
+                params: { tankId: String(activeTank.id) },
+              } as Href)
+            }
+          />
         </View>
       </View>
     </ScrollView>
@@ -365,5 +416,23 @@ const styles = StyleSheet.create({
   actionsBlock: {
     gap: Spacing.sm,
     marginTop: Spacing.xs,
+  },
+  remindersList: {
+    gap: Spacing.sm,
+  },
+  reminderRow: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.control,
+    padding: Spacing.md,
+  },
+  reminderMain: {
+    gap: 2,
+  },
+  reminderTitle: {
+    color: Colors.text,
+    fontSize: 15,
+    fontWeight: '600',
+    fontFamily: FontFamily,
   },
 });

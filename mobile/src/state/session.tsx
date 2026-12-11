@@ -38,6 +38,8 @@ import {
   type OutboxFlushResult,
   type OutboxQueue,
 } from '@/lib/outbox';
+import { createDefaultPushManager } from '@/lib/expoPushDriver';
+import type { PushRegistrationResult } from '@/lib/push';
 import { createDefaultKnowledgeBundleStore } from '@/lib/sqliteKnowledgeStore';
 import { createDefaultOutboxStore } from '@/lib/sqliteOutboxStore';
 import { secureTokenStorage } from '@/lib/tokenStorage';
@@ -76,7 +78,9 @@ export type SessionContextValue = {
   deleteAccount: (currentPassword: string) => Promise<void>;
   clearNotice: () => void;
   limitNotice: LimitNotice | null;
+  showLimitNotice: (notice: LimitNotice) => void;
   dismissLimitNotice: () => void;
+  registerPushForFirstReminder: (opts?: { forcePrompt?: boolean }) => Promise<PushRegistrationResult>;
   startProTrial: () => Promise<void>;
   cancelProTrial: () => Promise<void>;
   cartAddressMemory: SessionCartAddressMemory;
@@ -123,6 +127,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const kbStore = useMemo(() => createDefaultKnowledgeBundleStore(), []);
+  const pushManager = useMemo(() => createDefaultPushManager(), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -161,6 +166,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (signingOutRef.current) {
             return;
           }
+          void pushManager.clearLocalState();
           dispatch({
             type: 'SESSION_CLEARED',
             notice: 'Sesja wygasła. Zaloguj się ponownie.',
@@ -176,7 +182,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           }
         },
       }),
-    []
+    [pushManager]
   );
 
   const flushOutbox = useCallback(async (): Promise<OutboxFlushResult> => {
@@ -188,6 +194,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         api.saveMeasurement(tankId, payload, { skipSuccessHandler: true }),
       sendSupplyEvent: (supplyId, payload) =>
         api.recordSupplyEvent(supplyId, payload, { skipSuccessHandler: true }),
+      sendReminderComplete: (occurrenceId, idempotencyKey) =>
+        api.completeReminderOccurrence(occurrenceId, idempotencyKey, {
+          skipSuccessHandler: true,
+        }),
     });
   }, [api, outbox]);
 
@@ -393,10 +403,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     signingOutRef.current = true;
     try {
+      await pushManager.unregisterOnLogout(api);
       await api.logout();
     } catch {
       // Token lokalny i tak usuwamy, nawet gdy serwer jest niedostępny lub token wygasł.
     } finally {
+      await pushManager.clearLocalState();
       await secureTokenStorage.clearToken();
       await outbox.clearAll();
       const meta = await kbStore.getMeta();
@@ -407,13 +419,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signingOutRef.current = false;
       dispatch({ type: 'SESSION_CLEARED', notice: null });
     }
-  }, [api, kbStore, outbox]);
+  }, [api, kbStore, outbox, pushManager]);
 
   const deleteAccount = useCallback(
     async (currentPassword: string) => {
       signingOutRef.current = true;
       try {
         await api.deleteMe(currentPassword);
+        await pushManager.clearLocalState();
         await secureTokenStorage.clearToken();
         await outbox.clearAll();
         const meta = await kbStore.getMeta();
@@ -429,10 +442,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         signingOutRef.current = false;
       }
     },
-    [api, kbStore, outbox]
+    [api, kbStore, outbox, pushManager]
   );
 
+  const showLimitNotice = useCallback((notice: LimitNotice) => setLimitNotice(notice), []);
   const dismissLimitNotice = useCallback(() => setLimitNotice(null), []);
+
+  const registerPushForFirstReminder = useCallback(
+    async (opts?: { forcePrompt?: boolean }): Promise<PushRegistrationResult> => {
+      if (!isAuthenticatedRef.current) {
+        return { status: 'unsupported' };
+      }
+      return pushManager.registerForReminders(api, opts);
+    },
+    [api, pushManager]
+  );
 
   const startProTrial = useCallback(async () => {
     await api.startProTrial();
@@ -497,7 +521,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       deleteAccount,
       clearNotice,
       limitNotice,
+      showLimitNotice,
       dismissLimitNotice,
+      registerPushForFirstReminder,
       startProTrial,
       cancelProTrial,
       cartAddressMemory,
@@ -525,7 +551,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       deleteAccount,
       clearNotice,
       limitNotice,
+      showLimitNotice,
       dismissLimitNotice,
+      registerPushForFirstReminder,
       startProTrial,
       cancelProTrial,
       cartAddressMemory,

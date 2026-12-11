@@ -164,6 +164,20 @@ function RootNavigator() {
         }}
       />
       <Stack.Screen
+        name="calendar"
+        options={{
+          ...toolHeaderOptions,
+          title: 'Kalendarz przypomnień',
+        }}
+      />
+      <Stack.Screen
+        name="notifications"
+        options={{
+          ...toolHeaderOptions,
+          title: 'Preferencje powiadomień',
+        }}
+      />
+      <Stack.Screen
         name="scanner"
         options={{
           ...toolHeaderOptions,

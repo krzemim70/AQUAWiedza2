@@ -191,7 +191,9 @@ export function resolveNavigationTarget(
     firstSegment === 'plans' ||
     firstSegment === 'cart' ||
     firstSegment === 'orders' ||
-    firstSegment === 'watches';
+    firstSegment === 'watches' ||
+    firstSegment === 'calendar' ||
+    firstSegment === 'notifications';
   const inSharedToolRoute =
     firstSegment === 'scanner' ||
     firstSegment === 'catalog' ||

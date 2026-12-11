@@ -140,6 +140,9 @@ describe('logika stanu sesji', () => {
     expect(resolveNavigationTarget('authenticated', ['orders'])).toBeNull();
     expect(resolveNavigationTarget('authenticated', ['orders', '12'])).toBeNull();
     expect(resolveNavigationTarget('authenticated', ['watches'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['calendar'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['notifications'])).toBeNull();
+    expect(resolveNavigationTarget('authenticated', ['tank', '12', 'journal'])).toBeNull();
 
     expect(resolveNavigationTarget('guest', ['(tabs)', 'pulpit'])).toBeNull();
     expect(resolveNavigationTarget('guest', ['scanner'])).toBeNull();
@@ -155,6 +158,9 @@ describe('logika stanu sesji', () => {
     expect(resolveNavigationTarget('guest', ['cart'])).toBe('/(tabs)/pulpit');
     expect(resolveNavigationTarget('guest', ['orders'])).toBe('/(tabs)/pulpit');
     expect(resolveNavigationTarget('guest', ['watches'])).toBe('/(tabs)/pulpit');
+    expect(resolveNavigationTarget('guest', ['calendar'])).toBe('/(tabs)/pulpit');
+    expect(resolveNavigationTarget('guest', ['notifications'])).toBe('/(tabs)/pulpit');
+    expect(resolveNavigationTarget('guest', ['tank', '12', 'journal'])).toBe('/(tabs)/pulpit');
     expect(resolveNavigationTarget('unauthenticated', ['scanner'])).toBe('/(auth)/login');
     expect(resolveNavigationTarget('unauthenticated', ['catalog'])).toBe('/(auth)/login');
     expect(resolveNavigationTarget('unauthenticated', ['advisor'])).toBe('/(auth)/login');
@@ -163,5 +169,7 @@ describe('logika stanu sesji', () => {
     expect(resolveNavigationTarget('unauthenticated', ['cart'])).toBe('/(auth)/login');
     expect(resolveNavigationTarget('unauthenticated', ['orders'])).toBe('/(auth)/login');
     expect(resolveNavigationTarget('unauthenticated', ['watches'])).toBe('/(auth)/login');
+    expect(resolveNavigationTarget('unauthenticated', ['calendar'])).toBe('/(auth)/login');
+    expect(resolveNavigationTarget('unauthenticated', ['notifications'])).toBe('/(auth)/login');
   });
 });

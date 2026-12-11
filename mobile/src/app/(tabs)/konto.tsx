@@ -367,6 +367,14 @@ export default function KontoScreen() {
               label="Plany akwarium"
               onPress={() => router.push('/plans' as Href)}
             />
+            <SecondaryButton
+              label="Kalendarz przypomnień"
+              onPress={() => router.push('/calendar' as Href)}
+            />
+            <SecondaryButton
+              label="Preferencje powiadomień"
+              onPress={() => router.push('/notifications' as Href)}
+            />
           </View>
         </View>
 
