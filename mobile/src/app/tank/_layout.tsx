@@ -23,6 +23,7 @@ export default function TankStackLayout() {
       }}>
       <Stack.Screen name="[id]/index" options={{ title: 'Zbiornik' }} />
       <Stack.Screen name="[id]/measure" options={{ title: 'Szybki pomiar' }} />
+      <Stack.Screen name="[id]/journal" options={{ title: 'Dziennik zbiornika' }} />
     </Stack>
   );
 }

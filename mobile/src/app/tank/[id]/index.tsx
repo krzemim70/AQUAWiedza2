@@ -359,6 +359,33 @@ export default function TankDetailScreen() {
               </View>
 
               <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Kalendarz i dziennik</Text>
+                <Text style={styles.mutedText}>
+                  Planuj badania wody i prace przy akwarium oraz prowadź dziennik tego zbiornika.
+                </Text>
+                <View style={styles.stackActions}>
+                  <SecondaryButton
+                    label="Kalendarz i przypomnienia"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/calendar',
+                        params: { tankId: String(tankId) },
+                      } as Href)
+                    }
+                  />
+                  <SecondaryButton
+                    label="Dziennik zbiornika"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/tank/[id]/journal',
+                        params: { id: String(tankId) },
+                      } as Href)
+                    }
+                  />
+                </View>
+              </View>
+
+              <View style={styles.card}>
                 <Text style={styles.sectionTitle}>Obsada</Text>
                 {view.livestock.length === 0 ? (
                   <Text style={styles.mutedText}>
@@ -594,6 +621,9 @@ const styles = StyleSheet.create({
   },
   primaryActionWrap: {
     marginTop: Spacing.xs,
+  },
+  stackActions: {
+    gap: Spacing.sm,
   },
   measurementMeta: {
     color: Colors.textMuted,

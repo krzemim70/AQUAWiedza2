@@ -134,6 +134,8 @@ type TextFieldProps = {
   textContentType?: TextInputProps['textContentType'];
   returnKeyType?: TextInputProps['returnKeyType'];
   onSubmitEditing?: () => void;
+  multiline?: boolean;
+  numberOfLines?: number;
 };
 
 export function TextField({
@@ -150,6 +152,8 @@ export function TextField({
   textContentType,
   returnKeyType,
   onSubmitEditing,
+  multiline,
+  numberOfLines,
 }: TextFieldProps) {
   return (
     <View style={styles.fieldGroup}>
@@ -166,7 +170,14 @@ export function TextField({
         textContentType={textContentType}
         returnKeyType={returnKeyType}
         onSubmitEditing={onSubmitEditing}
-        style={[styles.input, error ? styles.inputError : null]}
+        multiline={multiline}
+        numberOfLines={numberOfLines}
+        textAlignVertical={multiline ? 'top' : 'center'}
+        style={[
+          styles.input,
+          multiline ? styles.inputMultiline : null,
+          error ? styles.inputError : null,
+        ]}
       />
       {hint && !error ? <Text style={styles.fieldHint}>{hint}</Text> : null}
       {error ? (
@@ -452,6 +463,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: Colors.text,
     fontFamily: FontFamily,
+  },
+  inputMultiline: {
+    minHeight: 112,
+    paddingVertical: Spacing.sm,
   },
   inputError: {
     borderColor: Colors.danger,

@@ -1258,6 +1258,176 @@ export type WatchesListResponse = {
 
 export type PrivacyExportData = Record<string, unknown>;
 
+export type ReminderTypeValue =
+  | 'water_change'
+  | 'filter_cleaning'
+  | 'fertilization'
+  | 'water_test'
+  | 'other';
+
+export type ReminderOccurrenceState = 'pending' | 'done' | string;
+
+export type ReminderOccurrenceItem = {
+  id: number;
+  reminder_id: number;
+  tank_id: number;
+  type: ReminderTypeValue | string;
+  label: string | null;
+  title: string;
+  due_on: string;
+  interval_days: number | null;
+  state: ReminderOccurrenceState;
+  completed_at: string | null;
+  version: number;
+  read_only: boolean;
+  read_only_message: string | null;
+};
+
+export type RemindersListMeta = {
+  active_count: number;
+  reminder_limit: number | null;
+  can_add?: boolean;
+  tank_read_only?: boolean;
+  from: string | null;
+  to: string | null;
+};
+
+export type RemindersListResponse = {
+  data: ReminderOccurrenceItem[];
+  meta: RemindersListMeta;
+};
+
+export type ReminderItem = {
+  id: number;
+  tank_id: number;
+  type: ReminderTypeValue | string;
+  label: string | null;
+  title: string;
+  due_on: string;
+  occurrence_id: number | null;
+  interval_days: number | null;
+  state: string;
+  version: number;
+  read_only: boolean;
+  read_only_message: string | null;
+};
+
+export type CreateReminderPayload = {
+  tank_id: number;
+  type: ReminderTypeValue | string;
+  label?: string | null;
+  due_on: string;
+  interval_days?: number | null;
+};
+
+export type UpdateReminderPayload = {
+  type?: ReminderTypeValue | string;
+  label?: string | null;
+  due_on?: string;
+  interval_days?: number | null;
+  version?: number;
+};
+
+export type CompleteReminderResponse = {
+  completed: boolean;
+  idempotent_replay: boolean;
+  occurrence: ReminderOccurrenceItem;
+  next_occurrence: ReminderOccurrenceItem | null;
+};
+
+export type ReminderSuggestionSource = {
+  name: string;
+  evidence: EvidenceItem;
+};
+
+export type ReminderSuggestionItem = {
+  type: ReminderTypeValue | string;
+  label: string;
+  sources: ReminderSuggestionSource[];
+};
+
+export type JournalEntryItem = {
+  id: number;
+  tank_id: number;
+  entry_date: string;
+  content: string;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type JournalListMeta = {
+  current_page: number;
+  per_page: number;
+  total: number;
+  last_page: number;
+  read_only: boolean;
+  can_add: boolean;
+  read_only_message: string | null;
+};
+
+export type JournalListResponse = {
+  data: JournalEntryItem[];
+  meta: JournalListMeta;
+};
+
+export type CreateJournalEntryPayload = {
+  entry_date: string;
+  content: string;
+};
+
+export type PushDevicePlatform = 'ios' | 'android';
+
+export type MobilePushDeviceItem = {
+  id: number;
+  expo_token: string;
+  platform: PushDevicePlatform | string;
+  device_name: string;
+  last_used_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type RegisterPushDevicePayload = {
+  expo_token: string;
+  platform: PushDevicePlatform;
+  device_name: string;
+};
+
+export type NotificationCategoryItem = {
+  email: boolean;
+  push: boolean;
+  transactional: boolean;
+  decided: boolean;
+  label: string;
+  requires_marketing_consent?: boolean;
+  marketing_consent_granted?: boolean;
+};
+
+export type NotificationPreferencesData = {
+  categories: Record<string, NotificationCategoryItem>;
+  quiet_hours: {
+    enabled: boolean;
+    start: string;
+    end: string;
+    timezone: string;
+  };
+  daily_limit: {
+    limit: number;
+    max_limit: number;
+    default_limit: number;
+  };
+};
+
+export type UpdateNotificationPreferencesPayload = {
+  categories?: Record<string, { email?: boolean; push?: boolean }>;
+  quiet_hours?: {
+    enabled?: boolean;
+    start?: string;
+    end?: string;
+  };
+  daily_limit?: number | null;
+};
+
 export type ResponseLike = {
   ok: boolean;
   status: number;
@@ -1290,6 +1460,7 @@ export type RequestOptions = {
   authenticated?: boolean;
   skipUnauthorizedHandler?: boolean;
   skipSuccessHandler?: boolean;
+  skipLimitHandler?: boolean;
   unwrapData?: boolean;
   treat304AsNull?: boolean;
   headers?: Record<string, string>;
@@ -1509,9 +1680,11 @@ export function createApiClient(options: ApiClientOptions = {}) {
       );
     }
 
-    const limitNotice = mapLimitError(response.status, code, serverMessage ?? '');
-    if (limitNotice) {
-      options.onLimitReached?.(limitNotice);
+    if (!reqOptions.skipLimitHandler) {
+      const limitNotice = mapLimitError(response.status, code, serverMessage ?? '');
+      if (limitNotice) {
+        options.onLimitReached?.(limitNotice);
+      }
     }
 
     const fieldErrors = response.status === 422 ? extractFieldErrors(details) : {};
@@ -1824,6 +1997,159 @@ export function createApiClient(options: ApiClientOptions = {}) {
     exportPrivacyData: () =>
       request<PrivacyExportData>('/api/v1/privacy/export', {
         method: 'POST',
+      }),
+    getReminders: (params?: {
+      tankId?: number | null;
+      from?: string | null;
+      to?: string | null;
+      includeCompleted?: boolean;
+    }) => {
+      const queryParts: string[] = [];
+      if (typeof params?.tankId === 'number' && params.tankId > 0) {
+        queryParts.push(`tank_id=${encodeURIComponent(String(params.tankId))}`);
+      }
+      if (typeof params?.from === 'string' && params.from.trim() !== '') {
+        queryParts.push(`from=${encodeURIComponent(params.from.trim())}`);
+      }
+      if (typeof params?.to === 'string' && params.to.trim() !== '') {
+        queryParts.push(`to=${encodeURIComponent(params.to.trim())}`);
+      }
+      if (params?.includeCompleted) {
+        queryParts.push('include_completed=1');
+      }
+      const query = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
+      return request<RemindersListResponse>(`/api/v1/reminders${query}`, {
+        unwrapData: false,
+      });
+    },
+    getTankReminders: (
+      tankId: number,
+      params?: {
+        from?: string | null;
+        to?: string | null;
+        includeCompleted?: boolean;
+      }
+    ) => {
+      const queryParts: string[] = [];
+      if (typeof params?.from === 'string' && params.from.trim() !== '') {
+        queryParts.push(`from=${encodeURIComponent(params.from.trim())}`);
+      }
+      if (typeof params?.to === 'string' && params.to.trim() !== '') {
+        queryParts.push(`to=${encodeURIComponent(params.to.trim())}`);
+      }
+      if (params?.includeCompleted) {
+        queryParts.push('include_completed=1');
+      }
+      const query = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
+      return request<RemindersListResponse>(`/api/v1/tanks/${tankId}/reminders${query}`, {
+        unwrapData: false,
+      });
+    },
+    createReminder: (payload: CreateReminderPayload) =>
+      request<ReminderItem>('/api/v1/reminders', {
+        method: 'POST',
+        body: payload,
+      }),
+    updateReminder: (reminderId: number, payload: UpdateReminderPayload) =>
+      request<ReminderItem>(`/api/v1/reminders/${reminderId}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+    completeReminderOccurrence: (
+      occurrenceId: number,
+      idempotencyKey: string,
+      extra?: { skipSuccessHandler?: boolean }
+    ) =>
+      request<CompleteReminderResponse>(`/api/v1/reminders/occurrences/${occurrenceId}/complete`, {
+        method: 'POST',
+        body: { idempotency_key: idempotencyKey },
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+        skipSuccessHandler: extra?.skipSuccessHandler,
+      }),
+    completeReminder: (
+      reminderId: number,
+      idempotencyKey: string,
+      extra?: { skipSuccessHandler?: boolean }
+    ) =>
+      request<CompleteReminderResponse>(`/api/v1/reminders/${reminderId}/complete`, {
+        method: 'POST',
+        body: { idempotency_key: idempotencyKey },
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+        skipSuccessHandler: extra?.skipSuccessHandler,
+      }),
+    deleteReminder: (reminderId: number) =>
+      request<{ id: number; cancelled: boolean }>(`/api/v1/reminders/${reminderId}`, {
+        method: 'DELETE',
+      }),
+    getReminderSuggestions: (tankId: number, extra?: { skipLimitHandler?: boolean }) =>
+      request<ReminderSuggestionItem[]>(
+        `/api/v1/reminders/suggestions?tank_id=${encodeURIComponent(String(tankId))}`,
+        {
+          skipLimitHandler: extra?.skipLimitHandler,
+        }
+      ),
+    getTankJournal: (
+      tankId: number,
+      params?: { page?: number; perPage?: number },
+      extra?: { skipLimitHandler?: boolean }
+    ) => {
+      const queryParts: string[] = [];
+      if (typeof params?.page === 'number' && params.page >= 1) {
+        queryParts.push(`page=${encodeURIComponent(String(params.page))}`);
+      }
+      if (typeof params?.perPage === 'number' && params.perPage >= 1) {
+        queryParts.push(`per_page=${encodeURIComponent(String(params.perPage))}`);
+      }
+      const query = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
+      return request<JournalListResponse>(`/api/v1/tanks/${tankId}/journal${query}`, {
+        unwrapData: false,
+        skipLimitHandler: extra?.skipLimitHandler,
+      });
+    },
+    createJournalEntry: (tankId: number, payload: CreateJournalEntryPayload) =>
+      request<JournalEntryItem>(`/api/v1/tanks/${tankId}/journal`, {
+        method: 'POST',
+        body: payload,
+      }),
+    deleteJournalEntry: (tankId: number, entryId: number) =>
+      request<{ id: number; deleted: boolean }>(`/api/v1/tanks/${tankId}/journal/${entryId}`, {
+        method: 'DELETE',
+      }),
+    getPushDevices: (extra?: { skipLimitHandler?: boolean }) =>
+      request<MobilePushDeviceItem[]>('/api/v1/push/devices', {
+        skipLimitHandler: extra?.skipLimitHandler,
+      }),
+    registerPushDevice: (
+      payload: RegisterPushDevicePayload,
+      extra?: { skipLimitHandler?: boolean; skipSuccessHandler?: boolean }
+    ) =>
+      request<MobilePushDeviceItem>('/api/v1/push/devices', {
+        method: 'POST',
+        body: payload,
+        skipLimitHandler: extra?.skipLimitHandler,
+        skipSuccessHandler: extra?.skipSuccessHandler,
+      }),
+    unregisterPushDeviceByToken: (
+      expoToken?: string | null,
+      extra?: { skipLimitHandler?: boolean; skipUnauthorizedHandler?: boolean; skipSuccessHandler?: boolean }
+    ) =>
+      request<{ deleted_count: number }>('/api/v1/push/devices', {
+        method: 'DELETE',
+        body: expoToken && expoToken.trim() !== '' ? { expo_token: expoToken.trim() } : {},
+        skipLimitHandler: extra?.skipLimitHandler,
+        skipUnauthorizedHandler: extra?.skipUnauthorizedHandler,
+        skipSuccessHandler: extra?.skipSuccessHandler,
+      }),
+    unregisterPushDevice: (deviceId: number) =>
+      request<{ id: number; deleted: boolean }>(`/api/v1/push/devices/${deviceId}`, {
+        method: 'DELETE',
+      }),
+    getNotificationPreferences: () =>
+      request<NotificationPreferencesData>('/api/v1/notification-preferences'),
+    updateNotificationPreferences: (payload: UpdateNotificationPreferencesPayload) =>
+      request<NotificationPreferencesData>('/api/v1/notification-preferences', {
+        method: 'PATCH',
+        body: payload,
       }),
   };
 }

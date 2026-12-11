@@ -1,5 +1,6 @@
 import {
   ApiRequestError,
+  type CompleteReminderResponse,
   type CreateMeasurementPayload,
   type CreateSupplyEventPayload,
   type RecordSupplyEventResponse,
@@ -9,7 +10,7 @@ import {
 
 export type OutboxStatus = 'pending' | 'rejected';
 
-export type OutboxKind = 'measurement' | 'supply_event';
+export type OutboxKind = 'measurement' | 'supply_event' | 'reminder_complete';
 
 export type MeasurementOutboxItem = {
   idempotencyKey: string;
@@ -42,7 +43,28 @@ export type SupplyEventOutboxItem = {
   updatedAt: string;
 };
 
-export type OutboxItem = MeasurementOutboxItem | SupplyEventOutboxItem;
+export type ReminderCompleteOutboxItem = {
+  idempotencyKey: string;
+  userId: number | null;
+  kind: 'reminder_complete';
+  tankId: number;
+  reminderId: number;
+  occurrenceId: number;
+  reminderTitle: string | null;
+  dueOn: string;
+  occurredAt: string;
+  measuredAt: string;
+  payload: {
+    idempotency_key: string;
+  };
+  status: OutboxStatus;
+  attempts: number;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OutboxItem = MeasurementOutboxItem | SupplyEventOutboxItem | ReminderCompleteOutboxItem;
 
 export type OutboxStore = {
   enqueue(item: OutboxItem): Promise<void>;
@@ -74,9 +96,15 @@ export type OutboxSupplyEventSender = (
   payload: CreateSupplyEventPayload
 ) => Promise<RecordSupplyEventResponse>;
 
+export type OutboxReminderCompleteSender = (
+  occurrenceId: number,
+  idempotencyKey: string
+) => Promise<CompleteReminderResponse>;
+
 export type OutboxSenders = {
   sendMeasurement: OutboxMeasurementSender;
   sendSupplyEvent?: OutboxSupplyEventSender;
+  sendReminderComplete?: OutboxReminderCompleteSender;
 };
 
 export type OutboxFlushTarget = OutboxMeasurementSender | OutboxSenders;
@@ -150,6 +178,12 @@ export function formatOutboxErrorMessage(error: unknown): string {
 
 function cloneOutboxItem(item: OutboxItem): OutboxItem {
   if (item.kind === 'supply_event') {
+    return {
+      ...item,
+      payload: { ...item.payload },
+    };
+  }
+  if (item.kind === 'reminder_complete') {
     return {
       ...item,
       payload: { ...item.payload },
@@ -341,6 +375,50 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
     return item;
   }
 
+  async function enqueueReminderComplete(
+    occurrenceId: number,
+    reminderId: number,
+    tankId: number,
+    input: {
+      dueOn: string;
+      reminderTitle?: string | null;
+      occurredAt?: string;
+      idempotencyKey?: string;
+    }
+  ): Promise<ReminderCompleteOutboxItem> {
+    if (currentUserId === null) {
+      throw new Error('Brak zalogowanego użytkownika.');
+    }
+    const idempotencyKey = input.idempotencyKey ?? generateId();
+    const timestamp = now().toISOString();
+    const occurredAt = input.occurredAt ?? timestamp;
+
+    const item: ReminderCompleteOutboxItem = {
+      idempotencyKey,
+      userId: currentUserId,
+      kind: 'reminder_complete',
+      tankId,
+      reminderId,
+      occurrenceId,
+      reminderTitle: input.reminderTitle ?? null,
+      dueOn: input.dueOn,
+      occurredAt,
+      measuredAt: occurredAt,
+      payload: {
+        idempotency_key: idempotencyKey,
+      },
+      status: 'pending',
+      attempts: 0,
+      lastError: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+
+    await store.enqueue(item);
+    emitChange();
+    return item;
+  }
+
   async function runFlushOnce(target: OutboxFlushTarget): Promise<OutboxFlushResult> {
     const senders: OutboxSenders =
       typeof target === 'function' ? { sendMeasurement: target } : target;
@@ -358,11 +436,16 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
       if (item.kind === 'supply_event' && !senders.sendSupplyEvent) {
         continue;
       }
+      if (item.kind === 'reminder_complete' && !senders.sendReminderComplete) {
+        continue;
+      }
 
       processed += 1;
       try {
         if (item.kind === 'supply_event') {
           await senders.sendSupplyEvent!(item.supplyId, item.payload);
+        } else if (item.kind === 'reminder_complete') {
+          await senders.sendReminderComplete!(item.occurrenceId, item.payload.idempotency_key);
         } else {
           await senders.sendMeasurement(item.tankId, item.payload);
         }
@@ -440,6 +523,20 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
     ).length;
   }
 
+  async function getReminderCompleteItems(tankId?: number): Promise<ReminderCompleteOutboxItem[]> {
+    return mine(await store.listAll()).filter(
+      (entry): entry is ReminderCompleteOutboxItem =>
+        entry.kind === 'reminder_complete' && (tankId === undefined || entry.tankId === tankId)
+    );
+  }
+
+  async function getPendingReminderCompleteCount(tankId?: number): Promise<number> {
+    return mine(await store.listPending()).filter(
+      (entry) =>
+        entry.kind === 'reminder_complete' && (tankId === undefined || entry.tankId === tankId)
+    ).length;
+  }
+
   async function getAllItems(): Promise<OutboxItem[]> {
     return mine(await store.listAll());
   }
@@ -475,11 +572,14 @@ export function createOutboxQueue(options: OutboxQueueOptions) {
   return {
     enqueueMeasurement,
     enqueueSupplyEvent,
+    enqueueReminderComplete,
     flush,
     getPendingCount,
     getItemsForTank,
     getSupplyEventItems,
     getPendingSupplyEventCount,
+    getReminderCompleteItems,
+    getPendingReminderCompleteCount,
     getAllItems,
     dismissItem,
     clearAll,
