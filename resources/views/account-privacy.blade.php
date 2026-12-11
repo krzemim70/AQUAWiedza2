@@ -78,9 +78,9 @@
                         @csrf
                         @method('DELETE')
                         <div class="field">
-                            <label for="delete-password">Obecne hasło</label>
+                            <label for="delete-password">{{ auth()->user()->password === null ? 'Twój adres e-mail (konto bez hasła)' : 'Obecne hasło' }}</label>
                             <div class="mt-2 flex items-center gap-2">
-                                <input id="delete-password" class="!mt-0 flex-1 scroll-mt-28 ring-1 ring-muted focus-visible:ring-2 focus-visible:ring-focus" type="password" name="current_password" autocomplete="current-password" required
+                                <input id="delete-password" class="!mt-0 flex-1 scroll-mt-28 ring-1 ring-muted focus-visible:ring-2 focus-visible:ring-focus" type="password" name="current_password" autocomplete="off" required
                                     @error('current_password') aria-invalid="true" aria-describedby="delete-password-error" autofocus @enderror>
                                 <x-button type="button" variant="secondary" class="min-h-11 shrink-0" data-password-toggle="delete-password" aria-pressed="false" aria-controls="delete-password">Pokaż hasło</x-button>
                             </div>

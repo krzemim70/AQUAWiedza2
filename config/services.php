@@ -41,6 +41,25 @@ return [
         'private_key' => env('VAPID_PRIVATE_KEY'),
     ],
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI'),
+        // Dodatkowe identyfikatory klientów (aplikacja mobilna) akceptowane jako odbiorca tokenu ID.
+        'audiences' => array_values(array_filter([env('GOOGLE_ANDROID_CLIENT_ID'), env('GOOGLE_IOS_CLIENT_ID')])),
+    ],
+
+    'apple' => [
+        'client_id' => env('APPLE_CLIENT_ID'),
+        'client_secret' => env('APPLE_CLIENT_SECRET'),
+        'team_id' => env('APPLE_TEAM_ID'),
+        'key_id' => env('APPLE_KEY_ID'),
+        'private_key' => env('APPLE_PRIVATE_KEY'),
+        'redirect' => env('APPLE_REDIRECT_URI'),
+        // Identyfikator aplikacji iOS (bundle id): odbiorca tokenu ID z natywnego logowania.
+        'audiences' => array_values(array_filter([env('APPLE_IOS_BUNDLE_ID')])),
+    ],
+
     'mf_white_list' => [
         'url' => env('MF_WHITE_LIST_URL', 'https://wl-api.mf.gov.pl'),
         'timeout' => 10,

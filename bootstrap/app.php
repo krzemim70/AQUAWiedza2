@@ -57,7 +57,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'mobile.api.rate' => LimitMobileApiRate::class,
             'mobile.api.payload' => LimitApiPayloadSize::class,
         ]);
-        $middleware->validateCsrfTokens(except: ['webhooki/platnosci/*', 'csp-raport']);
+        // Apple oddaje użytkownika metodą POST z innej domeny; ochronę zapewnia nonce w zaszyfrowanym ciasteczku.
+        $middleware->validateCsrfTokens(except: ['webhooki/platnosci/*', 'csp-raport', 'logowanie/apple/powrot']);
+        $middleware->encryptCookies(except: ['socialite_apple_nonce']);
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->homePath() ?? '/');
     })
     ->withExceptions(function (Exceptions $exceptions): void {

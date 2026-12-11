@@ -421,6 +421,24 @@ sequenceDiagram
 
 ---
 
+### 7a. Logowanie przez Google i Apple
+
+- Ekran logowania i rejestracji pokazuje „Kontynuuj z Google” (Android i iOS) oraz natywny przycisk „Zaloguj się przez Apple” (tylko iOS), wyłącznie gdy `GET /api/v1/bootstrap` zwraca `social_login.google` lub `social_login.apple` jako `true`.
+- Aplikacja pobiera token ID (`@react-native-google-signin/google-signin`, `expo-apple-authentication`), wysyła go na `POST /api/v1/auth/social` i dalej obsługuje sesję jak po zwykłym logowaniu, wraz z przepływem zgód. Anulowanie przez użytkownika nie pokazuje błędu.
+- Zmienne aplikacji: `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`; w `app.json` wtyczka Google ma `iosUrlScheme` do uzupełnienia odwróconym identyfikatorem klienta iOS. Wymaga to nowej kompilacji natywnej aplikacji (zmiana wtyczek i uprawnień).
+
+
+### 7b. Logowanie przez Google i Apple: kroki właściciela
+
+Kod jest gotowy, a oba dostawcy są wyłączone. Aby włączyć:
+
+1. Google Cloud Console: projekt, ekran zgody OAuth (nazwa, adres strony, polityka prywatności), potem trzy klienty OAuth:
+   - Aplikacja internetowa: autoryzowany URI przekierowania `https://<domena>/logowanie/google/powrot` (to `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`; ten sam identyfikator służy w aplikacji jako `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`),
+   - Android: nazwa pakietu `pl.aikwarium.app` i odcisk SHA-1 klucza podpisującego (osobny dla kompilacji debug, EAS i sklepu Google Play); identyfikator do `GOOGLE_ANDROID_CLIENT_ID`,
+   - iOS: bundle id `pl.aikwarium.app`; identyfikator do `GOOGLE_IOS_CLIENT_ID` i `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, a jego odwrócona postać (`com.googleusercontent.apps.<numer>`) do `iosUrlScheme` w `mobile/app.json`.
+2. Apple Developer: App ID `pl.aikwarium.app` z włączoną funkcją Sign in with Apple; Services ID (np. `pl.aikwarium.web`) z domeną strony i adresem powrotu `https://<domena>/logowanie/apple/powrot` (to `APPLE_CLIENT_ID`); klucz Sign in with Apple, z którego powstaje plik `.p8` (`APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` jako bezwzględna ścieżka do pliku na serwerze); Team ID (`APPLE_TEAM_ID`); `APPLE_REDIRECT_URI` równy adresowi powrotu; `APPLE_IOS_BUNDLE_ID=pl.aikwarium.app`.
+3. Wpisać wartości w `.env` na serwerze (strona działa tylko przez HTTPS), a następnie w panelu admina włączyć ustawienia „Logowanie przez Google” i „Logowanie przez Apple”.
+4. Zbudować aplikację natywnie od nowa (EAS lub `expo run`), bo doszły moduły natywne.
 ## 8. Prywatność na urządzeniu i RODO
 
 1. **Zgody i brak śledzenia reklamowego:**

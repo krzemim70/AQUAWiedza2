@@ -8,9 +8,12 @@ use App\Domain\IdentityAccess\Actions\ListMobileDevices;
 use App\Domain\IdentityAccess\Actions\ResolveAccess;
 use App\Domain\IdentityAccess\Actions\RevokeAllMobileDevices;
 use App\Domain\IdentityAccess\Actions\RevokeMobileDevice;
+use App\Domain\IdentityAccess\Actions\UnlinkSocialAccount;
 use App\Domain\IdentityAccess\Actions\UpdateAccountProfile;
 use App\Domain\IdentityAccess\Data\UpdateAccountProfileData;
+use App\Domain\IdentityAccess\Exceptions\SocialSignInFailed;
 use App\Domain\IdentityAccess\Models\Feature;
+use App\Domain\IdentityAccess\Models\SocialAccount;
 use App\Domain\Notifications\Actions\GetNotificationSettings;
 use App\Domain\Notifications\Contracts\Preferences;
 use App\Domain\Notifications\Contracts\PushSubscriptions;
@@ -62,7 +65,19 @@ class AccountController
             'notificationSettings' => $notificationSettings->handle($user),
             'canManageNotifications' => Gate::forUser($user)->allows('update', [NotificationUserSetting::class, $user]),
             'proTrial' => $proTrial->handle($user),
+            'socialAccounts' => SocialAccount::where('user_id', $user->id)->pluck('provider')->all(),
         ]);
+    }
+
+    public function unlinkSocial(Request $request, string $provider, UnlinkSocialAccount $unlink): RedirectResponse
+    {
+        try {
+            $unlink->handle($request->user(), $provider);
+        } catch (SocialSignInFailed $e) {
+            return back()->withErrors(['social' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Odłączono dostawcę logowania.');
     }
 
     public function updateName(Request $request, UpdateAccountProfile $updateProfile): RedirectResponse

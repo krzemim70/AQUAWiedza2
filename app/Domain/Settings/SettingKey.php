@@ -35,6 +35,8 @@ enum SettingKey: string
     case PendingRetentionDays = 'identity.pending.retention_days';
     case ExportIntervalMinutes = 'identity.export.interval_minutes';
     case PasswordMinLength = 'identity.password.min_length';
+    case SocialLoginGoogle = 'identity.social.google_enabled';
+    case SocialLoginApple = 'identity.social.apple_enabled';
     case ConsentVersion = 'identity.consents.version';
     case TankVolume = 'aquarium.tanks.volume_l';
     case EquipmentLimit = 'aquarium.equipment.limit';
@@ -239,6 +241,8 @@ enum SettingKey: string
             self::PendingRetentionDays => [30, ['value' => self::int(1, 3650)], 'Czyszczenie nieaktywowanych: wiek konta (dni)', $access],
             self::ExportIntervalMinutes => [60, ['value' => self::int(1, 1440)], 'Eksport danych konta: odstęp między pobraniami (minuty)', $access],
             self::ConsentVersion => ['1', ['value' => ['required', 'string', 'max:16']], 'Wersja regulaminu i polityki prywatności (zmiana wymusza ponowną akceptację)', $access],
+            self::SocialLoginGoogle => [false, $bool, 'Logowanie przez Google (strona i aplikacja; wymaga kluczy w konfiguracji serwera)', $access],
+            self::SocialLoginApple => [false, $bool, 'Logowanie przez Apple (strona i aplikacja; wymaga kluczy w konfiguracji serwera)', $access],
             self::PasswordMinLength => [8, ['value' => self::int(1, 128)], 'Minimalna długość hasła (bajty)', $access],
             self::TankVolume => [['min' => 1, 'max' => 5000], self::minMax(1, 65535), 'Pojemność zbiornika (l)', $aquarium],
             self::EquipmentLimit => [50, ['value' => self::int()], 'Limit pozycji wyposażenia na zbiornik', $aquarium],

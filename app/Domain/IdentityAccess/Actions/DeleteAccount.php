@@ -37,7 +37,11 @@ class DeleteAccount
                 $decision = $this->access->handle($account, Feature::DeleteAccount);
                 $decision->allowed || throw new AuthorizationException($decision->message);
 
-                if (! Hash::check($passwordOrCutoff, $account->password)) {
+                // Konto bez hasła (Google, Apple) potwierdza usunięcie własnym adresem e-mail.
+                $confirmed = $account->password === null
+                    ? mb_strtolower(trim($passwordOrCutoff)) === mb_strtolower($account->email)
+                    : Hash::check($passwordOrCutoff, $account->password);
+                if (! $confirmed) {
                     throw ValidationException::withMessages(['current_password' => 'Podane hasło jest nieprawidłowe.']);
                 }
             } elseif ($account->is_admin || $account->hasVerifiedEmail() || ! $account->created_at?->lt($passwordOrCutoff)) {

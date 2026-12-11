@@ -7,6 +7,7 @@ use App\Http\Controllers\AdvisorController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\SessionController;
+use App\Http\Controllers\Auth\SocialLoginController;
 use App\Http\Controllers\Auth\VerificationController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
@@ -41,6 +42,7 @@ Route::middleware(['auth', 'consents', 'access:guided_advisor'])->group(function
 Route::get('/moje-konto', [AccountController::class, 'show'])->middleware(['auth', 'consents'])->name('account');
 Route::post('/moje-konto/miasto', [AccountController::class, 'updateCity'])->middleware('auth')->name('account.city');
 Route::post('/moje-konto/nazwa', [AccountController::class, 'updateName'])->middleware('auth')->name('account.name');
+Route::delete('/moje-konto/logowanie/{provider}', [AccountController::class, 'unlinkSocial'])->whereIn('provider', ['google', 'apple'])->middleware('auth')->name('account.social.destroy');
 Route::post('/moje-konto/haslo', [AccountController::class, 'updatePassword'])->middleware(['auth', 'throttle:6,1,account-password:'])->name('account.password');
 Route::delete('/moje-konto/urzadzenia/{tokenId}', [AccountController::class, 'revokeDevice'])->whereNumber('tokenId')->middleware('auth')->name('account.devices.destroy');
 Route::post('/moje-konto/urzadzenia/wyloguj-wszedzie', [AccountController::class, 'revokeAllDevices'])->middleware('auth')->name('account.devices.destroy-all');
@@ -78,6 +80,10 @@ Route::middleware('guest')->group(function () {
     Route::get('/rejestracja/gotowe', [RegisterController::class, 'done'])->name('register.done');
     Route::get('/rejestracja/{type}', [RegisterController::class, 'create'])->whereIn('type', ['akwarysta', 'sklep'])->name('register.create');
     Route::post('/rejestracja/{type}', [RegisterController::class, 'store'])->whereIn('type', ['akwarysta', 'sklep']);
+
+    Route::get('/logowanie/{provider}', [SocialLoginController::class, 'redirect'])->whereIn('provider', ['google', 'apple'])->name('social.redirect');
+    Route::get('/logowanie/google/powrot', [SocialLoginController::class, 'callback'])->defaults('provider', 'google')->name('social.callback.google');
+    Route::post('/logowanie/apple/powrot', [SocialLoginController::class, 'callback'])->defaults('provider', 'apple')->name('social.callback.apple');
 
     Route::get('/logowanie', [SessionController::class, 'create'])->name('login');
     Route::post('/logowanie', [SessionController::class, 'store'])->middleware('throttle:20,1,login-ip:');
